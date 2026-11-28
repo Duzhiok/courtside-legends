@@ -9,7 +9,7 @@ import { skillNameL } from "../../i18n.js";
 import { skillSourceOf } from "../../career/player/signatureAwakening.js";
 import { SIGNATURE_BUDGET, signaturesOf } from "../../reborn/signature.js";
 import { LOADOUT_SLOTS, equipSkill, loadoutOf, syncLoadout, unequipSkill, usageOf } from "../../reborn/loadout.js";
-import { PROFICIENCY_BOOST_PER_LEVEL, MAX_LEVEL, XP_GAME_CAP, progressOf } from "../../reborn/proficiency.js";
+import { PROFICIENCY_BOOST_PER_LEVEL, MAX_LEVEL, PROFICIENCY_LEVELS, XP_GAME_CAP, progressOf } from "../../reborn/proficiency.js";
 
 const L = (zh, en, lang) => (lang === "en" ? en : zh);
 const ZONE = { paint: ["禁区", "Paint"], mid: ["中距离", "Mid-range"], three: ["三分", "Three"] };
@@ -20,6 +20,18 @@ const typeLine = (pack, lang) => {
   const zone = ZONE[pack.zone];
   return `${L("进攻", "Offense", lang)}${zone ? ` · ${L(zone[0], zone[1], lang)}` : ""}`;
 };
+
+/** Skills M3a: the moment a move gains a proficiency level, announced next to the awakening banner (`levelUps` from settleSkills). */
+export function levelUpBannerHtml({ levelUps = [], lang = "zh" } = {}) {
+  if (!levelUps.length) return "";
+  const lines = levelUps.map(({ skillId, from, to }) => {
+    const row = PROFICIENCY_LEVELS[to - 1];
+    const boost = progressOf(row.xp).boost;
+    const name = skillNameL(SKILL_PACKS[skillId]?.name || skillId, lang === "en" ? "en" : "zh");
+    return `<p data-testid="levelup" data-levelup-skill="${esc(skillId)}">✦ ${L("熟练度提升：", "Proficiency up: ", lang)}${esc(name)} Lv.${from} → Lv.${to} ${L(row.zh, row.en, lang)}${boost > 0 ? L(` · 命中 +${Math.round(boost * 100)}%`, ` · +${Math.round(boost * 100)}% to make`, lang) : ""}</p>`;
+  }).join("");
+  return `<section class="reborn-awakening-banner reborn-levelup"><h3>${L("熟练度", "Proficiency", lang)}</h3>${lines}</section>`;
+}
 
 /** What the career screen shows: every owned offensive signature move, the slots, and the real engine counts per move. */
 export function loadoutHtml({ reborn, card, lang = "zh" }) {

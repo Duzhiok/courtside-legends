@@ -32,8 +32,8 @@ const skillName = (skillId, lang) => {
  * unmeasurable skills below, plus the source split of the skills the player
  * already has (innate vs awakened).
  */
-export function awakeningProgressHtml({ awakening, card, lang = "zh" } = {}) {
-  const progress = progressFor(awakening, card);
+export function awakeningProgressHtml({ awakening, card, lang = "zh", study = null } = {}) {
+  const progress = progressFor(awakening, card, study);
   const sources = skillSourceOf(card, awakening);
   const rows = progress
     .map((p) => {
@@ -46,7 +46,7 @@ export function awakeningProgressHtml({ awakening, card, lang = "zh" } = {}) {
       const ability = p.abilityMet
         ? `<span>${L("天赋达标", "Ability met", lang)} (${L(p.abilityLabel, p.abilityLabelEn, lang)})</span>`
         : `<span>${L("天赋未达标", "Ability not met", lang)} (${L(p.abilityLabel, p.abilityLabelEn, lang)})</span>`;
-      return `<li><strong>${L(esc(p.name), esc(p.nameEn), lang)}</strong> · ${status} — ${L("表现证据", "Evidence", lang)} ${p.qualifying}/${p.needed} · ${p.keyMet ? L("关键表现 ✓", "Key performance ✓", lang) : L("关键表现 —", "Key performance —", lang)} · ${ability}<br><small>${L(p.evidenceLabel, p.evidenceLabelEn, lang)}</small><br><small>${L(p.unlocks, p.unlocksEn, lang)}</small></li>`;
+      return `<li><strong>${L(esc(p.name), esc(p.nameEn), lang)}</strong> · ${status} — ${L("表现证据", "Evidence", lang)} ${p.qualifying}/${p.needed}${p.studying ? L("（专项训练中）", " (studying)", lang) : ""} · ${p.keyMet ? L("关键表现 ✓", "Key performance ✓", lang) : L("关键表现 —", "Key performance —", lang)} · ${ability}<br><small>${L(p.evidenceLabel, p.evidenceLabelEn, lang)}</small><br><small>${L(p.unlocks, p.unlocksEn, lang)}</small></li>`;
     })
     .join("");
   const missing = MISSING_EVIDENCE.map(

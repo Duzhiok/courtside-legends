@@ -209,7 +209,7 @@ test("QA handoff: an old save without the new fields plays the whole decision-4 
   delete old.player.fragments;
   delete old.player.unlocks;
   delete old.player.training;
-  assert.deepEqual(fragmentLedger(old), { balance: 0, intensiveWeek: null, specialWeek: null, specialSkill: null, history: [] });
+  assert.deepEqual(fragmentLedger(old), { balance: 0, intensiveWeek: null, specialWeek: null, specialSkill: null, studyWeek: null, studySkill: null, studyKind: null, history: [] });
   assert.deepEqual(runUnlockIds(old), []);
   assert.equal(unlockBlocker(old, "title:reborn"), "short", "evidence-free title, but no fragments");
   assert.equal(intensiveBlocker(old, 1), "no-focus");

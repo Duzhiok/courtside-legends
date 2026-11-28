@@ -57,14 +57,25 @@ export function progressOf(xp) {
 /** The make-boost a level adds to the move (0 at Lv1). The ONLY thing a level changes. */
 export const boostOf = (level) => Math.round(PROFICIENCY_BOOST_PER_LEVEL * (Math.max(1, Math.min(MAX_LEVEL, Math.floor(level) || 1)) - 1) * 1000) / 1000;
 
-/** Add one settled game to an `xp` map. Returns a new map; moves that did nothing keep their entry untouched. */
-export function addGameXp(xp, sig) {
+/**
+ * Add one settled game to an `xp` map. Returns a new map; moves that did nothing keep their entry untouched.
+ * `boost` (Skills M3a, a week of practice): `{ skillId, multiplier }` scales that ONE move's XP for the game, the per-game cap included.
+ */
+export function addGameXp(xp, sig, boost = null) {
   const out = { ...(xp || {}) };
   for (const [id, counts] of Object.entries(sig && typeof sig === "object" ? sig : {})) {
-    const gained = gameXp(counts);
+    const factor = boost && boost.skillId === id && boost.multiplier > 1 ? boost.multiplier : 1;
+    const gained = Math.round(gameXp(counts) * factor);
     if (gained > 0) out[id] = clampXp((out[id] || 0) + gained);
   }
   return out;
+}
+
+/** The moves that gained a level between two `xp` maps: `[{ skillId, from, to }]` (the moment the screen has to announce). */
+export function levelUps(before, after) {
+  return Object.keys(after || {})
+    .map((skillId) => ({ skillId, from: levelOf(before?.[skillId]), to: levelOf(after[skillId]) }))
+    .filter((row) => row.to > row.from);
 }
 
 /** `{ move: level }` for the moves above Lv1 (what the engine reads from his card; empty when nothing has leveled). */

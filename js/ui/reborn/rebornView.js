@@ -32,12 +32,12 @@ import { mirrorJerseysToAccount } from "../../collectibles/jerseyCollection.js";
 import { jerseyOffersHtml } from "./jerseyOfferView.js";
 import { promiseBannerHtml } from "../promiseBannerView.js";
 import { chooseFocus, TRAINING_FOCI, TRAINING_FOCUS_LABEL, describeGrowth } from "../../reborn/training.js";
-import { fragmentsPanelHtml, fragmentsReportLines, intensiveClick, legacyClick, specializeClick, unlockClick } from "./fragmentsView.js";
+import { fragmentsPanelHtml, fragmentsReportLines, intensiveClick, legacyClick, specializeClick, studyClick, unlockClick } from "./fragmentsView.js";
 import { mirrorUnlocksToAccount, runUnlockIds } from "../../collectibles/legacyCosmetics.js";
 import { readParticipation, writeParticipation } from "../../reborn/participation.js";
-import { loadoutOf, recordUsage, syncLoadout } from "../../reborn/loadout.js";
-import { signaturesOf } from "../../reborn/signature.js";
-import { loadoutClick, loadoutHtml } from "./loadoutView.js";
+import { settleSkills } from "../../reborn/skillSettle.js";
+import { activeStudy } from "../../reborn/study.js";
+import { levelUpBannerHtml, loadoutClick, loadoutHtml } from "./loadoutView.js";
 import { createTakeoverHook, describeTakeoverOutcome } from "./takeover.js";
 import { describeAgencyFeedback, describeDefenseFeedback, describeSignatureFeedback, describeTeamplayFeedback, participationBarHtml } from "./agencyView.js";
 import { mirrorTeammatesToAccount, teamplayOf } from "../../reborn/teamplay.js";
@@ -54,8 +54,6 @@ import { setIdentity } from "../../career/careerIdentity.js";
 // Player career — no skill books, no purchases, no dice.
 import {
   awakenedSkillIds,
-  evidenceFromReport,
-  recordGame as recordAwakeningGame,
 } from "../../career/player/signatureAwakening.js";
 import {
   awakeningProgressHtml,
@@ -218,6 +216,7 @@ export function createRebornView({ getLang, readRootSave, writeRootSave, show, g
   // Skills awakened in the last run of games (manual or fast-forward) — the
   // banner shows them until the next run starts.
   let lastAwakened = [];
+  let lastLeveled = [];
   let lastPromises = [];
   // The creation flow's selection state (null once a run exists). The seed
   // is fixed when creation opens so the random draw is stable while the
@@ -307,15 +306,9 @@ export function createRebornView({ getLang, readRootSave, writeRootSave, show, g
 
   function applyAwakening(rebornState, report) {
     if (!rebornState || !report) return [];
-    const card = playerCardFor(rebornState, report.year);
-    const out = recordAwakeningGame(rebornState.player.awakening, {
-      evidence: evidenceFromReport(report),
-      card,
-    });
-    rebornState.player.awakening = out.state;
-    // Skills M1c: keep the loadout in step with what he now owns (a new move takes a free slot) and add this game's real usage, once.
-    const synced = syncLoadout(loadoutOf(rebornState.player), signaturesOf(playerCardFor(rebornState, report.year)));
-    rebornState.player.loadout = recordUsage(synced, report.gameId, report.line?.zones?.sig);
+    // One settlement of the game's real evidence into awakening, loadout and proficiency (js/reborn/skillSettle.js).
+    const out = settleSkills(rebornState, report, playerCardFor);
+    if (out.levelUps.length) lastLeveled = [...lastLeveled, ...out.levelUps];
     if (out.awakened.length) {
       const events = [...(rebornState.timeline?.events || [])];
       for (const a of out.awakened) {
@@ -376,9 +369,10 @@ export function createRebornView({ getLang, readRootSave, writeRootSave, show, g
       rebornIdentityHtml({ reborn, card, lang: lang(), mode: readParticipation() }),
       revealBanner,
       awakeningBannerHtml({ awakened: lastAwakened, lang: lang() }),
+      levelUpBannerHtml({ levelUps: lastLeveled, lang: lang() }),
       promiseBannerHtml({ settled: lastPromises, lang: lang() }),
       loadoutHtml({ reborn, card, lang: lang() }),
-      awakeningProgressHtml({ awakening: reborn.player.awakening, card, lang: lang() }),
+      awakeningProgressHtml({ awakening: reborn.player.awakening, card, lang: lang(), study: activeStudy(reborn, week)?.kind === "learn" ? activeStudy(reborn, week).skillId : null }),
       `<p>${L("赛季", "Season", lang)} ${season.year} · ${L("第", "Game ", lang)}${Math.min(season.index + 1, season.games.length)}/${season.games.length} ${L("场", "", lang)} · ${summary.wins}${L("胜", "W", lang)}${summary.games - summary.wins}${L("负", "L", lang)}</p>`,
       canTrain
         ? `<section class="reborn-training"><h3>${L(`第 ${week} 周训练`, `Week ${week} training`, lang)}</h3><p>${L("每周选一个训练方向。", "Pick one training focus per week.", lang)}</p><div class="reborn-training-options">${TRAINING_FOCI.map((f) => {
@@ -423,6 +417,7 @@ export function createRebornView({ getLang, readRootSave, writeRootSave, show, g
     busy = true;
     ffState = null;
     lastAwakened = [];
+    lastLeveled = [];
     lastPromises = [];
     render();
     try {
@@ -465,6 +460,7 @@ export function createRebornView({ getLang, readRootSave, writeRootSave, show, g
     if (busy || !reborn.playoffs) return;
     busy = true;
     lastAwakened = [];
+    lastLeveled = [];
     lastPromises = [];
     ffState = null;
     render();
@@ -493,6 +489,7 @@ export function createRebornView({ getLang, readRootSave, writeRootSave, show, g
     busy = true;
     ffRunning = true;
     lastAwakened = [];
+    lastLeveled = [];
     lastPromises = [];
     const trustBefore = reborn.player.coachTrust;
     render();
@@ -600,7 +597,8 @@ export function createRebornView({ getLang, readRootSave, writeRootSave, show, g
       const swapped = loadoutClick(event, reborn, playerCardFor(reborn, season.year));
       if (swapped) { reborn = swapped; persist(); render(); return; }
       const bought = intensiveClick(event, reborn, currentWeek())
-        || specializeClick(event, reborn, currentWeek(), playerCardFor(reborn, season.year));
+        || specializeClick(event, reborn, currentWeek(), playerCardFor(reborn, season.year))
+        || studyClick(event, reborn, currentWeek(), playerCardFor(reborn, season.year));
       if (bought) { reborn = bought; persist(); render(); return; }
       const legacy = legacyClick(event, reborn, season.year, currentWeek()) || unlockClick(event, reborn, season.year);
       if (legacy) { reborn = legacy; syncAccount(reborn); persist(); render(); return; }   // the jersey reaches the account collection now

@@ -37,6 +37,10 @@ export const MIN_EVIDENCE_MINUTES = 8;
 export const FORM_KEEP = 5;
 /** Qualifying games needed inside the window. */
 const QUALIFYING_NEEDED = 3;
+/** Skills M3a: while a skill is being STUDIED (career fragments, one week) its rule needs one qualifying game fewer. Everything else
+ *  (the key game, the ability gate, 8 minutes, the per-season cap) is untouched: studying never creates evidence, it only asks for less. */
+export const STUDY_QUALIFYING = 2;
+const neededFor = (rule, study) => (study && rule.skillId === study ? STUDY_QUALIFYING : QUALIFYING_NEEDED);
 /** At most this many skills awaken per player per season — special, not a faucet. */
 const MAX_AWAKENED_PER_SEASON = 2;
 
@@ -277,7 +281,7 @@ export function skillSourceOf(card, awakening) {
 }
 
 /** Per-rule progress for the UI: qualifying count, key game, ability gate, status. */
-export function progressFor(state, card = null) {
+export function progressFor(state, card = null, study = null) {
   const s = normalizeAwakeningState(state);
   const awakenedIds = new Set(s.awakened.map((a) => a.skillId));
   const readyIds = new Set(s.ready.map((r) => r.skillId));
@@ -304,7 +308,8 @@ export function progressFor(state, card = null) {
       evidenceLabel: rule.evidenceLabel,
       evidenceLabelEn: rule.evidenceLabelEn,
       qualifying,
-      needed: QUALIFYING_NEEDED,
+      needed: rule.window === "season" ? QUALIFYING_NEEDED : neededFor(rule, study),
+      studying: rule.window !== "season" && !!study && rule.skillId === study,
       keyGame,
       keyMet: keyGame != null,
       abilityMet: rule.abilityMet(card),
@@ -325,12 +330,31 @@ function completionEvidence(rule, state) {
   return { qualifying, keyGame };
 }
 
-function ruleComplete(rule, state) {
+function ruleComplete(rule, state, study = null) {
   if (rule.window === "season") {
     return state.clutchMakes >= QUALIFYING_NEEDED && state.clutchGameWinner != null;
   }
   const qualifying = state.form.filter((ev) => rule.qualifies(ev)).length;
-  return qualifying >= QUALIFYING_NEEDED && state.form.some((ev) => rule.keyGame(ev));
+  return qualifying >= neededFor(rule, study) && state.form.some((ev) => rule.keyGame(ev));
+}
+
+/**
+ * Skills M3a: the moves he could go for this week - every rolling-window rule he does not already have (owned / awakened / waiting)
+ * whose rating gate is met and which could actually fire (learnable, retainable, a free skill slot). The SAME conditions the firing loop
+ * below uses, so a study can never be bought for a move that could not awaken anyway.
+ */
+export function studyableRules(state, card = null) {
+  const s = normalizeAwakeningState(state);
+  const have = new Set([...(card?.skills || []), ...s.awakened.map((a) => a.skillId), ...s.ready.map((r) => r.skillId)]);
+  return AWAKENING_RULES.filter(
+    (rule) =>
+      rule.window !== "season" &&
+      !have.has(rule.skillId) &&
+      isLearnableSkill(rule.skillId) &&
+      rule.abilityMet(card) &&
+      canRetainSkill(card, rule.skillId) &&
+      !skillSlotsFull({ skills: [...have] }),
+  );
 }
 
 /**
@@ -343,7 +367,7 @@ function ruleComplete(rule, state) {
  * Each fired record is `{ skillId, source: "awakened", game, season, evidence }`
  * — the evidence is what the player actually did, so the UI can name it.
  */
-export function recordGame(state, { evidence = {}, card = null } = {}) {
+export function recordGame(state, { evidence = {}, card = null, study = null } = {}) {
   const next = normalizeAwakeningState(state);
   const season = evidence.season ?? next.season;
   // A new season resets the form (like epiphany) but keeps what was learned.
@@ -366,7 +390,7 @@ export function recordGame(state, { evidence = {}, card = null } = {}) {
     // Completion: a rule that is not already awakened / ready / owned.
     for (const rule of AWAKENING_RULES) {
       if (awakenedIds.has(rule.skillId) || readyIds.has(rule.skillId) || owned.has(rule.skillId)) continue;
-      if (!ruleComplete(rule, next)) continue;
+      if (!ruleComplete(rule, next, study)) continue;
       next.ready.push({ skillId: rule.skillId, evidence: completionEvidence(rule, next) });
       readyIds.add(rule.skillId);
     }

@@ -56,7 +56,8 @@ const SPECIALTY_ATTRIBUTES = Object.freeze({
   thief: Object.freeze(["steal", "defense"]),
 });
 
-const WEEKLY = Object.freeze({ intensiveWeek: null, specialWeek: null, specialSkill: null });
+// studyWeek/studySkill/studyKind: Skills M3a (js/reborn/study.js) - one skill study a week, cleared at rollover like the others.
+const WEEKLY = Object.freeze({ intensiveWeek: null, specialWeek: null, specialSkill: null, studyWeek: null, studySkill: null, studyKind: null });
 const EMPTY = Object.freeze({ balance: 0, ...WEEKLY, history: [] });
 const intOrNull = (v) => (Number.isInteger(v) ? v : null);
 
@@ -68,6 +69,9 @@ export function fragmentLedger(reborn) {
     intensiveWeek: intOrNull(f?.intensiveWeek),
     specialWeek: intOrNull(f?.specialWeek),
     specialSkill: typeof f?.specialSkill === "string" ? f.specialSkill : null,
+    studyWeek: intOrNull(f?.studyWeek),
+    studySkill: typeof f?.studySkill === "string" ? f.studySkill : null,
+    studyKind: f?.studyKind === "practice" || f?.studyKind === "learn" ? f.studyKind : null,
     history: Array.isArray(f?.history) ? f.history : [],
   };
 }

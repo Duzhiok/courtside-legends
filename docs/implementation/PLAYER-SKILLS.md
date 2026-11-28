@@ -192,6 +192,39 @@ Each owned move shows `Lv.2 Proficient - 101 XP - 199 to Expert - +1% to make` (
 - XP comes only from real games. Training and mentors (M3 / M4) are not wired.
 - Level only affects offensive signature moves he owns; the autopilot's early-game spending (9.1) is unchanged.
 
-## 10. Next (owner order)
+## 10. Shipped: M3a - skill study on Player Reborn, and the level-up announcement (2026-11-28, Code)
+
+### 10.0 Why this is on the career fragments and not the offline Training Camp
+The audit found two different systems. The Training Camp (`trainingCamp.js`) is **My Team account cards**: sessions in `account.training`, growth in `account.cardMods[cardId]`, paid in **gold**. Loadout and proficiency (M1c / M2) live on the **Reborn run** (`reborn.player.loadout`), which has its own weekly training and its own **career fragments** (`fragments.js`). That file says in so many words that the ledger is Reborn-only because account gold buys cards, so gold reaching a Reborn player would let gold buy competitive power, and that fragments buy **no skill**. Owner decision (asked, not assumed): **do both, as two slices**: M3a here (Reborn, fragments), M3b next (the Camp, gold, My Team cards). Nothing converts between the two.
+
+### 10.1 Rules (`js/reborn/study.js`, pure; `js/reborn/skillSettle.js`)
+- **One study a week, 2 career fragments** (same price as a specialisation). Stored on the same fragments ledger (`studyWeek / studySkill / studyKind`), cleared at season rollover like the other weekly buys. Does not need a training focus.
+- **Practice** (a move he has): that week its proficiency XP is x1.5 (rounded; the per-game cap scales to 9). Only that move.
+- **Go for a new move** (one he could awaken: rating gate met, learnable, a free skill slot, not already waiting): that week its awakening rule needs **2 qualifying games instead of 3**. Everything else is unchanged: the key game, the rating gate, 8 minutes played, the 2-a-season cap. A study can only be bought for a move that could actually fire (`studyableRules` uses the same conditions as the firing loop).
+- Studying creates no evidence and grants no move. A study is judged by the week the game was **played** in: `report.study` is set when the game is played, and `settleSkills` reads it.
+- `settleSkills(reborn, report, cardFor)` is now the ONE place a finished game becomes skill progress (awakening evidence, loadout sync, usage + XP once per gameId, level-ups). It was an untestable closure inside the 736-line screen; the screen and fast-forward now both call it.
+
+### 10.2 The level-up announcement (the gap M2 left)
+A banner next to the awakening banner: `Proficiency up: Dream Shake Lv.1 -> Lv.2 Proficient, +1% to make` (zh / en), shown once for the game that earned it (two levels at once is one line). The post-game report also names the week's study.
+
+### 10.3 Pace
+A regular carries ~390 XP a season on one move (M2). A practice week is x1.5 on 1 of ~20 weeks of the season only if bought every week (2 fragments each), so it is a modest push, not a shortcut: Lv2 -> Lv3 stays more than 60 games away without it and ~40 with it. Fragments are scarce by design (earned only from standout games and rivalry wins). **Not measured**: how many fragments a real season earns versus how often a player would spend 2 on study; if study crowds out intensive training or the legacy jersey, that is a tuning question for real play.
+
+### 10.4 Verification
+- 10 focused tests (`tests/skillStudy.test.js`), 11 mutations all caught (study lowers the bar for every move / drops the key game / lowers it to one game / ignores the rating gate; the practice boost hits every move / a learn study also multiplies XP; cost not charged; never expires; survives season rollover; report forgets it; a level-up reported when nothing changed). Two checks of my own were written vacuous first (a garbled assertion and an `|| true`) and rewritten before running.
+- Real browser (`scripts/qa/reborn-study.mjs`, desktop 1440 + mobile 390, zh + en, REAL clicks): 97 XP + 5 fragments; a click buys the practice study (5 -> 3 fragments); one Auto game; **XP gained exactly round(min(6, 2 x uses + makes) x 1.5) of the engine's count** (uses 2, makes 0 -> +6); the level-up banner shows; the report names the study; a reload keeps XP and study and drops the one-time banner. The learn path: a click on a move he lacks buys it, that move's evidence goes /3 -> /2 marked as studying, another move still says /3, a reload keeps it. Real-viewport screenshots read.
+- Full suite 4497: 4495 first run; the 2 failures were old-save tests asserting the EXACT empty-ledger shape; the ledger gained three additive null fields, so their expectation was updated (same convention as `specialWeek` before it).
+
+### 10.5 Things found on the way (not fixed, see B161)
+- The new banner first reused `data-skill`, which the loadout rows already use: a `[data-skill=x]` lookup hit the banner first (my QA caught it). Renamed `data-levelup-skill`.
+- Two CSS fixes (loadout list indent, fragments headings glued to the buttons above) were both beaten by the arena theme's `#screen-reborn.arena :is(h3, h4)` / generic list rules: an ID selector wins over a class. I wrote the first version of each without checking; both were caught in a real-viewport screenshot.
+- English still shows Chinese punctuation in old strings: the awakening banner (`Awakened：...（Evidence：...）`) and the honours buttons (`Title「Reborn」`). The skill is `Fadeaway Killer` in the skill list and `Fadeaway` in the awakening progress.
+
+### 10.6 Limits
+- No progress bar yet. The level-up banner sits where the awakening banner does (above the loadout panel), not next to the report.
+- My Team cards still have no study, proficiency or loadout (M3b).
+- Learn studies only reach rolling-window awakening rules; the season-window clutch rule is not studiable (its evidence is too rare to ask for less).
+
+## 11. Next (owner order)
 M2 proficiency (five levels, per-game cap, idempotent, no big hit-rate gain, budget stays 2), M3 specialised training on the existing Offline Training Camp (stable learning progress + rare insight, existing coins, no new currency), then Career playing time (B160). Legendary mentor, 3D animation, defensive / playmaking active moves stay later.
 

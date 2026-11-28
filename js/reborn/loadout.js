@@ -70,9 +70,9 @@ export function unequipSkill(loadout, owned, id) {
 
 /**
  * Add one settled game's engine counts (`zones.sig`: { move: { u, m } }, random procs AND purposeful uses alike) to the ledger.
- * Once per `gameKey`; a report with no log changes nothing.
+ * Once per `gameKey`; a report with no log changes nothing. `boost` = `{ skillId, multiplier }`: a week of practice on one move (M3a).
  */
-export function recordUsage(loadout, gameKey, sig) {
+export function recordUsage(loadout, gameKey, sig, boost = null) {
   if (!gameKey || loadout.settled.includes(gameKey)) return loadout;
   const stats = { ...loadout.stats };
   for (const [id, s] of Object.entries(sig && typeof sig === "object" ? sig : {})) {
@@ -80,7 +80,7 @@ export function recordUsage(loadout, gameKey, sig) {
     const before = stats[id] || { u: 0, m: 0 };
     stats[id] = { u: before.u + s.u, m: before.m + Math.max(0, Math.min(s.m || 0, s.u)) };
   }
-  return { ...loadout, stats, xp: addGameXp(loadout.xp, sig), settled: [...loadout.settled, gameKey].slice(-SETTLED_KEEP) };
+  return { ...loadout, stats, xp: addGameXp(loadout.xp, sig, boost), settled: [...loadout.settled, gameKey].slice(-SETTLED_KEEP) };
 }
 
 /** What the engine has counted for one move, or null when it has never been used (unknown, not zero). */

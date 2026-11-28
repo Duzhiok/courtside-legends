@@ -79,3 +79,8 @@
 .reborn-loadout details { margin: 4px 0 6px; }
 .reborn-loadout summary { cursor: pointer; padding: 10px 0; min-height: 24px; } /* a thumb-sized target for "how it works" */
 .reborn-loadout details[open] > p { margin-top: 0; }
+/* Career fragments panel: section headings were glued to the buttons above them (most visible on a phone) */
+/* (the arena theme's `#screen-reborn.arena :is(h3, h4) { margin: 0 0 8px }` wins on specificity, so match it) */
+#screen-reborn.arena .reborn-fragments h4 { margin-top: 18px; }
+.reborn-fragments details { margin: 2px 0 8px; }
+.reborn-fragments summary { cursor: pointer; padding: 8px 0; min-height: 24px; }

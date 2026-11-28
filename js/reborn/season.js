@@ -30,6 +30,7 @@ import { AUTONOMY_START, buildDecisionContext, clampAutonomy, combineGrades, gra
 import { AUTO_MAX_REFUSALS, autoFires, signaturesLeft, signaturesOf } from "./signature.js";
 import { equippedOf, loadoutOf } from "./loadout.js";
 import { levelOf, levelsMap } from "./proficiency.js";
+import { activeStudy } from "./study.js";
 import { askTier, createDecisionGate, importanceOf, opportunityOf } from "./participation.js";
 import { DEFENSE_COOLDOWN, MIN_DEFENSE_STAKES, buildDefenseContext, defenseExecution, playGamblePossession } from "./defense.js";
 import { REL_START, acceptanceChance, playScreenPossession, playSpotPossession, recordTeammateEvidence, requestOpportunity, respondToRequest, roleInfluence, settleFeed, settleScreen, settleSpot, teamplayOf } from "./teamplay.js";
@@ -649,6 +650,7 @@ export async function playGame(
       growth: growthOut.entries,
       intensive: intensiveMultiplier(reborn, gameWeek) > 1,
       specialty: activeSpecialty(reborn, gameWeek),
+      study: activeStudy(reborn, gameWeek),
       fragments: { earned: fragments.earned, reasons: fragments.reasons, balance: fragments.ledger.balance },
       takeover: takeoverOutcome
         ? {
