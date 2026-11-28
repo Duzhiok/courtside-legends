@@ -62,3 +62,26 @@
 .mev-history-clock { color: #4f5e55; font-size: 0.78rem; font-variant-numeric: tabular-nums; }
 .mev-history-decision { margin-left: auto; color: #4f5e55; font-size: 0.8rem; }
 .mev-history-empty { color: #4f5e55; font-size: 0.85rem; }
+
+/* Critical-moment composer: a core and a plan as two chip rows, one summary line, one go button — compact so the whole card
+   stays inside the coach panel. Explicit ink everywhere (arena.css repaints bare text / buttons). */
+.mev-composer { display: grid; gap: 6px; margin-top: 8px; }
+.mev-axis { display: grid; gap: 3px; }
+.mev-axis-label { font-size: 0.74rem; font-weight: 700; letter-spacing: 0.02em; color: #3a4a40; }
+.mev-opts { display: flex; flex-wrap: wrap; gap: 5px; }
+.mev-opt { display: grid; gap: 0; min-height: 36px; padding: 4px 9px; border: 1px solid #aeb8aa; border-radius: 9px; background: #fff; color: #1c2a22; font: inherit; text-align: left; cursor: pointer; }
+.mev-opt b { font-size: 0.82rem; font-weight: 700; color: inherit; }
+.mev-opt small { font-size: 0.7rem; color: #44544a; }
+.mev-opt.on { background: #1f6f45; border-color: #1f6f45; color: #fff; }
+.mev-opt.on small { color: #e6f4ea; }
+.mev-opt:focus-visible, .mev-go:focus-visible { outline: 2px solid #8a6a10; outline-offset: 2px; }
+.mev-summary { margin: 0; font-size: 0.8rem; line-height: 1.35; color: #1c2a22; }
+.mev-summary span { color: #44544a; }
+.mev-note { margin: 0; font-size: 0.72rem; color: #44544a; }
+.mev-go { min-height: 40px; border: 0; border-radius: 10px; background: #1f6f45; color: #fff; font: inherit; font-weight: 800; cursor: pointer; }
+
+/* Touch targets: every chip and the go button reach 44px on phones / coarse pointers (WCAG 2.5.8 target size). */
+@media (max-width: 700px), (pointer: coarse) {
+  .mev-opt { min-height: 44px; }
+  .mev-go { min-height: 48px; }
+}

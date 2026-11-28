@@ -194,6 +194,7 @@ export class GameSim {
     this.focusPlay = null;
     /** Primary offensive option player id (persists until cleared). */
     this.offenseFocusId = null;
+    this.callLeadId = null; // a critical-moment call named this player to lead the possession: the late-game script must not retake it
     /** PA3: set by a player's request for ONE possession only (see step()); transient, never saved. */
     this.requestedBallHandlerId = null;
     /** Skills M1b: `{ playerId, id, fired }` fires one of the player's signature moves in ONE possession (default null = nothing changes). */
@@ -273,6 +274,7 @@ export class GameSim {
       momentum: this.momentum ? { ...this.momentum } : { side: null, points: 0, streak: 0 },
       focusPlay: this.focusPlay ? { ...this.focusPlay } : null,
       offenseFocusId: this.offenseFocusId || null,
+      callLeadId: this.callLeadId || null,
       autoOffense: !!this.autoOffense,
       autoDefense: !!this.autoDefense,
       autoRotation: !!this.autoRotation,
@@ -333,6 +335,7 @@ export class GameSim {
     sim.momentum = data.momentum || { side: null, points: 0, streak: 0 };
     sim.focusPlay = data.focusPlay || null;
     sim.offenseFocusId = data.offenseFocusId || null;
+    sim.callLeadId = data.callLeadId || null;
     // Legacy single-toggle saves (before offense/defense/rotation were split): carry the old
     // "on" forward as all three so an in-flight save doesn't silently lose its autopilot.
     if (data.autoOffense != null || data.autoDefense != null || data.autoRotation != null) {
@@ -367,7 +370,10 @@ export class GameSim {
     const t = opts.sideKey ? this.sideByKey(opts.sideKey) : this.you();
     const isYou = t === this.you();
     if (!playerId) {
-      if (isYou) this.offenseFocusId = null;
+      if (isYou) {
+        this.offenseFocusId = null;
+        this.callLeadId = null;
+      }
       if (t.gameplan) t.gameplan.offenseFocusId = null;
       this.emit("coach", this.S("取消指定持球人——球权按本能分配", "Ball-handler cleared — possessions run on instinct"));
       t.chem = teamChemistry(t.onCourt, { primaryId: null });
@@ -379,7 +385,10 @@ export class GameSim {
       this.emit("coach", this.S("持球人必须是当前场上球员", "The ball-handler must be on the court"));
       return false;
     }
-    if (isYou) this.offenseFocusId = p.id;
+    if (isYou) {
+      this.offenseFocusId = p.id;
+      this.callLeadId = opts.call ? p.id : null; // only a critical call leads; any other pick is the coach's own
+    }
     if (!t.gameplan) t.gameplan = {};
     t.gameplan.offenseFocusId = p.id;
     ensurePlayerOrders([p]);
@@ -394,6 +403,62 @@ export class GameSim {
     t.chem = teamChemistry(t.onCourt, { primaryId: p.id });
     t.fit = lineupFit(t.onCourt, t.coach, t.tactic, { primaryId: p.id });
     return true;
+  }
+
+  /**
+   * Everything a ONE-POSSESSION coach override (a critical-moment call) can change, as plain JSON: who starts the offense, the
+   * on-court players' action / usage orders, the possession focus and the defense plan. Pure read, no event.
+   */
+  coachSnapshot() {
+    const t = this.you();
+    // Pure read: ensurePlayerOrders() would re-derive the recommended orders and overwrite what a call just set.
+    return {
+      offenseFocusId: this.offenseFocusId ?? null,
+      gpFocusId: t.gameplan?.offenseFocusId ?? null,
+      orders: Object.fromEntries(t.onCourt.filter((p) => p.orders).map((p) => [p.id, { action: p.orders.action, usage: p.orders.usage }])),
+      focusPlay: this.focusPlay ? { ...this.focusPlay } : null,
+      defensePlan: JSON.parse(JSON.stringify(this.defensePlan || { scheme: null, targetId: null, defenderId: null })),
+    };
+  }
+
+  /**
+   * Take a one-possession override back out: put `before` back, per part (`offense` | `focusPlay` | `defense`), but ONLY where the
+   * live value is still what the override set (`after`). If the coach has since changed that part on purpose, it stays theirs.
+   * Substitutions are never touched. Returns true if anything was restored.
+   */
+  restoreCoachState(before, after, parts) {
+    this.callLeadId = null; // the possession is over, whatever else happens below
+    if (!before || !after || !Array.isArray(parts)) return false;
+    const t = this.you();
+    const plan = this.defensePlan || {};
+    const same = (a, b) => a?.scheme === b?.scheme && a?.targetId === b?.targetId && a?.defenderId === b?.defenderId;
+    let restored = false;
+    if (parts.includes("offense") && (this.offenseFocusId ?? null) === after.offenseFocusId) {
+      this.offenseFocusId = before.offenseFocusId;
+      if (t.gameplan) t.gameplan.offenseFocusId = before.gpFocusId;
+      for (const [id, now] of Object.entries(after.orders || {})) {
+        const p = t.roster.find((x) => x.id === id);
+        const was = before.orders?.[id];
+        if (p?.orders && was && p.orders.action === now.action && p.orders.usage === now.usage) {
+          p.orders.action = was.action;
+          p.orders.usage = was.usage;
+        }
+      }
+      restored = true;
+    }
+    if (parts.includes("focusPlay") && (this.focusPlay?.id ?? null) === (after.focusPlay?.id ?? null)) {
+      this.focusPlay = before.focusPlay ? { ...before.focusPlay } : null;
+      restored = true;
+    }
+    if (parts.includes("defense") && same(plan, after.defensePlan)) {
+      this.defensePlan = JSON.parse(JSON.stringify(before.defensePlan));
+      restored = true;
+    }
+    if (restored) {
+      this.refreshMeters();
+      this.emit("coach", this.S("关键回合结束，恢复原有战术", "Critical moment over — back to your system"));
+    }
+    return restored;
   }
 
   /** Update one player's coach orders (usage / attack / action / hunt / def). */
@@ -800,9 +865,14 @@ export class GameSim {
     // rewriting off.temp.lateChase every tick; only "who shoots / three or not" is overridden here.
     const script = off.temp?.lateChase || null;
     const pick = off.temp?.clutchPick || null;
+    // A critical call that only NAMES the lead (iso / pnr / read / slow) beats the script on who leads and on the forced three-hunt,
+    // but forces nothing: the script's pace stays, the shot is still the sim's.
+    const calledLead = !pick && off === this.you() && !!this.callLeadId;
     const chase = pick
       ? { ...(script || { paceBoost: false, deficit: 0 }), shooterId: pick.shooterId, needThree: pick.needThree }
-      : script;
+      : calledLead && script
+        ? { ...script, shooterId: null, needThree: false }
+        : script;
     const forced = !!(pick || chase?.needThree);
     let focus = off === this.you() ? this.focusPlay : null;
     if (pick && !pick.needThree && focus?.id === "pace_three") focus = null; // "attack": no three-hunt focus
@@ -3485,13 +3555,14 @@ function applyLateGameScripts(sim, off, def) {
     const needThree = !!offInfo.needThree;
     off.temp.lateChase = {
       needThree,
-      shooterId: shooter?.id || null,
+      // a critical call that named the lead keeps him as the lead: the script then names nobody (pace and clock stay)
+      shooterId: off === sim.you() && sim.callLeadId ? null : shooter?.id || null,
       paceBoost: true,
       paceMult: chasePaceMult(offInfo.deficit, sim.clock || 0, runningFit(off.onCourt)),
       deficit: offInfo.deficit,
     };
-    // 同步到你方 UI：焦点战术 + 持球人
-    if (off === sim.you() && shooter) {
+    // 同步到你方 UI：焦点战术 + 持球人（玩家在关键时刻点名的主导球员优先，脚本不改写）
+    if (off === sim.you() && shooter && !sim.callLeadId) {
       if (needThree) {
         sim.focusPlay = { id: "pace_three", label: sim.S("终场抢攻三分", "Late-Game Three Hunt"), ttl: 10 };
       }

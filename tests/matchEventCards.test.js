@@ -131,3 +131,15 @@ test("user strings are escaped in every surface", () => {
     assert.match(html, /&lt;script&gt;/);
   }
 });
+
+test("English cards show the default team names in English (Play Now's 主场群星 / 客场挑战者), user-named teams pass through", () => {
+  const ev = { ...takeover, score: { home: 98, away: 101, homeName: "主场群星", awayName: "客场挑战者" } };
+  const cjk = (h) => h.replace(/<[^>]*>/g, "").match(/[\u4e00-\u9fff]+/g) || [];
+  for (const [name, html] of [["card", matchEventCardHtml(ev, "en")], ["sheet", matchEventSheetHtml(ev, "en")]]) {
+    assert.deepEqual(cjk(html), [], `${name}: no Chinese left in English`);
+  }
+  assert.match(matchEventSheetHtml(ev, "en"), /Home All-Stars/);
+  assert.match(matchEventCardHtml(ev, "en"), /Away Challengers/);
+  assert.match(matchEventCardHtml({ ...ev, score: { ...ev.score, homeName: "Zoro's Crew" } }, "en"), /Zoro&#39;s Crew|Zoro's Crew/, "a team the player named is left alone");
+  assert.match(matchEventCardHtml(ev, "zh"), /主场群星/, "Chinese is unchanged");
+});

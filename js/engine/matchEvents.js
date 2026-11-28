@@ -60,6 +60,8 @@ export const MATCH_EVENT_BOUNDARIES = Object.freeze(["POSSESSION_START", "PERIOD
 const FAMILY_ORDER = [...CRITICAL_FAMILIES, "foulTrouble", "weakness", "takeover"];
 const FAMILIES = new Set(FAMILY_ORDER);
 const EFFECT_KINDS = new Set(["setOffenseFocus", "setFocusPlay", "substitute", "submitDecision", "setDefenseScheme"]);
+const OVERRIDE_PARTS = new Set(["offense", "focusPlay", "defense"]);
+const PART_OF_KIND = { setOffenseFocus: "offense", setFocusPlay: "focusPlay", setDefenseScheme: "defense" };
 const isCritical = (id) => CRITICAL_FAMILIES.some((f) => String(id).startsWith(`${f}:`));
 
 const pair = (zh, en) => ({ zh, en });
@@ -75,6 +77,7 @@ export function createMatchEventState({ seed = "0" } = {}) {
     fired: [],
     history: [],
     pending: null,
+    override: null,
   };
 }
 
@@ -125,6 +128,12 @@ export function restoreMatchEventState(raw, { seed = "0" } = {}) {
         .slice(-MATCH_EVENT_TUNING.historyCap)
         .map(clone)
     : [];
+  // A critical-moment override still waiting to be taken back (reload between the call and the end of the possession).
+  const o = raw.override;
+  if (o && typeof o === "object" && o.before && typeof o.before === "object" && o.after && typeof o.after === "object"
+      && Array.isArray(o.parts) && o.parts.every((x) => OVERRIDE_PARTS.has(x))) {
+    fresh.override = clone({ before: o.before, after: o.after, parts: o.parts });
+  }
   if (validPending(raw.pending)) {
     const pending = clone(raw.pending);
     const effects = {};
@@ -333,6 +342,10 @@ export function buildMatchEvent(candidate, snap, tuning = MATCH_EVENT_TUNING, ct
     choices: built.choices,
     defaultChoiceId: usable ? usable.id : fallback,
     effects: built.effects,
+    ...(built.composer ? { composer: built.composer } : {}),
+    // Was the ball dead when this came up (a basket was just scored)? A live ball (steal, rebound, turnover) must not turn
+    // into a free substitution window just because the game stopped to ask.
+    ...(candidate.critical ? { deadBall: !!ctx?.deadBall } : {}),
   };
 }
 
@@ -396,6 +409,20 @@ function youAgainst(snap) {
   return { for: snap?.score?.[mine] || 0, against: snap?.score?.[other] || 0 };
 }
 
+/** A composer decision (`plan@player`) is a choice too, but only one the engine generated (its effects exist), never free text. */
+function pickChoice(pending, choiceId) {
+  const plain = pending.choices.find((c) => c.id === choiceId && !c.disabled);
+  if (plain) return plain;
+  const composer = pending.composer;
+  if (composer && typeof choiceId === "string" && Object.hasOwn(pending.effects || {}, choiceId)) {
+    const [planId, coreId] = choiceId.split("@");
+    const plan = composer.plans?.find((x) => x.id === planId);
+    const core = composer.cores?.find((x) => x.id === coreId);
+    if (plan && core) return { id: choiceId, label: pair(`${core.name} · ${plan.label.zh}`, `${core.name} · ${plan.label.en}`) };
+  }
+  return pending.choices.find((c) => c.id === pending.defaultChoiceId) || pending.choices[0];
+}
+
 /**
  * Resolve the pending decision. A disabled or unknown choice falls back to the default.
  * Returns { state, effects, entry }; the caller runs `applyMatchEffect(sim, effects)` and should
@@ -404,9 +431,7 @@ function youAgainst(snap) {
 export function decideMatchEvent(state, choiceId, { auto = false, snapshot = null } = {}) {
   const pending = state?.pending;
   if (!pending) return { state, effects: [], entry: null };
-  const chosen = pending.choices.find((c) => c.id === choiceId && !c.disabled)
-    || pending.choices.find((c) => c.id === pending.defaultChoiceId)
-    || pending.choices[0];
+  const chosen = pickChoice(pending, choiceId);
   const effects = (pending.effects?.[chosen.id] || []).filter(validEffect);
   const entry = {
     id: pending.id,
@@ -431,7 +456,7 @@ export function applyMatchEffect(sim, effects) {
   if (!sim || !Array.isArray(effects)) return false;
   let ok = true;
   for (const e of effects) {
-    if (e.kind === "setOffenseFocus") ok = sim.setOffenseFocus(e.playerId) !== false && ok;
+    if (e.kind === "setOffenseFocus") ok = sim.setOffenseFocus(e.playerId, { ...(e.action ? { action: e.action } : {}), ...(e.call ? { call: true } : {}) }) !== false && ok;
     else if (e.kind === "setFocusPlay") ok = sim.setFocusPlay(e.focusId) !== false && ok;
     else if (e.kind === "substitute") ok = sim.substitute(e.outId, e.inId) !== false && ok;
     else if (e.kind === "submitDecision") {
@@ -441,6 +466,23 @@ export function applyMatchEffect(sim, effects) {
     else ok = false;
   }
   return ok;
+}
+
+/**
+ * Which parts of the coach's setup a critical-moment call overrides (never substitutions, which stay for good). Only critical
+ * calls are one-possession overrides; the older takeover / weakness events keep their lasting effect.
+ */
+export function overrideParts(entryId, effects) {
+  if (!isCritical(entryId) || !Array.isArray(effects)) return [];
+  return [...new Set(effects.map((e) => PART_OF_KIND[e.kind]).filter(Boolean))];
+}
+
+/** The possession is over (next boundary, period end, match end, quick sim): give the coach's own setup back. */
+export function endOverride(state, sim) {
+  if (!state?.override) return state;
+  const { before, after, parts } = state.override;
+  sim?.restoreCoachState?.(before, after, parts); // cleared below either way: a restore is never retried
+  return { ...state, override: null };
 }
 
 export function markApplied(state, eventId, applied) {

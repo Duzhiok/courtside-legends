@@ -31,7 +31,8 @@
  * when an event fires.
  */
 import { esc } from "../core/html.js";
-import { TL } from "../i18n.js";
+import { TL, teamNameL } from "../i18n.js";
+import { composeChoiceId } from "../engine/criticalMoments.js";
 
 export const MATCH_EVENT_FAMILIES = ["takeover", "weakness", "foulTrouble", "clutchOffense", "clutchDefense"];
 const MATCH_EVENT_SEVERITIES = ["info", "decision"];
@@ -72,8 +73,8 @@ function contextLine(event, lang) {
   const parts = [];
   if (event.clock) parts.push(esc(event.clock));
   if (event.score) {
-    const home = esc(event.score.homeName || TL(lang, "主队", "Home"));
-    const away = esc(event.score.awayName || TL(lang, "客队", "Away"));
+    const home = esc(teamNameL(event.score.homeName, lang) || TL(lang, "主队", "Home"));
+    const away = esc(teamNameL(event.score.awayName, lang) || TL(lang, "客队", "Away"));
     parts.push(`${home} ${event.score.home}–${event.score.away} ${away}`);
   }
   if (event.player?.name) {
@@ -99,11 +100,33 @@ function choicesHtml(event, lang) {
   }).join("")}</div>`;
 }
 
+/** Critical moments: name a core and a plan (two radio groups), then run it. Compact chips so the whole card fits the coach panel. */
+function composerHtml(event, lang) {
+  const c = event.composer;
+  const cores = c.cores.map((p) => {
+    const on = p.id === c.defaultCore;
+    return `<button type="button" role="radio" aria-checked="${on}" class="mev-opt${on ? " on" : ""}" data-axis="core" data-val="${esc(p.id)}"><b>${esc(p.name)}</b><small>${esc([p.pos, pick(p.tag, lang)].filter(Boolean).join(" · "))}</small></button>`;
+  }).join("");
+  const plans = c.plans.map((p) => {
+    const on = p.id === c.defaultPlan;
+    return `<button type="button" role="radio" aria-checked="${on}" class="mev-opt mev-plan${on ? " on" : ""}" data-axis="plan" data-val="${esc(p.id)}" data-hint="${esc(pick(p.hint, lang))}" data-label="${esc(pick(p.label, lang))}"><b>${esc(pick(p.label, lang))}</b></button>`;
+  }).join("");
+  const plan0 = c.plans.find((p) => p.id === c.defaultPlan) || c.plans[0];
+  const core0 = c.cores.find((p) => p.id === c.defaultCore) || c.cores[0];
+  return `<div class="mev-composer" data-composer>
+    <div class="mev-axis"><span class="mev-axis-label" id="mev-core-l">${esc(pick(c.coreLabel, lang))}</span><div class="mev-opts" role="radiogroup" aria-labelledby="mev-core-l">${cores}</div></div>
+    <div class="mev-axis"><span class="mev-axis-label" id="mev-plan-l">${esc(pick(c.planLabel, lang))}</span><div class="mev-opts" role="radiogroup" aria-labelledby="mev-plan-l">${plans}</div></div>
+    <p class="mev-summary" data-summary aria-live="polite"><b>${esc(core0.name)} · ${esc(pick(plan0.label, lang))}</b> <span>${esc(pick(plan0.hint, lang))}</span></p>
+    <p class="mev-note">${esc(pick(c.note, lang))}</p>
+    <button type="button" class="mev-go" data-go>${esc(pick(c.goLabel, lang))}</button>
+  </div>`;
+}
+
 function bodyHtml(event, lang) {
   const ctx = contextLine(event, lang);
   return `<p class="mev-body">${esc(pick(event.body, lang))}</p>
     ${ctx ? `<p class="mev-ctx">${ctx}</p>` : ""}
-    ${choicesHtml(event, lang)}`;
+    ${event.composer ? composerHtml(event, lang) : choicesHtml(event, lang)}`;
 }
 
 /** Ordinary event: a small court-side notification. No choices, never covers the court. */
@@ -134,7 +157,7 @@ export function matchEventCardHtml(event, lang = "zh") {
 export function matchEventSheetHtml(event, lang = "zh") {
   if (!validateMatchEvent(event).ok) return "";
   const score = event.score
-    ? `<div class="mev-sheet-score"><span>${esc(event.score.homeName || TL(lang, "主队", "Home"))} <b>${event.score.home}</b></span><span class="mev-sheet-clock">${esc(event.clock || "")}</span><span><b>${event.score.away}</b> ${esc(event.score.awayName || TL(lang, "客队", "Away"))}</span></div>`
+    ? `<div class="mev-sheet-score"><span>${esc(teamNameL(event.score.homeName, lang) || TL(lang, "主队", "Home"))} <b>${event.score.home}</b></span><span class="mev-sheet-clock">${esc(event.clock || "")}</span><span><b>${event.score.away}</b> ${esc(teamNameL(event.score.awayName, lang) || TL(lang, "客队", "Away"))}</span></div>`
     : "";
   return `<div class="mev-sheet mev-fam-${esc(event.family)}" data-event-id="${esc(event.id)}" role="dialog" aria-label="${esc(pick(event.title, lang))}">
     <div class="mev-sheet-handle" aria-hidden="true"></div>
@@ -203,6 +226,27 @@ export function createMatchEventController({ onDecide, onDismiss, getLang = () =
         if (typeof onDecide === "function") onDecide(btn.dataset.choice, event);
       }),
     );
+    const composer = box.querySelector("[data-composer]");
+    if (composer) {
+      const picked = { core: event.composer.defaultCore, plan: event.composer.defaultPlan };
+      const summary = composer.querySelector("[data-summary]");
+      composer.querySelectorAll(".mev-opt").forEach((btn) =>
+        btn.addEventListener("click", () => {
+          picked[btn.dataset.axis] = btn.dataset.val;
+          composer.querySelectorAll(`.mev-opt[data-axis="${btn.dataset.axis}"]`).forEach((o) => {
+            const on = o === btn;
+            o.classList.toggle("on", on);
+            o.setAttribute("aria-checked", String(on));
+          });
+          const plan = composer.querySelector(`.mev-plan[data-val="${picked.plan}"]`);
+          const core = composer.querySelector(`.mev-opt[data-axis="core"][data-val="${picked.core}"] b`);
+          if (summary && plan) summary.innerHTML = `<b>${esc(core?.textContent || "")} · ${esc(plan.dataset.label)}</b> <span>${esc(plan.dataset.hint)}</span>`;
+        }),
+      );
+      composer.querySelector("[data-go]")?.addEventListener("click", () => {
+        if (typeof onDecide === "function") onDecide(composeChoiceId(picked.plan, picked.core), event);
+      });
+    }
     box.querySelectorAll('[data-act="mev-dismiss"]').forEach((btn) =>
       btn.addEventListener("click", () => {
         clear();

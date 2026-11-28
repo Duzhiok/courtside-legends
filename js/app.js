@@ -7882,6 +7882,10 @@ function tryLiveSub(outId, inId) {
     pushFeed("coach", L("活球中不能换人——请先叫暂停或等到节间", "Can't sub live — call a timeout or wait for the break"));
     return false;
   }
+  if (state.matchEvents?.subsLocked?.()) {
+    pushFeed("coach", L("关键时刻在活球上弹出——这不是死球，不能换人", "The critical moment came up on a live ball — no substitutions"));
+    return false;
+  }
   if (!outId || !inId || outId === inId) return false;
   const ok = state.sim.substitute(outId, inId);
   if (!ok) {
@@ -8435,8 +8439,9 @@ function syncPauseUI(snap) {
   }
   if (liveHint) liveHint.hidden = !!paused;
   if (panel) {
-    panel.classList.toggle("locked", !paused);
-    panel.classList.toggle("open-window", !!paused);
+    const liveBallAsk = !!state.matchEvents?.subsLocked?.();
+    panel.classList.toggle("locked", !paused || liveBallAsk);
+    panel.classList.toggle("open-window", !!paused && !liveBallAsk);
   }
   const liveSkills = $("#live-skill-panel");
   if (liveSkills) {
