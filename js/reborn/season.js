@@ -27,7 +27,7 @@ import { seededStream, hashSeed } from "../core/seededRandom.js";
 import { isWeekBoundary, GAMES_PER_WEEK } from "../career/calendar.js";
 import { roleForTrust, updateTrust, ROLE_MINUTES, TRUST_START } from "./trust.js";
 import { absentRows, openingEnded, scheduleLengthFor, vacancyFor } from "./availability.js";
-import { createDecidedTracker } from "./decided.js";
+import { createDecidedTracker, isDecided, weighDecided } from "./decided.js";
 import { AUTONOMY_START, buildDecisionContext, clampAutonomy, combineGrades, gradeTakeover, signatureOption, teamCoach } from "./agency.js";
 import { AUTO_MAX_REFUSALS, autoFires, signaturesLeft, signaturesOf } from "./signature.js";
 import { equippedOf, loadoutOf } from "./loadout.js";
@@ -320,6 +320,7 @@ export async function driveGame(sim, playerId, { onTakeover = null, window = DEF
     if (mayAsk && !takeover && onTakeover && takeoverEligible(sim, playerId, window)) {
       const context = agency ? { ...buildDecisionContext(sim, playerId, { ...agency, signatureLeft: signaturesLeft(sim) }), tier: askTier({ critical: true }) } : null;
       takeover = await attemptTakeover(sim, playerId, onTakeover, window, context);
+      if (takeover && isDecided(sim)) takeover.decided = true; // (a clutch ask needs a margin of 5, so this is only ever a guard)
       // B134 ①: the call costs the timeout he spent drawing it up — but only when the player actually makes a choice
       // and it is accepted. Dismissing the dialog (Esc / backdrop) or letting an L1 bubble time out unanswered costs
       // nothing: the play was never run.
@@ -338,6 +339,7 @@ export async function driveGame(sim, playerId, { onTakeover = null, window = DEF
       if (context && gate.ask({ onCourt, importance, critical, conflict: !!context.coachInstruction, opportunity })) {
         const asked = await attemptTakeover(sim, playerId, onTakeover, window, context, true);
         if (asked) {
+          if (isDecided(sim)) asked.decided = true; // asked once the game was decided: it counts for half
           // B134 ①, same rule as the classic ask above: a dismissed ask costs no timeout.
           if (critical && asked.accepted && context.coachInstruction) sim.timeouts[sim.youSide] = Math.max(0, sim.timeouts[sim.youSide] - 1);
           playChoice(sim, asked, playerId, agency);
@@ -355,6 +357,7 @@ export async function driveGame(sim, playerId, { onTakeover = null, window = DEF
         defenseCooldown = DEFENSE_COOLDOWN;
         const asked = await attemptTakeover(sim, playerId, onTakeover, window, context, true);
         if (asked) {
+          if (isDecided(sim)) asked.decided = true;
           playChoice(sim, asked, playerId, agency);
           extras.push(asked);
         }
@@ -514,7 +517,10 @@ export async function playGame(
   const trustBefore = reborn.player.coachTrust;
   const outcomeOf = (t) => (t?.accepted ? sim.clutchLog.find((o) => o.attemptId === t.attemptId) || null : null);
   const takeoverOutcome = outcomeOf(takeover);
-  const agency = combineGrades([gradeTakeover(takeover, takeoverOutcome), ...extras.map((t) => gradeTakeover(t, outcomeOf(t)))]);
+  // A decision asked once the game was decided is worth half (B160 C2, weighDecided).
+  const graded = combineGrades([weighDecided(gradeTakeover(takeover, takeoverOutcome), takeover), ...extras.map((t) => weighDecided(gradeTakeover(t, outcomeOf(t)), t))]);
+  const decidedCount = [takeover, ...extras].filter((t) => t?.decided && gradeTakeover(t, outcomeOf(t))).length;
+  const agency = graded && decidedCount ? { ...graded, decidedCount } : graded;
   // Training pays trust once a week, on the week's last game — never once
   // per game, or a bench player could train his way to starter without
   // ever playing.

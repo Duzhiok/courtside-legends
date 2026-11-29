@@ -101,6 +101,10 @@ import { clamp } from "../core/seededRandom.js";
 import { tallyShot, tallySignature } from "./shotLog.js";
 import { compatibleFirst, nearestToSlot, positionGap, reseatLineup } from "./lineupSlots.js";
 
+/** Garbage time: a gap of 20 in the 4th quarter or later; for Reborn's games (the opt-in) it ends once the gap is back to 14 or less. */
+export const GARBAGE_MARGIN = 20;
+export const GARBAGE_EXIT_MARGIN = 14;
+
 const QUARTER_SEC = 12 * 60;
 
 // "自动轮换" rotation autopilot: pure fatigue management, no tactical opinions.
@@ -1840,8 +1844,17 @@ export class GameSim {
   isGarbageTime(team) {
     // `garbageTimeQuiet`: one caller (Reborn's own games) opts a quiet sim in; every other quiet sim keeps its old rotation.
     if (!team || (this._quiet && !this.garbageTimeQuiet) || this.quarter < 4) return false;
-    const oppSide = team.side === "home" ? "away" : "home";
-    return (this.score?.[team.side] || 0) - (this.score?.[oppSide] || 0) >= 20;
+    if (!this.garbageTimeQuiet) {
+      // A live game: only the LEADING side's starters sit, exactly as it always was.
+      const oppSide = team.side === "home" ? "away" : "home";
+      return (this.score?.[team.side] || 0) - (this.score?.[oppSide] || 0) >= GARBAGE_MARGIN;
+    }
+    // Reborn's own games (the opt-in): a decided game is decided for BOTH benches, so the trailing side clears its starters too, and
+    // it is a STATE with a way out: on at a 20-point gap, off only once the gap is back to 14 or less (not flapping around 20), at
+    // which point the rested starters come back through the ordinary paths below (they refuse only while this holds).
+    const gap = Math.abs((this.score?.home || 0) - (this.score?.away || 0));
+    this._decidedOn = gap >= GARBAGE_MARGIN || (this._decidedOn === true && gap > GARBAGE_EXIT_MARGIN);
+    return this._decidedOn;
   }
 
   /**

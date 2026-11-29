@@ -7,7 +7,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { DECIDED_MARGIN, MIN_DECIDED_SHOWN, createDecidedTracker, describeDecided, isDecided } from "../js/reborn/decided.js";
+import { DECIDED_MARGIN, MIN_DECIDED_SHOWN, createDecidedTracker, describeDecided, isDecided, weighDecided } from "../js/reborn/decided.js";
+import { describeAgencyFeedback } from "../js/ui/reborn/agencyView.js";
 import { DECIDED_WEIGHT, MIN_JUDGED_MINUTES, describeTrustChange, expectedGameScore, updateTrust } from "../js/reborn/trust.js";
 import { createAwakeningState, evidenceFromReport, progressFor, recordGame } from "../js/career/player/signatureAwakening.js";
 import { gameScore } from "../js/engine/matchExplain.js";
@@ -160,8 +161,9 @@ test("9. the engine's garbage time is opt-in for a quiet sim, and nothing else a
   const base = { quarter: 4, score: { home: 100, away: 70 } };
   assert.equal(f.call({ ...base, _quiet: true }, { side: "home" }), false, "a quiet sim (every league game) keeps its old rotation");
   assert.equal(f.call({ ...base, _quiet: true, garbageTimeQuiet: true }, { side: "home" }), true, "opted in: the leading team's starters sit");
-  assert.equal(f.call({ ...base, _quiet: true, garbageTimeQuiet: true }, { side: "away" }), false, "the trailing team is not the one it benches");
+  assert.equal(f.call({ ...base, _quiet: true, garbageTimeQuiet: true }, { side: "away" }), true, "and the trailing team's too: a decided game is decided for both benches");
   assert.equal(f.call({ ...base, _quiet: false }, { side: "home" }), true, "a live game is unchanged");
+  assert.equal(f.call({ ...base, _quiet: false }, { side: "away" }), false, "and a live game still benches only the leader");
   assert.equal(f.call({ quarter: 3, score: { home: 100, away: 70 }, _quiet: true, garbageTimeQuiet: true }, { side: "home" }), false, "not before the 4th");
 });
 
@@ -222,4 +224,27 @@ test("11. real Reborn games: the decided part is a part of his line (never more 
   const plain = on.find((r) => !r.decided);
   assert.ok(plain && !("decided" in plain));
   assert.ok(!("key" in evidenceFromReport(plain)));
+});
+
+test("12. a decision asked once the game was decided is worth half in trust AND autonomy, and nothing else about it changes", () => {
+  const grade = { decisionId: "d1", verdict: "free_good", trustDelta: 3, autonomyDelta: -2, followed: false };
+  const before = JSON.stringify(grade);
+  const halved = weighDecided(grade, { decided: true });
+  assert.equal(halved.trustDelta, 3 * DECIDED_WEIGHT);
+  assert.equal(halved.autonomyDelta, -2 * DECIDED_WEIGHT, "a loss of autonomy is halved as well: both ways");
+  assert.deepEqual({ ...halved, trustDelta: 0, autonomyDelta: 0 }, { ...grade, trustDelta: 0, autonomyDelta: 0 }, "the verdict and the rest are untouched");
+  assert.equal(JSON.stringify(grade), before, "the input is not mutated");
+  assert.equal(weighDecided(grade, { decided: false }), grade, "an ordinary decision is exactly as graded");
+  assert.equal(weighDecided(grade, {}), grade);
+  assert.equal(weighDecided(null, { decided: true }), null, "no grade stays no grade");
+});
+
+test("13. the coach's line says how many decisions counted half, and the trust line no longer calls every decision 'the clutch'", () => {
+  const base = { verdict: "free_good", decisions: 3, trustApplied: 2, autonomyBefore: 10, autonomyAfter: 11 };
+  assert.match(describeAgencyFeedback({ ...base, decidedCount: 2 }, "zh"), /本场 3 个决定 · 其中 2 个在垃圾时间，只算一半 · 信任/);
+  assert.match(describeAgencyFeedback({ ...base, decidedCount: 2 }, "en"), /3 decisions · 2 in garbage time, counted half · trust/);
+  assert.ok(!/垃圾时间/.test(describeAgencyFeedback(base, "zh")), "no decided decisions: nothing said");
+  assert.ok(!/[\u4e00-\u9fff\uff0c\uff1a\uff08\uff09\u3001]/.test(describeAgencyFeedback({ ...base, decidedCount: 2 }, "en")), "English is English");
+  const part = describeTrustChange({ trust: 40, delta: 2, role: "bench", parts: [{ kind: "agency", delta: 2 }] }, "en");
+  assert.ok(!/clutch/i.test(part) && /Your reads on court \+2/.test(part), part);
 });

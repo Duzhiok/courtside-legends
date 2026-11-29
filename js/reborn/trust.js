@@ -134,7 +134,7 @@ export function describeTrustChange(change, lang = "zh") {
     } else if (part.kind === "training") {
       bits.push(zh ? `完成本周训练 +${part.delta}` : `Weekly training done +${part.delta}`);
     } else if (part.kind === "agency") {
-      bits.push(`${zh ? "关键回合的判断" : "Your read in the clutch"} ${part.delta >= 0 ? "+" : ""}${part.delta}`);
+      bits.push(`${zh ? "你在场上的判断" : "Your reads on court"} ${part.delta >= 0 ? "+" : ""}${part.delta}`);
     } else if (part.kind === "takeover") {
       bits.push(
         zh

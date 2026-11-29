@@ -199,3 +199,59 @@ test("cpuAutoSub never brings a rested starter back during garbage time", () => 
   sim2.cpuAutoSub(away2);
   assert.ok(away2.onCourt.some((p) => p.id === starter2.id), "control: rested starter should return when not garbage time");
 });
+
+// B160 C2: Reborn's own games opt a quiet sim in. There a decided game is decided for BOTH benches, and it is a state with a way out.
+test("Reborn opt-in: the trailing side clears its starters too", () => {
+  const sim = makeSim(85, 110); // home trails by 25
+  sim._quiet = true;
+  sim.garbageTimeQuiet = true;
+  const home = sim.home;
+  const starterIds = [...home.starterIds];
+  home.bench.forEach((p, i) => setMin(p, [20, 5, 12, 8, 15, 3][i]));
+  sim.garbageTimeSubs(home);
+  assert.ok(home.onCourt.every((p) => !starterIds.includes(p.id)), "the losing team's starters sit as well");
+  const away = sim.away;
+  const awayStarters = [...away.starterIds];
+  sim.garbageTimeSubs(away);
+  assert.ok(away.onCourt.filter((p) => awayStarters.includes(p.id)).length < 5, "and the winning team's (as many as it has bench bodies for: this fixture has three)");
+});
+
+test("Reborn opt-in: on at a 20 gap, off only at 14 or less (no flapping around 20), and not before the 4th", () => {
+  const sim = makeSim(100, 80);
+  sim._quiet = true;
+  sim.garbageTimeQuiet = true;
+  const at = (home, away) => { sim.score = { home, away }; return sim.isGarbageTime(sim.home); };
+  assert.equal(at(100, 81), false, "19 is not enough to start");
+  assert.equal(at(100, 80), true, "20 starts it");
+  assert.equal(at(100, 83), true, "17: still on, a small run does not end it");
+  assert.equal(at(100, 85), true, "15: still on");
+  assert.equal(at(100, 86), false, "14: back to 14 or less, the game is competitive again");
+  assert.equal(at(100, 83), false, "17 again: it does not switch back on below 20");
+  assert.equal(at(100, 79), true, "21: a new episode");
+  assert.equal(at(80, 100), true, "the gap is the same the other way");
+  sim.quarter = 3;
+  sim._decidedOn = false;
+  assert.equal(at(100, 70), false, "never before the 4th");
+});
+
+test("Reborn opt-in: when the gap closes the rested starters come back, and the trailing side's too", () => {
+  const sim = makeSim(110, 85);
+  sim._quiet = true;
+  sim.garbageTimeQuiet = true;
+  const home = sim.home;
+  const starterIds = [...home.starterIds];
+  home.bench.forEach((p, i) => setMin(p, [20, 5, 12, 8, 15, 3][i]));
+  sim.garbageTimeSubs(home);
+  assert.ok(home.onCourt.every((p) => !starterIds.includes(p.id)), "the starters sat");
+  for (const p of home.bench) if (starterIds.includes(p.id)) p.fatigue = 0;
+  for (const p of home.onCourt) p.fatigue = 30;
+  sim.autoSubsByFatigue();
+  assert.ok(!home.onCourt.some((p) => starterIds.includes(p.id)), "still decided: nobody comes back");
+  sim.score = { home: 100, away: 90 }; // a 10-point game again
+  sim.garbageTimeSubs(home);
+  sim.autoSubsByFatigue();
+  assert.ok(home.onCourt.some((p) => starterIds.includes(p.id)), "competitive again: a rested starter is back");
+  sim.score = { home: 110, away: 85 }; // and it can be decided again later
+  sim.garbageTimeSubs(home);
+  assert.ok(home.onCourt.every((p) => !starterIds.includes(p.id)), "a new episode sits them once more");
+});

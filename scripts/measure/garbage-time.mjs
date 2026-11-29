@@ -4,17 +4,6 @@
 import { readFileSync } from "node:fs";
 import { createRebornState } from "../../js/reborn/identity.js";
 import { buildSeason, playGame } from "../../js/reborn/season.js";
-import { GameSim } from "../../js/engine/sim.js";
-
-// SYMMETRIC=1: what if the TRAILING team's starters sat too (a coach down 20+ in the 4th pulls them as well)? The engine today benches
-// only the leader's. Patched here, in the measurement only, to see the effect before anyone decides to build it.
-if (process.env.SYMMETRIC) {
-  GameSim.prototype.isGarbageTime = function (team) {
-    if (!team || (this._quiet && !this.garbageTimeQuiet) || this.quarter < 4) return false;
-    return Math.abs((this.score?.home || 0) - (this.score?.away || 0)) >= 20;
-  };
-}
-
 const ROWS = JSON.parse(readFileSync(new URL("../../js/data/roster.json", import.meta.url), "utf8")).players;
 const HEROES = Number(process.argv[2]) || 12;
 const pct = (a, b) => (b ? `${(100 * a / b).toFixed(1)}%` : "n/a");

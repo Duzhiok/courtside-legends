@@ -1,12 +1,14 @@
 // Decided time: the part of a game where the result is no longer in doubt (4th quarter or overtime, a margin of 20 or more either way),
 // tracked per possession for ONE player, so the part of his line that came there can be told apart from the rest.
 //
-// 20 is the engine's own garbage-time margin (sim.isGarbageTime), not a new number. The engine only benches the LEADING team's
-// starters; this module is symmetric (a team losing by 24 is just as decided), because "the game is over" does not depend on which side
-// you are on. Game Score is linear in the counting stats, so a line can be split exactly, no minutes-share approximation needed.
+// 20 is the engine's own garbage-time margin (GARBAGE_MARGIN), not a new number. For Reborn's games the engine is symmetric (both benches
+// clear) and has a way out (back to 14), and this module asks the SIM, so what counts as decided time is exactly the stretch the engine
+// treated as garbage time. A sim without the opt-in (a fake one, a live game) falls back to the plain margin. Game Score is linear in the counting stats, so a line can be split exactly, no minutes-share approximation needed.
 import { gameScore } from "../engine/matchExplain.js";
+import { GARBAGE_MARGIN } from "../engine/sim.js";
+import { DECIDED_WEIGHT } from "./trust.js";
 
-export const DECIDED_MARGIN = 20;
+export const DECIDED_MARGIN = GARBAGE_MARGIN;
 /** Under this many decided minutes the report does not bother saying anything about it. */
 export const MIN_DECIDED_SHOWN = 2;
 
@@ -15,7 +17,17 @@ const COUNTS = ["min", "pts", "fgm", "fga", "ftm", "fta", "oreb", "dreb", "stl",
 const ZONES = ["paint", "mid", "three"];
 const round1 = (n) => Math.round(n * 10) / 10;
 
-export const isDecided = (sim) => sim.quarter >= 4 && Math.abs((sim.score?.home || 0) - (sim.score?.away || 0)) >= DECIDED_MARGIN;
+export const isDecided = (sim) => (sim.garbageTimeQuiet && typeof sim.isGarbageTime === "function"
+  ? sim.isGarbageTime(sim.home)
+  : sim.quarter >= 4 && Math.abs((sim.score?.home || 0) - (sim.score?.away || 0)) >= DECIDED_MARGIN);
+
+/**
+ * A decision asked once the game was decided is worth half, in trust and in autonomy alike: the coach does not hand out standing for a
+ * read made with nothing at stake. Anything else about the grade is untouched, and a grade that is not one (null) stays null.
+ */
+export const weighDecided = (grade, takeover) => (grade && takeover?.decided
+  ? { ...grade, trustDelta: grade.trustDelta * DECIDED_WEIGHT, autonomyDelta: grade.autonomyDelta * DECIDED_WEIGHT }
+  : grade);
 
 /**
  * Wrap each sim.step(): `before()` then the step then `after()`. A possession counts as decided when it STARTED decided, and only

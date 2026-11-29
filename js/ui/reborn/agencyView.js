@@ -235,7 +235,8 @@ const VERDICT_DEFENSE = {
 export function describeAgencyFeedback(agency, lang = "zh") {
   if (!agency) return null;
   const [zh, en] = (agency.side === "defense" ? VERDICT_DEFENSE : VERDICT)[agency.verdict] || VERDICT.free_neutral;
-  const many = agency.decisions > 1 ? T(`本场 ${agency.decisions} 个决定 · `, `${agency.decisions} decisions · `, lang) : "";
+  const many = (agency.decisions > 1 ? T(`本场 ${agency.decisions} 个决定 · `, `${agency.decisions} decisions · `, lang) : "")
+    + (agency.decidedCount ? T(`其中 ${agency.decidedCount} 个在垃圾时间，只算一半 · `, `${agency.decidedCount} in garbage time, counted half · `, lang) : "");
   const t = agency.trustApplied ?? Math.round(agency.trustDelta);
   const a = (agency.autonomyAfter ?? 0) - (agency.autonomyBefore ?? 0);
   const sign = (v) => (v > 0 ? `+${v}` : `${v}`);
