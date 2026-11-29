@@ -6,13 +6,16 @@
 import { photoImg } from "../data/photo.js";
 import { overall } from "../data/players.js";
 import { esc } from "./myTeamViewKit.js";
+import { SKILL_PACKS } from "../data/skills.js";
+import { skillNameL } from "../i18n.js";
 import {
   bestAttr, cancelTraining, claimTraining, previewGain, sessionProgress, sessionStatus, slotCount, startBlocker,
-  startTraining, trainingInfo, trainingState,
+  startTraining, studyTargets, trainingInfo, trainingState,
 } from "../data/trainingCamp.js";
-import { ATTR_LABELS, CAMPS, DURATIONS, refundShare } from "../data/trainingRules.js";
+import { ATTR_LABELS, CAMPS, DURATIONS, STUDY_NEED, refundShare } from "../data/trainingRules.js";
 
 const pick = (lang, zh, en) => (lang === "en" ? en : zh);
+const skillName = (id, lang) => skillNameL(SKILL_PACKS[id]?.name || id, lang === "en" ? "en" : "zh");
 const attrName = (key, lang) => (ATTR_LABELS[key] || [key, key])[lang === "en" ? 1 : 0];
 
 export function fmtDuration(ms) {
@@ -37,8 +40,8 @@ function sessionHtml(session, { now, pool, lang }) {
   const head = `<div class="tc-slot-head">
       <div class="tc-portrait">${card ? photoImg(card, "headshot") : ""}</div>
       <div class="tc-slot-who"><strong>${esc(card?.name || session.playerId)}</strong>
-        <small>${esc(card?.season || "")} · ${esc(pick(lang, camp.label, camp.labelEn))} · ${esc(attrName(session.attr, lang))}</small>
-        <small>${esc(pick(lang, dur.label, dur.labelEn))} · +${session.xp} XP</small></div></div>`;
+        <small>${esc(card?.season || "")} · ${esc(pick(lang, camp.label, camp.labelEn))} · ${esc(session.skill ? skillName(session.skill, lang) : attrName(session.attr, lang))}</small>
+        <small>${esc(pick(lang, dur.label, dur.labelEn))} · ${session.skill ? `✦ ${pick(lang, "学习进度", "study")} +${session.skillXp}` : `+${session.xp} XP`}</small></div></div>`;
   if (ready) {
     return `<div class="tc-slot ready" data-session="${esc(session.id)}">${head}
       <div class="tc-bar"><i style="width:100%"></i></div>
@@ -68,12 +71,16 @@ export function logHtml(account, { pool, lang }) {
   return `<ul class="tc-log">${log.map((r) => {
     const card = cardOf(pool, r.playerId);
     const skill = r.skillName ? ` · <b class="tc-skill">✦ ${esc(r.skillName)}</b>` : "";
+    if (r.studied) {
+      const done = r.studied.learned ? pick(lang, "已学会", "learned") : `${r.studied.progress}/${r.studied.need}`;
+      return `<li>${esc(card?.name || r.playerId)} — ✦ ${esc(skillName(r.studied.skillId, lang))} ${esc(done)} (+${r.skillXp} ${pick(lang, "学习进度", "study")})${r.studied.insight ? ` · ${pick(lang, "顿悟！", "insight!")}` : ""}</li>`;
+    }
     const gain = r.gained ? `${attrName(r.attr, lang)} +${r.gained}` : pick(lang, "经验已积累", "XP banked");
     return `<li>${esc(card?.name || r.playerId)} — ${esc(gain)} (+${r.xp} XP)${skill}</li>`;
   }).join("")}</ul>`;
 }
 
-/** The start form. `sel` = { playerId, campId, attr, durationId }. */
+/** The start form. `sel` = { playerId, campId, attr, durationId, skill } (skill = a move to study, or ""/null to train an attribute). */
 export function formHtml(account, sel, { pool, lang }) {
   const owned = (account.playerIds || []).map((id) => cardOf(pool, id)).filter(Boolean).sort((a, b) => overall(b) - overall(a));
   const busy = new Set(trainingState(account).sessions.map((s) => s.playerId));
@@ -90,23 +97,32 @@ export function formHtml(account, sel, { pool, lang }) {
     const note = a ? ` ${a.value}${a.bonus ? ` (+${a.bonus})` : ""}${a.capped ? " ✓" : ""}` : "";
     return `<button type="button" class="tc-chip${key === sel.attr ? " on" : ""}" data-tc-attr="${key}">${esc(attrName(key, lang))}${note}</button>`;
   }).join("");
+  // M3b: study a move instead of an attribute (the session's XP goes into the move; an attribute gets none)
+  const targets = sel.playerId ? studyTargets(account, sel.playerId, sel.campId, pool) : [];
+  const studying = targets.includes(sel.skill) ? sel.skill : "";
+  const learned = info?.progress || {};
+  const studyRow = targets.length
+    ? `<div class="tc-study" data-tc-study><p class="tiny">${pick(lang, `学习一个动作：这次训练的经验全部变成学习进度（满 ${STUDY_NEED} 学会），不再加属性。时长卡上的 ✦ 百分比是顿悟概率：有机会直接学会。`, `Study a move: this session's XP all goes into it (${STUDY_NEED} to learn it), none into an attribute. The ✦ % on a duration is the insight chance: it may click at once.`)}</p>
+      <div class="tc-row"><button type="button" class="tc-chip${studying ? "" : " on"}" data-tc-skill="">${pick(lang, "练属性", "Train an attribute")}</button>${targets.map((id) => `<button type="button" class="tc-chip${id === studying ? " on" : ""}" data-tc-skill="${esc(id)}">✦ ${esc(skillName(id, lang))} ${learned[id] || 0}/${STUDY_NEED}</button>`).join("")}</div>${studying ? `<p class="tiny" data-tc-skill-desc>✦ ${esc(skillName(studying, lang))}${pick(lang, "：", ": ")}${esc(pick(lang, SKILL_PACKS[studying]?.desc, SKILL_PACKS[studying]?.descEn) || "")}</p>` : ""}</div>`
+    : "";
   const durBtns = Object.entries(DURATIONS).map(([id, d]) => `<button type="button" class="tc-dur${id === sel.durationId ? " on" : ""}" data-tc-dur="${id}">
-      <strong>${esc(pick(lang, d.label, d.labelEn))}</strong><small>${fmtDuration(d.ms)} · ¤${d.cost}</small><small>+${d.xp} XP${sel.playerId ? ` · ≈+${previewGain(account, sel.playerId, sel.attr, d.xp, pool)}` : ""}${d.skillChance ? ` · ✦${Math.round(d.skillChance * 1000) / 10}%` : ""}</small></button>`).join("");
+      <strong>${esc(pick(lang, d.label, d.labelEn))}</strong><small>${fmtDuration(d.ms)} · ¤${d.cost}</small><small>${studying ? `${pick(lang, "学习", "study")} +${d.xp}/${STUDY_NEED}` : `+${d.xp} XP${sel.playerId ? ` · ≈+${previewGain(account, sel.playerId, sel.attr, d.xp, pool)}` : ""}`}${d.skillChance ? ` · ✦${Math.round(d.skillChance * 1000) / 10}%` : ""}</small></button>`).join("");
   const budget = info ? `<p class="tiny">${pick(lang, "成长预算", "Growth budget")}: ${info.used}/${info.budget.total} · ${pick(lang, "单项上限", "per attribute")} +${info.budget.perAttr} · ${pick(lang, "可领悟技能", "skills")} ≤ ${info.budget.skills}</p>` : "";
-  const blocker = sel.playerId ? startBlocker(account, sel, { pool }) : null;
+  const blocker = sel.playerId ? startBlocker(account, { ...sel, skill: studying || null }, { pool }) : null;
   const why = blocker ? pick(lang, blocker.message, blocker.en) : "";
   return `<label class="tc-field"><span>${pick(lang, "球员", "Player")}</span>
       <select data-tc-player><option value="">${pick(lang, "选择一名球员…", "Choose a player…")}</option>${options}</select></label>
     ${budget}
     <div class="tc-row">${campBtns}</div>
-    <div class="tc-row">${attrBtns}</div>
+    ${studyRow}
+    ${studying ? "" : `<div class="tc-row">${attrBtns}</div>`}
     <div class="tc-durs">${durBtns}</div>
     <p class="tc-why" role="status">${esc(why)}</p>
     <button type="button" class="btn primary" data-tc-start${!sel.playerId || blocker ? " disabled" : ""}>${pick(lang, "开始训练", "Start training")}</button>`;
 }
 
 export function createTrainingScreen({ root, getAccount, pool, getLang = () => "zh", now = () => Date.now(), save }) {
-  let sel = { playerId: "", campId: "shooting", attr: "three", durationId: "fullDay" };
+  let sel = { playerId: "", campId: "shooting", attr: "three", durationId: "fullDay", skill: "" };
   let timer = null;
   const $ = (s) => root.querySelector(s);
   const ctx = () => ({ now: now(), pool: pool(), lang: getLang() });
@@ -181,7 +197,10 @@ export function createTrainingScreen({ root, getAccount, pool, getLang = () => "
     const acc = getAccount();
     if (!acc) return;
     if (t.dataset.tcCamp) {
-      sel = { ...sel, campId: t.dataset.tcCamp, attr: sel.playerId ? bestAttr(acc, sel.playerId, t.dataset.tcCamp, pool()) : CAMPS[t.dataset.tcCamp].attrs[0] };
+      sel = { ...sel, campId: t.dataset.tcCamp, skill: "", attr: sel.playerId ? bestAttr(acc, sel.playerId, t.dataset.tcCamp, pool()) : CAMPS[t.dataset.tcCamp].attrs[0] };
+      paintForm();
+    } else if (t.hasAttribute("data-tc-skill")) {
+      sel = { ...sel, skill: t.dataset.tcSkill || "" };
       paintForm();
     } else if (t.dataset.tcAttr) {
       sel = { ...sel, attr: t.dataset.tcAttr };
@@ -190,14 +209,23 @@ export function createTrainingScreen({ root, getAccount, pool, getLang = () => "
       sel = { ...sel, durationId: t.dataset.tcDur };
       paintForm();
     } else if (t.hasAttribute("data-tc-start")) {
-      if (attempt(() => startTraining(acc, sel, opts()))) {
+      const studyingNow = studyTargets(acc, sel.playerId, sel.campId, pool()).includes(sel.skill) ? sel.skill : null;
+      if (attempt(() => startTraining(acc, { ...sel, skill: studyingNow }, opts()))) {
         toast("训练开始！关掉游戏也会继续。", "Training started — it keeps going while you're away.");
-        sel = { ...sel, playerId: "" };
+        sel = { ...sel, playerId: "", skill: "" };
         paintAll();
       }
     } else if (t.dataset.tcClaim) {
       const r = attempt(() => claimTraining(acc, t.dataset.tcClaim, opts()));
-      if (r) {
+      if (r && r.studied) {
+        const s = r.studied;
+        const name = (lang) => skillName(s.skillId, lang);
+        toast(
+          s.learned ? `${s.insight ? "顿悟！" : "学会了！"}「${name("zh")}」` : `「${name("zh")}」学习进度 ${s.progress}/${s.need}`,
+          s.learned ? `${s.insight ? "Insight! " : "Learned "}"${name("en")}"` : `"${name("en")}" study ${s.progress}/${s.need}`,
+        );
+        paintAll();
+      } else if (r) {
         toast(r.skillName ? `训练突破！领悟「${r.skillName}」` : r.gained ? `${attrName(r.attr, "zh")} +${r.gained}` : "经验已积累，继续训练就会突破", r.skillName ? `Breakthrough! Learned "${r.skillName}"` : r.gained ? `${attrName(r.attr, "en")} +${r.gained}` : "XP banked — keep training to break through");
         paintAll();
       }
@@ -213,7 +241,7 @@ export function createTrainingScreen({ root, getAccount, pool, getLang = () => "
     if (event.target.matches("[data-tc-player]")) {
       const acc = getAccount();
       const playerId = event.target.value;
-      sel = { ...sel, playerId, attr: playerId && acc ? bestAttr(acc, playerId, sel.campId, pool()) : sel.attr };
+      sel = { ...sel, playerId, skill: "", attr: playerId && acc ? bestAttr(acc, playerId, sel.campId, pool()) : sel.attr };
       paintForm();
     }
   }

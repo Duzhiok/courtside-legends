@@ -49,6 +49,17 @@ export function tierFromBadge(cls) {
   return BADGE_TO_TIER[cls] || "common";
 }
 
+/**
+ * Skills M3b: STUDYING a move. A session started with a study target puts ALL its XP into that move instead of an attribute (the real
+ * price: no attribute growth that session). A card learns it when its progress reaches STUDY_NEED. Progress is kept per card and per
+ * move across sessions, never expires, and never exceeds this. The existing random breakthrough (skillChance) stays as the rare insight:
+ * on a card that was studying, an insight lands on THAT move.
+ * Initial parameter, pending real play data (like everything in this file): 1200 XP is ~12 full-day camps, ~4 intensive or ~2 elite
+ * sessions; one session per card at a time makes that ~12-14 days, and ~¤1600-1800 at the camp prices, i.e. 2-3 weeks of hosted-league
+ * gold at a 50% win rate. The random path costs ~100x more (an elite camp is 7% a session), so a chosen skill is rare but reachable.
+ */
+export const STUDY_NEED = 1200;
+
 export const INITIAL_SLOTS = 2;
 export const ATTR_CEILING = 99;
 /** A skill breakthrough needs a real base in the camp's discipline. */

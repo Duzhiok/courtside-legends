@@ -225,6 +225,40 @@ A regular carries ~390 XP a season on one move (M2). A practice week is x1.5 on 
 - My Team cards still have no study, proficiency or loadout (M3b).
 - Learn studies only reach rolling-window awakening rules; the season-window clutch rule is not studiable (its evidence is too rare to ask for less).
 
-## 11. Next (owner order)
+## 11. Shipped: M3b - studying a move in the offline Training Camp (2026-11-28, Code)
+
+The second half of the owner's "do both": M3a was Player Reborn on career fragments; this is **My Team account cards on gold**, inside the existing camp (`trainingCamp.js` / `trainingRules.js` / `trainingView.js`). Nothing converts between the two systems; My Team cards still have no proficiency or loadout (owner agreed: a card only "learns" a move, no second proficiency system).
+
+### 11.1 Rules
+- A session can be started with a **study target**: a move this owned card could learn in that camp (the camp's own families, rating gate >= 65 in the camp's discipline, the tier's skill cap 2-3, not already owned). `studyOptions` is the one list: the random breakthrough draws from exactly it, so a target can never be a move that could not be learned.
+- **The price:** the session takes the camp's usual gold and time, but **all its XP goes into the move (`skillXp`) and none into an attribute** (`xp: 0`). Without that the target would cost nothing and always be the right pick.
+- **Stable progress:** per card and per move (`cardMods[id].training.progress`), never expires, never above `STUDY_NEED`. At `STUDY_NEED` the card learns it at claim time (re-checked then: the skill cap or the gate may have changed while it ran; if it cannot, the progress waits, full). A learned move's progress record is removed.
+- **The rare insight stays:** the existing random breakthrough (`skillChance` 0% to 7% a session by duration) is unchanged, except that on a card that was studying a move the insight lands on THAT move.
+- **Old saves / old sessions:** a session without `skill` / `skillXp` claims exactly as before; the random draw consumes the seeded stream in the same order, so a seeded session gives the same result as before.
+- `STUDY_NEED = 1200`, initial, in `trainingRules.js` with the arithmetic next to it. 1200 XP is ~12 full-day camps, ~4 intensive, or ~2 elite sessions; one session per card at a time makes that ~12-14 days and ~1,600-1,800 gold at the camp prices, i.e. 2-3 weeks of hosted-league gold at a 50% win rate. The random path costs ~100x more (an elite camp is 7% a session), so a chosen move is rare but reachable. **Not measured against real play; it is the one number to tune.**
+
+### 11.2 Measured before building
+On the real roster (every 7th row, 1,149 cards at ovr >= 70): **96%** have at least one learnable move in some camp (shooting 5.7 moves on average, post 3.2, playmaking 3.9, defense 1.9), 95% with a signature move among them. The feature is not empty, and a test guards it (>= 80%).
+
+### 11.3 Screen
+Under the camp chips, a "Study a move" row: "Train an attribute" or one chip per target with its saved progress (`Rain Maker 300/1200`). Picking a move hides the attribute chips, the durations read `study +100/1200 - insight chance`, and a line says what the move does (`Rain Maker: Perimeter shooting stays steadier`, all 98 skills have a description). The slot card names the move and never says "+0 XP". The log and the claim toast show `n/1200`, "Learned" or "Insight!".
+
+### 11.4 Verification
+- 11 focused tests (`tests/trainingStudy.test.js`), 12 mutations all caught (targets ignore the gate / the tier cap; a study also banks attribute XP; progress not persisted; overshoot; learns early; insight not on the target; the cap not re-checked at claim; a learned move keeps its record; any move accepted as a target; the UI shows attribute chips while studying; the UI forgets the progress). The 46 existing camp / hosted tests passed untouched.
+- Real browser (`scripts/qa/training-study.mjs`, desktop 1440 + mobile 390, zh + en, REAL clicks on a real account with real cards: Kobe Bryant 2016): pick a move (the attribute chips go away), Start (gold 5000 -> 4980, the warm-up's own price), the slot card names the move, time passes (the session moved into the past, page reloaded), Claim -> `10/1200`, no attribute moved, a reload keeps it, another move still 0; progress topped up to 1195, another warm-up -> **Learned**, the move on the card and in `cardMods`, the progress record gone, no longer a target.
+- Full suite **4536/4536**.
+
+### 11.5 Found on the way
+- I made the same mistake twice in one session: copying Chinese punctuation into an English string. The description line first read `Rain Maker：Perimeter...` (full-width colon), and my own test had a `.replace("：", "")` that excused it. The test now forbids it and a mutant proves it bites.
+- A duration card first showed two different `✦` ("study progress" and "insight chance") on one line; the progress now says `study +100/1200` and the sentence above explains `✦ %`.
+- A first-draft probe read 0 cards because the roster is lazy-loaded (`PLAYERS` is empty in Node; use `seasonToCard` over `roster.json`).
+
+### 11.6 Limits
+- `STUDY_NEED` is a first guess on real economy arithmetic, not real play.
+- A study session with a target gives no attribute growth that session: a card with a small total growth budget (legend: 8 points) loses relatively little, a common card (25) more. Not tuned per tier.
+- Targets are the camp's learnable moves (not only signature moves; 95% of cards still have a signature among them). No proficiency, no loadout, no active use for My Team cards.
+- On a phone the target chips stack one per line (about 260 px), and the Regular duration card is a line taller than its neighbours.
+
+## 12. Next (owner order)
 M2 proficiency (five levels, per-game cap, idempotent, no big hit-rate gain, budget stays 2), M3 specialised training on the existing Offline Training Camp (stable learning progress + rare insight, existing coins, no new currency), then Career playing time (B160). Legendary mentor, 3D animation, defensive / playmaking active moves stay later.
 
