@@ -32,6 +32,31 @@ export const POOL = [...HISTORICAL_CHAMPION_CHALLENGERS.map((d) => ({ ...d, cham
 export const DEFAULT_TEAM_ID = POOL[0].id;
 
 export const defOf = (id) => POOL.find((d) => d.id === id) || null;
+
+// ---- how the field is filled: three ways to make the entrant list, one cup ----
+/** random: you + teams drawn from the whole pool. champions: only champion teams, yours included. custom: you pick every opponent. */
+export const MODES = ["random", "champions", "custom"];
+export const DEFAULT_MODE = "random";
+const CHAMPIONS = POOL.filter((d) => d.champion);
+/** The teams you may play as in a mode. */
+export const teamsFor = (mode) => (mode === "champions" ? CHAMPIONS : POOL);
+/** The field sizes a mode can really fill WITHOUT repeating or padding a team (7 champions -> 4 only). */
+export const sizesFor = (mode) => SIZES.filter((n) => n <= teamsFor(mode).length);
+
+/** null when the setup can be played, else why not (a short English reason for tests/logs). */
+export function setupError({ userId, size, mode = DEFAULT_MODE, rivals = [] }) {
+  if (!MODES.includes(mode)) return `unknown mode: ${mode}`;
+  if (!defOf(userId)) return `unknown team: ${userId}`;
+  if (!SIZES.includes(size)) return `unsupported size: ${size}`;
+  if (!sizesFor(mode).includes(size)) return `a ${mode} cup cannot field ${size} teams`;
+  if (!teamsFor(mode).some((d) => d.id === userId)) return `${userId} cannot enter a ${mode} cup`;
+  if (mode === "custom") {
+    if (!Array.isArray(rivals) || rivals.length !== size - 1) return `pick exactly ${size - 1} opponents`;
+    if (new Set(rivals).size !== rivals.length) return "an opponent was picked twice";
+    if (rivals.some((id) => id === userId || !defOf(id))) return "opponents must be other, known teams";
+  }
+  return null;
+}
 /** 1996 -> "1995–96" */
 export const seasonLabel = (year) => `${year - 1}–${String(year).slice(-2)}`;
 export const teamLabel = (def, lang = "zh") => `${seasonLabel(def.year)} ${teamNameL(def.name, lang)}`;
@@ -61,13 +86,16 @@ export function advance(t) {
   return { ...t, cup: resolveCpu(t.cup, simulator()) };
 }
 
-/** `size` teams: yours + (size - 1) others drawn from the pool by `seed`; the draw and every CPU game follow the seed. */
-export function newLegendsCup({ userId, size = DEFAULT_SIZE, seed }) {
-  if (!defOf(userId)) throw new Error(`unknown team: ${userId}`);
-  if (!SIZES.includes(size)) throw new Error(`unsupported size: ${size}`);
+/**
+ * `size` teams: yours + (size - 1) others. random/champions draw them from the pool by `seed`; custom uses exactly the ones
+ * you picked. The bracket draw and every CPU game follow the seed either way.
+ */
+export function newLegendsCup({ userId, size = DEFAULT_SIZE, seed, mode = DEFAULT_MODE, rivals = [] }) {
+  const bad = setupError({ userId, size, mode, rivals });
+  if (bad) throw new Error(bad);
   const rng = seededStream(hashSeed(`legends:${seed}`));
-  const rivals = shuffle(POOL.filter((d) => d.id !== userId), rng).slice(0, size - 1);
-  const entrants = [userId, ...rivals.map((d) => d.id)].map((id) => ({ id, name: defOf(id).label, kind: id === userId ? "human" : "cpu" }));
+  const rivalIds = mode === "custom" ? [...rivals] : shuffle(teamsFor(mode).filter((d) => d.id !== userId), rng).slice(0, size - 1).map((d) => d.id);
+  const entrants = [userId, ...rivalIds].map((id) => ({ id, name: defOf(id).label, kind: id === userId ? "human" : "cpu" }));
   const cup = createTournament({ id: `legends-${seed}`, seed: String(seed), entrants });
   return advance({ v: LEGENDS_VERSION, kind: "legends", userId, cup });
 }
@@ -115,17 +143,41 @@ export function outRoundName(t, lang = "zh") {
 /** id -> display name in a language (what the results list prints). */
 export const entrantNames = (lang = "zh") => (id) => (defOf(id) ? teamLabel(defOf(id), lang) : String(id));
 
-/** Every settled game, grouped by round, for the collapsed "other results" list (yours included, marked). */
-export function resultsByRound(t, lang = "zh") {
-  return t.cup.rounds
-    .map((games, i) => ({
-      round: i + 1,
-      roundName: roundName(t.cup.size, i + 1, lang),
-      games: games
-        .filter((m) => m.winner)
-        .map((m) => ({ id: m.id, aId: m.a, bId: m.b, score: m.score, winnerId: m.winner, yours: m.a === t.userId || m.b === t.userId })),
-    }))
-    .filter((r) => r.games.length);
+/** The whole bracket as the shared bracket view wants it: every game of every round, settled or not (null slots = TBD). */
+export function bracketRounds(t, lang = "zh") {
+  const next = pendingMatch(t)?.id;
+  return t.cup.rounds.map((games, i) => ({
+    name: roundName(t.cup.size, i + 1, lang),
+    games: games.map((m) => ({
+      id: m.id,
+      a: m.a || null,
+      b: m.b || null,
+      winner: m.winner || null,
+      score: m.score || null,
+      yours: m.a === t.userId || m.b === t.userId,
+      next: m.id === next,
+    })),
+  }));
+}
+
+/** Your own road, one step per round you play: won / lost (the road ends) / next / still to qualify for. */
+export function pathSteps(t, lang = "zh") {
+  const next = pendingMatch(t)?.id;
+  const steps = [];
+  for (let i = 0; i < t.cup.rounds.length; i++) {
+    const name = roundName(t.cup.size, i + 1, lang);
+    const m = t.cup.rounds[i].find((g) => g.a === t.userId || g.b === t.userId);
+    if (m?.winner) {
+      const [x, y] = String(m.score || "").split("-");
+      const mine = m.a === t.userId ? [x, y] : [y, x];
+      const won = m.winner === t.userId;
+      steps.push({ name, state: won ? "won" : "lost", score: x != null && y != null ? `${mine[0]}–${mine[1]}` : "" });
+      if (!won) break;
+    } else {
+      steps.push({ name, state: m && m.id === next ? "next" : "todo", score: "" });
+    }
+  }
+  return steps;
 }
 
 // ---- save ----

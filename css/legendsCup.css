@@ -21,12 +21,8 @@
 .lc-side strong { font-size: 1.1rem; overflow-wrap: anywhere; }
 .lc-side small { opacity: .65; }
 .lc-vs-mark { font-size: 1.6rem; opacity: .8; }
-.lc-others { margin-top: 16px; border-top: 1px solid var(--line, #2a3340); padding-top: 8px; }
-.lc-others summary { cursor: pointer; padding: 8px 0; min-height: 44px; display: flex; align-items: center; }
-.lc-results { list-style: none; margin: 0 0 6px; padding: 0; }
-.lc-results li { padding: 4px 0; overflow-wrap: anywhere; }
-.lc-results li.is-yours { color: var(--accent, #f0a020); }
-.lc-score { opacity: .75; margin: 0 6px; font-variant-numeric: tabular-nums; }
+.lc-tree { margin-top: 16px; border-top: 1px solid var(--line, #2a3340); padding-top: 8px; }
+.lc-tree summary { cursor: pointer; padding: 8px 0; min-height: 44px; display: flex; align-items: center; }
 @media (max-width: 520px) {
   .lc-vs { grid-template-columns: 1fr; text-align: center; }
   .lc-side { align-items: center; }
@@ -36,3 +32,8 @@
   .lc-next .actions { display: flex; justify-content: center; }
   .lc-next .actions .btn { width: 100%; min-height: 48px; }
 }
+.lc-modes { display: flex; gap: 8px; flex-wrap: wrap; margin: 10px 0 4px; }
+.lc-mode { min-height: 44px; padding: 8px 14px; border-radius: 999px; border: 1px solid rgba(0, 0, 0, 0.18); background: rgba(255, 255, 255, 0.5); font: inherit; cursor: pointer; }
+.lc-mode.is-selected { background: #12281d; color: #fff; border-color: #12281d; }
+.lc-count { font-size: 12px; font-weight: 600; opacity: 0.75; margin-left: 6px; font-variant-numeric: tabular-nums; }
+.lc-card .btn[disabled] { opacity: 0.5; cursor: not-allowed; }

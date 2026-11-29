@@ -4,7 +4,7 @@
  * starts/plays/ends it and asks the app to save. app.js stays a thin host (it passes in what it owns).
  */
 import {
-  DEFAULT_SIZE, DEFAULT_TEAM_ID, newLegendsCup, pendingMatch, applyGame, statusOf, finished, championId, outRoundName, teamOf, isLegends,
+  DEFAULT_SIZE, DEFAULT_TEAM_ID, DEFAULT_MODE, teamsFor, sizesFor, defOf, setupError, newLegendsCup, pendingMatch, applyGame, statusOf, finished, championId, outRoundName, teamOf, isLegends,
 } from "../modes/legendsCup.js";
 import { pickerHtml, hubHtml } from "./legendsCupView.js";
 import { isPlayersReady, playersReady } from "../data/players.js";
@@ -20,7 +20,13 @@ import { isPlayersReady, playersReady } from "../data/players.js";
  * @param {() => void} deps.clearSave    drop the cup's save (the cup is over)
  */
 export function createLegendsCupController({ $, state, getLang, openSetup, show, save, clearSave }) {
-  const pick = { teamId: DEFAULT_TEAM_ID, size: DEFAULT_SIZE };
+  const pick = { teamId: DEFAULT_TEAM_ID, size: DEFAULT_SIZE, mode: DEFAULT_MODE, rivals: [] };
+  /** After any change: keep the pick inside what the mode can really field (a champions cup only has champions and 4 teams). */
+  function settle() {
+    if (!teamsFor(pick.mode).some((d) => d.id === pick.teamId)) pick.teamId = teamsFor(pick.mode)[0].id;
+    if (!sizesFor(pick.mode).includes(pick.size)) pick.size = sizesFor(pick.mode).at(-1);
+    pick.rivals = pick.rivals.filter((id) => id !== pick.teamId && defOf(id)).slice(0, pick.size - 1);
+  }
   const host = () => $("#legends-body");
   const legends = () => (isLegends(state.tournament) ? state.tournament : null);
   /** The multi-player panel and this one share a screen: whichever cup is in progress owns it. */
@@ -46,7 +52,9 @@ export function createLegendsCupController({ $, state, getLang, openSetup, show,
   }
 
   function start() {
-    state.tournament = newLegendsCup({ userId: pick.teamId, size: pick.size, seed: `${Date.now().toString(36)}-${Math.floor(Math.random() * 1e9).toString(36)}` });
+    const setup = { userId: pick.teamId, size: pick.size, mode: pick.mode, rivals: pick.rivals };
+    if (setupError(setup)) return; // the button is disabled then; this is the same rule for anything else that calls it
+    state.tournament = newLegendsCup({ ...setup, seed: `${Date.now().toString(36)}-${Math.floor(Math.random() * 1e9).toString(36)}` });
     save();
     paint();
   }
@@ -88,8 +96,15 @@ export function createLegendsCupController({ $, state, getLang, openSetup, show,
     host().addEventListener("click", (e) => {
       const b = e.target.closest("button");
       if (!b) return;
-      if (b.dataset.lcTeam) { pick.teamId = b.dataset.lcTeam; paint(); }
-      else if (b.dataset.lcSize) { pick.size = Number(b.dataset.lcSize); paint(); }
+      if (b.dataset.lcMode) { pick.mode = b.dataset.lcMode; settle(); paint(); }
+      else if (b.dataset.lcTeam) { pick.teamId = b.dataset.lcTeam; settle(); paint(); }
+      else if (b.dataset.lcSize) { pick.size = Number(b.dataset.lcSize); settle(); paint(); }
+      else if (b.dataset.lcRival) {
+        const id = b.dataset.lcRival;
+        if (pick.rivals.includes(id)) pick.rivals = pick.rivals.filter((x) => x !== id);
+        else if (pick.rivals.length < pick.size - 1) pick.rivals = [...pick.rivals, id];
+        paint();
+      }
       else if ("lcStart" in b.dataset) start();
       else if ("lcPlay" in b.dataset) play();
       else if ("lcQuit" in b.dataset) quit();

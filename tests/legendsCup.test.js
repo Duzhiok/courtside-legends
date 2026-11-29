@@ -7,7 +7,7 @@ import { PLAYERS, seasonToCard } from "../js/data/players.js";
 import { realGame } from "./helpers/realGame.js";
 import {
   POOL, SIZES, defOf, teamLabel, seasonLabel, teamOf, starsOf, newLegendsCup, pendingMatch, applyGame, statusOf, finished, championId,
-  outRoundName, resultsByRound, exportLegendsCup, restoreLegendsCup, restoreAnyCup, isLegends, roundsFor,
+  outRoundName, bracketRounds, pathSteps, MODES, teamsFor, sizesFor, setupError, exportLegendsCup, restoreLegendsCup, restoreAnyCup, isLegends, roundsFor,
 } from "../js/modes/legendsCup.js";
 import { newCup, exportCup } from "../js/modes/tournamentFlow.js";
 import { pickerHtml, hubHtml } from "../js/ui/legendsCupView.js";
@@ -104,8 +104,10 @@ test("losing the first game: you are out, the engine plays the rest at once and 
   assert.equal(pendingMatch(t), null);
   assert.ok(championId(t) && championId(t) !== USER);
   assert.equal(outRoundName(t, "en"), "Quarter-final");
-  assert.equal(resultsByRound(t).reduce((n, r) => n + r.games.length, 0), 7, "every game of an 8-team cup has a result");
-  assert.ok(resultsByRound(t).flatMap((r) => r.games).some((g) => g.yours));
+  const games = bracketRounds(t).flatMap((r) => r.games);
+  assert.equal(games.length, 7);
+  assert.ok(games.every((g) => g.winner && g.score), "every game of an 8-team cup has a result");
+  assert.ok(games.some((g) => g.yours));
 });
 
 test("a real GameSim game decides your match", () => {
@@ -141,12 +143,13 @@ test("save: a cup restores exactly (mid-cup and finished); damaged or foreign sa
   assert.equal(restoreAnyCup({ v: 1, players: [] }), null, "an old-format cup is not guessed at");
 });
 
-test("views: picker and cup page in both languages; the other results are folded", () => {
+test("views: picker and cup page in both languages; the road is up front, the bracket is folded", () => {
   for (const lang of ["zh", "en"]) {
     const p = pickerHtml({ teamId: USER, size: 8 }, lang);
     assert.equal((p.match(/data-lc-team=/g) || []).length, 22);
     assert.equal((p.match(/data-lc-size=/g) || []).length, 3);
-    assert.equal((p.match(/aria-checked="true"/g) || []).length, 2, "one team and one size are selected");
+    assert.equal((p.match(/aria-checked="true"/g) || []).length, 3, "one mode, one team and one size are selected");
+    assert.equal((p.match(/data-lc-mode=/g) || []).length, 3);
     assert.ok(p.includes("data-lc-start"));
     assert.ok(p.includes("BO1"));
     if (lang === "en") assert.ok(!/[一-鿿]/.test(p), "no Chinese left in the English picker");
@@ -156,10 +159,119 @@ test("views: picker and cup page in both languages; the other results are folded
   const hub = hubHtml(t, ctx(t), "en");
   assert.ok(hub.includes("Your next game") && hub.includes("VS") && hub.includes("data-lc-play"));
   assert.ok(hub.includes(teamLabel(defOf(USER), "en")) && hub.includes(teamLabel(defOf(pendingMatch(t).oppId), "en")));
-  assert.ok(/<details class="lc-others">/.test(hub) && !/<details[^>]* open/.test(hub), "results are collapsed by default");
+  assert.ok(/<details class="lc-tree">/.test(hub) && !/<details[^>]* open/.test(hub), "the bracket is collapsed by default");
+  assert.ok(hub.includes("My road") && hub.includes("Full bracket (8 teams)") && hub.includes('class="bt"'));
   assert.ok(!/[一-鿿]/.test(hub.replace(/<span class="tiny">[^<]*<\/span>/g, "")), "no Chinese in the English page (player names aside)");
   t = applyGame(t, pendingMatch(t).id, win(pendingMatch(t), false)).t;
   const out = hubHtml(t, ctx(t), "en");
   assert.ok(out.includes("Knocked out in the Quarter-final") && out.includes("data-lc-quit") && !out.includes("data-lc-play"));
   assert.ok(hubHtml(t, ctx(t), "zh").includes("止步于"));
+});
+
+test("bracketRounds: the whole tree from the real state; unplayed slots are TBD; exactly one game is your next", () => {
+  const t = newLegendsCup({ userId: USER, size: 8, seed: "tree" });
+  const rounds = bracketRounds(t, "en");
+  assert.deepEqual(rounds.map((r) => [r.name, r.games.length]), [["Quarter-final", 4], ["Semi-final", 2], ["Final", 1]]);
+  const all = rounds.flatMap((r) => r.games);
+  assert.equal(all.filter((g) => g.next).length, 1);
+  assert.equal(all.find((g) => g.next).id, pendingMatch(t).id);
+  assert.ok(all.find((g) => g.next).yours && all.find((g) => g.next).winner === null);
+  assert.ok(rounds[0].games.every((g) => g.a && g.b), "the first round is fully drawn");
+  const fin = rounds[2].games[0];
+  assert.ok(fin.a === null || fin.b === null, "the final still waits for the semi-final your own game feeds");
+  assert.equal(fin.winner, null);
+  for (const g of all.filter((x) => x.winner)) assert.ok(g.winner === g.a || g.winner === g.b);
+  // after your win the next one is in round 2
+  const t2 = applyGame(t, pendingMatch(t).id, win(pendingMatch(t), true)).t;
+  const next2 = bracketRounds(t2).flatMap((r) => r.games).filter((g) => g.next);
+  assert.equal(next2.length, 1);
+  assert.equal(bracketRounds(t2)[1].games.some((g) => g.next), true);
+});
+
+test("pathSteps: your road is won / next / to qualify, and it stops where you lose", () => {
+  let t = newLegendsCup({ userId: USER, size: 8, seed: "road" });
+  assert.deepEqual(pathSteps(t, "en").map((s) => s.state), ["next", "todo", "todo"]);
+  assert.deepEqual(pathSteps(t, "en").map((s) => s.name), ["Quarter-final", "Semi-final", "Final"]);
+  t = applyGame(t, pendingMatch(t).id, win(pendingMatch(t), true)).t;
+  const s1 = pathSteps(t, "zh");
+  assert.deepEqual(s1.map((s) => s.state), ["won", "next", "todo"]);
+  assert.equal(s1[0].score, "100–90", "your score first, whichever side you were on");
+  t = applyGame(t, pendingMatch(t).id, win(pendingMatch(t), false)).t;
+  const s2 = pathSteps(t, "en");
+  assert.deepEqual(s2.map((s) => s.state), ["won", "lost"], "no steps after the one you lost");
+  assert.equal(s2[1].score, "90–100");
+  // a whole cup won
+  let c = newLegendsCup({ userId: USER, size: 4, seed: "champ" });
+  while (pendingMatch(c)) c = applyGame(c, pendingMatch(c).id, win(pendingMatch(c), true)).t;
+  assert.deepEqual(pathSteps(c, "en").map((s) => s.state), ["won", "won"]);
+});
+
+const entrantsOf = (t) => t.cup.entrants.map((e) => e.id);
+const CHAMPS = POOL.filter((d) => d.champion).map((d) => d.id);
+
+test("modes: only the sizes a mode can really fill (7 champions -> 4 teams), only the teams it allows", () => {
+  assert.deepEqual(MODES, ["random", "champions", "custom"]);
+  assert.deepEqual(sizesFor("champions"), [4], "8 would repeat or pad with non-champions");
+  assert.deepEqual(sizesFor("random"), SIZES);
+  assert.deepEqual(sizesFor("custom"), SIZES);
+  assert.deepEqual(teamsFor("champions").map((d) => d.id).sort(), [...CHAMPS].sort());
+  assert.equal(teamsFor("random").length, 22);
+});
+
+test("setupError: the one rule for every mode", () => {
+  assert.equal(setupError({ userId: USER, size: 8 }), null, "random is the default and always fine");
+  assert.ok(setupError({ userId: USER, size: 8, mode: "nope" }));
+  assert.ok(setupError({ userId: "2099-XXX", size: 4 }));
+  assert.ok(setupError({ userId: CHAMPS[0], size: 8, mode: "champions" }), "no 8-team champions cup");
+  const nonChamp = POOL.find((d) => !d.champion).id;
+  assert.ok(setupError({ userId: nonChamp, size: 4, mode: "champions" }), "you must be a champion too");
+  const others = POOL.filter((d) => d.id !== USER).map((d) => d.id);
+  assert.equal(setupError({ userId: USER, size: 4, mode: "custom", rivals: others.slice(0, 3) }), null);
+  assert.ok(setupError({ userId: USER, size: 4, mode: "custom", rivals: others.slice(0, 2) }), "too few");
+  assert.ok(setupError({ userId: USER, size: 4, mode: "custom", rivals: others.slice(0, 4) }), "too many");
+  assert.ok(setupError({ userId: USER, size: 4, mode: "custom", rivals: [others[0], others[0], others[1]] }), "duplicate");
+  assert.ok(setupError({ userId: USER, size: 4, mode: "custom", rivals: [USER, others[0], others[1]] }), "yourself");
+  assert.ok(setupError({ userId: USER, size: 4, mode: "custom", rivals: [others[0], others[1], "2099-XXX"] }), "unknown");
+});
+
+test("champions cup: every entrant is a champion, none twice, same seed same field; a non-champion cannot enter", () => {
+  const a = newLegendsCup({ userId: CHAMPS[0], size: 4, seed: "ch", mode: "champions" });
+  assert.equal(entrantsOf(a).length, 4);
+  assert.equal(new Set(entrantsOf(a)).size, 4);
+  assert.ok(entrantsOf(a).every((id) => CHAMPS.includes(id)));
+  assert.deepEqual(entrantsOf(newLegendsCup({ userId: CHAMPS[0], size: 4, seed: "ch", mode: "champions" })), entrantsOf(a));
+  assert.throws(() => newLegendsCup({ userId: POOL.find((d) => !d.champion).id, size: 4, seed: "ch", mode: "champions" }));
+  assert.throws(() => newLegendsCup({ userId: CHAMPS[0], size: 8, seed: "ch", mode: "champions" }));
+});
+
+test("custom cup: the field is exactly you plus the teams you picked, and it plays out like any cup", () => {
+  const rivals = POOL.filter((d) => d.id !== USER).slice(5, 8).map((d) => d.id);
+  let t = newLegendsCup({ userId: USER, size: 4, seed: "cu", mode: "custom", rivals });
+  assert.deepEqual([...entrantsOf(t)].sort(), [USER, ...rivals].sort());
+  assert.equal(entrantsOf(t).filter((id) => id === USER).length, 1);
+  assert.throws(() => newLegendsCup({ userId: USER, size: 4, seed: "cu", mode: "custom", rivals: rivals.slice(0, 2) }));
+  while (pendingMatch(t)) t = applyGame(t, pendingMatch(t).id, win(pendingMatch(t), true)).t;
+  assert.equal(statusOf(t), "champion");
+  assert.ok(restoreAnyCup(exp(t)), "a custom cup saves and restores like the others");
+});
+
+test("random mode is unchanged: naming it or not gives the same field for a seed", () => {
+  assert.deepEqual(entrantsOf(newLegendsCup({ userId: USER, size: 8, seed: "same" })), entrantsOf(newLegendsCup({ userId: USER, size: 8, seed: "same", mode: "random" })));
+});
+
+test("picker views per mode: champions shows 7 teams and one size; custom shows the opponents, a counter and a start button that waits", () => {
+  for (const lang of ["zh", "en"]) {
+    const ch = pickerHtml({ teamId: CHAMPS[0], size: 4, mode: "champions", rivals: [] }, lang);
+    assert.equal((ch.match(/data-lc-team=/g) || []).length, 7);
+    assert.equal((ch.match(/data-lc-size=/g) || []).length, 1);
+    assert.ok(!/data-lc-start[^>]*disabled/.test(ch));
+    const others = POOL.filter((d) => d.id !== USER).map((d) => d.id);
+    const few = pickerHtml({ teamId: USER, size: 4, mode: "custom", rivals: others.slice(0, 2) }, lang);
+    assert.equal((few.match(/data-lc-rival=/g) || []).length, 21, "every other team can be an opponent");
+    assert.ok(few.includes("2 / 3") && /data-lc-start[^>]*disabled/.test(few));
+    assert.equal((few.match(/role="checkbox" aria-checked="true"/g) || []).length, 2);
+    const full = pickerHtml({ teamId: USER, size: 4, mode: "custom", rivals: others.slice(0, 3) }, lang);
+    assert.ok(full.includes("3 / 3") && !/data-lc-start[^>]*disabled/.test(full));
+    if (lang === "en") for (const h of [ch, few, full]) assert.ok(!/[一-鿿]/.test(h), "no Chinese left in the English picker");
+  }
 });
