@@ -400,7 +400,7 @@ export function createRebornView({ getLang, readRootSave, writeRootSave, show, g
           return `<button type="button" class="btn" data-train="${f}">${label}</button>`;
         }).join("")}</div></section>`
         : "",
-      !done ? competitionHtml({ reborn, rows, year: season.year, card, lang: lang() }) : "",
+      !done ? competitionHtml({ reborn, rows, year: season.year, card, season, lang: lang() }) : "",
       training && !done
         ? `<p>${L("本周训练：", "This week's training: ", lang)}${TRAINING_FOCUS_LABEL[training.focus][lang() === "en" ? "en" : "zh"]}</p>`
         : "",

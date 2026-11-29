@@ -12,6 +12,7 @@ import {
 } from "../js/reborn/competition.js";
 import { ROLE_MINUTES, roleForTrust, tierFloor } from "../js/reborn/trust.js";
 import { competitionHtml } from "../js/ui/reborn/competitionView.js";
+import { shiftFor } from "../js/reborn/competition.js";
 import { createRebornState } from "../js/reborn/identity.js";
 import { rosterRows } from "../js/reborn/rosters.js";
 import { buildSeason, playGame } from "../js/reborn/season.js";
@@ -161,4 +162,26 @@ test("7. a real Reborn season writes what the coach saw into the log, and the vi
   assert.ok(mine.length > 5, "the hero's real roster is there to be read");
   const html = competitionHtml({ reborn, rows: ROWS, year, card: { ...mine[0], id: "nobody" }, lang: "en" });
   assert.match(html, /last 5 avg/);
+});
+
+test("8. the panel tells who is out tonight and where his minutes come from, from the same cards the game will use", () => {
+  const out = new Set(["a"]);
+  const r = rivalsFor(TEAM, { id: "me", pos: "SF" }, { out });
+  assert.deepEqual(r.map((x) => [x.id, x.out]), [["a", true], ["b", false], ["h", false]], "an absent man is still listed, and marked");
+  const cards = [{ id: "me", name: "Me", pos: "SF", targetMinutes: 30 }, { id: "b", name: "Bee", pos: "SF", targetMinutes: 30, stamina: 85 }, { id: "d", name: "Dee", pos: "PF", targetMinutes: 24, stamina: 85 }, { id: "c", name: "Cee", pos: "C", targetMinutes: 24, stamina: 85 }];
+  const sh = shiftFor(cards, cards[0], 30);
+  assert.ok(sh.delta > 0 && sh.moved > 0 && sh.top.length >= 1);
+  assert.ok(sh.top.every((m) => m.id !== "c" && m.id !== "me"), "a C is two positions from a SF: it does not pay, and he does not pay himself");
+  const v = competitionView({ reborn: mk(80), rows: TEAM, year: 1997, card, out, cards }); // a starter: his target is far above the roster's
+  const zh = competitionNotes(v, "zh");
+  assert.ok(zh.some((n) => /N-a.*今晚缺阵/.test(n)), "the most-used man is out: said");
+  const gave = competitionNotes(competitionView({ reborn: mk(32), rows: TEAM, year: 1997, card, out, cards }), "zh").join("|");
+  assert.match(gave, /比名册给你的 12 分钟少 2，其中 2 分钟给了你位置上今晚上场的队友/, "a lower role hands minutes back to them");
+  assert.ok(zh.some((n) => /分钟从你位置上今晚上场的队友那里出：Bee/.test(n)), zh.join(" | "));
+  const en = competitionNotes(v, "en").join(" ");
+  assert.match(en, /out tonight/);
+  assert.match(en, /come out of the men at your position who are dressed tonight: Bee/);
+  assert.ok(!CJK.test(en), "English is English");
+  const none = competitionNotes(competitionView({ reborn: mk(32), rows: TEAM, year: 1997, card, cards: null }), "zh").join("|");
+  assert.ok(!/分钟从你位置上/.test(none), "no cards, no claim about where minutes come from");
 });

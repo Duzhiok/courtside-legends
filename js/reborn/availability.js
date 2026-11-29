@@ -97,6 +97,14 @@ export function absentRows(rows, { seed, year, gameIndex, scheduleLength, except
 }
 
 /**
+ * Who is really out in the season's next game. The one place that asks, so the game and the rotation panel can never disagree.
+ * `season.index` is the game about to be played.
+ */
+export function absentTonight(reborn, season, year, rows, exceptId) {
+  return absentRows(rows, { seed: reborn.seed, year, gameIndex: season.index, scheduleLength: scheduleLengthFor(season.games.length), exceptId });
+}
+
+/**
  * Is there a real opening for the hero tonight? `absent` = who is really out tonight (absentRows already requires a short-handed
  * team), `roleMinutes` = what his current role gives him. Returns the absent teammates who open it ([] = no vacancy); the caller
  * bumps the role one tier.

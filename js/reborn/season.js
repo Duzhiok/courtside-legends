@@ -26,8 +26,9 @@ import { shotLogOf } from "../engine/shotLog.js";
 import { seededStream, hashSeed } from "../core/seededRandom.js";
 import { isWeekBoundary, GAMES_PER_WEEK } from "../career/calendar.js";
 import { roleForTrust, updateTrust, ROLE_MINUTES, TRUST_START } from "./trust.js";
-import { absentRows, openingEnded, scheduleLengthFor, vacancyFor } from "./availability.js";
+import { absentTonight, openingEnded, vacancyFor } from "./availability.js";
 import { createDecidedTracker, isDecided, weighDecided } from "./decided.js";
+import { defaultTargetOf, reallocateMinutes, seatStarter } from "./minutes.js";
 import { AUTONOMY_START, buildDecisionContext, clampAutonomy, combineGrades, gradeTakeover, signatureOption, teamCoach } from "./agency.js";
 import { AUTO_MAX_REFUSALS, autoFires, signaturesLeft, signaturesOf } from "./signature.js";
 import { equippedOf, loadoutOf } from "./loadout.js";
@@ -89,8 +90,8 @@ export function buildSeason(reborn, _players, { games = null } = {}) {
 /** Starters: best five by overall; a starter-role player is swapped in. */
 function startersFor(cards, playerCard, isMyTeam, role) {
   const five = bestFive(cards);
-  if (isMyTeam && role === "starter" && !five.includes(playerCard.id)) five[4] = playerCard.id;
-  return five;
+  // B160 C3b: a hero at the starter tier takes the place of the man who plays his position, not simply the fifth best.
+  return isMyTeam && role === "starter" ? seatStarter(five, cards, playerCard) : five;
 }
 
 /**
@@ -378,7 +379,7 @@ export async function playGame(
   reborn,
   season,
   players,
-  { rng = null, onTakeover = null, trainingDone = false, game: gameOverride = null, participation = null, garbageTime = true } = {},
+  { rng = null, onTakeover = null, trainingDone = false, game: gameOverride = null, participation = null, garbageTime = true, positional = true } = {},
 ) {
   // gameOverride: a playoff game (playoffs.js decides who plays whom next, so it is not in the season's list). It may carry `po`:
   // { round, series, n, titleGame } and is logged as a playoff game; `titleGame` = this game wins the championship if the player wins it.
@@ -402,9 +403,7 @@ export async function playGame(
   // cover (availability.js: next man up), the hero is one tier up for this game. Regular season only (the window is over its schedule). Trust, not this,
   // is what keeps the role once the teammate is back.
   const myRows = rosterRows(players, teamId, year);
-  const outTonight = (rows) => (gameOverride ? [] : absentRows(rows, {
-    seed: reborn.seed, year, gameIndex: season.index, scheduleLength: scheduleLengthFor(season.games.length), exceptId: playerCard.id,
-  }));
+  const outTonight = (rows) => (gameOverride ? [] : absentTonight(reborn, season, year, rows, playerCard.id));
   const myOut = outTonight(myRows);
   const oppOut = outTonight(rosterRows(players, oppId, year));
   const open = vacancyFor(playerCard.pos, myOut, ROLE_MINUTES[baseRole]);
@@ -425,6 +424,7 @@ export async function playGame(
   if (Object.keys(levels).length) playerCard.signatureLevels = levels;
   if (signatureMoves.length) playerCard.activeSignatures = signatureMoves;
 
+  let minutesShift = null; // what the budget moved for his team tonight (teamOf sets it; the report tells it)
   const teamOf = (code) => {
     let cards = rosterCards(players, code, year);
     if (code === teamId) {
@@ -435,7 +435,12 @@ export async function playGame(
       });
     }
     const out = new Set((code === teamId ? myOut : code === oppId ? oppOut : []).map((r) => r.id));
-    return out.size ? cards.filter((c) => !out.has(c.id)) : cards;
+    const present = out.size ? cards.filter((c) => !out.has(c.id)) : cards;
+    // B160 C3b: his minutes are real minutes. What his role asks for beyond what the roster data would give him comes out of the men
+    // who play his position (and what he gives back goes to them); a man who is out tonight is not in the list, so nobody pays for him.
+    if (code !== teamId || !positional) return present;
+    minutesShift = reallocateMinutes(present, playerCard, playerCard.targetMinutes, defaultTargetOf(playerCard));
+    return minutesShift.cards;
   };
   const homeCards = teamOf(game.homeId);
   const awayCards = teamOf(game.awayId);
@@ -690,6 +695,8 @@ export async function playGame(
         : null,
       // C1: the game after a run of openings says whether the coach kept him up (his trust decides, never the loan itself).
       vacancyEnded: openings.length ? null : openingEnded(reborn.player.seasonLog, baseRole, roleForTrust(TRUST_START)),
+      // C3b: the minutes his role asked for, against what the roster data gives him, and which teammates at his position paid or were paid.
+      minutes: minutesShift ? { target: playerCard.targetMinutes, baseline: defaultTargetOf(playerCard), delta: minutesShift.delta, moved: minutesShift.moved, shortfall: minutesShift.shortfall, moves: minutesShift.moves.map(({ name, from, to }) => ({ name, from, to })) } : null,
       revealedNow,
       growth: growthOut.entries,
       intensive: intensiveMultiplier(reborn, gameWeek) > 1,
