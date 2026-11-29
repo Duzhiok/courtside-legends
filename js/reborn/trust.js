@@ -37,6 +37,9 @@ export function roleForTrust(trust, { vacancy = false } = {}) {
   return role;
 }
 
+/** Where a role sits on the ladder, 0 (DNP) to 4 (starter); -1 for anything unknown. */
+export const roleRank = (role) => ROTATION_ROLES.indexOf(role);
+
 /** The Game Score a role is expected to produce (Hollinger Game Score). */
 export function expectedGameScore(role) {
   return { dnp: 0, garbage: 2, bench: 4, rotation: 7, starter: 10 }[role] ?? 4;
@@ -72,13 +75,15 @@ export function nextTier(trust) {
  */
 export function updateTrust(
   trust,
-  { gameScore: gs = 0, role = "bench", trainingDone = false, takeover = null, minutes = null, agency = null } = {},
+  { gameScore: gs = 0, role = "bench", standing = role, trainingDone = false, takeover = null, minutes = null, agency = null } = {},
 ) {
   const expected = expectedGameScore(role);
   // `minutes` omitted (null) keeps the old rule; a real game passes the minutes he actually played.
   const unplayed = Number.isFinite(minutes) && minutes < MIN_JUDGED_MINUTES;
   const perfDelta = unplayed ? 0 : Math.max(-5, Math.min(7, Math.round((gs - expected) * 1.2)));
-  const trainingDelta = trainingDone ? (role === "dnp" ? 4 : 2) : 0;
+  // Practice pays by where the coach really has him (`standing`), not by a one-night vacancy lift: a DNP who is handed minutes tonight
+  // still earns the catch-up bonus, or an opening would cost him trust.
+  const trainingDelta = trainingDone ? (standing === "dnp" ? 4 : 2) : 0;
   // A graded decision (agency.js: read before the action + what the sim did) replaces the old made/missed rule.
   const takeoverDelta = agency ? Math.round(agency.trustDelta) : takeover?.attempted ? (takeover.made ? 4 : -2) : 0;
   const delta = perfDelta + trainingDelta + takeoverDelta;

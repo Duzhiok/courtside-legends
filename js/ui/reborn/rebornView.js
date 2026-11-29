@@ -24,6 +24,7 @@ import {
 } from "../../reborn/fastForward.js";
 import { latestRevealHint, revealLine } from "../../reborn/reveal.js";
 import { roleForTrust, describeTrustChange, describeNextTier, TRUST_START } from "../../reborn/trust.js";
+import { describeVacancy } from "../../reborn/availability.js";
 import { settleRebornPromises } from "../../reborn/promiseSettle.js";
 import { challengeRival, mirrorRivalriesToAccount, rivalryLedger, rivalryTimelineEvent } from "../../reborn/rivalry.js";
 import { rivalryPregameHtml, rivalryReportHtml, rivalryTimelineLine, rivalsPanelHtml } from "./rivalryView.js";
@@ -163,7 +164,9 @@ export function careerTimelineHtml({ reborn, lang = "zh" } = {}) {
 export function rebornReportHtml({ report, lang = "zh" } = {}) {
   if (!report) return "";
   const parts = describeTrustChange(
-    { trust: report.trustAfter, delta: report.trustDelta, role: report.roleAfter, parts: report.trustParts },
+    // The role he was JUDGED as tonight names the expectation ("rotation expected 7"): roleAfter is next game's role, and an opening
+    // makes the two differ every time. (An older report without roleBefore falls back to roleAfter, as it always did.)
+    { trust: report.trustAfter, delta: report.trustDelta, role: report.roleBefore || report.roleAfter, parts: report.trustParts },
     lang,
   );
   const growth = describeGrowth(report.growth, lang);
@@ -180,6 +183,7 @@ export function rebornReportHtml({ report, lang = "zh" } = {}) {
     ...[...growth, ...fragmentsReportLines(report, lang)].map((g) => `<p>${g}</p>`),
     ...(takeover ? [`<p>${takeover}</p>`] : []),
     ...(report.agency ? [`<p class="reborn-agency-feedback" data-testid="agency-feedback">${describeAgencyFeedback(report.agency, lang)}</p>`] : []),
+    ...describeVacancy(report, lang).map((l) => `<p class="reborn-teamplay-feedback" data-testid="vacancy-feedback">${esc(l)}</p>`),
     ...describeTeamplayFeedback(report.teamplay, lang).map((l) => `<p class="reborn-teamplay-feedback" data-testid="teamplay-feedback">${l}</p>`),
     ...describeDefenseFeedback(report.defense, lang).map((l) => `<p class="reborn-teamplay-feedback" data-testid="defense-feedback">${l}</p>`),
     ...describeSignatureFeedback(report.signature, lang).map((l) => `<p class="reborn-teamplay-feedback" data-testid="signature-feedback">${l}</p>`),

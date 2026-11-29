@@ -25,7 +25,8 @@ import { awakenedSkillIds } from "../career/player/signatureAwakening.js";
 import { shotLogOf } from "../engine/shotLog.js";
 import { seededStream, hashSeed } from "../core/seededRandom.js";
 import { isWeekBoundary, GAMES_PER_WEEK } from "../career/calendar.js";
-import { roleForTrust, updateTrust, ROLE_MINUTES } from "./trust.js";
+import { roleForTrust, updateTrust, ROLE_MINUTES, TRUST_START } from "./trust.js";
+import { absentRows, openingEnded, scheduleLengthFor, vacancyFor } from "./availability.js";
 import { AUTONOMY_START, buildDecisionContext, clampAutonomy, combineGrades, gradeTakeover, signatureOption, teamCoach } from "./agency.js";
 import { AUTO_MAX_REFUSALS, autoFires, signaturesLeft, signaturesOf } from "./signature.js";
 import { equippedOf, loadoutOf } from "./loadout.js";
@@ -50,7 +51,7 @@ import {
 import { jerseyState, offersForGame } from "../collectibles/jerseyExchange.js";
 import { createEggWatcher } from "./enforcerEgg.js";
 import { advanceLeague, leagueSchedule } from "./league.js";
-import { bestFive, rosterCards } from "./rosters.js";
+import { bestFive, rosterCards, rosterRows } from "./rosters.js";
 import {
   buildPlayerCard,
   applyIdentityToRoster,
@@ -381,7 +382,7 @@ export async function playGame(
   const isHome = game.homeId === teamId;
   const oppId = isHome ? game.awayId : game.homeId;
 
-  const role = roleForTrust(reborn.player.coachTrust);
+  const baseRole = roleForTrust(reborn.player.coachTrust);
   const playerCard = buildPlayerCard(reborn.identity, players, {
     growth: reborn.player.growth,
     season: year,
@@ -389,6 +390,20 @@ export async function playGame(
     // performance ride on the card from the next game on.
     extraSkills: awakenedSkillIds(reborn.player.awakening),
   });
+  // C1 (B160): a teammate who really missed this stretch of the season (history's games played, not an invented injury) is not on the
+  // floor tonight, in either team; when that leaves his team short-handed and the missing man is a rotation player the hero can
+  // cover (availability.js: next man up), the hero is one tier up for this game. Regular season only (the window is over its schedule). Trust, not this,
+  // is what keeps the role once the teammate is back.
+  const myRows = rosterRows(players, teamId, year);
+  const outTonight = (rows) => (gameOverride ? [] : absentRows(rows, {
+    seed: reborn.seed, year, gameIndex: season.index, scheduleLength: scheduleLengthFor(season.games.length), exceptId: playerCard.id,
+  }));
+  const myOut = outTonight(myRows);
+  const oppOut = outTonight(rosterRows(players, oppId, year));
+  const open = vacancyFor(playerCard.pos, myOut, ROLE_MINUTES[baseRole]);
+  const role = roleForTrust(reborn.player.coachTrust, { vacancy: open.length > 0 });
+  // An opening that lifts nothing (he already holds the top role) is not one: nothing to report, nothing to flag.
+  const openings = role !== baseRole ? open : [];
   playerCard.roleExpectation = role === "starter" ? "starter" : role === "rotation" ? "role" : "bench";
   playerCard.targetMinutes = ROLE_MINUTES[role];
   // Skills M1b/M1c: a move he has EQUIPPED is set to fire on purpose, so it no longer procs at random for him (the autopilot covers
@@ -412,7 +427,8 @@ export async function playGame(
         clone: playerCard,
       });
     }
-    return cards;
+    const out = new Set((code === teamId ? myOut : code === oppId ? oppOut : []).map((r) => r.id));
+    return out.size ? cards.filter((c) => !out.has(c.id)) : cards;
   };
   const homeCards = teamOf(game.homeId);
   const awayCards = teamOf(game.awayId);
@@ -499,6 +515,7 @@ export async function playGame(
   const trustChange = updateTrust(trustBefore, {
     gameScore: gs,
     role,
+    standing: baseRole,
     trainingDone: trainingThisWeek,
     minutes: line.min,
     takeover: takeoverOutcome ? { attempted: takeoverOutcome.attempted, made: takeoverOutcome.made } : null,
@@ -578,6 +595,7 @@ export async function playGame(
     ast: line.ast,
     takeovers: takeoverOutcome ? 1 : 0,
     role: roleAfter,
+    ...(openings.length ? { open: true } : {}),
     won,
     ...(game.po ? { po: { round: game.po.round, series: game.po.series, n: game.po.n } } : {}),
     // The final score (league standings and tie-breaks read it); a log from before this was kept still counts W-L.
@@ -646,6 +664,12 @@ export async function playGame(
       trustParts: trustChange.parts,
       roleBefore: role,
       roleAfter,
+      // C1: the tier he was lifted for tonight, and who was really out (null when nobody was: most games).
+      vacancy: openings.length
+        ? { baseRole, role, by: openings.map((r) => ({ name: r.name, pos: r.pos, mpg: r.mpg, gp: r.gp })) }
+        : null,
+      // C1: the game after a run of openings says whether the coach kept him up (his trust decides, never the loan itself).
+      vacancyEnded: openings.length ? null : openingEnded(reborn.player.seasonLog, baseRole, roleForTrust(TRUST_START)),
       revealedNow,
       growth: growthOut.entries,
       intensive: intensiveMultiplier(reborn, gameWeek) > 1,

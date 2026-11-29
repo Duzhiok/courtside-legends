@@ -10,11 +10,13 @@ import { rosterCode } from "./franchises.js";
  * something else that year (WSB is WAS from 1998), see franchises.js: without it the later seasons play against empty teams.
  */
 export function rosterCards(players, team, season) {
+  return rosterRows(players, team, season).map(seasonToCard).sort((a, b) => overall(b) - overall(a));
+}
+
+/** The raw season rows behind rosterCards (they carry the real games played, which a card does not). */
+export function rosterRows(players, team, season) {
   const code = rosterCode(team, season);
-  return (players || [])
-    .filter((r) => r && r.team === code && Number(r.season) === season)
-    .map(seasonToCard)
-    .sort((a, b) => overall(b) - overall(a));
+  return (players || []).filter((r) => r && r.team === code && Number(r.season) === season);
 }
 
 /** The five who start for a team nobody coaches: the best five by overall. */
