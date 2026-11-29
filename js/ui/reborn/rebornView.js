@@ -13,6 +13,9 @@
 import { mountScreen } from "../screenShell.js";
 import { esc } from "../../core/html.js";
 import { competitionHtml } from "./competitionView.js";
+import { recoveryHtml } from "./recoveryView.js";
+import { playTryout } from "../../reborn/tryout.js";
+import { tryoutBlocker } from "../../reborn/tryoutRules.js";
 import { confirmAction } from "../confirmModal.js";
 import { buildPlayerCard } from "../../reborn/identity.js";
 import { creationHtml, createRebornFromChoice, seedFromSearch } from "./creation.js";
@@ -24,7 +27,7 @@ import {
   describeFastForwardEvent,
 } from "../../reborn/fastForward.js";
 import { latestRevealHint, revealLine } from "../../reborn/reveal.js";
-import { roleForTrust, describeTrustChange, describeNextTier, TRUST_START } from "../../reborn/trust.js";
+import { ROLE_LABEL, roleForTrust, describeTrustChange, describeNextTier, TRUST_START } from "../../reborn/trust.js";
 import { describeVacancy } from "../../reborn/availability.js";
 import { describeDecided } from "../../reborn/decided.js";
 import { settleRebornPromises } from "../../reborn/promiseSettle.js";
@@ -112,7 +115,7 @@ export function rebornIdentityHtml({ reborn, card, lang = "zh", mode = null } = 
   const name = reborn.identity.revealed ? reborn.identity.name : L("无名试训球员", "Unnamed camp player", lang);
   const trust = reborn.player.coachTrust;
   const role = roleForTrust(trust);
-  const roleLabel = { dnp: L("坐冷板凳", "DNP", lang), garbage: L("垃圾时间", "Garbage time", lang), bench: L("板凳末端", "Bench", lang), rotation: L("轮换", "Rotation", lang), starter: L("首发", "Starter", lang) }[role];
+  const roleLabel = ROLE_LABEL[role][lang === "en" ? "en" : "zh"]; // the one set of role names (trust.js), as the rotation panel and the coach's lines use
   const status = reborn.player.contractStatus;
   // Foreshadowing before the trust-40 reveal: the latest unlocked hint.
   // It never names the player — the reveal module pins that.
@@ -230,6 +233,7 @@ export function createRebornView({ getLang, readRootSave, writeRootSave, show, g
   let reborn = null;
   let season = null;
   let lastReport = null;
+  let lastTryout = null; // this session's tryout report, shown in the recovery card for its week
   let contractOutcome = null;
   let busy = false;
   // Skills awakened in the last run of games (manual or fast-forward) — the
@@ -400,6 +404,7 @@ export function createRebornView({ getLang, readRootSave, writeRootSave, show, g
           return `<button type="button" class="btn" data-train="${f}">${label}</button>`;
         }).join("")}</div></section>`
         : "",
+      !done ? recoveryHtml({ reborn, year: season.year, week, card, report: lastTryout?.week === week && lastTryout?.year === season.year ? lastTryout : null, lang: lang() }) : "",
       !done ? competitionHtml({ reborn, rows, year: season.year, card, season, lang: lang() }) : "",
       training && !done
         ? `<p>${L("本周训练：", "This week's training: ", lang)}${TRAINING_FOCUS_LABEL[training.focus][lang() === "en" ? "en" : "zh"]}</p>`
@@ -621,6 +626,23 @@ export function createRebornView({ getLang, readRootSave, writeRootSave, show, g
         || specializeClick(event, reborn, currentWeek(), playerCardFor(reborn, season.year))
         || studyClick(event, reborn, currentWeek(), playerCardFor(reborn, season.year));
       if (bought) { reborn = bought; persist(); render(); return; }
+      if (event.target.closest("[data-tryout]")) {
+        if (busy || tryoutBlocker(reborn, { year: season.year, week: currentWeek() })) return;
+        busy = true;
+        render();
+        try {
+          const out = await playTryout(reborn, season, rows, currentWeek());
+          reborn = out.reborn;
+          lastTryout = out.report;
+          persist();
+        } catch (e) {
+          console.warn(e);
+        } finally {
+          busy = false;
+        }
+        render();
+        return;
+      }
       const legacy = legacyClick(event, reborn, season.year, currentWeek()) || unlockClick(event, reborn, season.year);
       if (legacy) { reborn = legacy; syncAccount(reborn); persist(); render(); return; }   // the jersey reaches the account collection now
       const train = event.target.closest("[data-train]");

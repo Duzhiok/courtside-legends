@@ -29,6 +29,7 @@ import { roleForTrust, updateTrust, ROLE_MINUTES, TRUST_START } from "./trust.js
 import { absentTonight, openingEnded, vacancyFor } from "./availability.js";
 import { createDecidedTracker, isDecided, weighDecided } from "./decided.js";
 import { defaultTargetOf, reallocateMinutes, seatStarter } from "./minutes.js";
+import { tryoutBoostLeft } from "./tryoutRules.js";
 import { AUTONOMY_START, buildDecisionContext, clampAutonomy, combineGrades, gradeTakeover, signatureOption, teamCoach } from "./agency.js";
 import { AUTO_MAX_REFUSALS, autoFires, signaturesLeft, signaturesOf } from "./signature.js";
 import { equippedOf, loadoutOf } from "./loadout.js";
@@ -407,7 +408,10 @@ export async function playGame(
   const myOut = outTonight(myRows);
   const oppOut = outTonight(rosterRows(players, oppId, year));
   const open = vacancyFor(playerCard.pos, myOut, ROLE_MINUTES[baseRole]);
-  const role = roleForTrust(reborn.player.coachTrust, { vacancy: open.length > 0 });
+  // C4a: the games right after a passed tryout are played one tier up too (the same one-tier lift as an opening, never two: a recovering
+  // hero needs minutes to be judged on). Trust, not this, is what keeps the role afterwards.
+  const tryoutBoost = tryoutBoostLeft(reborn) > 0;
+  const role = roleForTrust(reborn.player.coachTrust, { vacancy: open.length > 0 || tryoutBoost });
   // An opening that lifts nothing (he already holds the top role) is not one: nothing to report, nothing to flag.
   const openings = role !== baseRole ? open : [];
   playerCard.roleExpectation = role === "starter" ? "starter" : role === "rotation" ? "role" : "bench";
@@ -530,9 +534,12 @@ export async function playGame(
   // per game, or a bench player could train his way to starter without
   // ever playing.
   const trainingThisWeek = trainingDone && isWeekBoundary(season.index + 1, REBORN_GAMES_PER_WEEK);
+  // A tryout's extra minutes are a chance, not a higher bar: he is judged as the player the coach really has him as (an opening that
+  // happens to fall in the same game keeps its own rule: judged at the tier he played).
+  const judgedRole = tryoutBoost && !open.length ? baseRole : role;
   const trustChange = updateTrust(trustBefore, {
     gameScore: gs,
-    role,
+    role: judgedRole,
     standing: baseRole,
     trainingDone: trainingThisWeek,
     minutes: line.min,
@@ -565,6 +572,8 @@ export async function playGame(
 
   const next = structuredClone(reborn);
   next.player.coachTrust = trustAfter;
+  // One of the boosted games is used up (a game he was dressed for, whatever he did in it).
+  if (tryoutBoost) next.player.tryout = { ...next.player.tryout, boostLeft: tryoutBoostLeft(reborn) - 1 };
   const autonomyAfter = clampAutonomy(autonomyBefore + (agency?.autonomyDelta || 0));
   next.player.autonomy = autonomyAfter;
   next.player.rotationRole = roleAfter;
@@ -696,7 +705,8 @@ export async function playGame(
       // C1: the game after a run of openings says whether the coach kept him up (his trust decides, never the loan itself).
       vacancyEnded: openings.length ? null : openingEnded(reborn.player.seasonLog, baseRole, roleForTrust(TRUST_START)),
       // C3b: the minutes his role asked for, against what the roster data gives him, and which teammates at his position paid or were paid.
-      minutes: minutesShift ? { target: playerCard.targetMinutes, baseline: defaultTargetOf(playerCard), delta: minutesShift.delta, moved: minutesShift.moved, shortfall: minutesShift.shortfall, moves: minutesShift.moves.map(({ name, from, to }) => ({ name, from, to })) } : null,
+      tryoutBoost: tryoutBoost ? { role, baseRole, left: tryoutBoostLeft(reborn) - 1 } : null, // played one tier up after a passed tryout
+      minutes: minutesShift ? { target: minutesShift.asked, baseline: defaultTargetOf(playerCard), delta: minutesShift.delta, moved: minutesShift.moved, shortfall: minutesShift.shortfall, moves: minutesShift.moves.map(({ name, from, to }) => ({ name, from, to })) } : null,
       revealedNow,
       growth: growthOut.entries,
       intensive: intensiveMultiplier(reborn, gameWeek) > 1,

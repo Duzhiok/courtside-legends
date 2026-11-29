@@ -24,7 +24,7 @@ export const ROLE_LABEL = {
   starter: { zh: "首发", en: "Starter" },
 };
 
-const clampTrust = (value) => Math.max(TRUST_MIN, Math.min(TRUST_MAX, Math.round(value)));
+export const clampTrust = (value) => Math.max(TRUST_MIN, Math.min(TRUST_MAX, Math.round(value)));
 
 /** Trust tier -> role. A vacancy (injury / trade opening) bumps one tier. */
 export function roleForTrust(trust, { vacancy = false } = {}) {

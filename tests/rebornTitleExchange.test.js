@@ -122,7 +122,7 @@ test("no title evidence, no championship keepsake: not on court, not a participa
 });
 
 test("a title won without playing a minute offers nothing (real run, seed tx-236): the keepsake is for men he really shared the floor with", { timeout: 120000 }, async () => {
-  const { before, report, reborn } = await realTitleRun("tx-122"); // re-picked 2026-11-29 (was tx-253) after B160 C2 (the garbage-time change): tx-122 is a title won without a minute for him // re-picked 2026-11-24 after the B35 §27 blue-collar widening (tx-236 now eliminated; tx 1-240 has no title-dnp seed under the new engine — first found in 241-480)
+  const { before, report, reborn } = await realTitleRun("tx-320"); // re-picked 2026-11-29 after B160 C3b (was tx-122, tx-253 before): title-dnp seeds are rare (tx-320, tx-484 in `find-playoff-seeds.mjs tx 241 640 8`; none in 1-240): tx-320 is a title won without a minute for him // re-picked 2026-11-24 after the B35 §27 blue-collar widening (tx-236 now eliminated; tx 1-240 has no title-dnp seed under the new engine — first found in 241-480)
   assert.equal(reborn.playoffs.status, "champion");
   assert.equal(report.line.min, 0);
   assert.equal(report.isChampionship, true, "it is still the title game");

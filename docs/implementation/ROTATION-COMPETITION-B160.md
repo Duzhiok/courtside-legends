@@ -136,3 +136,30 @@ A Reborn hero's role is `roleForTrust(trust)` and nothing else; trust comes from
 - Rivals come from the real season's roster (`mpg`), not from who is available tonight, so a man who is out (C1) is still listed.
 - Recent form needs three games (and, for the line and the trust change, a log that kept them): a hero loaded from an older save sees minutes only until new games arrive.
 - The small text of the rival rows is greyer than the names; its contrast was not measured.
+
+## 4. C2 close-out, C3b: positional minutes, C4a: the way back (2026-11-29)
+
+### 4.1 C2 close-out
+Both benches clear in a decided game (not only the leader's): garbage time opens in the 4th quarter or overtime at a margin of 20 and closes at 14 or under (the starters can come back by the normal rotation), and can open again. A decision asked in decided time pays trust and autonomy at 0.5 (`weighDecided`). Ordinary live games keep the old behaviour. The fragment rules were audited: there is no separate big-game fragment path, so nothing was changed.
+
+### 4.2 C3b: his minutes are real minutes
+- **Finding.** Raising a guard's target from 4 to 30 took his minutes from 4 to 18, but the minutes came from the BIGS (92.6 -> 82.5) while his position rivals' minutes did not move (124 -> 125): the opposite of positional competition.
+- **Rule** (`js/reborn/minutes.js`; no OVR gate, trust still sets the role): what his role asks for beyond what the roster data gives him (`defaultTargetOf`, capped by his stamina the way the engine caps it) is taken from the targets of the men at his position or one step away who are dressed tonight (same position weight 1, neighbour 0.5, weighted by their own targets, a floor of 6, whole minutes that sum to the amount; what nobody can give is reported as `shortfall`). The engine's own rotation then plays the targets out.
+- **Only upward.** The first version also handed minutes to rivals when his target was below the roster's. It cut the share of games with a coach's call from 36% (16 of 44 seeds) to 11% (5 of 44) because it squeezed every low-tier hero further. Removed; now 15 of 44.
+- **Who starts.** A hero at the starter tier takes the place of the starter who plays his position (`seatStarter`). The old rule replaced the fifth best of the five, so a C coming in left two Cs and no guard (real CHH 1997, BOS 1986).
+- **Panel.** Men out tonight are marked, and one line says where his minutes come from. `absentTonight` is the one call for who is out, shared by the game and the panel. `playGame(..., { positional: false })` is the old behaviour (for measurement).
+- **Measured** (real engine, 40 seeded games, three arms: base / target raised / target raised with the budget). With the budget the bigs get their minutes back and his position's men pay. About a third of the budgeted minutes show up as his rivals' real minutes; the rest is the engine's rotation (fatigue, lineup positions), which is not overridden.
+
+### 4.3 C4a: earn your way back
+- **When.** Three games in a row under `MIN_JUDGED_MINUTES` (3: what the coach cannot judge). The card sits above the game entry and quotes his real trust, streak and tier.
+- **Tryout** (`js/reborn/tryout.js` + `tryoutRules.js`), once a week: one real `driveGame`, the squad against itself minus him, he starts (about 28 minutes). Goals by type (scorer, playmaker, defender, big; a defender is not asked to score), two of three to pass. Pass: trust +5 and the next 2 games he is dressed for are played one tier up, **judged at his real tier** (judged at the lifted tier, the first version lost the +5 in two games). Fail: nothing taken. No trust floor, no promised minutes.
+- **Isolation by construction.** `playTryout` returns a copy with only the trust and `player.tryout` changed: no season log, standings, honours, skill evidence, fragments or relationships.
+- **Measured** (40 heroes x 30 games, same seeds twice, `scripts/measure/tryout.mjs`): pass rate 43% (defenders are 20% of heroes, 50% pass). With a tryout every week it is offered: DNP 16 -> 10, mean trust 25.8 -> 28.0, stuck at DNP or garbage time 31 -> 30. Modest.
+- **Verification.** 6 tests (`tests/rebornTryout.test.js`) and 5 targeted mutations caught; C3b tests in `rebornMinutes` (8) and `rebornCompetition` (8); full suite 4646/4646; real browser (`scripts/qa/reborn-recovery.mjs`, `reborn-rotation.mjs`) desktop 1440 / mobile 390 x zh/en, including a passed and a failed tryout and a reload.
+
+### 4.4 Limits (honest)
+- **Low-tier heroes wear their own trust down.** Zero minutes cost nothing, but since C2 a hero in the garbage or bench tier gets 1-6 minutes and is judged against that tier's expectation, usually negatively, so he slides back to DNP (16 of 40 at game 30 in the baseline). This is bigger than the tryout. Not changed: a product decision.
+- The tryout numbers (+5, 2 games, 28 minutes, 2 of 3) are a first cut, not swept. The tryout is only for the DNP streak, not for heroes who get a few garbage minutes.
+- The browser run wrote a cold bench into the save when none came up in 12 games (the click, the game, the result and the reload are real).
+- Four pinned-seed fixtures moved because real games changed and were re-picked with comments (title-dnp seeds are rare: none in 1-240, tx-320 and tx-484 beyond).
+- C5 (asking for minutes, a start, a trade) is not started.

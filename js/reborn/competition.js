@@ -100,14 +100,11 @@ export function competitionNotes(v, lang = "zh") {
     notes.push(L(`队里没有和你位置相近、场均 ${MIN_RIVAL_MPG} 分钟以上的人。`, `Nobody near your position plays ${MIN_RIVAL_MPG}+ minutes a game on this team.`, lang));
   }
   const sh = v.shift;
-  if (sh && sh.delta !== 0 && sh.moved > 0) {
-    const names = sh.top.map((m) => `${m.name}（${m.to - m.from > 0 ? "+" : ""}${m.to - m.from}）`).join("、");
-    const namesEn = sh.top.map((m) => `${m.name} (${m.to - m.from > 0 ? "+" : ""}${m.to - m.from})`).join(", ");
-    notes.push(sh.delta > 0
-      ? L(`你的目标比名册给你的 ${sh.baseline} 分钟多 ${sh.delta}，其中 ${sh.moved} 分钟从你位置上今晚上场的队友那里出：${names}。`,
-          `Your target is ${sh.delta} above the ${sh.baseline} minutes the roster gives you; ${sh.moved} of them come out of the men at your position who are dressed tonight: ${namesEn}.`, lang)
-      : L(`你的目标比名册给你的 ${sh.baseline} 分钟少 ${-sh.delta}，其中 ${sh.moved} 分钟给了你位置上今晚上场的队友：${names}。`,
-          `Your target is ${-sh.delta} below the ${sh.baseline} minutes the roster gives you; ${sh.moved} of them go to the men at your position who are dressed tonight: ${namesEn}.`, lang));
+  if (sh && sh.delta > 0 && sh.moved > 0) {
+    const names = sh.top.map((m) => `${m.name}（${m.to - m.from}）`).join("、");
+    const namesEn = sh.top.map((m) => `${m.name} (${m.to - m.from})`).join(", ");
+    notes.push(L(`你的目标比名册给你的 ${sh.baseline} 分钟多 ${sh.delta}，其中 ${sh.moved} 分钟从你位置上今晚上场的队友那里出：${names}。`,
+      `Your target is ${sh.delta} above the ${sh.baseline} minutes the roster gives you; ${sh.moved} of them come out of the men at your position who are dressed tonight: ${namesEn}.`, lang));
   }
   const re = v.recent;
   if (re.games >= MIN_RECENT) {

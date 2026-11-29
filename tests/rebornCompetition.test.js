@@ -175,8 +175,8 @@ test("8. the panel tells who is out tonight and where his minutes come from, fro
   const v = competitionView({ reborn: mk(80), rows: TEAM, year: 1997, card, out, cards }); // a starter: his target is far above the roster's
   const zh = competitionNotes(v, "zh");
   assert.ok(zh.some((n) => /N-a.*今晚缺阵/.test(n)), "the most-used man is out: said");
-  const gave = competitionNotes(competitionView({ reborn: mk(32), rows: TEAM, year: 1997, card, out, cards }), "zh").join("|");
-  assert.match(gave, /比名册给你的 12 分钟少 2，其中 2 分钟给了你位置上今晚上场的队友/, "a lower role hands minutes back to them");
+  const low = competitionNotes(competitionView({ reborn: mk(32), rows: TEAM, year: 1997, card, out, cards }), "zh").join("|");
+  assert.ok(!/分钟从你位置上|给了你位置上/.test(low), "a role below the roster's own minutes takes nothing from anyone, and hands nothing back: no claim");
   assert.ok(zh.some((n) => /分钟从你位置上今晚上场的队友那里出：Bee/.test(n)), zh.join(" | "));
   const en = competitionNotes(v, "en").join(" ");
   assert.match(en, /out tonight/);

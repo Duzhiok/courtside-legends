@@ -46,16 +46,13 @@ test("2. a rival is never squeezed below the floor; what nobody can absorb is re
   assert.equal(alone.cards.find((c) => c.id === "c").targetMinutes, 24);
 });
 
-test("3. giving minutes back goes to the same men, up to what their legs allow", () => {
-  const r = reallocateMinutes(TEAM, HERO, 4, 12); // -8: his role asks for less than the roster data gave him
-  assert.equal(r.delta, -8);
-  assert.equal(r.moved, 8);
-  const gained = r.moves.reduce((s, m) => s + (m.to - m.from), 0);
-  assert.equal(gained, 8, "rivals' targets rise by exactly what he gave back");
-  const tired = [card("sg1", "SG", 30, { stamina: 50 }), HERO]; // stamina 50: a cap of 24, he is over it already
-  const none = reallocateMinutes(tired, HERO, 4, 12);
-  assert.equal(none.moved, 0, "a man at his stamina cap cannot take more");
-  assert.equal(none.shortfall, 8);
+test("3. only a gain is paid for: a hero asked for less than the roster gives him hands nothing to his rivals", () => {
+  const r = reallocateMinutes(TEAM, HERO, 4, 12); // -8
+  assert.equal(r.delta, 0, "no minutes were gained");
+  assert.equal(r.moved, 0);
+  assert.equal(r.shortfall, 0);
+  assert.equal(r.cards, TEAM, "the very same list: nobody's target moved (squeezing every low-tier hero further cut his late-game chances)");
+  assert.equal(reallocateMinutes(TEAM, HERO, 12, 12).cards, TEAM);
 });
 
 test("4. a man who is out tonight is not in the list, so he is not paid; no change in role means no change at all", () => {
@@ -64,7 +61,7 @@ test("4. a man who is out tonight is not in the list, so he is not paid; no chan
   assert.ok(!r.moves.some((m) => m.id === "sg1"));
   assert.equal(r.moved, 18, "the rest of his position pays it");
   const same = reallocateMinutes(TEAM, HERO, 12, 12);
-  assert.equal(same.cards, TEAM, "delta 0: the very same list");
+  assert.equal(same.cards, TEAM, "no change in role: the very same list");
   assert.deepEqual([same.delta, same.moved, same.shortfall, same.moves.length], [0, 0, 0, 0]);
 });
 
@@ -136,15 +133,16 @@ test("7. in the real engine the budget shifts who pays: with it the bigs stop pa
 });
 
 test("8. a real Reborn game tells what moved, and the old behaviour is one switch away", async () => {
-  let reborn = createRebornState("c3b-real-1", ROWS);
-  const season = { ...buildSeason(reborn, ROWS), league: false };
-  const out = await playGame(reborn, season, ROWS, {});
+  const start = createRebornState("c3b-real-1", ROWS);
+  const season = { ...buildSeason(start, ROWS), league: false };
+  const low = await playGame(start, season, ROWS, {});
+  assert.deepEqual([low.report.minutes.delta, low.report.minutes.moved, low.report.minutes.moves.length], [0, 0, 0], "a low-tier hero asks for less than the roster gives him: nothing moves");
+  const starter = { ...start, player: { ...start.player, coachTrust: 80 } }; // his role asks for a starter's 30 against a baseline of about 12
+  const out = await playGame(starter, season, ROWS, {});
   const m = out.report.minutes;
-  assert.ok(m && m.delta === m.target - m.baseline, "target minus baseline");
-  assert.ok(m.moved + m.shortfall === Math.abs(m.delta), "every minute is either moved or reported unmoved");
-  assert.ok(m.moves.every((x) => Math.sign(x.to - x.from) === -Math.sign(m.delta)), "rivals pay when he gains and are paid when he gives back");
-  assert.ok(m.moves.length > 0 && m.moves.every((x) => x.name), "named teammates");
-  const old = await playGame(reborn, season, ROWS, { positional: false });
+  assert.ok(m && m.delta === Math.max(0, m.target - m.baseline) && m.delta > 0, "target over baseline");
+  assert.ok(m.moved + m.shortfall === m.delta, "every minute is either moved or reported unmoved");
+  assert.ok(m.moves.length > 0 && m.moves.every((x) => x.to < x.from && x.name), "named teammates at his position pay");
+  const old = await playGame(starter, season, ROWS, { positional: false });
   assert.equal(old.report.minutes, null, "switched off: nothing moved");
-  reborn = out.reborn;
 });
