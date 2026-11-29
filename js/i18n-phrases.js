@@ -100,6 +100,8 @@ export const PHRASES = [
   ["预算轮抽挑战", "Budget Draft Challenge"],
   ["15 块预算轮抽巅峰卡 → 挑战 32 支历史球队 · 另含双人/传奇", "Draft peak cards on a 15-coin budget → challenge 32 historic teams · plus 2P / legends variants"],
   ["多人淘汰赛", "Multiplayer Knockout"],
+  ["淘汰赛", "Knockout"],
+  ["单人带历史球队闯杯赛，或和朋友轮流选人打到总决赛", "Solo: take a historical team through a cup — or draft with friends up to the Finals"],
   ["每轮多一次选人，一路打到总决赛", "One extra pick per round, all the way to the Finals"],
   ["选秀建队", "Draft a Team"],
   ["抽球员与教练，打一场完整模拟赛", "Draft players and coaches, then play a full simulated game"],

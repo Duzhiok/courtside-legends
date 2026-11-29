@@ -349,7 +349,7 @@ import { canDo, careerRole, denyMessage } from "./career/careerGuards.js";
 import { setPrologueRole } from "./modes/timeTravelCareer.js";
 import {
   newCup, startMatches, pendingMatch, speedMatch, applyGame, roundOver, endRound, champion, bracketRows,
-  restoreCup, alivePlayers, isOut, playerOf,
+  alivePlayers, isOut, playerOf,
 } from "./modes/tournamentFlow.js";
 import { swapDraftPicks } from "./engine/leagueDraft.js";
 import {
@@ -415,6 +415,8 @@ import {
   familyDuelShop,
   freshFamilySide,
 } from "./modes/familyDuel.js";
+import { createLegendsCupController } from "./ui/legendsCupController.js";
+import { restoreAnyCup, isLegends } from "./modes/legendsCup.js";
 import { confirmAction } from "./ui/confirmModal.js";
 import { myTeamSig, careerSig, foreignOwnerOf, ForeignSaveError, GUEST, hiddenFromMe, keyHasData, markSessionResumed, markSlotResumed, saveVisibility, seasonSig, sessionSig, slotLockReason, stampLegacySaves } from "./data/saveOwnership.js";
 import { buildMyTeamSeason } from "./myteam/mySeason.js";
@@ -1626,7 +1628,7 @@ function handleDomainEvent(evt) {
  * The flow's pending match is the live one while a game is being played or resumed (it only moves when a result is applied).
  */
 function currentTournamentMatch() {
-  return state.tournament ? speedMatch(state.tournament) : null;
+  return state.tournament && !isLegends(state.tournament) ? speedMatch(state.tournament) : null; // a Legends Cup has one human: no lock
 }
 
 function wireRestoredSim(sim, homeTeam, awayTeam, youSide) {
@@ -1737,7 +1739,7 @@ async function continueFromSave() {
     Object.assign(state, resumeSettings(app));
     state.timeoutTier = normalizeTimeoutTier(app.timeoutTier);
     state.career = reviveCareer(app.career);
-    state.tournament = restoreCup(app.tournament);
+    state.tournament = restoreAnyCup(app.tournament);
     state.legend = reviveLegend(app.legend);
     state.draft = reviveDraft(app.draft);
     state.pendingMatch = app.pendingMatch || null;
@@ -2009,6 +2011,7 @@ async function startMode(mode) {
   }
   if (mode === "tournament") {
     show("tournament");
+    paintTournament();
     return;
   }
   if (mode === "sandbox") {
@@ -11655,6 +11658,20 @@ function boxTable(team) {
     </table></div></div>`;
 }
 
+const legendsCup = createLegendsCupController({
+  $,
+  state,
+  getLang,
+  openSetup,
+  show,
+  save: () => autosaveSafe(),
+  clearSave: () => {
+    if (sessionSaveIsCurrentFlow()) clearSave();
+    refreshSaveHomeBar();
+  },
+});
+legendsCup.bind();
+
 // —— Knockout cup (tournamentCore/Sim/Flow: the bracket, the engine's CPU games and the save are all theirs) ——
 $("#btn-tour-setup").onclick = () => {
   const n = clamp(Number($("#player-count").value) || 4, 2, 8);
@@ -11691,9 +11708,10 @@ function renderBracket() {
 
 /** One place that makes the screen match the cup (after a start, a draft, a result, a reload). */
 function paintTournament() {
+  legendsCup.paint(); // picker / Legends Cup page / nothing, and which of the two panels is on show
   const t = state.tournament;
   const next = $("#btn-tour-next");
-  if (!t) return;
+  if (!t || isLegends(t)) return;
   renderTournamentSlots();
   renderBracket();
   next.disabled = t.phase === "done";
@@ -11766,6 +11784,7 @@ function autosaveSafe(forceScreen = "tournament") {
 }
 
 function applyTournamentResult(snap) {
+  if (isLegends(state.tournament)) return legendsCup.onResult(snap);
   const t = state.tournament;
   if (!t || t.phase !== "match") return;
   const m = pendingMatch(t);
