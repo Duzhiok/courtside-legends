@@ -595,10 +595,16 @@ body.has-tabbar .account-gate { bottom: calc(var(--tabbar-pad, 96px) + env(safe-
 #screen-reborn.arena #reborn-body > .reborn-identity { order: -4; }
 #screen-reborn.arena #reborn-body > :is(.reborn-reveal, .reborn-contract) { order: -3; }
 #screen-reborn.arena #reborn-body > p:not([class]) { order: -2; }
-#screen-reborn.arena #reborn-body > :is(.reborn-opportunity, .reborn-training, .btn[data-play], .btn[data-ff], .reborn-ff-progress, .reborn-ff) { order: -1; }
+#screen-reborn.arena #reborn-body > :is(.reborn-opportunity, .reborn-training, .reborn-competition, .btn[data-play], .btn[data-ff], .reborn-ff-progress, .reborn-ff) { order: -1; }
 /* A chance to take, not a log line: it sits in the play group and is marked like the coach's own words. */
 #screen-reborn.arena .reborn-opportunity { border-left: 4px solid var(--gold); }
 #screen-reborn.arena .reborn-opportunity h3 { color: var(--gold); letter-spacing: .03em; }
+/* C3: the rotation panel is one line until opened. */
+#screen-reborn.arena .reborn-competition summary { cursor: pointer; font-weight: 700; color: var(--text-hi); min-height: 44px; display: flex; align-items: center; }
+#screen-reborn.arena .reborn-competition .reborn-rivals { list-style: none; padding-left: 0; margin: 10px 0 6px; display: grid; gap: 4px; }
+#screen-reborn.arena .reborn-competition .reborn-rival-you b { color: var(--gold); }
+#screen-reborn.arena .reborn-competition small { color: var(--text-mid); }
+#screen-reborn.arena .reborn-competition p { margin: 6px 0 0; }
 #screen-reborn.arena .reborn-awakening ul, #screen-reborn.arena #reborn-body > section ul { padding-left: 18px; color: var(--text-mid); }
 
 /* ---------------- Starting five (#screen-setup): the locker-room whiteboard ---------------- */

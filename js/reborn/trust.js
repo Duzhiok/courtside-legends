@@ -55,6 +55,9 @@ export const MIN_JUDGED_MINUTES = 3;
 /** Lowest trust of each role above DNP, in order (mirror of roleForTrust). */
 const TIER_FLOOR = [["garbage", 15], ["bench", 30], ["rotation", 50], ["starter", 75]];
 
+/** The trust a role starts at (0 for DNP, which has no floor). */
+export const tierFloor = (role) => TIER_FLOOR.find(([r]) => r === role)?.[1] ?? 0;
+
 /**
  * What the coach is waiting for: the next role up and how much trust it takes. Null for a starter.
  * Only describes the ladder -- minutes still come from the sim and the role, never from this.

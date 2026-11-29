@@ -8,7 +8,7 @@ Career path the owner wants to support: fringe player (tryouts, practice, garbag
 |---|---|---|
 | C1 | Roster vacancies (injury / trade gaps) | **shipped 2026-11-28** (this doc) |
 | C2 | Garbage-time chances for fringe players | **shipped 2026-11-29** (section 2) |
-| C3 | Same-position competition and a visible depth chart | planned |
+| C3 | Same-position competition and a visible depth chart | **C3a shipped 2026-11-29** (section 3: the picture and the coach's reading; competition does NOT decide a role, see 3.4) |
 | C4 | Preseason, tryouts, coach assessments | backlog |
 | C5 | Ask for more minutes, a starting spot, or a trade | backlog |
 
@@ -103,3 +103,36 @@ The engine has a garbage time (`isGarbageTime`: 4th quarter or overtime, up 20+,
 - **Career fragments**: a "standout game" fragment is awarded on the whole line, decided time included, against an expectation that is low for the garbage tier. Not weighted; not in the approved list, an owner call.
 - The engine benches only the leading side (2.3). There is no in-game prompt: Reborn games have no live view, so the card is the earliest the player can be told.
 - The whole post-game report (trust change, XP, fragments) still sits at the bottom of the page; only the chance card moved. Moving the report would push the awakening panel down: a layout choice, not made.
+
+## 3. C3a: the rotation picture
+
+### 3.1 The finding that shaped it
+A Reborn hero's role is `roleForTrust(trust)` and nothing else; trust comes from his own play. Nothing reads his teammates: a hero at the starter tier simply takes the fifth slot of the best five (`five[4] = playerCard.id`), whoever that was and at whatever position. So "same-position competition" did not exist as a mechanic, and a panel that looked like competition would have been a lie. C3a is therefore a READ-ONLY view: it decides nothing and says so.
+
+### 3.2 What shipped
+- **`js/reborn/competition.js`** (pure): `rivalsFor` (teammates at his position or a neighbour on the PG-SG-SF-PF-C line, 10+ real minutes a game, not himself, same position first and then by minutes, at most three), `recentOf` (his own log for THIS season: the last five games, with fields an old log never kept left unknown rather than read as 0), `competitionView`, `competitionSummary`, `competitionNotes`.
+- **Three additive fields on every `seasonLog` entry**: `gs` (the line the coach judged), `trust` (the trust it left), `tgt` (the minutes he was aiming for). An older log has none of them and the view says nothing about what it cannot know.
+- **A panel** (`js/ui/reborn/competitionView.js`) in the play group, closed to one line ("Rotation: End of bench · target about 10 min · last 3 avg 5.3 min"), 44px toggle; open: him and his real rivals (position, OVR, real minutes a game), then the coach's reading. Every line is backed by a number: the most-used man at his position and the OVR gap (the same OVR the header shows), his last five games' minutes against the target, his average line against what his tier expects and the trust change over those games, a warning when he is within 6 trust of the floor of his tier AND trust has been falling. Nothing about his role, trust or next step is repeated (the page header right above already says them).
+- The last line is always the same, and it is the honest one: the coach sets minutes by trust, not by comparing him with each rival; trust can lift him a step and drop him; no spot is permanent.
+
+### 3.3 Measured (60 real heroes x 30 games, `scripts/measure/rotation-picture.mjs`, league off)
+- 95% of heroes have at least one rival (77% at their own position); 2.5 shown on average; the most-used rival plays a median 38 minutes a game.
+- The hero is at least as good (OVR) as that rival in only **12%** of cases; the median gap is -19. Every hero starts at trust 25 (garbage).
+- After 30 games: DNP 18, garbage 22, bench 8, rotation 11, starter 1.
+- Does the strength of the men in front of him show up in what he is given? corr(his own OVR, trust after 30 games) = **0.87**; corr(OVR gap to the top rival, trust) = 0.58, which is weaker than his own OVR alone; corr(the rival's minutes, his minutes) = **0.13**. Trust tracks HIS ability almost completely (through performance); how much the man in front of him plays barely registers.
+
+### 3.4 What this says about "competition decides the role" (not built, an owner call)
+- It would be a gate that 88% of heroes fail on day one (they are behind the top rival), and what it would add beyond trust is small: his own ability already explains 0.87 of where his trust ends up. Built as a hard gate it would hold back nearly every rookie; built as a soft penalty it double counts ability.
+- If wanted anyway, the least harmful form is positional: the minutes a hero is given come out of his position rivals' minutes (a tier up for him, a few minutes down for the man in front), which changes the sim for the teammates and needs its own measurement. Not measured here.
+
+### 3.5 Verification
+- `tests/rebornCompetition.test.js`: 7 tests (rivals: position fit, bar, himself, order, cap; recent form: this season only, off-by-one, unknown stays unknown; the view reads from trust.js and warns only near the floor AND falling; the notes, English without Chinese, no repeated header; reading writes nothing and a superstar rival does not change his role; the panel escapes names and is closed; a real season's log carries exactly the line, trust and target the report showed). 26 mutants, all caught. Four were missed on the first sweep, all test gaps, closed: a bar test that the list's cap hid, a year filter that no case needed, a form line from an unknown, and an escape test whose roster was empty (it passed by default).
+- A real defect found by an assertion: the Chinese read "目标约10 分钟" (no space before the number, one after). Fixed in both places.
+- Real browser (`scripts/qa/reborn-rotation.mjs`; desktop 1440 + mobile 390, zh + en): the panel is above the play button, closed, opens to him and real teammates, rows have position, OVR and minutes, no repeated header lines, a 44px toggle, English is English, no `null`/`NaN`, fits the screen, and after three games the line quotes his recent minutes.
+- Full suite 4615/4615.
+
+### 3.6 Limits (honest)
+- It shows who is in front of him; it does not change anything. See 3.4.
+- Rivals come from the real season's roster (`mpg`), not from who is available tonight, so a man who is out (C1) is still listed.
+- Recent form needs three games (and, for the line and the trust change, a log that kept them): a hero loaded from an older save sees minutes only until new games arrive.
+- The small text of the rival rows is greyer than the names; its contrast was not measured.

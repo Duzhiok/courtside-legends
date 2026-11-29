@@ -601,6 +601,10 @@ export async function playGame(
     pts: line.pts,
     reb: line.reb,
     ast: line.ast,
+    // C3: what the coach saw (the line he judged, the trust it left, the minutes he was aiming for). A log from before has none of them.
+    gs,
+    trust: trustAfter,
+    tgt: ROLE_MINUTES[role],
     takeovers: takeoverOutcome ? 1 : 0,
     role: roleAfter,
     ...(openings.length ? { open: true } : {}),
