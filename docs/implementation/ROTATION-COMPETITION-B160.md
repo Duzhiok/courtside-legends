@@ -154,11 +154,20 @@ Both benches clear in a decided game (not only the leader's): garbage time opens
 - **When.** Three games in a row under `MIN_JUDGED_MINUTES` (3: what the coach cannot judge). The card sits above the game entry and quotes his real trust, streak and tier.
 - **Tryout** (`js/reborn/tryout.js` + `tryoutRules.js`), once a week: one real `driveGame`, the squad against itself minus him, he starts (about 28 minutes). Goals by type (scorer, playmaker, defender, big; a defender is not asked to score), two of three to pass. Pass: trust +5 and the next 2 games he is dressed for are played one tier up, **judged at his real tier** (judged at the lifted tier, the first version lost the +5 in two games). Fail: nothing taken. No trust floor, no promised minutes.
 - **Isolation by construction.** `playTryout` returns a copy with only the trust and `player.tryout` changed: no season log, standings, honours, skill evidence, fragments or relationships.
-- **Measured** (40 heroes x 30 games, same seeds twice, `scripts/measure/tryout.mjs`): pass rate 43% (defenders are 20% of heroes, 50% pass). With a tryout every week it is offered: DNP 16 -> 10, mean trust 25.8 -> 28.0, stuck at DNP or garbage time 31 -> 30. Modest.
+- **Measured** (40 heroes x 30 games, the same seeds four ways, `scripts/measure/tryout.mjs`; weekly training is passed as `trainingDone`, as the view does). Tryout pass rate 43% (defenders are 20% of heroes, 50% pass).
+
+  | | DNP | bench | mean trust | stuck at DNP/garbage |
+  |---|---|---|---|---|
+  | nothing | 16 | 1 | 25.8 | 31 |
+  | tryout only | 10 | 2 | 28.0 | 30 |
+  | weekly training only | 7 | 1 | 32.1 | 30 |
+  | training + tryout | 7 | 5 | 33.1 | 26 |
+
+  Training is the main lever (+6 trust in 30 games); the tryout adds about +1 trust and moves four heroes out of the bottom two tiers. Modest, and it only helps a hero who also trains. An earlier version of this measurement left training out and wrongly read the result as a trust bleed.
 - **Verification.** 6 tests (`tests/rebornTryout.test.js`) and 5 targeted mutations caught; C3b tests in `rebornMinutes` (8) and `rebornCompetition` (8); full suite 4646/4646; real browser (`scripts/qa/reborn-recovery.mjs`, `reborn-rotation.mjs`) desktop 1440 / mobile 390 x zh/en, including a passed and a failed tryout and a reload.
 
 ### 4.4 Limits (honest)
-- **Low-tier heroes wear their own trust down.** Zero minutes cost nothing, but since C2 a hero in the garbage or bench tier gets 1-6 minutes and is judged against that tier's expectation, usually negatively, so he slides back to DNP (16 of 40 at game 30 in the baseline). This is bigger than the tryout. Not changed: a product decision.
+- **Low tiers are slow, not a trap.** A hero who plays 3-11 minutes loses about 1 trust a game (61% of those games are negative; 12+ minute games gain +0.78), and 0-2 minute games cost nothing. Weekly training (+2, +4 at DNP) more than covers it: with training the mean hero gains about 6 trust in 30 games, but 30 of 40 are still in the garbage or DNP tier after 7 weeks. Without training he drifts down (16 of 40 at DNP). Whether 7 weeks is too slow is a product call; nothing was changed.
 - The tryout numbers (+5, 2 games, 28 minutes, 2 of 3) are a first cut, not swept. The tryout is only for the DNP streak, not for heroes who get a few garbage minutes.
 - The browser run wrote a cold bench into the save when none came up in 12 games (the click, the game, the result and the reload are real).
 - Four pinned-seed fixtures moved because real games changed and were re-picked with comments (title-dnp seeds are rare: none in 1-240, tx-320 and tx-484 beyond).

@@ -40,30 +40,36 @@ for (const t of types) {
 void tryoutType;
 
 // ---- Part 2
-async function career(h, withTryouts) {
+async function career(h, withTryouts, withTraining = false) {
   let reborn = createRebornState(`tryout-measure-${h}`, ROWS);
   const season = { ...buildSeason(reborn, ROWS), league: false };
   let taken = 0, passed = 0;
   for (let g = 0; g < Number(games); g++) {
     const week = Math.floor(season.index / 4) + 1;
+    // The weekly training focus is what pays +2 trust a week (+4 for a DNP): a player who never chooses one is not the typical player.
+    if (withTraining && reborn.player.training?.week !== week) reborn = { ...reborn, player: { ...reborn.player, training: { week, focus: "shooting" } } };
     if (withTryouts && tryoutBlocker(reborn, { year: season.year, week }) === null) {
       const t = await playTryout(reborn, season, ROWS, week);
       reborn = t.reborn;
       taken++;
       if (t.report.passed) passed++;
     }
-    const out = await playGame(reborn, season, ROWS, {});
+    // The view passes trainingDone when this week's focus was chosen (rebornView.js); so does the measurement.
+    const out = await playGame(reborn, season, ROWS, { trainingDone: reborn.player.training?.week === week });
     if (!out) break;
     reborn = out.reborn;
   }
   return { role: roleForTrust(reborn.player.coachTrust), trust: reborn.player.coachTrust, taken, passed };
 }
-const off = [], on = [];
-for (let h = 1; h <= N; h++) { off.push(await career(h, false)); on.push(await career(h, true)); }
+const arms = { none: [], tryout: [], training: [], both: [] };
+for (let h = 1; h <= N; h++) {
+  arms.none.push(await career(h, false)); arms.tryout.push(await career(h, true));
+  arms.training.push(await career(h, false, true)); arms.both.push(await career(h, true, true));
+}
 const dist = (arr) => ["dnp", "garbage", "bench", "rotation", "starter"].map((r) => `${r} ${arr.filter((x) => x.role === r).length}`).join(", ");
-console.log(`\nPART 2: ${N} heroes x ${games} games, the same seeds twice\n`);
-console.log(`never takes a tryout : ${dist(off)}   (mean trust ${mean(off.map((x) => x.trust)).toFixed(1)})`);
-console.log(`tryout every week it is offered: ${dist(on)}   (mean trust ${mean(on.map((x) => x.trust)).toFixed(1)})`);
-console.log(`tryouts taken per hero ${mean(on.map((x) => x.taken)).toFixed(1)}, passed ${mean(on.map((x) => x.passed)).toFixed(1)}; heroes who were ever offered one: ${pct(on.filter((x) => x.taken > 0).length, on.length)}`);
 const stuck = (arr) => arr.filter((x) => x.role === "dnp" || x.role === "garbage").length;
-console.log(`stuck at DNP or garbage time after ${games} games: ${stuck(off)} -> ${stuck(on)} of ${N}`);
+console.log(`\nPART 2: ${N} heroes x ${games} games, the same seeds in four ways\n`);
+for (const [name, label] of [["none", "nothing (no training, no tryout)"], ["tryout", "tryout every week it is offered"], ["training", "weekly training"], ["both", "weekly training + tryout"]]) {
+  const a = arms[name];
+  console.log(`${label.padEnd(36)}: ${dist(a)} | mean trust ${mean(a.map((x) => x.trust)).toFixed(1)} | stuck at DNP/garbage ${stuck(a)} of ${N}${a[0].taken !== undefined && name.includes("tryout") || name === "both" ? ` | tryouts ${mean(a.map((x) => x.taken)).toFixed(1)}/hero, passed ${mean(a.map((x) => x.passed)).toFixed(1)}` : ""}`);
+}
