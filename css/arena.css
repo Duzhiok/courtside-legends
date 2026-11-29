@@ -574,9 +574,8 @@ body.has-tabbar .account-gate { bottom: calc(var(--tabbar-pad, 96px) + env(safe-
 #screen-reborn.arena :is(th, td) { padding: 5px 8px; border-bottom: 1px solid rgba(255, 255, 255, .07); text-align: left; }
 #screen-reborn.arena .reborn-standings { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 12px; }
 #screen-reborn.arena .reborn-standings > h3 { grid-column: 1 / -1; }
-#screen-reborn.arena .reborn-bracket { list-style: none; padding: 0; margin: 8px 0 0; display: grid; gap: 6px; }
-#screen-reborn.arena .reborn-series { padding: 8px 10px; border-radius: 10px; background: rgba(0, 0, 0, .25); color: var(--text-mid); }
-#screen-reborn.arena .reborn-series-me { box-shadow: inset 3px 0 0 var(--orange); color: var(--text-hi); }
+/* the shared bracket tree (css/bracketTree.css) on the dark arena theme */
+.screen.arena { --bt-bg: rgba(0, 0, 0, .28); --bt-ink: var(--text-hi); --bt-muted: var(--text-mid, #b8c4bc); --bt-line: rgba(255, 255, 255, .18); --bt-line-soft: rgba(255, 255, 255, .1); --bt-accent: var(--orange); --bt-accent-soft: rgba(255, 140, 40, .6); --bt-accent-glow: rgba(255, 140, 40, .3); --bt-win-bg: rgba(255, 255, 255, .08); --bt-loss: #ff8a8a; }
 #screen-reborn.arena .reborn-timeline p { position: relative; padding-left: 18px; }
 #screen-reborn.arena .reborn-timeline p::before { content: ""; position: absolute; left: 4px; top: .6em; width: 7px; height: 7px; border-radius: 50%; background: var(--gold); box-shadow: 0 0 0 3px rgba(246, 200, 112, .18); }
 #screen-reborn.arena details > summary { color: var(--text-mid); cursor: pointer; }

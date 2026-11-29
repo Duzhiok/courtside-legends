@@ -2,29 +2,32 @@
 .bt { display: flex; gap: 10px; scroll-snap-type: x proximity; overflow-x: auto; padding: 6px 2px 10px; -webkit-overflow-scrolling: touch; }
 .bt-round { flex: 1 0 142px; display: flex; flex-direction: column; min-width: 0; }
 .bt-round { scroll-snap-align: start; }
-.bt-round h5 { margin: 0 0 8px; font-size: 12px; letter-spacing: 0.04em; color: var(--muted, #5b6b66); text-transform: uppercase; }
+.bt-round h5 { margin: 0 0 8px; font-size: 12px; letter-spacing: 0.04em; color: var(--bt-muted, #5b6b66); text-transform: uppercase; }
 /* later rounds have fewer games: space them out so each sits roughly between the two it came from */
 .bt-games { list-style: none; margin: 0; padding: 0; display: flex; flex: 1; flex-direction: column; justify-content: space-around; gap: 10px; }
-.bt-game { border: 1px solid rgba(0, 0, 0, 0.14); border-radius: 10px; background: rgba(255, 255, 255, 0.55); overflow: hidden; }
-.bt-game.is-yours { border-color: rgba(26, 107, 69, 0.55); }
-.bt-game.is-next { border-color: #1a6b45; box-shadow: 0 0 0 2px rgba(26, 107, 69, 0.28); }
+.bt-game { border: 1px solid var(--bt-line, rgba(0, 0, 0, 0.14)); border-radius: 10px; background: var(--bt-bg, rgba(255, 255, 255, 0.55)); color: var(--bt-ink, inherit); overflow: hidden; }
+.bt-game.is-yours { border-color: var(--bt-accent-soft, rgba(26, 107, 69, 0.55)); }
+.bt-game.is-next { border-color: var(--bt-accent, #1a6b45); box-shadow: 0 0 0 2px var(--bt-accent-glow, rgba(26, 107, 69, 0.28)); }
 .bt-team { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 7px 10px; font-size: 13px; line-height: 1.25; min-height: 34px; }
-.bt-team + .bt-team { border-top: 1px solid rgba(0, 0, 0, 0.08); }
+.bt-team + .bt-team { border-top: 1px solid var(--bt-line-soft, rgba(0, 0, 0, 0.08)); }
 .bt-name { min-width: 0; overflow-wrap: anywhere; }
 .bt-pts { font-variant-numeric: tabular-nums; }
-.bt-team.is-winner { font-weight: 700; background: rgba(26, 107, 69, 0.1); }
-.bt-team.is-loser { color: var(--muted, #5b6b66); }
+.bt-team.is-winner { font-weight: 700; background: var(--bt-win-bg, rgba(26, 107, 69, 0.1)); }
+.bt-team.is-loser { color: var(--bt-muted, #5b6b66); }
 .bt-team.is-you .bt-name::before { content: "★ "; color: #c8870a; }
-.bt-tbd { color: var(--muted, #5b6b66); font-style: italic; }
+.bt-tbd { color: var(--bt-muted, #5b6b66); font-style: italic; }
 
 .bt-path-wrap { margin: 16px 0 6px; }
 .bt-path-title { margin: 0 0 8px; font-weight: 700; font-size: 14px; }
 .bt-path { list-style: none; margin: 0; padding: 0; display: flex; gap: 8px; flex-wrap: wrap; }
-.bt-step { flex: 1 1 96px; display: flex; flex-direction: column; gap: 2px; padding: 8px 10px; border-radius: 10px; border: 1px solid rgba(0, 0, 0, 0.14); background: rgba(255, 255, 255, 0.5); }
-.bt-step small { font-size: 11px; color: var(--muted, #5b6b66); }
+.bt-step { flex: 1 1 96px; display: flex; flex-direction: column; gap: 2px; padding: 8px 10px; border-radius: 10px; border: 1px solid var(--bt-line, rgba(0, 0, 0, 0.14)); background: var(--bt-bg, rgba(255, 255, 255, 0.5)); color: var(--bt-ink, inherit); }
+.bt-step small { font-size: 11px; color: var(--bt-muted, #5b6b66); }
 .bt-step b { font-size: 14px; font-variant-numeric: tabular-nums; }
-.bt-step.is-won { border-color: rgba(26, 107, 69, 0.5); }
+.bt-step.is-won { border-color: var(--bt-accent-soft, rgba(26, 107, 69, 0.5)); }
 .bt-step.is-lost { border-color: rgba(176, 54, 54, 0.55); }
-.bt-step.is-lost b { color: #a43232; }
-.bt-step.is-next { border-color: #1a6b45; box-shadow: 0 0 0 2px rgba(26, 107, 69, 0.28); }
+.bt-step.is-lost b { color: var(--bt-loss, #a43232); }
+.bt-step.is-next { border-color: var(--bt-accent, #1a6b45); box-shadow: 0 0 0 2px var(--bt-accent-glow, rgba(26, 107, 69, 0.28)); }
 .bt-step.is-todo { opacity: 0.7; border-style: dashed; }
+
+/* phones: narrower columns so the third one peeks in at the edge, the only hint that the tree scrolls sideways */
+@media (max-width: 480px) { .bt-round { flex-basis: 128px; } }

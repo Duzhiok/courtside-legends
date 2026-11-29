@@ -3,6 +3,7 @@
  * (`data-po-enter`, `data-po-play`) are wired by rebornView.js. Teams are shown by their code, like the rest of the Reborn screen.
  */
 import { esc } from "../../core/html.js";
+import { bracketTreeHtml, pathHtml } from "../bracketTree.js";
 import { leagueStandings } from "../../reborn/league.js";
 import { ROUND_NAMES, involves, nextUserGame, userRun } from "../../reborn/playoffs.js";
 
@@ -28,15 +29,27 @@ export function standingsHtml({ reborn, year, lang = "zh" } = {}) {
   return `<details class="reborn-standings"><summary>${L("联盟积分榜", "League standings", lang)}${pace}</summary>${conf("east", L("东部", "East", lang))}${conf("west", L("西部", "West", lang))}<p class="tiny">${L("每个分区前 8 名进入季后赛（无附加赛）。", "The top 8 of each conference make the playoffs (no Play-In).", lang)}</p></details>`;
 }
 
-const seedLabel = (po, id) => `${po.seedOf[id] ? `(${po.seedOf[id]}) ` : ""}${esc(id)}`;
+const seedText = (po, id) => `${po.seedOf[id] ? `(${po.seedOf[id]}) ` : ""}${id}`;
+const seedLabel = (po, id) => esc(seedText(po, id));
 
-/** One series as a line: "(1) LAL 4–2 (8) SEA", the winner in bold, an open series shows its running score. */
-function seriesLine(po, s, lang) {
-  if (!s.high || !s.low) return `<li class="reborn-series reborn-series-tbd">${roundName(s.round, lang)} · ${L("待定", "to be decided", lang)}</li>`;
-  const mine = involves(s, po.userId) ? " reborn-series-me" : "";
-  const w = (id) => (s.winner === id ? `<strong>${seedLabel(po, id)}</strong>` : seedLabel(po, id));
-  const bo = L(`${s.bestOf} 场 ${Math.ceil(s.bestOf / 2)} 胜`, `best of ${s.bestOf}`, lang);
-  return `<li class="reborn-series${mine}">${roundName(s.round, lang)} · ${w(s.high)} ${s.winsHigh}–${s.winsLow} ${w(s.low)} <span class="tiny">${bo}</span></li>`;
+/**
+ * The playoff state as the shared bracket views want it (js/ui/bracketTree.js): one column per round, a series is one
+ * "game" whose score is the running series score, and the player's own road. Pure: reads the state, invents nothing.
+ */
+export function playoffsBracketData(po, lang = "zh") {
+  const next = nextUserGame(po)?.seriesId ?? null;
+  const rounds = ROUND_NAMES.map((_, i) => ({
+    name: roundName(i + 1, lang),
+    games: po.series.filter((s) => s.round === i + 1).map((s) => ({
+      id: s.id, a: s.high || null, b: s.low || null, winner: s.winner || null,
+      score: s.winsHigh + s.winsLow > 0 ? `${s.winsHigh}-${s.winsLow}` : null,
+      yours: !!(s.high && involves(s, po.userId)), next: s.id === next,
+    })),
+  })).filter((r) => r.games.length);
+  const run = userRun(po)?.series || [];
+  const steps = run.map((r) => ({ name: roundName(r.round, lang), state: r.won === true ? "won" : r.won === false ? "lost" : "next", score: `${r.wins}-${r.losses}` }));
+  if (po.status === "active") for (let r = (run.at(-1)?.round || 0) + 1; r <= ROUND_NAMES.length; r++) steps.push({ name: roundName(r, lang), state: "todo" });
+  return { rounds, steps };
 }
 
 const roundExit = (po) => userRun(po)?.series.at(-1)?.round || 0;
@@ -52,14 +65,16 @@ export function playoffsPanelHtml({ reborn, year, lang = "zh", busy = false, pro
     return `<section class="reborn-playoffs"><h3>${L("季后赛", "Playoffs", lang)}</h3><p>${L("这个赛季没有完整的联盟数据，无法进行季后赛。", "This season has no complete league data, so there are no playoffs.", lang)}</p></section>`;
   }
   const mine = po.series.filter((s) => s.high && involves(s, po.userId));
-  const bracket = `<ul class="reborn-bracket">${po.series.filter((s) => s.high || s.round > 1).map((s) => seriesLine(po, s, lang)).join("")}</ul>`;
+  const data = playoffsBracketData(po, lang);
+  const bracket = bracketTreeHtml({ rounds: data.rounds, youId: po.userId, label: (id) => seedText(po, id), lang });
+  const road = pathHtml({ steps: data.steps, lang });
   const champ = po.championId ? `<p>${L("本季总冠军", "Champions", lang)}：<strong>${esc(po.championId)}</strong></p>` : "";
   if (po.status === "missed") {
-    return `<section class="reborn-playoffs"><h3>${L("季后赛", "Playoffs", lang)}</h3><p>${L("你的球队没有进入季后赛，赛季到此结束。", "Your team missed the playoffs. The season ends here.", lang)}</p>${champ}<details><summary>${L("季后赛对阵", "Bracket", lang)}</summary>${bracket}</details></section>`;
+    return `<section class="reborn-playoffs"><h3>${L("季后赛", "Playoffs", lang)}</h3><p>${L("你的球队没有进入季后赛，赛季到此结束。", "Your team missed the playoffs. The season ends here.", lang)}</p>${champ}${road}<details><summary>${L("季后赛对阵", "Bracket", lang)}</summary>${bracket}</details></section>`;
   }
   if (po.status === "eliminated") {
     const out = roundName(roundExit(po), lang);
-    return `<section class="reborn-playoffs"><h3>${L("季后赛", "Playoffs", lang)}</h3><p>${L(`你的球队在${out}被淘汰。`, `Your team was eliminated in the ${out}.`, lang)}</p>${champ}<details><summary>${L("季后赛对阵", "Bracket", lang)}</summary>${bracket}</details></section>`;
+    return `<section class="reborn-playoffs"><h3>${L("季后赛", "Playoffs", lang)}</h3><p>${L(`你的球队在${out}被淘汰。`, `Your team was eliminated in the ${out}.`, lang)}</p>${champ}${road}<details><summary>${L("季后赛对阵", "Bracket", lang)}</summary>${bracket}</details></section>`;
   }
   if (po.status === "champion") {
     const h = (reborn.honors || []).find((x) => x.id === `champion:${year}`);
@@ -69,7 +84,7 @@ export function playoffsPanelHtml({ reborn, year, lang = "zh", busy = false, pro
         ? L(`总决赛 ${h.finals.wins}–${h.finals.losses} ${esc(h.finals.oppId)} · 你出场 ${f.played} 场，共 ${f.min} 分钟，${f.pts} 分`, `Finals ${h.finals.wins}–${h.finals.losses} vs ${esc(h.finals.oppId)} · you played ${f.played} games, ${f.min} minutes, ${f.pts} points`, lang)
         : L(`总决赛 ${h.finals.wins}–${h.finals.losses} ${esc(h.finals.oppId)} · 你一分钟都没打上：球队的冠军，不是你打出来的。`, `Finals ${h.finals.wins}–${h.finals.losses} vs ${esc(h.finals.oppId)} · you did not play a minute: the team's title, not one you played for.`, lang))
       : "";
-    return `<section class="reborn-playoffs reborn-champion"><h3>${L("总冠军！", "NBA champions!", lang)}</h3><p>${L("你的球队拿下了总冠军。", "Your team won the title.", lang)}</p>${you ? `<p>${you}</p>` : ""}<details open><summary>${L("季后赛对阵", "Bracket", lang)}</summary>${bracket}</details></section>`;
+    return `<section class="reborn-playoffs reborn-champion"><h3>${L("总冠军！", "NBA champions!", lang)}</h3><p>${L("你的球队拿下了总冠军。", "Your team won the title.", lang)}</p>${you ? `<p>${you}</p>` : ""}${road}<details open><summary>${L("季后赛对阵", "Bracket", lang)}</summary>${bracket}</details></section>`;
   }
   const g = nextUserGame(po);
   const cur = mine.at(-1);
@@ -78,7 +93,7 @@ export function playoffsPanelHtml({ reborn, year, lang = "zh", busy = false, pro
     ? `<p>${roundName(g.round, lang)} · ${seedLabel(po, po.userId)} ${g.userWins}–${g.oppWins} ${seedLabel(po, g.oppId)}${g.titleGame ? ` · <strong>${L("夺冠战！", "Title game!", lang)}</strong>` : ""}</p>`
     : `<p>${cur ? roundName(cur.round, lang) : ""}</p>`;
   const btn = g ? `<button type="button" class="btn" data-po-play="1" ${busy ? "disabled" : ""}>${L(`打季后赛第 ${g.n} 场`, `Play playoff game ${g.n}`, lang)} (${where})</button>` : "";
-  return `<section class="reborn-playoffs"><h3>${L("季后赛", "Playoffs", lang)}</h3>${head}${btn}<details><summary>${L("季后赛对阵", "Bracket", lang)}</summary>${bracket}</details></section>`;
+  return `<section class="reborn-playoffs"><h3>${L("季后赛", "Playoffs", lang)}</h3>${head}${btn}${road}<details><summary>${L("季后赛对阵", "Bracket", lang)}</summary>${bracket}</details></section>`;
 }
 
 /** The heading line of a playoff game's report ("Playoffs · First round · game 2 · series 2–1"). Empty for a regular-season report. */

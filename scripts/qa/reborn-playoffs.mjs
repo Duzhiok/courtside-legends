@@ -57,6 +57,19 @@ async function openReborn(page) {
   await page.waitForSelector(".reborn-playoffs, [data-play]", { timeout: 20000 });
 }
 
+/** Open the bracket (the champion panel opens it itself, so set it instead of toggling) and read the shared views. */
+async function bracketState(page) {
+  return page.evaluate(() => {
+    const box = document.querySelector(".reborn-playoffs details:has(.bt)");
+    if (box) box.open = true;
+    const steps = [...document.querySelectorAll(".reborn-playoffs .bt-step")].map((e) => e.className.replace("bt-step ", ""));
+    const rounds = [...document.querySelectorAll(".reborn-playoffs .bt-round")].map((r) => r.querySelectorAll(".bt-game").length);
+    return { steps, rounds, next: document.querySelectorAll(".reborn-playoffs .bt-game.is-next").length, yours: document.querySelectorAll(".reborn-playoffs .bt-game.is-yours").length,
+      myPts: document.querySelectorAll(".reborn-playoffs .bt-game.is-yours .bt-pts").length, finalsWinner: document.querySelectorAll(".reborn-playoffs .bt-round:last-child .is-winner").length,
+      oldList: !!document.querySelector(".reborn-bracket") };
+  });
+}
+
 async function playPlayoffGame(page) {
   const before = await textOf(page, ".reborn-report");
   await page.click("[data-po-play]");
@@ -79,7 +92,7 @@ for (const [width, height, tag] of [[1440, 900, "desktop"], [390, 844, "mobile"]
   page.on("pageerror", (e) => errors.push(e.message));
   page.on("dialog", (d) => d.accept());
   await page.goto(URL, { waitUntil: "domcontentloaded" });
-  await page.evaluate(() => { localStorage.clear(); sessionStorage.clear(); });
+  await page.evaluate(() => { localStorage.clear(); sessionStorage.clear(); localStorage.setItem("cls_guide_first_run_v1", "seen"); }); // clear() also wipes the first-run flag; the newcomer guide would cover the tabs
   await page.reload({ waitUntil: "domcontentloaded" });
   // A guest has no account store (nothing to copy honours into), so the run belongs to a real account.
   await page.evaluate(async () => { const { createAccount } = await import("/js/data/account.js"); createAccount("Playoffs QA"); });
@@ -111,11 +124,28 @@ for (const [width, height, tag] of [[1440, 900, "desktop"], [390, 844, "mobile"]
   const panel = await textOf(page, ".reborn-playoffs");
   check(`[${tag}] playoffs start: first round, series 0–0, a play button`, panel.includes("首轮") && /0–0/.test(panel) && !!(await page.$("[data-po-play]")), panel.slice(0, 140));
   check(`[${tag}] the player is the better seed in round one (he won every game)`, /\(1\)|\(2\)|\(3\)|\(4\)/.test(panel), panel.slice(0, 100));
+  const b0 = await bracketState(page);
+  check(`[${tag}] the shared bracket: 8-4-2-1 series over four rounds, one of them mine and next, the old flat list is gone`, JSON.stringify(b0.rounds) === "[8,4,2,1]" && b0.yours === 1 && b0.next === 1 && !b0.oldList, JSON.stringify(b0));
+  check(`[${tag}] my road: up next, then three rounds still to qualify for`, b0.steps.join(",") === "is-next,is-todo,is-todo,is-todo", b0.steps.join(","));
+  check(`[${tag}] the opened bracket does not overflow the page`, await noOverflow(page));
+  const peek = await page.evaluate(() => {
+    const bt = document.querySelector(".reborn-playoffs .bt"), box = bt.getBoundingClientRect();
+    const cols = [...bt.querySelectorAll(".bt-round")].map((c) => c.getBoundingClientRect());
+    return { scrolls: bt.scrollWidth > bt.clientWidth, visible: cols.filter((c) => c.left < box.right - 8).length, peeking: cols.filter((c) => c.left < box.right - 8 && c.right > box.right).length };
+  });
+  if (tag === "mobile") check(`[${tag}] the bracket scrolls inside itself and the next column peeks in at the edge (the hint that there is more)`, peek.scrolls && peek.visible >= 3 && peek.peeking >= 1, JSON.stringify(peek));
+  else check(`[${tag}] the bracket fits without scrolling`, !peek.scrolls || peek.visible === 4, JSON.stringify(peek));
+  await page.evaluate(() => { const bt = document.querySelector(".reborn-playoffs .bt"); bt.scrollLeft = bt.scrollWidth; });
+  await (await page.$(".reborn-playoffs")).screenshot({ path: `${OUT}/${tag}-2c-bracket-scrolled-right.png` });
+  await page.evaluate(() => { document.querySelector(".reborn-playoffs .bt").scrollLeft = 0; });
+  await shoot(page, `${OUT}/${tag}-2b-bracket-open.png`);
   await shoot(page, `${OUT}/${tag}-2-playoffs-start.png`);
 
   check(`[${tag}] first playoff game settles`, await playPlayoffGame(page));
   const report = await textOf(page, ".reborn-report");
   check(`[${tag}] the report says it is a playoff game with the series score`, report.includes("季后赛") && report.includes("系列赛") && /第 1 场/.test(report), report.slice(0, 120));
+  const b1 = await bracketState(page);
+  check(`[${tag}] after game 1 my series shows its running score in the bracket (two numbers) and is still next`, b1.myPts === 2 && b1.next === 1, JSON.stringify(b1));
   const seriesText = await textOf(page, ".reborn-playoffs");
   const summary = await textOf(page, "#reborn-body");
   check(`[${tag}] the regular season still reads 82/82`, /82\/82/.test(summary) || /第 82\/82/.test(summary) || summary.includes("82/82"), "");
@@ -138,6 +168,12 @@ for (const [width, height, tag] of [[1440, 900, "desktop"], [390, 844, "mobile"]
   check(`[${tag}] only now is the contract offered`, !!(await page.$("[data-settle]")));
   const timeline = await textOf(page, ".reborn-timeline");
   check(`[${tag}] the career timeline has this season's playoff line`, /1997 赛季：(夺得总冠军|打进总决赛，惜败|季后赛出局)/.test(timeline), (timeline.match(/1997 赛季：[^。]{0,60}/) || [""])[0]);
+  const b2 = await bracketState(page);
+  const road = b2.steps;
+  check(`[${tag}] the finished bracket: nothing is next any more, the Finals has a winner`, b2.next === 0 && b2.finalsWinner === 1, JSON.stringify(b2));
+  check(`[${tag}] my road ends where the run ended (${/总冠军！/.test(end) ? "four wins" : "wins then one loss, nothing left to qualify for"})`,
+    /总冠军！/.test(end) ? road.join(",") === "is-won,is-won,is-won,is-won" : road.at(-1) === "is-lost" && road.slice(0, -1).every((x) => x === "is-won") && !road.includes("is-todo"), road.join(","));
+  check(`[${tag}] the finished bracket does not overflow the page`, await noOverflow(page));
   if (/总冠军！/.test(end)) {
     check(`[${tag}] the champion panel states what he did in the Finals (his real minutes)`, /总决赛 \d–\d \w+ · (你出场 \d+ 场，共 \d+ 分钟|你一分钟都没打上)/.test(end), (end.match(/总决赛 \d–\d[^季]{0,70}/) || [""])[0]);
     const legacy = await page.evaluate(async () => {
