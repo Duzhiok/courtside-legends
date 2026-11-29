@@ -48,6 +48,7 @@ import { createTakeoverHook, describeTakeoverOutcome } from "./takeover.js";
 import { describeAgencyFeedback, describeDefenseFeedback, describeSignatureFeedback, describeTeamplayFeedback, participationBarHtml } from "./agencyView.js";
 import { mirrorTeammatesToAccount, teamplayOf } from "../../reborn/teamplay.js";
 import { AUTONOMY_START, autonomyTier } from "../../reborn/agency.js";
+import { watchBracketLinks } from "../bracketLinks.js";
 import { playoffReportLine, playoffsPanelHtml, playoffsTimelineLine, standingsHtml } from "./playoffsView.js";
 import { mirrorHonorsToAccount } from "../../reborn/honors.js";
 import { enterPlayoffs, playPlayoffGame, regularGames } from "../../reborn/playoffFlow.js";
@@ -436,6 +437,7 @@ export function createRebornView({ getLang, readRootSave, writeRootSave, show, g
       `<button type="button" class="btn" data-reset="1">${L("换一个身份（重新开始）", "New identity (restart)", lang)}</button>`,
     ].join("");
     body.innerHTML = html;
+    watchBracketLinks(body); // the joins of the playoff bracket, once it is on the page
   }
 
   async function playNext() {

@@ -38,13 +38,24 @@ const seedLabel = (po, id) => esc(seedText(po, id));
  */
 export function playoffsBracketData(po, lang = "zh") {
   const next = nextUserGame(po)?.seriesId ?? null;
+  const byId = new Map(po.series.map((s) => [s.id, s]));
+  // A series whose teams are not both set yet still has the winners of the feeders that are decided: show them (CHI vs TBD).
+  const sides = (s) => {
+    if (s.high && s.low) return [s.high, s.low];
+    const known = (s.feeds || []).map((f) => byId.get(f)?.winner).filter(Boolean);
+    return [known[0] || null, known[1] || null];
+  };
+  const confName = { east: lang === "en" ? "East" : "东部", west: lang === "en" ? "West" : "西部" };
   const rounds = ROUND_NAMES.map((_, i) => ({
     name: roundName(i + 1, lang),
-    games: po.series.filter((s) => s.round === i + 1).map((s) => ({
-      id: s.id, a: s.high || null, b: s.low || null, winner: s.winner || null,
-      score: s.winsHigh + s.winsLow > 0 ? `${s.winsHigh}-${s.winsLow}` : null,
-      yours: !!(s.high && involves(s, po.userId)), next: s.id === next,
-    })),
+    games: po.series.filter((s) => s.round === i + 1).map((s) => {
+      const [a, b] = sides(s);
+      return {
+        id: s.id, feeds: s.feeds, group: confName[s.conf] || "", a, b, winner: s.winner || null,
+        score: s.winsHigh + s.winsLow > 0 ? `${s.winsHigh}-${s.winsLow}` : null,
+        yours: a === po.userId || b === po.userId, next: s.id === next,
+      };
+    }),
   })).filter((r) => r.games.length);
   const run = userRun(po)?.series || [];
   const steps = run.map((r) => ({ name: roundName(r.round, lang), state: r.won === true ? "won" : r.won === false ? "lost" : "next", score: `${r.wins}-${r.losses}` }));

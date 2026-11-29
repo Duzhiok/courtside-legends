@@ -4,9 +4,11 @@
 // every confirm / save / navigation they trigger.
 //
 // Moved out of app.js unchanged (B61): the strings are byte-for-byte what it inlined, and i18n-phrases.js depends on them.
-import { L } from "../i18n.js";
+import { getLang, L, teamNameL } from "../i18n.js";
 import { esc } from "../core/html.js";
-import { nextSeriesHomeAway, openSeries } from "../engine/season.js";
+import { activeUserPlayoffSeries, nextSeriesHomeAway, openSeries } from "../engine/season.js";
+import { bracketTreeHtml, pathHtml } from "./bracketTree.js";
+import { seasonBracketData } from "./seasonBracket.js";
 
 /** Before the playoffs exist: a hint and the one-click "sim the whole thing" button. */
 export function playoffsPromptHtml(st) {
@@ -16,6 +18,25 @@ export function playoffsPromptHtml(st) {
       }>${L("一键模拟整个季后赛", "Sim the whole playoffs")}</button>`;
 }
 
+/** The one thing the player came for: his next game (or how his run ended), with the series score. */
+function userHeadHtml(st, steps, lang) {
+  const po = st.playoffs;
+  const act = st.phase === "playoffs" ? activeUserPlayoffSeries(st) : null;
+  if (act) {
+    const game = act.winsHigh + act.winsLow + 1;
+    const home = nextSeriesHomeAway(act).homeId === st.userTeamId;
+    const me = act.high.id === st.userTeamId ? act.high : act.low;
+    const opp = me === act.high ? act.low : act.high;
+    const [w, l] = me === act.high ? [act.winsHigh, act.winsLow] : [act.winsLow, act.winsHigh];
+    return `<section class="po-next"><p class="tiny">${steps.find((x) => x.state === "next")?.name || ""} · ${L("你的下一场比赛", "Your next game")}</p>
+      <h4>${L(`第 ${game} 场 · ${home ? "主场" : "客场"}`, `Game ${game} · ${home ? "home" : "away"}`)} · vs ${esc(teamNameL(opp.name || opp.id, lang))}</h4>
+      <p class="tiny">${L(`系列赛 ${w}–${l}`, `Series ${w}–${l}`)}</p></section>`;
+  }
+  if (po.championId && po.championId === st.userTeamId) return `<section class="po-next"><h4>${L("你们是总冠军", "You are the champions")}</h4></section>`;
+  const lost = steps.at(-1)?.state === "lost" ? steps.at(-1) : null;
+  return lost ? `<section class="po-next"><h4>${L(`你们的季后赛在${lost.name}结束`, `Your playoff run ended in the ${lost.name}`)}</h4></section>` : "";
+}
+
 /**
  * The whole tab once `st.playoffs` exists.
  * `managed` = the league career is a managed one; `hasDraft` = this season's draft board is already open (both only pick the
@@ -23,6 +44,8 @@ export function playoffsPromptHtml(st) {
  */
 export function playoffsHtml(st, { managed = false, hasDraft = false } = {}) {
   const po = st.playoffs;
+  const lang = getLang();
+  const bracket = seasonBracketData(st, lang);
   const teamName = (id) => st.teams[id]?.name || id;
   // Every game of a series with its score (home first), so a series reads as a story instead of a bare "3-2".
   const gameLogHtml = (s) =>
@@ -104,16 +127,22 @@ export function playoffsHtml(st, { managed = false, hasDraft = false } = {}) {
       : "";
   const poActionRow =
     poSimButtons || poOffseasonButton ? `<div class="btn-row">${poSimButtons}${poOffseasonButton}</div>` : "";
+  const treeHtml = `<details class="season-bracket"${st.phase === "done" ? " open" : ""}><summary>${L("完整联盟对阵", "Full league bracket")}</summary>${bracketTreeHtml({
+    rounds: bracket.rounds,
+    youId: st.userTeamId,
+    label: (id) => teamNameL(bracket.names[id] || st.teams[id]?.name || id, lang),
+    lang,
+  })}</details>`;
   return `
-    ${playoffStatsHtml}
-    ${confBlock("east", L("东部", "East"))}
-    ${confBlock("west", L("西部", "West"))}
-    ${
-      po.finals ? finalsCardHtml(po.finals) : ""
-    }
+    ${userHeadHtml(st, bracket.steps, lang)}
+    ${poActionRow}
+    ${pathHtml({ steps: bracket.steps, lang })}
+    ${treeHtml}
+    ${po.finals ? finalsCardHtml(po.finals) : ""}
     ${finalsTeamHtml}
     ${finalsMvpHtml}
-    ${poActionRow}
+    ${playoffStatsHtml}
+    <details class="season-series-detail"><summary>${L("各系列逐场比分", "Game-by-game scores")}</summary>${confBlock("east", L("东部", "East"))}${confBlock("west", L("西部", "West"))}</details>
     ${
       st.offseasonLog?.length
         ? `<div class="season-award-card"><h4>${L("上次休赛期成长 / 续约（我方）", "Last offseason growth / renewals (yours)")}</h4><div class="tiny">${st.offseasonLog

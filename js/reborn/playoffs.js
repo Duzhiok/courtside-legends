@@ -16,13 +16,9 @@
  * Everything here is plain data (it goes into the save as `reborn.playoffs`) and every function that changes it works on the state you hand it.
  */
 import { hashSeed } from "../core/seededRandom.js";
+import { PLAYOFF_ROUND_NAMES } from "../data/playoffRounds.js";
 
-export const ROUND_NAMES = Object.freeze([
-  { zh: "首轮", en: "First round" },
-  { zh: "分区半决赛", en: "Conference semifinals" },
-  { zh: "分区决赛", en: "Conference finals" },
-  { zh: "总决赛", en: "NBA Finals" },
-]);
+export const ROUND_NAMES = PLAYOFF_ROUND_NAMES;
 
 /** Series length per round for a season. First round best-of-5 through 2002, best-of-7 from 2003 on; every other round best-of-7. */
 export const playoffFormat = (year) => ({ bestOf: Number(year) <= 2002 ? [5, 7, 7, 7] : [7, 7, 7, 7] });

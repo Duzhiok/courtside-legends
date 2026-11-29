@@ -31,3 +31,22 @@
 
 /* phones: narrower columns so the third one peeks in at the edge, the only hint that the tree scrolls sideways */
 @media (max-width: 480px) { .bt-round { flex-basis: 128px; } }
+/* a tree that draws its joins (bracketLinks.js) needs room between the columns for the elbows */
+.bt.bt-linked { gap: 34px; }
+@media (max-width: 480px) { .bt.bt-linked { gap: 26px; } }
+
+/* conference blocks: two equal rows in every column (grid sizes them by the tallest content, so they never collapse) */
+.bt-grouped { display: grid; flex: 1; grid-template-rows: 1fr 1fr; row-gap: 6px; }
+.bt-group { display: flex; flex-direction: column; min-width: 0; }
+.bt-group + .bt-group { padding-top: 6px; border-top: 1px dashed var(--bt-line-soft, rgba(0, 0, 0, 0.08)); }
+.bt-group h6 { margin: 0 0 6px; font-size: 11px; letter-spacing: 0.06em; color: var(--bt-muted, #5b6b66); }
+.bt-group .bt-games { flex: 1; }
+/* the joins, drawn over the scrolling tree by js/ui/bracketLinks.js */
+.bt { position: relative; }
+.bt > .bt-round { position: relative; z-index: 1; }
+.bt-links { position: absolute; left: 0; top: 0; pointer-events: none; overflow: visible; }
+.bt-links path { fill: none; stroke: var(--bt-line, rgba(0, 0, 0, 0.3)); stroke-width: 1.5; }
+.bt-links path.is-mine { stroke: var(--bt-accent, #1a6b45); stroke-width: 2.5; }
+
+/* The My Team season page is a light panel inside the dark arena screen: the arena's variables (light ink, white lines) would put light-on-light and invisible joins on it. */
+#season-playoffs { --bt-bg: rgba(255, 255, 255, 0.7); --bt-ink: #1d2b26; --bt-muted: #46564f; --bt-line: rgba(0, 0, 0, 0.4); --bt-line-soft: rgba(0, 0, 0, 0.14); --bt-win-bg: rgba(26, 107, 69, 0.14); --bt-accent: #1a6b45; --bt-accent-soft: rgba(26, 107, 69, 0.55); --bt-accent-glow: rgba(26, 107, 69, 0.28); --bt-loss: #a43232; }

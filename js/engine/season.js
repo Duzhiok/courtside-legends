@@ -1431,6 +1431,8 @@ export function advancePlayoffs(st, opts = {}) {
       });
       // Re-seed by original standing pct
       winners.sort((a, b) => b.pct - a.pct);
+      // Bookkeeping for the bracket view only: the finished round is kept before `series` is replaced (additive; saves without it just show the bracket from the round they were in).
+      (po.history ||= []).push(...block.series.map((x) => ({ ...x, conf })));
       block.round = 2;
       block.series = [
         {
@@ -1463,6 +1465,8 @@ export function advancePlayoffs(st, opts = {}) {
         return s.high.id === id ? s.high : s.low;
       });
       winners.sort((a, b) => b.pct - a.pct);
+      // Bookkeeping for the bracket view only: the finished round is kept before `series` is replaced (additive; saves without it just show the bracket from the round they were in).
+      (po.history ||= []).push(...block.series.map((x) => ({ ...x, conf })));
       block.round = 3;
       block.series = [
         {

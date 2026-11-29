@@ -39,19 +39,45 @@ test("a fresh run: 8-4-2-1 series over four rounds, exactly one of them is yours
   assert.ok(all.every((g) => g.score === null || /^\d+-\d+$/.test(g.score)));
 });
 
-test("the bracket is the state: every side, winner and score is the series', and a series that has not started has no score", () => {
+test("the bracket is the state: a series with both clubs set shows exactly them, its winner and its score; one that has not started has no score", () => {
   const { po } = fresh("pb-state");
   settleOtherSeries(po, poSim);
   for (const g of playoffsBracketData(po).rounds.flatMap((r) => r.games)) {
     const s = po.series.find((x) => x.id === g.id);
-    assert.equal(g.a, s.high || null);
-    assert.equal(g.b, s.low || null);
     assert.equal(g.winner, s.winner || null);
     assert.equal(g.score, s.winsHigh + s.winsLow > 0 ? `${s.winsHigh}-${s.winsLow}` : null);
+    if (s.high && s.low) assert.deepEqual([g.a, g.b], [s.high, s.low]);
   }
+});
+
+test("a club that has advanced shows as 'CHI vs TBD' before its opponent is known - only ever the real winners of the feeder series", () => {
+  const { po } = fresh("pb-tbd");
+  settleOtherSeries(po, poSim);
   const d = playoffsBracketData(po);
-  const later = d.rounds.slice(1).flatMap((r) => r.games).filter((g) => !g.a || !g.b);
-  assert.ok(later.length > 0 && later.every((g) => g.winner === null && g.score === null), "later rounds wait for their feeders");
+  const half = d.rounds.slice(1).flatMap((r) => r.games).filter((g) => (g.a === null) !== (g.b === null));
+  assert.ok(half.length > 0, "after the other series are played at least one later series has exactly one club known");
+  for (const g of half) {
+    const s = po.series.find((x) => x.id === g.id);
+    assert.ok(!s.high && !s.low, "the engine has not set the series up yet: this is derived");
+    const winners = s.feeds.map((f) => po.series.find((x) => x.id === f).winner).filter(Boolean);
+    assert.equal(winners.length, 1, "exactly one feeder is decided");
+    assert.equal(g.a ?? g.b, winners[0], "and the club shown is that feeder's winner");
+  }
+  const none = d.rounds.slice(1).flatMap((r) => r.games).filter((g) => !g.a && !g.b);
+  assert.ok(none.every((g) => g.feeds.every((f) => !po.series.find((x) => x.id === f).winner)), "TBD vs TBD only where no feeder is decided");
+});
+
+test("the joins and the conferences are the engine's: feeds are the real feeder ids, groups are the real conference, the Finals has none", () => {
+  const { po } = fresh("pb-feeds");
+  const d = playoffsBracketData(po);
+  for (const g of d.rounds.flatMap((r) => r.games)) {
+    const s = po.series.find((x) => x.id === g.id);
+    assert.deepEqual(g.feeds, s.feeds);
+    assert.equal(g.group, s.conf === "east" ? "东部" : s.conf === "west" ? "西部" : "");
+  }
+  assert.equal(d.rounds[3].games[0].group, "");
+  assert.deepEqual(d.rounds[3].games[0].feeds, ["CF-E", "CF-W"]);
+  assert.equal(playoffsBracketData(po, "en").rounds[0].games[0].group, "East");
 });
 
 test("one game in: the running series score shows on my series and nowhere else is invented", () => {

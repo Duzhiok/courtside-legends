@@ -26,21 +26,35 @@ function teamRow(id, pts, game, youId, label, lang) {
   return `<div class="${cls}"><span class="bt-name">${esc(label(id))}</span>${pts == null ? "" : `<b class="bt-pts">${esc(pts)}</b>`}</div>`;
 }
 
-/** The whole tree, one column per round. Wrap it in a <details> (or not): it is only the picture. */
+const gameHtml = (g, youId, label, lang) => {
+  const [pa, pb] = split(g.score);
+  const cls = ["bt-game", g.yours ? "is-yours" : "", g.next ? "is-next" : ""].filter(Boolean).join(" ");
+  const ids = g.id != null ? ` data-id="${esc(g.id)}"${g.feeds?.length ? ` data-feeds="${esc(g.feeds.join(","))}"` : ""}` : "";
+  return `<li class="${cls}"${ids}${g.next ? ' aria-current="step"' : ""}>${teamRow(g.a, pa, g, youId, label, lang)}${teamRow(g.b, pb, g, youId, label, lang)}</li>`;
+};
+
+/** A round's games; when they carry a `group` (a conference) each group is its own labelled block, so every column splits the same way. */
+function gamesHtml(games, youId, label, lang) {
+  const list = (gs) => `<ol class="bt-games">${gs.map((g) => gameHtml(g, youId, label, lang)).join("")}</ol>`;
+  if (!games.some((g) => g.group)) return list(games);
+  const groups = [];
+  for (const g of games) {
+    const key = g.group || "";
+    (groups.find((x) => x.key === key) || groups[groups.push({ key, games: [] }) - 1]).games.push(g);
+  }
+  return `<div class="bt-grouped">${groups.map((x) => `<section class="bt-group">${x.key ? `<h6>${esc(x.key)}</h6>` : ""}${list(x.games)}</section>`).join("")}</div>`;
+}
+
+/**
+ * The whole tree, one column per round. Wrap it in a <details> (or not): it is only the picture.
+ * A game may also carry `id`, `feeds` (the ids of the two games whose winners meet in it: bracketLinks.js draws those joins) and `group`.
+ */
 export function bracketTreeHtml({ rounds, youId = null, label = String, lang = "zh" }) {
   const cols = rounds
-    .map((r) => {
-      const games = r.games
-        .map((g) => {
-          const [pa, pb] = split(g.score);
-          const cls = ["bt-game", g.yours ? "is-yours" : "", g.next ? "is-next" : ""].filter(Boolean).join(" ");
-          return `<li class="${cls}"${g.next ? ' aria-current="step"' : ""}>${teamRow(g.a, pa, g, youId, label, lang)}${teamRow(g.b, pb, g, youId, label, lang)}</li>`;
-        })
-        .join("");
-      return `<div class="bt-round"><h5>${esc(r.name)}</h5><ol class="bt-games">${games}</ol></div>`;
-    })
+    .map((r) => `<div class="bt-round"><h5>${esc(r.name)}</h5>${gamesHtml(r.games, youId, label, lang)}</div>`)
     .join("");
-  return `<div class="bt" role="group" aria-label="${T(lang, "完整对阵树", "Full bracket")}">${cols}</div>`;
+  const linked = rounds.some((r) => r.games.some((g) => g.feeds?.length)); // joins are drawn: the columns need room for them
+  return `<div class="bt${linked ? " bt-linked" : ""}" role="group" aria-label="${T(lang, "完整对阵树", "Full bracket")}">${cols}</div>`;
 }
 
 const STEP_TEXT = {

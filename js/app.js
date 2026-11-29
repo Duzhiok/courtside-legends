@@ -145,6 +145,7 @@ import { LOCAL_AVATARS } from "./data/avatars.local.js";
 import { creditRows, creditsHtml } from "./ui/creditsView.js";
 import { setupBoardHtml, setupRosterModel, setupRosterStatus } from "./ui/setupRosterView.js";
 import { playoffsHtml, playoffsPromptHtml } from "./ui/seasonPlayoffsView.js";
+import { watchBracketLinks } from "./ui/bracketLinks.js";
 import { draftMoneyLabelHtml, draftTitle } from "./ui/draftChrome.js";
 import { legendChipsHtml, legendPosHtml, resumeRoute, resumeSettings } from "./ui/saveResume.js";
 import { advanceCopy, anotherGameCopy, championCopy, eliminatedCopy, seriesGameCopy } from "./ui/careerResultCopy.js";
@@ -10117,6 +10118,7 @@ function renderSeasonPlayoffs() {
     st.finalsMvp = computeFinalsMvp(st);
   }
   box.innerHTML = playoffsHtml(st, { managed: isManagedCareer(state.leagueCareer), hasDraft: !!currentCareerDraft });
+  watchBracketLinks(box); // the joins of the bracket, once it is on the page
   $("#btn-season-night-po")?.addEventListener("click", () => {
     const batch = userGameBatch(st);
     // One night: every open series plays its next game together. Nothing open (all decided) = roll to the next round.
