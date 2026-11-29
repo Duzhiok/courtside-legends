@@ -168,8 +168,9 @@ import {
 } from "./data/players.js";
 import { audio } from "./audio/index.js";
 import { clearRosterCache } from "./data/rosterCache.js";
+import { createFlowGuard } from "./data/flowGuard.js";
 import {
-  clearSave,
+  clearSave as clearSessionSlot,
   formatSaveLabel,
   hasSave,
   peekSave,
@@ -1634,6 +1635,7 @@ function currentTournamentMatch() {
 function wireRestoredSim(sim, homeTeam, awayTeam, youSide) {
   if (state.sim) state.sim.stop();
   state.sim = sim;
+  flowGuard.revive(); // a game is live again in this flow
   // A quick-sim disables its button for the rest of THAT game; only beginGame re-enabled it, so a game resumed
   // after a quick-simmed one could never be quick-simmed.
   const quickBtn = $("#btn-quick-sim");
@@ -1933,6 +1935,14 @@ let flowSeq = 0;
 function beginFlow() {
   flowSeq += 1;
   state.flowId = `f${Date.now().toString(36)}${flowSeq.toString(36)}`;
+}
+/** Which flows are over for persistence (their save was cleared on purpose): the unload hook must not write them back. */
+const flowGuard = createFlowGuard();
+/** Clear the unfinished-game slot. When it is really gone, the current flow is over: see flowGuard / the beforeunload hook. */
+function clearSave(opts) {
+  const result = clearSessionSlot(opts);
+  if (!hasSave()) flowGuard.retire(state.flowId);
+  return result;
 }
 /** True when the unfinished-game slot holds this flow's own save (or the legacy unstamped case on both sides). */
 function sessionSaveIsCurrentFlow() {
@@ -7433,6 +7443,7 @@ function beginGame(homeTeam, awayTeam, youSide) {
     },
   });
   state.sim = sim;
+  flowGuard.revive(); // a new game in this flow (a Duel rematch shares its flow): it saves on unload again
   wireDomainEvents();
   match3d.startMatch({ offer: state.career?.kind === "career" });
 
@@ -8782,8 +8793,11 @@ $("#btn-view-latest-archive")?.addEventListener("click", () => {
 });
 window.addEventListener("beforeunload", (e) => {
   try {
-    if (state.career?.kind === "career") autosaveCareer();
-    else if (state.sim?.paused) saveProgress({ silent: true });
+    // A flow whose save was cleared on purpose (finished challenge, quit cup, final buzzer) is over: writing it here would bring the
+    // finished game back under "Continue progress" on the next launch.
+    const action = flowGuard.unloadAction({ flowId: state.flowId, leagueCareer: state.leagueCareer, career: state.career, simPaused: state.sim?.paused });
+    if (action === "career") autosaveCareer();
+    else if (action === "progress") saveProgress({ silent: true });
   } catch (_) {
     /* ignore */
   }
@@ -12222,7 +12236,8 @@ async function boot() {
       ));
     }
     refreshAccountHomeBar();
-    setTimeout(() => show("home"), 200);
+    // Only from the loading screen: a player (or anything else) who already reached another screen in these 200ms is not yanked back.
+    setTimeout(() => { if (activeScreenName() === "loading") show("home"); }, 200);
     // Developer entry points (?reborn=1, ?inbox=1, ?career=coach, ...): devEntries.js decides WHICH the URL asks for;
     // this table is what each one does. `now` runs at once, `later` once home has painted. They are independent.
     const devEntryActions = {
