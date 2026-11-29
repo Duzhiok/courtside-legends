@@ -14,11 +14,13 @@ import {
   createTournament, resolveCpu, nextMatch, getMatch, entrantOf, standingOf, roundName, restoreTournament, exportTournament,
 } from "./tournamentCore.js";
 import { createCupSimulator, settleFromGame } from "./tournamentSim.js";
+import { clamp } from "../core/seededRandom.js";
 
 export const FLOW_VERSION = 2;
 export const MIN_PLAYERS = 2;
 export const MAX_PLAYERS = 8;
-const clamp = (n, lo, hi) => Math.max(lo, Math.min(hi, n));
+/** A game needs five starters, so a team starts with five picks (the legacy 4 made round 1 unplayable); each round won adds one. */
+export const START_PICKS = 5;
 
 /** n human seats (2-8), padded with AI seats to the next power of two; `seed` fixes the draw and every CPU game. */
 export function newCup(n, seed) {
@@ -28,7 +30,7 @@ export function newCup(n, seed) {
     id: `P${i + 1}`,
     name: i < humans ? `玩家 ${i + 1}` : `轮空 AI ${i + 1}`,
     human: i < humans,
-    picksAllowed: 4,
+    picksAllowed: START_PICKS,
     team: { name: i < humans ? `玩家 ${i + 1}` : `AI ${i + 1}`, players: [], coach: null },
   }));
   const cup = createTournament({
@@ -125,7 +127,7 @@ export function restoreCup(raw) {
   // every round before the current one is settled; a later round has not been played yet
   if (cup.rounds.some((r, i) => (i + 1 < raw.round && r.some((m) => !m.winner)) || (i + 1 > raw.round && r.some((m) => m.winner && m.how === "played")))) return null;
   const players = raw.players.map((p) => ({
-    id: p.id, name: String(p.name), human: !!p.human, picksAllowed: Number(p.picksAllowed) || 4,
+    id: p.id, name: String(p.name), human: !!p.human, picksAllowed: Number(p.picksAllowed) || START_PICKS,
     team: { ...p.team, players: Array.isArray(p.team?.players) ? p.team.players : [] },
   }));
   if (players.some((p) => p.human !== (entrantOf(cup, p.id).kind === "human"))) return null;

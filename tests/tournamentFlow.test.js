@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { realTeam } from "./helpers/realGame.js";
 import {
   newCup, startMatches, pendingMatch, speedMatch, applyGame, roundOver, endRound, champion, bracketRows,
-  restoreCup, exportCup, currentRound, alivePlayers, isOut, playerOf,
+  restoreCup, exportCup, currentRound, alivePlayers, isOut, playerOf, START_PICKS,
 } from "../js/modes/tournamentFlow.js";
 import { humanSideCount } from "../js/ui/playbackSpeed.js";
 
@@ -30,6 +30,7 @@ test("seats: 2-8 humans are padded with AI to a power of two, clamped, and the c
   assert.equal(t.players.filter((p) => !p.human).length, 3);
   assert.equal(t.cup.seed, "s");
   assert.equal(t.phase, "draft");
+  assert.ok(t.players.every((p) => p.picksAllowed >= 5), "a game needs five starters");
 });
 
 test("the engine plays the CPU games, a human is only ever asked for a game with a human in it", () => {
@@ -54,7 +55,7 @@ test("a round ends -> winners get one more pick, losers are out, the draft phase
   t = endRound(t);
   assert.equal(t.phase, "draft");
   assert.equal(currentRound(t), 2);
-  for (const p of t.players) assert.equal(p.picksAllowed, isOut(t, p.id) ? 4 : 5);
+  for (const p of t.players) assert.equal(p.picksAllowed, isOut(t, p.id) ? START_PICKS : START_PICKS + 1);
 });
 
 test("SAVE/RELOAD MID-CUP keeps the winners (the old bracket eliminated everybody after a reload)", () => {

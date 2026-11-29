@@ -347,6 +347,10 @@ import {
 } from "./modes/leagueCareer.js";
 import { canDo, careerRole, denyMessage } from "./career/careerGuards.js";
 import { setPrologueRole } from "./modes/timeTravelCareer.js";
+import {
+  newCup, startMatches, pendingMatch, speedMatch, applyGame, roundOver, endRound, champion, bracketRows,
+  restoreCup, alivePlayers, isOut, playerOf,
+} from "./modes/tournamentFlow.js";
 import { swapDraftPicks } from "./engine/leagueDraft.js";
 import {
   careerForPersistence,
@@ -1443,6 +1447,8 @@ function saveProgress({ andGoHome = false, silent = false, forceScreen = null } 
     if (forceScreen === "game" && !liveSim) payload.screen = state.career ? "market" : "home";
     else if (forceScreen) payload.screen = forceScreen;
     else if (liveSim) payload.screen = "game";
+    // Standing on the cup's own screen the cup wins: state.setup is still the previous game's and would send Continue there.
+    else if (screen === "tournament" && state.tournament) payload.screen = "tournament";
     else if (state.draft) payload.screen = "draft";
     else if (state.setup) payload.screen = "setup";
     else if (state.legend) payload.screen = "legend";
@@ -1617,13 +1623,10 @@ function handleDomainEvent(evt) {
  * The bracket match currently being played, for the speed-lock rule (B39③).
  * A tournament round only locks the speed button when BOTH sides of this match are human; during the
  * draft phase, between rounds, or outside a tournament there is no match, so null (unlocked).
- * `currentMatch` only advances in applyTournamentResult after a match ends, so it points at the live
- * match while one is being played or resumed.
+ * The flow's pending match is the live one while a game is being played or resumed (it only moves when a result is applied).
  */
 function currentTournamentMatch() {
-  const t = state.tournament;
-  if (!t || t.phase !== "match") return null;
-  return t.bracket?.[t.currentMatch] || null;
+  return state.tournament ? speedMatch(state.tournament) : null;
 }
 
 function wireRestoredSim(sim, homeTeam, awayTeam, youSide) {
@@ -1734,7 +1737,7 @@ async function continueFromSave() {
     Object.assign(state, resumeSettings(app));
     state.timeoutTier = normalizeTimeoutTier(app.timeoutTier);
     state.career = reviveCareer(app.career);
-    state.tournament = app.tournament || null;
+    state.tournament = restoreCup(app.tournament);
     state.legend = reviveLegend(app.legend);
     state.draft = reviveDraft(app.draft);
     state.pendingMatch = app.pendingMatch || null;
@@ -1829,7 +1832,12 @@ async function continueFromSave() {
     }
 
     if (route === "tournament") {
+      if (!state.tournament) {
+        alert(L("这份淘汰赛存档来自旧版本，无法继续。已留在首页。", "This knockout save comes from an older version and can't be continued. You're still on the home screen."));
+        return;
+      }
       show("tournament");
+      paintTournament();
       return;
     }
 
@@ -7413,6 +7421,8 @@ function beginGame(homeTeam, awayTeam, youSide) {
       const formNotes = syncFormToTeams(sim, homeTeam, awayTeam);
       showResult(snap, { formNotes });
       if (state.career?.kind === "career") autosaveCareer();
+      // A cup saved itself when it applied the result (the bracket is the progress); clearing here would delete it.
+      else if (state.tournament) autosaveSafe();
       // Only the current flow's own save goes. A quick game started while an older run sat in "Continue progress"
       // used to delete that run at the final buzzer without a word.
       else if (sessionSaveIsCurrentFlow()) clearSave();
@@ -11645,25 +11655,11 @@ function boxTable(team) {
     </table></div></div>`;
 }
 
-// —— Legacy tournament (kept) ——
+// —— Knockout cup (tournamentCore/Sim/Flow: the bracket, the engine's CPU games and the save are all theirs) ——
 $("#btn-tour-setup").onclick = () => {
   const n = clamp(Number($("#player-count").value) || 4, 2, 8);
-  const size = 1 << Math.ceil(Math.log2(n));
-  const players = [];
-  for (let i = 0; i < size; i++) {
-    players.push({
-      id: `P${i + 1}`,
-      name: i < n ? `玩家 ${i + 1}` : `轮空 AI ${i + 1}`,
-      human: i < n,
-      picksAllowed: 4,
-      team: { name: i < n ? `玩家 ${i + 1}` : `AI ${i + 1}`, players: [], coach: null },
-      eliminated: false,
-    });
-  }
-  state.tournament = { players, round: 1, bracket: [], phase: "draft", currentMatch: 0 };
-  renderTournamentSlots();
-  $("#btn-tour-next").disabled = false;
-  $("#btn-tour-next").textContent = "开始第 1 轮选人";
+  state.tournament = newCup(n, `${Date.now().toString(36)}-${Math.floor(Math.random() * 1e9).toString(36)}`);
+  paintTournament();
 };
 
 function renderTournamentSlots() {
@@ -11672,113 +11668,125 @@ function renderTournamentSlots() {
   $("#tour-slots").innerHTML = t.players
     .map(
       (p) =>
-        `<div class="slot"><strong>${p.name}</strong><br/>可选 ${p.picksAllowed} 人<br/>已选 ${p.team.players.length} · ${
+        `<div class="slot"><strong>${esc(p.name)}</strong><br/>可选 ${p.picksAllowed} 人<br/>已选 ${p.team.players.length} · ${
           p.team.coach ? "有教练" : "无教练"
-        }${p.eliminated ? "<br/>已淘汰" : ""}</div>`
+        }${isOut(t, p.id) ? "<br/>已淘汰" : ""}</div>`
     )
     .join("");
+}
+
+function renderBracket() {
+  const t = state.tournament;
+  if (!t) return;
+  const rows = bracketRows(t, getLang());
+  const champ = champion(t);
+  $("#bracket").innerHTML =
+    rows
+      .map((m) => {
+        const tail = m.score ? ` → ${m.score}（${esc(m.winner)} 晋级）` : m.current ? " ← 当前" : "";
+        return `<div class="match-chip">${esc(m.roundName)}: ${esc(m.a || "待定")} vs ${esc(m.b || "待定")}${tail}</div>`;
+      })
+      .join("") + (champ ? `<div class="match-chip"><strong>总冠军：${esc(champ.name)}</strong></div>` : "");
+}
+
+/** One place that makes the screen match the cup (after a start, a draft, a result, a reload). */
+function paintTournament() {
+  const t = state.tournament;
+  const next = $("#btn-tour-next");
+  if (!t) return;
+  renderTournamentSlots();
+  renderBracket();
+  next.disabled = t.phase === "done";
+  next.textContent =
+    t.phase === "done"
+      ? "淘汰赛结束"
+      : t.phase === "draft"
+        ? t.round === 1
+          ? "开始第 1 轮选人"
+          : `第 ${t.round} 轮：每人多 1 次选人，继续`
+        : "继续淘汰赛";
+}
+
+/** Every player still in drafts up to their allowance (best of five random cards each pick), once. */
+function draftCupRound(t) {
+  const taken = new Set(t.players.flatMap((x) => x.team.players.map((pl) => pl.id)));
+  for (const p of alivePlayers(t)) {
+    while (p.team.players.length < p.picksAllowed) {
+      const pack = drawPack(5, { excludeIds: taken });
+      const best = pack.filter((c) => c.kind === "player").sort((a, b) => overall(b.data) - overall(a.data))[0];
+      if (!best) break;
+      p.team.players.push(best.data);
+      taken.add(best.data.id);
+    }
+    if (!p.team.coach) {
+      const c = drawPack(5, { includeCoach: true, excludeIds: new Set() }).find((x) => x.kind === "coach");
+      if (c) p.team.coach = c.data;
+    }
+    p.team.name = p.name;
+  }
 }
 
 $("#btn-tour-next").onclick = () => {
   const t = state.tournament;
   if (!t) return;
   if (t.phase === "draft") {
-    for (const p of t.players) {
-      if (p.eliminated) continue;
-      while (p.team.players.length < p.picksAllowed) {
-        const pack = drawPack(5, {
-          excludeIds: new Set(t.players.flatMap((x) => x.team.players.map((pl) => pl.id))),
-        });
-        const best = pack.filter((c) => c.kind === "player").sort((a, b) => overall(b.data) - overall(a.data))[0];
-        if (!best) break;
-        p.team.players.push(best.data);
-      }
-      if (!p.team.coach) {
-        const pack = drawPack(5, { includeCoach: true, excludeIds: new Set() });
-        const c = pack.find((x) => x.kind === "coach");
-        if (c) p.team.coach = c.data;
-      }
-      p.team.name = p.name;
-    }
-    const alive = t.players.filter((p) => !p.eliminated);
-    t.bracket = [];
-    for (let i = 0; i < alive.length; i += 2) t.bracket.push({ a: alive[i], b: alive[i + 1], done: false });
-    t.phase = "match";
-    t.currentMatch = 0;
-    renderTournamentSlots();
-    renderBracket();
-    playNextTournamentMatch();
-    return;
+    draftCupRound(t);
+    state.tournament = startMatches(t); // the engine plays the CPU games of this round
+    paintTournament();
   }
   playNextTournamentMatch();
 };
 
-function renderBracket() {
-  const t = state.tournament;
-  $("#bracket").innerHTML = t.bracket
-    .map((m, i) => {
-      const score = m.score ? ` → ${m.score}` : m.done ? " 结束" : i === t.currentMatch ? " ← 当前" : "";
-      return `<div class="match-chip">R${t.round} 比赛${i + 1}: ${m.a.name} vs ${m.b.name}${score}</div>`;
-    })
-    .join("");
-}
-
 function playNextTournamentMatch() {
-  const t = state.tournament;
-  while (t.currentMatch < t.bracket.length && t.bracket[t.currentMatch].done) t.currentMatch++;
-  if (t.currentMatch >= t.bracket.length) {
-    const winners = t.bracket.map((m) => m.winner).filter(Boolean);
-    if (winners.length === 1) {
-      $("#bracket").innerHTML += `<div class="match-chip"><strong>总冠军：${winners[0].name}</strong></div>`;
-      $("#btn-tour-next").disabled = true;
-      return;
-    }
-    t.round += 1;
-    for (const p of winners) p.picksAllowed += 1;
-    for (const p of t.players) if (!winners.includes(p)) p.eliminated = true;
-    t.phase = "draft";
-    t.bracket = [];
-    renderTournamentSlots();
-    $("#btn-tour-next").disabled = false;
-    $("#btn-tour-next").textContent = `第 ${t.round} 轮：每人多 1 次选人，继续`;
+  let t = state.tournament;
+  // No human game left in this round: close it. If every human is out, the engine finishes the rest on its own.
+  for (let guard = 0; guard < 8 && t.phase !== "done" && !pendingMatch(t) && roundOver(t); guard++) {
+    t = endRound(t);
+    if (t.phase === "done" || t.players.some((p) => p.human && !isOut(t, p.id))) break;
+    draftCupRound(t);
+    t = startMatches(t);
+  }
+  state.tournament = t;
+  paintTournament();
+  const m = t.phase === "match" ? pendingMatch(t) : null;
+  if (!m) {
+    if (t.phase === "draft") autosaveSafe();
     return;
   }
-  const m = t.bracket[t.currentMatch];
-  const youSide = m.a.human ? "home" : m.b.human ? "away" : "home";
-  openSetup(m.a.team, m.b.team, youSide);
+  openSetup(m.a.team, m.b.team, m.youSide);
+}
+
+/** The cup is saved between games like every other mode; a failed write must never stop play. */
+function autosaveSafe(forceScreen = "tournament") {
+  try {
+    saveProgress({ silent: true, forceScreen });
+  } catch (err) {
+    console.error("[tournament] autosave", err);
+  }
 }
 
 function applyTournamentResult(snap) {
   const t = state.tournament;
   if (!t || t.phase !== "match") return;
-  const m = t.bracket[t.currentMatch];
-  if (!m || m.done) return;
-  m.done = true;
-  m.score = `${snap.score.home}-${snap.score.away}`;
-  m.winner = snap.score.home >= snap.score.away ? m.a : m.b;
-  const loser = m.winner === m.a ? m.b : m.a;
-  loser.eliminated = true;
-  // Advancement injuries for winner's roster (loser is out)
-  const inj = rollAdvancementInjuries(m.winner.team.players || [], {
-    round: t.round,
-    intensity: 1.1,
-  });
+  const m = pendingMatch(t);
+  if (!m) return;
+  const r = applyGame(t, m.id, snap);
+  if (!r.settled) return; // the same finished game never counts twice
+  state.tournament = r.t;
+  const winner = playerOf(r.t, r.winnerId);
+  const inj = rollAdvancementInjuries(winner.team.players || [], { round: t.round, intensity: 1.1 });
   const injText = inj
-    .filter((r) => r.type === "injury")
-    .map((r) => r.text)
+    .filter((x) => x.type === "injury")
+    .map((x) => x.text)
     .slice(0, 2)
     .join("；");
-  t.currentMatch += 1;
-  renderBracket();
-  renderTournamentSlots();
-  $("#btn-tour-next").disabled = false;
-  $("#btn-tour-next").textContent = "继续淘汰赛";
+  if (roundOver(r.t)) state.tournament = endRound(r.t);
+  paintTournament();
+  autosaveSafe(); // the cup survives a closed tab between games; Continue brings you back to the bracket
   const cont = $("#btn-result-continue");
   cont.hidden = false;
   cont.textContent = "继续淘汰赛";
-  if (injText) {
-    $("#result-summary").textContent = `晋级成功。伤病：${injText}`;
-  }
+  if (injText) $("#result-summary").textContent = `晋级成功。伤病：${injText}`;
   cont.onclick = () => {
     show("tournament");
   };
