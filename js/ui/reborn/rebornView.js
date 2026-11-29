@@ -25,6 +25,7 @@ import {
 import { latestRevealHint, revealLine } from "../../reborn/reveal.js";
 import { roleForTrust, describeTrustChange, describeNextTier, TRUST_START } from "../../reborn/trust.js";
 import { describeVacancy } from "../../reborn/availability.js";
+import { describeDecided } from "../../reborn/decided.js";
 import { settleRebornPromises } from "../../reborn/promiseSettle.js";
 import { challengeRival, mirrorRivalriesToAccount, rivalryLedger, rivalryTimelineEvent } from "../../reborn/rivalry.js";
 import { rivalryPregameHtml, rivalryReportHtml, rivalryTimelineLine, rivalsPanelHtml } from "./rivalryView.js";
@@ -161,6 +162,20 @@ export function careerTimelineHtml({ reborn, lang = "zh" } = {}) {
 }
 
 /** One settled game's report: the line, the trust change, the growth, the takeover. */
+/**
+ * B160 C1/C2: what last game's chance (a teammate's absence lifted him a tier, or he was on the floor once it was decided) means for
+ * him. Its own card, drawn next to the play button instead of at the bottom of the report: on a phone the report sits about four screens
+ * down, below the awakening and fragment panels, and a chance nobody sees is no chance. "" when there was nothing to say.
+ */
+export function rebornOpportunityHtml({ report, lang = "zh" } = {}) {
+  const lines = [
+    ...describeVacancy(report, lang).map((l) => `<p class="reborn-teamplay-feedback" data-testid="vacancy-feedback">${esc(l)}</p>`),
+    ...describeDecided(report, lang).map((l) => `<p class="reborn-teamplay-feedback" data-testid="decided-feedback">${esc(l)}</p>`),
+  ];
+  if (!lines.length) return "";
+  return `<section class="reborn-opportunity" data-testid="opportunity"><h3>${L("上一场的机会", "Last game's chance", lang)}</h3>${lines.join("")}</section>`;
+}
+
 export function rebornReportHtml({ report, lang = "zh" } = {}) {
   if (!report) return "";
   const parts = describeTrustChange(
@@ -183,7 +198,6 @@ export function rebornReportHtml({ report, lang = "zh" } = {}) {
     ...[...growth, ...fragmentsReportLines(report, lang)].map((g) => `<p>${g}</p>`),
     ...(takeover ? [`<p>${takeover}</p>`] : []),
     ...(report.agency ? [`<p class="reborn-agency-feedback" data-testid="agency-feedback">${describeAgencyFeedback(report.agency, lang)}</p>`] : []),
-    ...describeVacancy(report, lang).map((l) => `<p class="reborn-teamplay-feedback" data-testid="vacancy-feedback">${esc(l)}</p>`),
     ...describeTeamplayFeedback(report.teamplay, lang).map((l) => `<p class="reborn-teamplay-feedback" data-testid="teamplay-feedback">${l}</p>`),
     ...describeDefenseFeedback(report.defense, lang).map((l) => `<p class="reborn-teamplay-feedback" data-testid="defense-feedback">${l}</p>`),
     ...describeSignatureFeedback(report.signature, lang).map((l) => `<p class="reborn-teamplay-feedback" data-testid="signature-feedback">${l}</p>`),
@@ -378,6 +392,7 @@ export function createRebornView({ getLang, readRootSave, writeRootSave, show, g
       loadoutHtml({ reborn, card, lang: lang() }),
       awakeningProgressHtml({ awakening: reborn.player.awakening, card, lang: lang(), study: activeStudy(reborn, week)?.kind === "learn" ? activeStudy(reborn, week).skillId : null }),
       `<p>${L("赛季", "Season", lang)} ${season.year} · ${L("第", "Game ", lang)}${Math.min(season.index + 1, season.games.length)}/${season.games.length} ${L("场", "", lang)} · ${summary.wins}${L("胜", "W", lang)}${summary.games - summary.wins}${L("负", "L", lang)}</p>`,
+      rebornOpportunityHtml({ report: lastReport, lang: lang() }),
       canTrain
         ? `<section class="reborn-training"><h3>${L(`第 ${week} 周训练`, `Week ${week} training`, lang)}</h3><p>${L("每周选一个训练方向。", "Pick one training focus per week.", lang)}</p><div class="reborn-training-options">${TRAINING_FOCI.map((f) => {
           const label = TRAINING_FOCUS_LABEL[f][lang() === "en" ? "en" : "zh"];

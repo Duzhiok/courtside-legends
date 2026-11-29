@@ -12,7 +12,7 @@ import {
   NOMINAL_SCHEDULE, absenceWindow, absentRows, coversPosition, describeVacancy, openingEnded, scheduleLengthFor, teamGamesOf, vacancyFor,
 } from "../js/reborn/availability.js";
 import { ROLE_MINUTES, roleForTrust, roleRank, updateTrust } from "../js/reborn/trust.js";
-import { rebornReportHtml } from "../js/ui/reborn/rebornView.js";
+import { rebornOpportunityHtml, rebornReportHtml } from "../js/ui/reborn/rebornView.js";
 import { createRebornState } from "../js/reborn/identity.js";
 import { rosterRows } from "../js/reborn/rosters.js";
 import { buildSeason, playGame } from "../js/reborn/season.js";
@@ -270,10 +270,13 @@ test("13. the feedback lines: who is out and what it did, the loan said plainly;
 
 test("14. on the report screen the opening shows, escaped, and an ordinary game shows nothing new", () => {
   const base = { trustAfter: 30, trustDelta: 2, roleAfter: "bench", trustParts: [], line: { min: 14, pts: 6, reb: 2, ast: 1, stl: 0, blk: 0, tov: 1 }, won: true, score: { home: 100, away: 90 }, opp: "BOS", home: true, growth: [] };
-  const html = rebornReportHtml({ report: { ...base, vacancy: { baseRole: "garbage", role: "bench", by: [{ name: "Ray <img src=x>", gp: 41 }] } }, lang: "zh" });
+  const html = rebornOpportunityHtml({ report: { ...base, vacancy: { baseRole: "garbage", role: "bench", by: [{ name: "Ray <img src=x>", gp: 41 }] } }, lang: "zh" });
   assert.match(html, /data-testid="vacancy-feedback"/);
   assert.ok(!html.includes("<img src=x>") && html.includes("&lt;img src=x&gt;"), "a name from the data is escaped");
-  assert.ok(!/vacancy-feedback/.test(rebornReportHtml({ report: base, lang: "zh" })), "no opening: no extra line");
+  const opening = { ...base, vacancy: { baseRole: "garbage", role: "bench", by: [{ name: "Ray", gp: 41 }] } };
+  assert.match(html, /class="reborn-opportunity"/, "its own card");
+  assert.ok(!/vacancy-feedback/.test(rebornReportHtml({ report: opening, lang: "zh" })), "and no longer buried in the report body at the bottom of the page");
+  assert.equal(rebornOpportunityHtml({ report: base, lang: "zh" }), "", "no opening: no card at all");
   // the trust line names the role he was judged as tonight (the lifted one), with that role's own expectation
   const judged = { ...base, roleBefore: "rotation", roleAfter: "bench", trustParts: [{ kind: "performance", delta: -1, gameScore: 5.9, expected: 7 }] };
   assert.match(rebornReportHtml({ report: judged, lang: "zh" }), /（轮换预期 7）/);

@@ -65,6 +65,9 @@ export function nextTier(trust) {
   return next ? { role: next[0], at: next[1], missing: next[1] - t } : null;
 }
 
+/** What a decided-time (garbage time) performance counts for in the coach's trust, positive and negative alike. */
+export const DECIDED_WEIGHT = 0.5;
+
 /**
  * One game's trust update. Performance is Game Score vs the role's
  * expectation (bounded so one game never swings the whole season); training
@@ -75,12 +78,18 @@ export function nextTier(trust) {
  */
 export function updateTrust(
   trust,
-  { gameScore: gs = 0, role = "bench", standing = role, trainingDone = false, takeover = null, minutes = null, agency = null } = {},
+  { gameScore: gs = 0, role = "bench", standing = role, trainingDone = false, takeover = null, minutes = null, agency = null, decided = null } = {},
 ) {
   const expected = expectedGameScore(role);
   // `minutes` omitted (null) keeps the old rule; a real game passes the minutes he actually played.
   const unplayed = Number.isFinite(minutes) && minutes < MIN_JUDGED_MINUTES;
-  const perfDelta = unplayed ? 0 : Math.max(-5, Math.min(7, Math.round((gs - expected) * 1.2)));
+  // B160 C2: what he did once the game was decided ({ minutes, gameScore }, decided.js) counts for DECIDED_WEIGHT, good or bad.
+  // Game Score adds up over the game, so the decided part is taken out exactly: its surplus over the share of the expectation it was
+  // owed (by minutes) is cut by (1 - weight). A game with no decided time is judged exactly as before.
+  const dec = decided && Number.isFinite(minutes) && minutes > 0 && decided.minutes > 0 ? decided : null;
+  const surplus = dec ? dec.gameScore - expected * Math.min(1, dec.minutes / minutes) : 0;
+  const judged = gs - (1 - DECIDED_WEIGHT) * surplus;
+  const perfDelta = unplayed ? 0 : Math.max(-5, Math.min(7, Math.round((judged - expected) * 1.2)));
   // Practice pays by where the coach really has him (`standing`), not by a one-night vacancy lift: a DNP who is handed minutes tonight
   // still earns the catch-up bonus, or an opening would cost him trust.
   const trainingDelta = trainingDone ? (standing === "dnp" ? 4 : 2) : 0;
@@ -89,7 +98,7 @@ export function updateTrust(
   const delta = perfDelta + trainingDelta + takeoverDelta;
   const parts = [unplayed
     ? { kind: "unplayed", delta: 0, minutes }
-    : { kind: "performance", delta: perfDelta, gameScore: gs, expected }];
+    : { kind: "performance", delta: perfDelta, gameScore: gs, expected, ...(dec ? { decided: { minutes: dec.minutes, weight: DECIDED_WEIGHT } } : {}) }];
   if (trainingDone) parts.push({ kind: "training", delta: trainingDelta });
   if (agency) parts.push({ kind: "agency", delta: takeoverDelta, verdict: agency.verdict });
   else if (takeover?.attempted) parts.push({ kind: "takeover", delta: takeoverDelta, made: takeover.made });
@@ -114,8 +123,8 @@ export function describeTrustChange(change, lang = "zh") {
     if (part.kind === "performance") {
       bits.push(
         zh
-          ? `表现 ${part.gameScore.toFixed(1)} 分（${ROLE_LABEL[change.role]?.zh || ""}预期 ${part.expected}）${part.delta >= 0 ? "+" : ""}${part.delta}`
-          : `Play ${part.gameScore.toFixed(1)} (expected ${part.expected} for this role) ${part.delta >= 0 ? "+" : ""}${part.delta}`,
+          ? `表现 ${part.gameScore.toFixed(1)} 分（${ROLE_LABEL[change.role]?.zh || ""}预期 ${part.expected}${part.decided ? `，其中垃圾时间 ${Math.round(part.decided.minutes)} 分钟只算一半` : ""}）${part.delta >= 0 ? "+" : ""}${part.delta}`
+          : `Play ${part.gameScore.toFixed(1)} (expected ${part.expected} for this role${part.decided ? `; ${Math.round(part.decided.minutes)} decided-time minutes count half` : ""}) ${part.delta >= 0 ? "+" : ""}${part.delta}`,
       );
     } else if (part.kind === "unplayed") {
       bits.push(zh ? "没有上场，教练没法评价你，信任不扣" : "Didn't play — nothing for the coach to judge, no trust lost");

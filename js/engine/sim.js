@@ -1838,7 +1838,8 @@ export class GameSim {
    * fresh-pick paths refuse to bring them back.
    */
   isGarbageTime(team) {
-    if (!team || this._quiet || this.quarter < 4) return false;
+    // `garbageTimeQuiet`: one caller (Reborn's own games) opts a quiet sim in; every other quiet sim keeps its old rotation.
+    if (!team || (this._quiet && !this.garbageTimeQuiet) || this.quarter < 4) return false;
     const oppSide = team.side === "home" ? "away" : "home";
     return (this.score?.[team.side] || 0) - (this.score?.[oppSide] || 0) >= 20;
   }

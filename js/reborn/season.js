@@ -27,6 +27,7 @@ import { seededStream, hashSeed } from "../core/seededRandom.js";
 import { isWeekBoundary, GAMES_PER_WEEK } from "../career/calendar.js";
 import { roleForTrust, updateTrust, ROLE_MINUTES, TRUST_START } from "./trust.js";
 import { absentRows, openingEnded, scheduleLengthFor, vacancyFor } from "./availability.js";
+import { createDecidedTracker } from "./decided.js";
 import { AUTONOMY_START, buildDecisionContext, clampAutonomy, combineGrades, gradeTakeover, signatureOption, teamCoach } from "./agency.js";
 import { AUTO_MAX_REFUSALS, autoFires, signaturesLeft, signaturesOf } from "./signature.js";
 import { equippedOf, loadoutOf } from "./loadout.js";
@@ -301,6 +302,7 @@ export async function driveGame(sim, playerId, { onTakeover = null, window = DEF
   let defenseCooldown = 0; // opposing possessions left before the defense may be asked again
   const watcher = egg ? createEggWatcher({ sim, rivalBrefs: egg.rivalBrefs, rng: egg.rng }) : null;
   const autoSignatures = []; // moves the autopilot fired when he was not asked
+  const decided = createDecidedTracker(sim, playerId); // the part of his line that came once the game was decided
   let guard = 0;
   while (sim.running && guard++ < 8000) {
     // Skills M1b: a possession nobody asked him about (Auto mode, a skipped question, an unanswered bubble): his move still gets
@@ -311,7 +313,9 @@ export async function driveGame(sim, playerId, { onTakeover = null, window = DEF
       autoSignatures.push({ ...fireSignatureOnce(sim, playerId, option.id), auto: true });
       continue;
     }
+    decided.before();
     sim.step();
+    decided.after();
     const mayAsk = !gate || gate.mode() !== "auto";
     if (mayAsk && !takeover && onTakeover && takeoverEligible(sim, playerId, window)) {
       const context = agency ? { ...buildDecisionContext(sim, playerId, { ...agency, signatureLeft: signaturesLeft(sim) }), tier: askTier({ critical: true }) } : null;
@@ -358,7 +362,7 @@ export async function driveGame(sim, playerId, { onTakeover = null, window = DEF
     }
     if (watcher && !eggIncident) eggIncident = watcher.maybeFire();
   }
-  return { takeover, extras, egg: eggIncident, autoSignatures };
+  return { takeover, extras, egg: eggIncident, autoSignatures, decided: decided.result() };
 }
 
 /**
@@ -371,7 +375,7 @@ export async function playGame(
   reborn,
   season,
   players,
-  { rng = null, onTakeover = null, trainingDone = false, game: gameOverride = null, participation = null } = {},
+  { rng = null, onTakeover = null, trainingDone = false, game: gameOverride = null, participation = null, garbageTime = true } = {},
 ) {
   // gameOverride: a playoff game (playoffs.js decides who plays whom next, so it is not in the season's list). It may carry `po`:
   // { round, series, n, titleGame } and is logged as a playoff game; `titleGame` = this game wins the championship if the player wins it.
@@ -456,6 +460,9 @@ export async function playGame(
   sim.autoOffense = true;
   sim.autoDefense = true;
   sim.autoRotation = true;
+  // B160 C2: the engine's garbage time (up 20+ in the 4th, starters sit) is live-games-only; Reborn's own games opt in, so a rookie gets
+  // the minutes a real blowout hands out. `garbageTime: false` is the old behaviour (measurement, tests).
+  sim.garbageTimeQuiet = !!garbageTime;
 
   // Enforcer egg: only in a rivalry game (a rival on tonight's opponent
   // roster). The egg rolls on its own seeded stream so the sim's dice
@@ -480,7 +487,7 @@ export async function playGame(
     mateStrength: Object.fromEntries(Object.entries(teamplayOf(reborn).mates).map(([id, m]) => [id, m.strength])),
     signatureMoves, // Skills M1b: the offensive signature moves he owns (plain ids)
   };
-  const { takeover, extras, egg: eggIncident, autoSignatures } = await driveGame(sim, playerCard.id, { onTakeover, window: takeoverWindowFor(rivalryLedger(reborn), oppCards), egg: eggCtx, agency: agencyCtx, participation });
+  const { takeover, extras, egg: eggIncident, autoSignatures, decided } = await driveGame(sim, playerCard.id, { onTakeover, window: takeoverWindowFor(rivalryLedger(reborn), oppCards), egg: eggCtx, agency: agencyCtx, participation });
 
   const youSide = sim.youSide === "home" ? sim.home : sim.away;
   const stats = youSide.roster.find((p) => p.id === playerCard.id)?.stats || {};
@@ -520,6 +527,7 @@ export async function playGame(
     minutes: line.min,
     takeover: takeoverOutcome ? { attempted: takeoverOutcome.attempted, made: takeoverOutcome.made } : null,
     agency,
+    decided,
   });
   const trustAfter = trustChange.trust;
   const roleAfter = roleForTrust(trustAfter);
@@ -625,6 +633,8 @@ export async function playGame(
     margin: Math.abs(sim.score.home - sim.score.away),
     line: { ...line, score: gs },
     gameScore: gs,
+    // B160 C2: what he did once the game was decided (4th quarter, 20+ either way); absent when he was not on the floor for any of it.
+    ...(decided ? { decided } : {}),
     you: { pos: playerCard.pos, ovr: overall(myClone) },
     opponents,
     takeover: takeoverOutcome ? { attempted: takeoverOutcome.attempted, made: takeoverOutcome.made } : null,

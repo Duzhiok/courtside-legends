@@ -188,6 +188,28 @@ export const MISSING_EVIDENCE = [];
  * the rules read are kept — points / field goals are deliberately absent:
  * scoring totals are not evidence for any skill.
  */
+/**
+ * B160 C2: a key game is judged on the line WITHOUT what he did once the game was decided (garbage time proves nothing under pressure);
+ * ordinary evidence keeps the whole line. `key` is absent when there was no decided time, and in every older stored game.
+ */
+const keyView = (ev) => (ev.key ? { ...ev, ...ev.key } : ev);
+const minus = (whole, part) => Math.max(0, (Number(whole) || 0) - (Number(part) || 0));
+
+/** The line minus the decided part, in the fields the key rules read. null when there was no decided time. */
+function decidedKey(report) {
+  const dec = report?.decided?.counts;
+  if (!dec) return null;
+  const line = report.line || {};
+  const key = { blk: minus(line.blk, dec.blk), reb: minus(line.reb, dec.reb), ast: minus(line.ast, dec.ast), tov: minus(line.tov, dec.tov) };
+  if (line.zones) {
+    for (const z of ["paint", "mid", "three"]) {
+      key[`${z}SelfMade`] = minus(line.zones[z]?.sm, dec[`${z}SelfMade`]);
+      key[`${z}SelfAtt`] = minus(line.zones[z]?.sa, dec[`${z}SelfAtt`]);
+    }
+  }
+  return key;
+}
+
 export function evidenceFromReport(report) {
   const line = report?.line || {};
   const takeover = report?.takeover || null;
@@ -212,6 +234,7 @@ export function evidenceFromReport(report) {
     clutchMade,
     clutchGameWinner,
     // Skills M1a: self-created makes per zone. Absent (not zero) when the report has no shot log: an old report, or a game he never shot in.
+    ...(decidedKey(report) ? { key: decidedKey(report) } : {}),
     ...(line.zones
       ? {
           paintSelfMade: line.zones.paint?.sm ?? 0, midSelfMade: line.zones.mid?.sm ?? 0, threeSelfMade: line.zones.three?.sm ?? 0,
@@ -292,7 +315,7 @@ export function progressFor(state, card = null, study = null) {
     const keyGame =
       rule.window === "season"
         ? s.clutchGameWinner
-        : (inForm.find((ev) => rule.keyGame(ev)) || {}).game ?? null;
+        : (inForm.find((ev) => rule.keyGame(keyView(ev))) || {}).game ?? null;
     const status = awakenedIds.has(rule.skillId)
       ? "awakened"
       : readyIds.has(rule.skillId)
@@ -326,7 +349,7 @@ function completionEvidence(rule, state) {
     return { qualifying: state.clutchMakes, keyGame: state.clutchGameWinner };
   }
   const qualifying = state.form.filter((ev) => rule.qualifies(ev)).length;
-  const keyGame = (state.form.find((ev) => rule.keyGame(ev)) || {}).game ?? null;
+  const keyGame = (state.form.find((ev) => rule.keyGame(keyView(ev))) || {}).game ?? null;
   return { qualifying, keyGame };
 }
 
@@ -335,7 +358,7 @@ function ruleComplete(rule, state, study = null) {
     return state.clutchMakes >= QUALIFYING_NEEDED && state.clutchGameWinner != null;
   }
   const qualifying = state.form.filter((ev) => rule.qualifies(ev)).length;
-  return qualifying >= neededFor(rule, study) && state.form.some((ev) => rule.keyGame(ev));
+  return qualifying >= neededFor(rule, study) && state.form.some((ev) => rule.keyGame(keyView(ev)));
 }
 
 /**

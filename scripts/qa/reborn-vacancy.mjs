@@ -6,22 +6,18 @@
 // Desktop 1440 + mobile 390. Usage: node scripts/qa/reborn-vacancy.mjs [outDir] [baseUrl] [zh|en]
 import { chromium } from "playwright-core";
 import { mkdirSync } from "node:fs";
-import { homeActive, noOverflow, shoot } from "./lib/page.mjs";
+import { noOverflow, shoot } from "./lib/page.mjs";
+import { CJK, EXE, opportunityPlacement, playOne, startReborn } from "./lib/reborn.mjs";
 
 const OUT = process.argv[2] || "/tmp/cls-qa/reborn-vacancy";
 const BASE = process.argv[3] || "http://127.0.0.1:5191/";
 const LANG = process.argv[4] === "en" ? "en" : "zh";
-const urlFor = (n) => `${BASE}${BASE.includes("?") ? "&" : "?"}reborn-seed=vacancy-qa-${n}`;
 mkdirSync(OUT, { recursive: true });
-const EXE = `${process.env.HOME}/Library/Caches/ms-playwright/chromium_headless_shell-1208/chrome-headless-shell-mac-arm64/chrome-headless-shell`;
 let failed = 0;
 const check = (label, ok, detail = "") => {
   if (!ok) failed += 1;
   console.log(`${ok ? "PASS" : "FAIL"} ${label}${detail ? ` — ${detail}` : ""}`);
 };
-const CJK = /[\u4e00-\u9fff\uff0c\uff1a\uff08\uff09\u3001\u3002\u300c\u300d]/;
-const visible = (page, sel) => page.$eval(sel, (el) => !el.hidden && el.getClientRects().length > 0).catch(() => false);
-
 /** The thin world: every team-season keeps its busiest man's games and nine of its other rotation men are cut to half a season. */
 function thin(rows) {
   const byTeam = new Map();
@@ -35,58 +31,12 @@ function thin(rows) {
   return rows.map((r) => (cut.has(r.id) ? { ...r, gp: 41 } : r));
 }
 
-/** Play one game to its report. */
-async function playOne(page) {
-  const before = await page.$eval(".reborn-report", (el) => el.textContent).catch(() => "");
-  await page.click("[data-play]");
-  const started = Date.now();
-  while (Date.now() - started < 120000) {
-    if (await visible(page, ".reborn-agency, .reborn-takeover-dialog")) {
-      await page.click('.reborn-takeover-option[data-option="pass"], .reborn-takeover-option').catch(() => {});
-    }
-    const now = await page.$eval(".reborn-report", (el) => el.textContent).catch(() => "");
-    const playBtn = await page.$("[data-play]");
-    if (now && now !== before && (!playBtn || !(await playBtn.isDisabled()))) return;
-    await page.waitForTimeout(200);
-  }
-  throw new Error("game did not finish");
-}
-
 const browser = await chromium.launch({ executablePath: EXE });
 
 async function session(width, height, tag, seedNo) {
-  const page = await browser.newPage({ viewport: { width, height } });
-  const errors = [];
-  page.on("pageerror", (e) => errors.push(e.message));
-  page.on("dialog", (d) => d.accept());
-  await page.route((url) => !/^(127\.0\.0\.1|localhost)$/.test(url.hostname), (route) => route.abort());
-  await page.route("**/roster.json*", async (route) => {
-    const res = await route.fetch();
-    const body = await res.json();
-    await route.fulfill({ response: res, json: { ...body, players: thin(body.players) } });
-  });
-  await page.goto(urlFor(seedNo), { waitUntil: "domcontentloaded" });
-  await page.evaluate((l) => {
-    localStorage.clear();
-    sessionStorage.clear();
-    localStorage.setItem("courtside.lang", l);
-    localStorage.setItem("cls_guide_first_run_v1", "seen");
-    const account = { id: "qa-vacancy", name: "QA", createdAt: Date.now(), playerIds: [], coachIds: [], cardMods: {}, coachId: null, tacticId: "balanced", lastDailyDraw: null, drawHistory: [], gold: 0, onboardingDone: true, rankedWins: 0, rankedLosses: 0 };
-    localStorage.setItem("cls_accounts_v1", JSON.stringify({ accounts: [account] }));
-    localStorage.setItem("cls_active_account", "qa-vacancy");
-  }, LANG);
-  await page.reload({ waitUntil: "domcontentloaded" });
-  await homeActive(page);
-  await page.click('.home-tab[data-category="career"]');
-  await page.click('[data-career-identity="player"]');
-  await page.waitForSelector(".reborn-create", { timeout: 20000 });
-  await page.click('[data-reborn-destiny="historical"]');
-  await page.waitForSelector(".reborn-create-pick", { timeout: 10000 });
-  await page.click(".reborn-create-pick");
-  await page.click(".reborn-create-confirm");
-  await page.waitForSelector("[data-play]", { timeout: 20000 });
+  const { page, errors } = await startReborn(browser, { base: BASE, lang: LANG, width, height, seedName: `vacancy-qa-${seedNo}`, accountId: "qa-vacancy", transformRoster: thin });
 
-  const found = { opening: null, ended: null, games: 0, overflow: true };
+  const found = { opening: null, ended: null, games: 0, overflow: true, place: null };
   for (let g = 0; g < 60 && !(found.opening && found.ended); g++) {
     if (!(await page.$("[data-play]:not([disabled])"))) break;
     await playOne(page);
@@ -100,6 +50,7 @@ async function session(width, height, tag, seedNo) {
       if (/^(替补机会|Opening)/.test(l) && !found.opening) {
         found.opening = l;
         found.overflow = await noOverflow(page);
+        found.place = await opportunityPlacement(page);
         await shoot(page, `${OUT}/${tag}-opening.png`);
       } else if (/^(机会期结束|The opening is over)/.test(l) && !found.ended) {
         found.ended = l;
@@ -130,6 +81,8 @@ for (const [width, height, tag] of [[1440, 900, "desktop"], [390, 844, "mobile"]
     check(`${tag}: it says the role moved one step for tonight`, LANG === "en" ? /from .+ to .+ for tonight/.test(o) : /从「.+」提到「.+」/.test(o));
     check(`${tag}: and that it is a loan, not a promotion`, LANG === "en" ? /a loan, not a promotion/.test(o) : /临时机会，不是升职/.test(o));
     if (LANG === "en") check(`${tag}: the English line has no Chinese or full-width punctuation`, !CJK.test(o), o.slice(0, 90));
+    const place = found.place;
+    check(`${tag}: the card sits ABOVE the play button and the report, within a screen and a half (not four screens down)`, !!place && (place.play == null || place.card < place.play) && (place.report == null || place.card < place.report) && place.card < place.viewport * 1.5, JSON.stringify(place));
     check(`${tag}: the report fits the screen`, found.overflow);
   }
   check(`${tag}: the game after the stretch says whether the coach kept him up`, !!found.ended, (found.ended || "no stretch ended in the games played").slice(0, 200));

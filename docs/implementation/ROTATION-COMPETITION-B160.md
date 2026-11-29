@@ -7,7 +7,7 @@ Career path the owner wants to support: fringe player (tryouts, practice, garbag
 | Stage | What | Status |
 |---|---|---|
 | C1 | Roster vacancies (injury / trade gaps) | **shipped 2026-11-28** (this doc) |
-| C2 | Garbage-time chances for fringe players | next |
+| C2 | Garbage-time chances for fringe players | **shipped 2026-11-29** (section 2) |
 | C3 | Same-position competition and a visible depth chart | planned |
 | C4 | Preseason, tryouts, coach assessments | backlog |
 | C5 | Ask for more minutes, a starting spot, or a trade | backlog |
@@ -60,3 +60,46 @@ In the post-game report (`describeVacancy`): `Opening: <up to two names> (N game
 - The report still sits at the bottom of a long Reborn page (below the awakening and fragments blocks): on a phone it takes about three screens of scrolling to reach. Not changed here.
 - No pre-game "tonight you may get minutes" preview: the opening is known only when the game is built.
 - Parameters (`SHORT_BY`, `MIN_ABSENT_MPG`, `ROTATION_MPG`, `MIN_MISSED_GAMES`, `MIN_DRESSED`) are first values on measured data, not tuned against play.
+
+## 2. C2: garbage time
+
+### 2.1 The finding that shaped it
+The engine has a garbage time (`isGarbageTime`: 4th quarter or overtime, up 20+, the LEADING team's starters sit), but it returns false for a quiet sim ("live games only, so season-sim outputs don't move"), and **every Reborn game is quiet**. So in Reborn "garbage time" was only the NAME of the tier under trust 30 (a 4-minute target spread over the game), never a game state: the 4 minutes had nothing to do with the score, and the engine could not tell a decided stretch from any other. "Reuse the existing garbage-time rule" therefore needed a switch, not just wiring.
+
+### 2.2 What shipped
+- **A default-off switch** (`sim.garbageTimeQuiet`): one caller opts a quiet sim in. `playGame` turns it on for Reborn's own games (`garbageTime: false` is the old behaviour). Every other quiet sim (the league's games) keeps its old rotation and its outputs.
+- **Decided time, per possession, for the hero** (`js/reborn/decided.js`): the 4th quarter or later with a margin of 20+ either way (20 is the engine's own number). Symmetric on purpose: "the game is over" does not depend on the side you are on. A possession counts when it STARTED decided; only the hero's own change in it is added. Game Score is linear in the counting stats, so the line splits exactly (no minutes-share approximation needed).
+- **Trust** (`updateTrust`): only the performance part is a per-game accumulation, so only it is split. The decided part counts for 0.5 (good and bad alike): its surplus over the share of the role's expectation it was owed (by minutes) is cut by half. NOT "the whole game times 0.5": 15 ordinary minutes + 5 decided ones moves trust by the 5 decided minutes' worth, and a decided stretch at exactly the expected pace changes nothing. A game with no decided time is judged exactly as before (property-checked). Practice trust, and the clutch/agency parts (clutch is close-and-late by definition), are not game-time accumulations and are untouched.
+- **Key-game awakening evidence** leaves decided time out: the evidence carries a `key` line (the whole line minus the decided counts, including the per-zone self-created makes) and the six key-game checks read it. Ordinary evidence (what qualifies a game) keeps the whole line. Older stored games have no `key` and read as before.
+- **Unchanged and still valid in full, as asked**: stats, growth XP, skill proficiency, ordinary awakening evidence, teammate interactions, rivalry meetings.
+- **The player is told** in a card, "Last game's chance", drawn in the play group (the vacancy line of C1 moved into the same card): the game was decided, how long he played in it, that it is a chance to earn a place, what counts (stats and growth in full, trust half, key-game evidence none), and how to really earn one. The trust line names what was halved ("12 decided-time minutes count half").
+
+### 2.3 Measured (same 12 real rookies x 984 real games, `scripts/measure/garbage-time.mjs`; both arms have the trust weighting, so this isolates the switch)
+| | off (as Reborn has always run) | on |
+|---|---|---|
+| games with 8+ minutes | 36.2% | 42.9% |
+| games with under 1 minute | 32.6% | 26.8% |
+| average minutes | 10.28 | 10.51 |
+| share of his minutes that came in decided time | 5.4% | 11.7% |
+| win rate / mean final margin | 64.3% / 16.79 | 64.3% / 16.79 |
+- No manufactured blowouts: win rate and margin do not move; 26 of 984 results flip (the starters sat and a lead shrank, as in a live game).
+- By the standing he starts at: DNP 0.22 -> 1.24 minutes, garbage 3.43 -> 4.61, bench 15.46 -> 14.82, rotation 24.64 -> 23.42, starter flat. The cost is real: starters sit in a blowout. Different games feed each row (trust paths diverge), so these are directions, not exact figures.
+- Trust: of 233 games with decided time on the floor, the weighting changed the trust point in 47%; per game 4.09 -> 3.37 on good ones, -3.05 -> -2.49 on bad ones.
+- **The asymmetry**: decided-time minutes are 6.35 per game in his wins and 2.19 in his losses, because the engine benches only the leading team's starters. The "we are down 24 and the coach gives me a chance" case gets about a third as much. The variant "the trailing team's starters sit too" (measured with a patch, NOT built): 8+ minute games 42.9% -> 45.2%, minutes in losses 2.19 -> 3.67, but 43 flipped results instead of 26 and a lower final trust (28.4 vs 30.6). Not worth it on this evidence; an owner call.
+
+### 2.4 Found on the way
+- Where the opportunity text sat: `#reborn-body` is a CSS grid whose `order` puts identity, season, training, play first and the long awakening and fragment panels before the report, so the report was about four screens down on a phone (3271-3644px against an 844px viewport). The chance card is now in the play group (about 670-700px, inside the first screen) and no longer in the report body.
+- A real tiny-fraction bug: a decided sliver that rounded to 0 minutes was still reported as "decided time". Fixed (a stretch must round to more than 0).
+- `tests/rebornTitleExchange.test.js` re-picked two seeds per its own documented convention (tx-71 -> tx-61, tx-253 -> tx-122, dated in the file): a blowout title game no longer has the same men on the floor at the end. The assertions did not change.
+
+### 2.5 Verification
+- `tests/rebornDecided.test.js`: 11 tests (the decided definition and its boundaries, the tracker on a fake sim, an ordinary game judged exactly as before, all-decided halves good and bad, the 15+5 case is NOT a halved game, unplayed/clamp/other parts untouched, the trust line, key evidence leaves decided time out, the engine opt-in, the card, and a real season: the part never exceeds the whole, the switch really changes the sim and is on by default). 24 mutants, all caught (one equivalent mutant removed by deleting the redundant condition). The chance-card tests in `rebornVacancy.test.js` moved with the line.
+- Real browser (`scripts/qa/reborn-garbage.mjs`, natural play, no rigged roster; desktop 1440 + mobile 390, zh + en): the card appears in a real game, in the right words, above the play button and the report, English has no Chinese, it fits the screen, no page errors. C1's script was moved onto the shared `scripts/qa/lib/reborn.mjs` and still passes.
+- Full suite 4593/4596; the 3 were the title-exchange seeds above, re-picked; those files 15/15; related 35 files 421/421.
+
+### 2.6 Limits (honest)
+- **A decision asked in decided time still pays trust and autonomy in full.** Only the performance part is split. How often that happens was not measured.
+- **The trust line calls every graded decision "your read in the clutch"**, including PA3 teammate and defensive decisions that are not clutch moments (pre-existing wording; a +54 game showing "clutch +2" makes it visible). Not changed here.
+- **Career fragments**: a "standout game" fragment is awarded on the whole line, decided time included, against an expectation that is low for the garbage tier. Not weighted; not in the approved list, an owner call.
+- The engine benches only the leading side (2.3). There is no in-game prompt: Reborn games have no live view, so the card is the earliest the player can be told.
+- The whole post-game report (trust change, XP, fragments) still sits at the bottom of the page; only the chance card moved. Moving the report would push the awakening panel down: a layout choice, not made.
