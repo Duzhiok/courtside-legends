@@ -143,3 +143,10 @@ test("a match restored from a save settles exactly like the live one (reload mid
   const b = settleMatch(resumed, m.id, { winnerId: m.a, gameId: "g" }).state;
   assert.deepEqual(a, b);
 });
+
+test("resolveCpu({ round }) stops the cascade: round 2 waits while round 1 is being played", () => {
+  const t = resolveCpu(make(8), higherId, { round: 1 });
+  assert.ok(t.rounds[0].every((m) => m.winner), "every round-1 CPU match is done");
+  assert.ok(t.rounds[1].every((m) => !m.winner), "nothing in round 2 was played");
+  assert.equal(resolveCpu(t, higherId).status, "complete", "and without the limit it finishes");
+});

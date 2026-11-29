@@ -121,12 +121,13 @@ export function forfeit(t, entrantId) {
 /**
  * Play every ready match whose sides are both CPU, using an injected simulator.
  * `simulate({ match, a, b, rng }) -> { winnerId, score? }`. The rng is seeded from tournament seed + match id, so the
- * outcome does not depend on the order matches are resolved in.
+ * outcome does not depend on the order matches are resolved in. `round` stops the cascade at that round, for modes that
+ * do something between rounds (the legacy cup lets everyone draft one more player before the next one is played).
  */
-export function resolveCpu(t, simulate) {
+export function resolveCpu(t, simulate, { round = Infinity } = {}) {
   let cur = t;
   for (;;) {
-    const m = nextMatch(cur, (x) => entrantOf(cur, x.a)?.kind !== "human" && entrantOf(cur, x.b)?.kind !== "human");
+    const m = nextMatch(cur, (x) => x.round <= round && entrantOf(cur, x.a)?.kind !== "human" && entrantOf(cur, x.b)?.kind !== "human");
     if (!m) return cur;
     const rng = seededStream(hashSeed(`${cur.seed}|${m.id}`));
     const res = simulate({ match: m, a: entrantOf(cur, m.a), b: entrantOf(cur, m.b), rng }) || {};
