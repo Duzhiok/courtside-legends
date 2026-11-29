@@ -106,6 +106,9 @@ export function ensureRebornScreen({ getLang = () => "zh", onBack, onRelocalize 
 const L = (zh, en, lang) => ((typeof lang === "function" ? lang() : lang) === "en" ? en : zh);
 
 /** The identity card: who you are, your trust, your role. */
+/** The score as the player reads it: his team first (the sim keeps home and away, and an away win used to print as "70–91 W"). */
+const ownScore = (report) => (report.home ? `${report.score.home}–${report.score.away}` : `${report.score.away}–${report.score.home}`);
+
 function autonomyLine(reborn, lang) {
   const a = reborn.player.autonomy ?? AUTONOMY_START;
   const tier = autonomyTier(a);
@@ -197,8 +200,8 @@ export function rebornReportHtml({ report, lang = "zh" } = {}) {
       )
     : null;
   const lines = [
-    report.po ? `<p>${playoffReportLine(report, lang)} · ${report.home ? L("主场", "Home", lang) : L("客场", "Away", lang)} vs ${report.opp} · ${report.score.home}–${report.score.away} ${report.won ? "W" : "L"}</p>` : `<p>${L("第", "Game ", lang)}${report.game} ${L("场", "", lang)}· ${report.home ? L("主场", "Home", lang) : L("客场", "Away", lang)} vs ${report.opp} · ${report.score.home}–${report.score.away} ${report.won ? L("胜", "W", lang) : L("负", "L", lang)}</p>`,
-    `<p>${L("你的数据", "Your line", lang)}：${report.line.min} ${L("分钟", "min", lang)} · ${report.line.pts} ${L("分", "pts", lang)} · ${report.line.reb} ${L("板", "reb", lang)} · ${report.line.ast} ${L("助", "ast", lang)}</p>`,
+    report.po ? `<p>${playoffReportLine(report, lang)} · ${report.home ? L("主场", "Home", lang) : L("客场", "Away", lang)} vs ${report.opp} · ${ownScore(report)} ${report.won ? "W" : "L"}</p>` : `<p>${L("第", "Game ", lang)}${report.game} ${L("场", "", lang)}· ${report.home ? L("主场", "Home", lang) : L("客场", "Away", lang)} vs ${report.opp} · ${ownScore(report)} ${report.won ? L("胜", "W", lang) : L("负", "L", lang)}</p>`,
+    `<p>${L("你的数据：", "Your line: ", lang)}${report.line.min} ${L("分钟", "min", lang)} · ${report.line.pts} ${L("分", "pts", lang)} · ${report.line.reb} ${L("板", "reb", lang)} · ${report.line.ast} ${L("助", "ast", lang)}</p>`,
     `<p>${parts}</p>`,
     ...[...growth, ...fragmentsReportLines(report, lang)].map((g) => `<p>${g}</p>`),
     ...(takeover ? [`<p>${takeover}</p>`] : []),

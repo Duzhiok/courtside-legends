@@ -61,6 +61,13 @@ for (const [width, height, tag] of [[1440, 900, "desktop"], [390, 844, "mobile"]
   const afterOpen = await page.$eval("[data-testid=competition]", (d) => d.open);
   check(`${tag}: and it stays as he left it (a new report does not pop it open or shut)`, typeof afterOpen === "boolean");
   check(`${tag}: after three games the notes carry his recent minutes`, !!after && after.notes.some((n) => (LANG === "en" ? /Over the last 3 games you played/ : /近 3 场你上场/).test(n)), after?.notes.join(" ").slice(0, 120));
+  const placed = await page.evaluate(() => {
+    const top = (el) => (el ? Math.round(el.getBoundingClientRect().top + window.scrollY) : null);
+    const report = document.querySelector(".reborn-report");
+    const awakening = document.querySelector(".reborn-awakening");
+    return { report: top(report), awakening: top(awakening), vh: innerHeight };
+  });
+  check(`${tag}: the result of the game just played is not buried: within two screens, above the awakening panel`, placed.report != null && placed.report < placed.vh * 2 && (placed.awakening == null || placed.report < placed.awakening), `report ${placed.report}, awakening ${placed.awakening}, viewport ${placed.vh}`);
   check(`${tag}: no page errors`, errors.length === 0, errors.join(" | "));
   await page.close();
 }

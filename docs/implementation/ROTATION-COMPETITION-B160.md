@@ -172,3 +172,7 @@ Both benches clear in a decided game (not only the leader's): garbage time opens
 - The browser run wrote a cold bench into the save when none came up in 12 games (the click, the game, the result and the reload are real).
 - Four pinned-seed fixtures moved because real games changed and were re-picked with comments (title-dnp seeds are rare: none in 1-240, tx-320 and tx-484 beyond).
 - C5 (asking for minutes, a start, a trade) is not started.
+
+### 4.5 UI position (2026-11-29)
+Measured on a phone (390px, after two games): the page is 4228px, the awakening panel is 1178px and the fragment panel 1059px, and the report of the game just played sat at y=3726, five screens down (desktop 2348). The report now joins the play group of the arena layout, right under the game buttons (phone 1417, desktop 995), above the awakening panel; those panels stay visible below. CSS only, arena theme only (`scripts/qa/reborn-rotation.mjs` checks it). Two report lines fixed on the way: the score now reads his team first (an away win printed as "70-91 W"), and the English "Your line:" no longer carries a full-width colon.
+Seen but not changed: the closed rotation line has no visible sign that it opens, and the training card does not say what training is worth (about +2 trust a week, the main lever in 4.3).
