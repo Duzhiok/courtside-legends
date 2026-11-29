@@ -28,7 +28,8 @@ async function open(width, height, lang, query = "") {
   page.on("pageerror", (e) => errors.push(e.message));
   await page.route((url) => !/^(127\.0\.0\.1|localhost)$/.test(url.hostname), (route) => route.abort());
   await page.goto(BASE, { waitUntil: "domcontentloaded" });
-  await page.evaluate((l) => { localStorage.clear(); localStorage.setItem("courtside.lang", l); }, lang);
+  // clear() also wipes the first-run flag, and the newcomer guide dialog would then cover every tab
+  await page.evaluate((l) => { localStorage.clear(); localStorage.setItem("courtside.lang", l); localStorage.setItem("cls_guide_first_run_v1", "seen"); }, lang);
   await page.goto(BASE + query, { waitUntil: "domcontentloaded" });
   await homeActive(page);
   await settled(page);
