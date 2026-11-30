@@ -32,7 +32,7 @@ import { defaultTargetOf, reallocateMinutes, seatStarter } from "./minutes.js";
 import { tryoutBoostLeft } from "./tryoutRules.js";
 import { askBoostLeft } from "./ask.js";
 import { settleReview } from "./review.js";
-import { AUTONOMY_START, buildDecisionContext, clampAutonomy, combineGrades, gradeTakeover, signatureOption, teamCoach } from "./agency.js";
+import { AUTONOMY_START, autoAnswer, buildDecisionContext, clampAutonomy, combineGrades, gradeTakeover, signatureOption, teamCoach } from "./agency.js";
 import { AUTO_MAX_REFUSALS, autoFires, signaturesLeft, signaturesOf } from "./signature.js";
 import { equippedOf, loadoutOf } from "./loadout.js";
 import { levelOf, levelsMap } from "./proficiency.js";
@@ -301,6 +301,10 @@ export async function driveGame(sim, playerId, { onTakeover = null, window = DEF
   const extras = [];
   // participation = { getMode } switches the participation modes on; without it the game is the classic once-per-game clutch ask.
   const gate = participation ? createDecisionGate(participation) : null;
+  // Automatic mode asks nobody, but the hero still plays on: he answers the questions Key possessions would have asked (the same pacing)
+  // by his own read, and those answers are graded like a click (C5d: auto play used to be skipped by the evaluation altogether).
+  const autoGate = gate && agency ? createDecisionGate({ getMode: () => "key" }) : null;
+  const autoDecide = agency ? ({ context }) => autoAnswer(context, agency.iq) : null;
   const youSide = () => (sim.youSide === "home" ? sim.home : sim.away);
   let eggIncident = null;
   let defenseCooldown = 0; // opposing possessions left before the defense may be asked again
@@ -320,52 +324,58 @@ export async function driveGame(sim, playerId, { onTakeover = null, window = DEF
     decided.before();
     sim.step();
     decided.after();
-    const mayAsk = !gate || gate.mode() !== "auto";
-    if (mayAsk && !takeover && onTakeover && takeoverEligible(sim, playerId, window)) {
+    const auto = !!autoGate && gate.mode() === "auto";
+    const hook = auto ? autoDecide : onTakeover;
+    const pace = auto ? autoGate : gate;
+    const mayAsk = !gate || auto || gate.mode() !== "auto";
+    if (mayAsk && !takeover && hook && takeoverEligible(sim, playerId, window)) {
       const context = agency ? { ...buildDecisionContext(sim, playerId, { ...agency, signatureLeft: signaturesLeft(sim) }), tier: askTier({ critical: true }) } : null;
-      takeover = await attemptTakeover(sim, playerId, onTakeover, window, context);
+      takeover = await attemptTakeover(sim, playerId, hook, window, context);
+      if (takeover && auto) takeover.auto = true; // his own call (Automatic mode): the coach's line says so
       if (takeover && isDecided(sim)) takeover.decided = true; // (a clutch ask needs a margin of 5, so this is only ever a guard)
       // B134 ①: the call costs the timeout he spent drawing it up — but only when the player actually makes a choice
       // and it is accepted. Dismissing the dialog (Esc / backdrop) or letting an L1 bubble time out unanswered costs
       // nothing: the play was never run.
       if (takeover?.accepted && context?.coachInstruction) sim.timeouts[sim.youSide] = Math.max(0, sim.timeouts[sim.youSide] - 1);
       playChoice(sim, takeover, playerId, agency);
-    } else if (gate && onTakeover && sim.running && !sim.clutchDecision && sim.possession === sim.youSide) {
+    } else if (pace && hook && sim.running && !sim.clutchDecision && sim.possession === sim.youSide) {
       const onCourt = youSide().onCourt?.some((p) => p.id === playerId);
       const importance = importanceOf(sim);
       const critical = takeoverEligible(sim, playerId, window);
-      // Auto mode never builds a context; the other modes build one (cheap) to learn whether the coach disagrees.
-      const built = onCourt && gate.mode() !== "auto" && agency
+      // The hero's own answers (auto) and the player's (the other modes) both need a context; a mode that asks nobody never builds one.
+      const built = onCourt && (auto || gate.mode() !== "auto") && agency
         ? buildDecisionContext(sim, playerId, { ...agency, signatureLeft: signaturesLeft(sim), decisionId: `${agency.decisionId}|r${extras.length + 1}`, routine: !critical, importance })
         : null;
       const opportunity = built ? opportunityOf(built.values) : 0;
       const context = built ? { ...built, importance, tier: askTier({ critical, conflict: !!built.coachInstruction, importance, opportunity }) } : null;
-      if (context && gate.ask({ onCourt, importance, critical, conflict: !!context.coachInstruction, opportunity })) {
-        const asked = await attemptTakeover(sim, playerId, onTakeover, window, context, true);
+      if (context && pace.ask({ onCourt, importance, critical, conflict: !!context.coachInstruction, opportunity })) {
+        const asked = await attemptTakeover(sim, playerId, hook, window, context, true);
         if (asked) {
+          if (auto) asked.auto = true;
           if (isDecided(sim)) asked.decided = true; // asked once the game was decided: it counts for half
           // B134 ①, same rule as the classic ask above: a dismissed ask costs no timeout.
           if (critical && asked.accepted && context.coachInstruction) sim.timeouts[sim.youSide] = Math.max(0, sim.timeouts[sim.youSide] - 1);
           playChoice(sim, asked, playerId, agency);
           extras.push(asked);
         }
-      } else if (onCourt) gate.skipped();
-    } else if (gate && onTakeover && agency && sim.running && !sim.clutchDecision && sim.possession !== sim.youSide) {
+      } else if (onCourt) pace.skipped();
+    } else if (pace && hook && agency && sim.running && !sim.clutchDecision && sim.possession !== sim.youSide) {
       // S3a: THEIR possession. One shared gate with the offense, so a game's total questions still obey the mode's cap.
       const onCourt = youSide().onCourt?.some((p) => p.id === playerId);
       const importance = importanceOf(sim);
       if (defenseCooldown > 0 && onCourt) defenseCooldown -= 1;
-      const built = onCourt && defenseCooldown === 0 && gate.mode() !== "auto" ? buildDefenseContext(sim, playerId, { ...agency, decisionId: `${agency.decisionId}|d${extras.length + 1}`, importance }) : null;
+      const built = onCourt && defenseCooldown === 0 && (auto || gate.mode() !== "auto") ? buildDefenseContext(sim, playerId, { ...agency, decisionId: `${agency.decisionId}|d${extras.length + 1}`, importance }) : null;
       const context = built ? { ...built, tier: askTier({ importance }) } : null; // a style choice is never a clutch moment: L2 when the game is close and late, else a bubble
-      if (context && Math.abs(context.values.gamble) >= MIN_DEFENSE_STAKES && gate.ask({ onCourt, importance, opportunity: Math.abs(context.values.gamble) })) {
+      if (context && Math.abs(context.values.gamble) >= MIN_DEFENSE_STAKES && pace.ask({ onCourt, importance, opportunity: Math.abs(context.values.gamble) })) {
         defenseCooldown = DEFENSE_COOLDOWN;
-        const asked = await attemptTakeover(sim, playerId, onTakeover, window, context, true);
+        const asked = await attemptTakeover(sim, playerId, hook, window, context, true);
         if (asked) {
+          if (auto) asked.auto = true;
           if (isDecided(sim)) asked.decided = true;
           playChoice(sim, asked, playerId, agency);
           extras.push(asked);
         }
-      } else if (onCourt) gate.skipped();
+      } else if (onCourt) pace.skipped();
     }
     if (watcher && !eggIncident) eggIncident = watcher.maybeFire();
   }

@@ -344,7 +344,7 @@ export function gradeTakeover(takeover, clutchOutcome = null) {
   const execution = takeover.execution ?? executionQuality({ clutch: clutchOutcome, points: takeover.points ?? 0 });
   const graded = evaluateDecision({ hadInstruction: !!ctx.coachInstruction, followed, quality, execution, tolerance: Math.min(1, (ctx.coach?.tolerance ?? 0.5) + (ctx.playerState?.autonomy ?? 0) * AUTONOMY_TOLERANCE_PER_POINT) });
   const round2 = (v) => Math.round(v * 100) / 100;
-  return { decisionId: ctx.decisionId, side: ctx.side || "offense", choiceId, followed, instruction: ctx.coachInstruction, observation: ctx.observation, coach: ctx.coach, quality: round2(quality), execution: round2(execution), points: takeover.points ?? clutchOutcome?.points ?? 0, ...graded };
+  return { decisionId: ctx.decisionId, tier: ctx.tier || null, auto: !!takeover.auto, side: ctx.side || "offense", choiceId, followed, instruction: ctx.coachInstruction, observation: ctx.observation, coach: ctx.coach, quality: round2(quality), execution: round2(execution), points: takeover.points ?? clutchOutcome?.points ?? 0, ...graded };
 }
 
 /**
@@ -352,15 +352,37 @@ export function gradeTakeover(takeover, clutchOutcome = null) {
  * and the totals are capped so a busy mode cannot farm trust or autonomy faster than a quiet one by volume alone.
  */
 export const MULTI_DECISION_CAP = 1.5;
+/**
+ * Everyday decisions (not a clutch moment, not a coach disagreement: tier L1/L2) pay with diminishing returns inside one game: what they
+ * add up to is squeezed through cap * tanh(sum / cap), so a mode that asks 22 questions a game cannot out-earn one that asks 3 by volume
+ * (measured, follow-the-coach, 40 games: decision trust 1.28 / 2.07 / 3.63 a game at key / high / full for 3.3 / 6.4 / 22 questions, half
+ * the full-control games at the +-6 cap). Clutch moments and disagreements (L3) are not squeezed: a high-stakes call is worth what it is.
+ */
+export const ORDINARY_TRUST_SOFT_CAP = 3;
+export const ORDINARY_AUTONOMY_SOFT_CAP = 4;
+const squeeze = (sum, cap) => cap * Math.tanh(sum / cap);
 export function combineGrades(grades) {
   const list = (grades || []).filter(Boolean);
   if (list.length <= 1) return list[0] || null;
   const headline = list.reduce((a, b) => (Math.abs(b.trustDelta) + Math.abs(b.autonomyDelta) > Math.abs(a.trustDelta) + Math.abs(a.autonomyDelta) ? b : a));
-  const sum = (k) => list.reduce((t, g) => t + g[k], 0);
+  const total = (key, soft) => {
+    const sum = (rows) => rows.reduce((t, g) => t + g[key], 0);
+    return squeeze(sum(list.filter((g) => g.tier !== "L3")), soft) + sum(list.filter((g) => g.tier === "L3"));
+  };
   return {
     ...headline,
     decisions: list.length,
-    trustDelta: clamp(sum("trustDelta"), -MAX_TRUST_PER_GAME * MULTI_DECISION_CAP, MAX_TRUST_PER_GAME * MULTI_DECISION_CAP),
-    autonomyDelta: clamp(sum("autonomyDelta"), -MAX_AUTONOMY_PER_GAME * MULTI_DECISION_CAP, MAX_AUTONOMY_PER_GAME * MULTI_DECISION_CAP),
+    trustDelta: clamp(total("trustDelta", ORDINARY_TRUST_SOFT_CAP), -MAX_TRUST_PER_GAME * MULTI_DECISION_CAP, MAX_TRUST_PER_GAME * MULTI_DECISION_CAP),
+    autonomyDelta: clamp(total("autonomyDelta", ORDINARY_AUTONOMY_SOFT_CAP), -MAX_AUTONOMY_PER_GAME * MULTI_DECISION_CAP, MAX_AUTONOMY_PER_GAME * MULTI_DECISION_CAP),
   };
+}
+
+/**
+ * Automatic mode: the hero answers a question himself, by what he believes he sees (the true values blurred by his basketball IQ, the
+ * same seeded reading the dialog shows a player) and takes the option that looks best to him. A sharp player is right more often than a
+ * cloudy one, nobody always is, and the answer is graded by the same rules as a click: no fixed reward.
+ */
+export function autoAnswer(context, iq = 50) {
+  const seen = observe(context.values, { iq, decisionId: context.decisionId });
+  return { choiceId: context.options.includes(seen.pick) ? seen.pick : "pass" };
 }

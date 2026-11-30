@@ -154,12 +154,12 @@ test("every extra decision is armed through the normal sim API: a shot decision 
 });
 
 test("many decisions in one game settle together under a cap, so volume alone cannot farm trust", () => {
-  const g = (t, a) => ({ trustDelta: t, autonomyDelta: a, verdict: "x", decisionId: "d" });
+  const g = (t, a, tier = "L3") => ({ trustDelta: t, autonomyDelta: a, verdict: "x", decisionId: "d", tier });
   assert.equal(combineGrades([]), null);
   assert.equal(combineGrades([g(2, 1)]).trustDelta, 2);
   const many = combineGrades(Array.from({ length: 20 }, () => g(2, 3)));
   assert.equal(many.decisions, 20);
-  assert.equal(many.trustDelta, MAX_TRUST_PER_GAME * MULTI_DECISION_CAP);
+  assert.equal(many.trustDelta, MAX_TRUST_PER_GAME * MULTI_DECISION_CAP, "clutch moments and disagreements (L3) keep the whole cap");
   assert.equal(combineGrades(Array.from({ length: 20 }, () => g(-2, -3))).trustDelta, -MAX_TRUST_PER_GAME * MULTI_DECISION_CAP);
 });
 
