@@ -4,6 +4,11 @@
 原则：不建第二套技能引擎；复用 `SKILL_PACKS`、`signatureEffect`、`sim.requestedSignature`、`SIGNATURE_BUDGET = 2`；
 不改命中率/OVR 公式；GameSim 仍是唯一权威；没有发动请求的比赛，骰子序列和今天逐字节一致。
 
+> **2026-11-30 更新（AS1 完成，基于 `445d8453`）：以第 9 节为准。** 上文有三处与更晚的审计冲突：
+> ① 已有 `js/reborn/defense.js`（PA3-3a 防守赌断，含 `DEFENSE_COOLDOWN = 4`），防守主动决策不是从零开始；
+> ② `blind_pass` / `clean_dime` 不是随机触发，而是**常驻被动**（`skills.js` 里被 `hasSkill` 读取）；
+> ③ 球星爆发的 Heat/Surge 已在 `445d8453` 实验性实现（`?exp=surge`，`js/reborn/surge.js`），不重做能量槽。
+
 ## 1. 审计结果（读代码得到，不是估计）
 
 | 事实 | 位置 |
@@ -87,3 +92,41 @@
 会碰：`js/engine/sim.js`（泛化接口，共用文件，每步后跑全量）、`js/data/skills.js`（只加元数据字段）、`js/reborn/agency.js`、
 `js/reborn/season.js`、`js/ui/reborn/takeover.js`、新增 `js/reborn/activeSkills.js`。Task 3 另碰 `js/app.js`。
 每个玩法都要：真实引擎、AI/托管、存档、中英文、测试；不只做 UI。
+
+## 9. AS1 审计结果：全部 98 个技能（读代码，分类依据是"引擎里谁读它"）
+
+分类依据：效果字段 + 在 `skills.js` / `sim.js` 里的真实读取者。**第 3 列是我对描述文字的判断，不是引擎事实；S1-1 实现时逐个核实。**
+
+| 类 | 数量 | 技能 | 引擎现状 | 计划 |
+|---|---|---|---|---|
+| 进攻招牌（已可主动） | 31 | `lean_in_jumper` `one_leg_fade` `god_mode` `logo_range` `dream_shake` `skyhook` `fadeaway` `stepback` `crossover` `euro_step` `big_shot` 等 | `requestedSignature` + 每场 2 次 + `autoFires` | **不动** |
+| 防守招牌 | 4 | `not_in_my_house` `chase_down_block`（`blockBoost`）、`glove` `death_wrap`（`stealBoost`） | 随机 proc：`trySignatureSteal`（sim 约 1120 行）、`trySignatureBlock`（约 1358 行），读者都在 | AS3：加请求接口，复用现有 boost |
+| 篮板招牌 | 2 | `rebound_maniac`(0.25) `board_man`(0.35) | 读者：`skillReboundMult` → 篮板权重（sim 约 3804 行），随机 proc | AS4：请求只改**被请求球员的那一份权重**，在掷骰之前 |
+| 传球招牌 | 2 | `blind_pass` `clean_dime` | **常驻被动**，不是 proc：分球加成、被包夹传球 ×1.3/×1.9、失误 −0.028/−0.015、传球权重 ×1.22/×1.3 | 保持被动；AS5 另做主动组织 |
+| 特殊招牌 | 4 | `iron_lungs`（体力）`positionless` `pnr_master` `death_wrap`(见防守) | sim/playerMinutes 按 id 读 | `pnr_master` 作 AS5 挡拆组织的接口；其余保持被动 |
+| 被动：投射/得分 | 14 | `clutch_killer` `mid_maestro` `rainmaker` `cold_mid` `corner_sniper` `the_truth` `mamba_spirit` `big_heart` `paint_finisher` `the_answer` `paint_bully` `offense_kaleidoscope` `corner_camp` `lone_wolf` | 按 id / 属性 | 保持被动（是 Build 的底色，不是按钮） |
+| **候选：普通主动·进攻** | 5 | `freeze_iso` `ankle_breaker` `first_step` `rhythm_master` `nerve_blade` | 按 id | AS2 首批；`nerve_blade`（"手热时连续高难度出手"）天然更像爆发，先观察 |
+| **候选：普通主动·防守** | 9 | `lockdown` `sticky_wrap` `wing_lock`（持球压迫）`thief`（抢断）`rim_protector` `block_artist`（护框）`charge_taker`（造进攻犯规）`stopper_3d` `def_captain`(光环) | 按 id / trait / aura | AS3 |
+| **候选：普通主动·篮板** | 3 | `crash_board` `glass_cleaner` `spring_board` | 按 id / trait | AS4 |
+| **候选：普通主动·组织** | 6 | `dime_dropper` `qb_outlet` `floor_commander` `second_unit_engine` `gravity_well` `mind_unlock`(光环) | 按 id | AS5 |
+| 被动：体能/健康 | 4 | `motor_engine` `stamina_monster` `iron_body` `manimal` | 属性/体力 | 保持被动 |
+| 负面特质 | 2 | `hothead` `enforcer` | 技术犯规/犯规 | 保持被动（有意的设计缺陷） |
+| 双人组合 | 12 | `lob_city` `splash_bros` `pick_roll_twins` `showtime_link` `mamba_shark` `run_gun_link` `heatles_link` `bulls_wing` `spurs_spine` `dirk_jet` `joker_jamal` `death_lineup` | `chemistry.js` 读 `duo` | AS10（组合/反制）；不做按钮 |
+| 光环 | 1 | `wolf_king` | `aura` | 保持被动；候选"爆发"素材 |
+
+合计：42 招牌 + 56 被动 = 98（核对过）。**候选主动技能共 23 个，远超最初说的"约 8 个"；首批仍只做每类 1–2 个，每个都要有测量。**
+
+### 引擎的真实约束（来自 PA3 审计，影响 AS3/AS4）
+- `defFocus: "allout"` 在 1800 个防守回合里：抢断 ×3（0.010→0.031）、个人犯规 +50%、体力消耗更多、**对手每回合得分不变**。它是风格交易，不是效率杠杆；现有 `gamble`/`stay` 决策正是据此定价。
+- **篮板对任何现有防守/战术焦点都不动。** 所以"提前卡位/冲抢进攻板/保护防守板"在引擎里**没有杠杆可复用**：AS4 必须新建一个，位置只能是 `resolveRebound` 的候选权重（和 `skillReboundMult` 同一处），在掷骰之前改被请求球员的权重；并且要先测量它是否真的移动篮板，否则不上线。
+- 同理，"协防/换防"也没有杠杆：AS3 先做**有杠杆的**——持球压迫（抢断/失误）、追身封盖（`blockBoost`）、造进攻犯规（需先查 `charge` 在引擎里有没有结算点，未核实）。
+- 防守/篮板的决策**必须发生在结果确定之前**：以上接口都放在对应掷骰之前，请求在该回合内一次性消费。
+
+### Surge（`445d8453`）的现状与缺口
+- 已有：`sim.surge`（`playerId`、`left`、`fatigue`、`makeBoost`）、回合开始替换持球人、两处"先传球"反射在他持球时不抢球、爆发中不被换下、`exportState` 存档、`surgeBoost` 走独立参数（受正常上限约束）、`?exp=surge` 开关。
+- 缺口：**只有一种形态——把球权集中给英雄**（`surgeHold`）。对 Rodman/Wallace/Payton/Mutombo 这类球员这就是错的。分类型爆发要把 `sim.surge` 扩成带 `type` 的结构（得分/组织/外线防守/护框/篮板/低位），每种只改自己的杠杆：得分=现状；防守=抢断/封盖 proc 与压迫（**不强制增加他自己的出手**）；篮板=该球员的篮板权重；组织=队友的空位质量（`openBoost` 量级）。这是 AS7，放在 AS3–5 之后，因为它要复用这些杠杆。
+
+## 10. 下一步（AS2 的具体切口）
+1. 新增 `js/reborn/activeSkills.js`（纯规则：冷却、体力、可用性、自动驾驶阈值）+ `skillCooldowns` 进存档（旧档=冷却完毕）。
+2. 首个**可玩切片**同时验证 AS2+AS3：把"防守赌断"从单一的 `gamble` 扩成按球员技能出现的选项——有 `thief`/`lockdown`/`sticky_wrap` 的出"持球压迫"，有 `rim_protector`/`block_artist` 的出"追身封盖"；共用现有 `DEFENSE_COOLDOWN` 与 `defense.js` 的定价/评分，**不新增第二套防守决策**。
+3. 测量先行：固定种子下"请求 vs 不请求"成对跑，报告抢断/封盖/犯规/体力/对手得分；没有可测量的杠杆就不上线（沿用 PA3 的纪律）。
