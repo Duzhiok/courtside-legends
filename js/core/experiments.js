@@ -1,0 +1,53 @@
+// Experiment flags (docs/implementation/GAMEPLAY-EXPLORATION-PLAN.md §6). An experimental mechanic is off until someone turns it on, and with it off the
+// default path must be bit-for-bit what it was (each slice proves that with a fixed-seed fingerprint). Turn one on with `?exp=takeover` (it is remembered
+// in localStorage so a reload keeps it) and everything off again with `?exp=off`. Unknown names are ignored, so a typo can never switch anything on.
+// Experimental rules never read this themselves: the view asks here once and hands the answer down as an option (`{ experiments: { takeover: true } }`),
+// so the engine and the pure rule modules stay free of globals and testable.
+export const EXP_KEY = "cls_exp_v1";
+
+/** The experiments that exist. A slice adds its own name here when it starts, not before. */
+export const EXPERIMENTS = Object.freeze({
+  takeover: { zh: "球星爆发能量槽", en: "Star takeover meter" },
+});
+
+const known = (names) => [...new Set(names.map((n) => String(n).trim()).filter((n) => Object.hasOwn(EXPERIMENTS, n)))];
+
+function stored(storage) {
+  try {
+    const list = JSON.parse(storage?.getItem(EXP_KEY) || "[]");
+    return Array.isArray(list) ? known(list) : [];
+  } catch {
+    return []; // broken or blocked storage: everything off, never a crash
+  }
+}
+
+function save(storage, names) {
+  try {
+    if (names.length) storage?.setItem(EXP_KEY, JSON.stringify(names));
+    else storage?.removeItem(EXP_KEY);
+  } catch {
+    /* a full or blocked storage only costs the "remember": the URL still works for this page */
+  }
+}
+
+/**
+ * The experiments that are on. A URL with `exp=` changes what is remembered (names are added, `off` clears) and that is the only thing this writes.
+ * @param {{ search?: string, storage?: Storage }} [env] defaults to the page; pass your own in tests.
+ * @returns {Set<string>}
+ */
+export function activeExperiments({ search = globalThis.location?.search ?? "", storage = globalThis.localStorage } = {}) {
+  const asked = new URLSearchParams(search).get("exp");
+  let names = stored(storage);
+  if (asked !== null) {
+    names = asked.trim().toLowerCase() === "off" ? [] : known([...names, ...asked.split(",")]);
+    save(storage, names);
+  }
+  return new Set(names);
+}
+
+export const experimentOn = (name, env) => activeExperiments(env).has(name);
+
+/** `{ takeover: true }` for the options a game is played with: only what is on, so an empty object means the default game. */
+export function experimentOptions(env) {
+  return Object.fromEntries([...activeExperiments(env)].map((n) => [n, true]));
+}
