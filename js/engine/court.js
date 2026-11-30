@@ -1048,8 +1048,10 @@ export function shortName(name) {
   const s = String(name || "");
   // Prefer last token of English / Chinese name, keep readable length
   const parts = s.replace(/·/g, " ").trim().split(/\s+/);
+  // "Jaren Jackson Jr." is Jackson, not "Jr." (ten plates reading "Jr." / "III" tell nobody apart)
+  while (parts.length > 1 && /^(jr|sr|ii|iii|iv|v)\.?$/i.test(parts[parts.length - 1])) parts.pop();
   const last = parts[parts.length - 1] || s;
-  return last.length > 6 ? last.slice(0, 6) : last;
+  return last.length > 6 ? last.slice(0, 6).replace(/[-'.]+$/, "") : last; // "Abdul-Jabbar" -> "Abdul", not "Abdul-"
 }
 
 function lerp(a, b, t) {

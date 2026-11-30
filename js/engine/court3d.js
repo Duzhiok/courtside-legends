@@ -37,7 +37,8 @@ import { clamp } from "../core/seededRandom.js";
 import { webglAvailable } from "../core/capabilities.js";
 import { arenaPreset, qualityProfile } from "./arena/arenaPresets.js";
 import { makeFloorTexture } from "./arena/floorTexture.js";
-import { PLAYER_HEIGHT_M, loadPlayerTemplate, makeGlbFigure, players3dEnabled } from "./court3dPlayers.js";
+import { PLAYER_HEIGHT_M, figureScale, loadPlayerTemplate, makeGlbFigure, players3dEnabled } from "./court3dPlayers.js";
+import { PLAYERS } from "../data/players.js";
 import { addHoopDetails } from "./arena/arenaHoop.js";
 import { addArenaLights } from "./arena/arenaLights.js";
 import { buildArenaEnvironment } from "./arena/arenaEnvironment.js";
@@ -69,6 +70,20 @@ export const DUNK_DRIVE_MS = 420;
 const DUNK_NET_MS = 150;
 const DUNK_SETTLE_MS = 200;
 const DUNK_TAKEOFF_AT = 0.55; // share of the drive after which the dunker leaves the floor (jump clip)
+const PASS_CLIP_S = 0.45; // the passer's push-out, fitted to the start of the ball's flight
+const REBOUND_WINDOW_MS = 2600; // a new holder this soon after a miss went up for the rebound
+const REBOUND_JUMP_S = 0.7;
+
+/** Real height / weight of a card on court, looked up by id (GameSim's snapshot carries neither). Null when unknown. */
+const _physique = new Map();
+function physiqueOf(playerId) {
+  if (!playerId) return null;
+  if (_physique.has(playerId)) return _physique.get(playerId);
+  const c = PLAYERS.find((x) => x && x.id === playerId);
+  const v = c && Number(c.heightCm) > 0 ? { heightCm: c.heightCm, weightKg: c.weightKg } : null;
+  if (c) _physique.set(playerId, v); // a card not built yet (cold-boot backfill) is looked up again next time
+  return v;
+}
 export const DUNK_TOTAL_MS = DUNK_DRIVE_MS + DUNK_NET_MS + DUNK_SETTLE_MS; // 770
 export const BALL_RADIUS_M = 0.12;
 /** The ball is drawn bigger than life (a regulation ball is a speck from the broadcast angle). Its centre offset keeps it resting on the floor. */
@@ -180,6 +195,7 @@ export function snapshotTo3DPositions(snap, phase = 1, tSec = 0) {
       y: 0,
       z: m.z,
       pts: p.stats?.pts || 0,
+      pos: p.pos || p.playPos || "", // only for the figure's build when the card has no height
     });
   };
   offOrdered.forEach((p, i) => push(p, i, true));
@@ -616,11 +632,12 @@ export class CourtView3D {
     const color = this._colors[pos.side] ?? 0x888888;
     if (this._playerTpl) {
       try {
-        const g = makeGlbFigure(T, this._playerTpl, { color, playerId: pos.playerId });
-        const plate = this._makePlate(pos.short, pos.pts, color);
+        const scale = figureScale({ ...(physiqueOf(pos.playerId) || {}), pos: pos.pos });
+        const g = makeGlbFigure(T, this._playerTpl, { color, playerId: pos.playerId, scale });
+        const plate = this._makePlate(pos.short, pos.pts, color, scale.h);
         if (plate) g.group.add(plate.sprite);
         g.group.position.set(pos.x, 0, pos.z);
-        return { ...g, plate, playerId: pos.playerId, short: pos.short, isOffense: pos.isOffense, pts: pos.pts, pinned: null };
+        return { ...g, plate, hScale: scale.h, playerId: pos.playerId, short: pos.short, isOffense: pos.isOffense, pts: pos.pts, pinned: null };
       } catch {
         this._playerTpl = null; // a bad clone must never break the replay: fall back to capsules for the rest of the view
       }
@@ -654,12 +671,12 @@ export class CourtView3D {
     return { group, body, head, armL, armR, plate, playerId: pos.playerId, short: pos.short, isOffense: pos.isOffense, pts: pos.pts, pinned: null };
   }
 
-  /** Plate height above the floor for `mode`, scaled to the figure kind on court. */
-  _plateY(mode) {
-    return PLATE_BASE_Y[mode] + (this._playerTpl ? PLAYER_HEIGHT_M - CAPSULE_HEIGHT_M : 0);
+  /** Plate height above the floor for `mode`, scaled to the figure kind on court (and to this player's height). */
+  _plateY(mode, hScale = 1) {
+    return PLATE_BASE_Y[mode] + (this._playerTpl ? PLAYER_HEIGHT_M * hScale - CAPSULE_HEIGHT_M : 0);
   }
 
-  _makePlate(name, pts, color = null) {
+  _makePlate(name, pts, color = null, hScale = 1) {
     try {
       const canvas = document.createElement("canvas");
       canvas.width = 256;
@@ -671,7 +688,7 @@ export class CourtView3D {
         new this.T.SpriteMaterial({ map: texture, transparent: true, depthWrite: false }),
       );
       sprite.scale.set(PLATE_WORLD.compact.w, PLATE_WORLD.compact.h, 1);
-      sprite.position.y = this._plateY("compact");
+      sprite.position.y = this._plateY("compact", hScale);
       const plate = { sprite, canvas, ctx, texture, mode: null, color };
       this._drawPlate(plate, name, pts, "compact");
       return plate;
@@ -745,7 +762,7 @@ export class CourtView3D {
         fig.body.material?.emissive?.setHex(isFocus ? 0x3d3d3d : 0x000000);
       }
       const p = fig.group.position;
-      const baseY = p.y + this._plateY(mode); // the plate rides on the figure: a dunker in the air carries his plate up with him
+      const baseY = p.y + this._plateY(mode, fig.hScale); // the plate rides on the figure: a dunker in the air carries his plate up with him
       this._v3.set(p.x, baseY, p.z).project(this._camera);
       const sy = (-this._v3.y * 0.5 + 0.5) * H;
       // How many screen pixels one metre of height is worth HERE: the camera looks down, so it is less than the face-on scale.
@@ -775,7 +792,7 @@ export class CourtView3D {
       // The big plate of the player who is shooting must not hide the ball or the rim it flies to (on a phone it is as wide as the court):
       // while the ball is in the air it is see-through; it is never hidden or moved.
       if (it.mode === "full" && it.fig.plate.sprite.material) it.fig.plate.sprite.material.opacity = (this._shot && !this._shot.settling) || this._dunk ? FOCUS_PLATE_FLIGHT_OPACITY : 1; // a dunk is at the rim too
-      it.fig.plate.sprite.position.y = this._plateY(it.mode) + (-res.dy) / it.pxPerMetreUp;
+      it.fig.plate.sprite.position.y = this._plateY(it.mode, it.fig.hScale) + (-res.dy) / it.pxPerMetreUp;
     }
   }
 
@@ -857,6 +874,11 @@ export class CourtView3D {
     // holder instead of teleporting. Presentation only; it is never written up as a pass.
     if (next && next !== this._ballOwner && this._ball?.visible) {
       this._glide = { from: { x: this._ball.position.x, z: this._ball.position.z }, start: this._clock() };
+      // GameSim gave the ball to someone right after a miss: that is the rebound, so he goes up for it.
+      if (this._lastMissAt != null && this._clock() - this._lastMissAt < REBOUND_WINDOW_MS) {
+        this._lastMissAt = null;
+        if (!this._reducedMotion) this._figures.get(next)?.glb?.trigger("jump", REBOUND_JUMP_S);
+      }
     } else if (!next) {
       this._glide = null;
     }
@@ -876,6 +898,7 @@ export class CourtView3D {
       return !!toFig;
     }
     this._pass = { fromId: passerId, toId: receiverId, start: this._clock() };
+    fromFig.glb?.trigger("pass", PASS_CLIP_S); // the passer pushes the ball out
     return true;
   }
 
@@ -1092,7 +1115,7 @@ export class CourtView3D {
       fig.armL.rotation.x = swing;
       fig.armR.rotation.x = -swing;
       fig.body.rotation.z = Math.sin(now * 0.0011 + pos.slotIndex * 2.3) * 0.02;
-      fig.glb?.step(this._dt, x, z, fig.group.rotation.y);
+      fig.glb?.step(this._dt, x, z, fig.group.rotation.y, { stance: pos.isOffense ? null : "defense" }); // a defender who stands his ground is in a stance
       if (pos.isHandler) {
         handlerPos = { x, z };
         handlerFig = fig;
@@ -1169,7 +1192,8 @@ export class CourtView3D {
         // Take off on the last strides of the drive, so the jump clip has the whole flight to play (not 150 ms at the rim).
         if (!d.jumped && el >= DUNK_DRIVE_MS * DUNK_TAKEOFF_AT) {
           d.jumped = true;
-          fig?.glb?.trigger("jump", (DUNK_TOTAL_MS - el) / 1000);
+          const s = (DUNK_TOTAL_MS - el) / 1000;
+          if (fig?.glb && !fig.glb.trigger("dunk", s)) fig.glb.trigger("jump", s); // running take-off; plain jump if the rig lacks it
         }
         ball.position.set(x, 1.6, z); // ball in the dunker’s hands
         ball.visible = true;
@@ -1179,7 +1203,8 @@ export class CourtView3D {
         if (fig) fig.group.position.set(d.to.x, jumpY, d.to.z);
         if (!d.jumped) {
           d.jumped = true;
-          fig?.glb?.trigger("jump", (DUNK_NET_MS + DUNK_SETTLE_MS) / 1000);
+          const s = (DUNK_NET_MS + DUNK_SETTLE_MS) / 1000;
+          if (fig?.glb && !fig.glb.trigger("dunk", s)) fig.glb.trigger("jump", s);
         }
         ball.position.set(d.to.x, 1.6 + jumpY + v * 1.2, d.to.z);
         this._rimShakeUntil = now + 150;
@@ -1304,6 +1329,7 @@ export class CourtView3D {
    * here reads or changes the game.
    */
   _landed({ made, pts = 0, side = "home", shooterId = null, dunk = false }) {
+    this._lastMissAt = made ? null : this._clock(); // whoever GameSim hands the ball to next went up for the rebound
     if (made && !this._reducedMotion) this._env?.cheer?.(dunk || pts >= 3 ? 1.3 : 1, side, this._clock());
     if (made && !this._reducedMotion) {
       // The scorer celebrates; a three or a dunk gets the whole scoring side on its feet.
