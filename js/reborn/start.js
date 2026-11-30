@@ -1,7 +1,7 @@
 // B160 C5b: asking for a start. The coach opens a review only for a hero already in the rotation (one tier below a start: a bench man jumping two
 // tiers is not a review, it is a favour) who has been seen and is not playing under his tier; everything else is a refusal that says what to do.
 // Opening one costs nothing but the cooldown that follows it; the review itself is review.js. No trust, no rating, no promise of a role.
-import { EXCELLENT_MARGIN, JUDGED_NEEDED } from "./ask.js";
+import { JUDGED_NEEDED, POOR_MARGIN } from "./ask.js";
 import { REVIEW_COOLDOWN_GAMES, REVIEW_GAMES, REVIEW_GOALS_NEEDED, SECURITY_CAP, START_TRIAL_GAMES } from "./review.js";
 import { ROLE_LABEL } from "./trust.js";
 import { tryoutType } from "./tryoutRules.js";
@@ -16,7 +16,7 @@ export function assessStart(f) {
   if (f.reviewCooldown > 0) return { verdict: "wait", reason: "review-cooldown" };
   if (f.role !== "rotation") return { verdict: "refuse", reason: "not-rotation" };
   if (f.judged < JUDGED_NEEDED) return { verdict: "refuse", reason: "no-evidence" };
-  if (f.meanGs < f.expected - EXCELLENT_MARGIN) return { verdict: "refuse", reason: "poor" };
+  if (f.meanGs < f.expected - POOR_MARGIN) return { verdict: "refuse", reason: "poor" };
   return { verdict: "review", reason: "open" };
 }
 

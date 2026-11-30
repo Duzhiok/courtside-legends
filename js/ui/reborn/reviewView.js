@@ -16,7 +16,7 @@ function rowText(goal, type, lang, done) {
     type: () => L(`${name[0]}标准：${goal.sub.filter((s) => s.met).length}/${goal.sub.length} 项（要 ${GOALS_NEEDED} 项）：${goal.sub.map((s) => `${s.met ? "✓" : "✗"} ${s.zh}`).join("；")}`,
       `${name[1]} standard: ${goal.sub.filter((s) => s.met).length}/${goal.sub.length} (${GOALS_NEEDED} needed): ${goal.sub.map((s) => `${s.met ? "✓" : "✗"} ${s.en}`).join("; ")}`, lang),
     security: () => L(`每 28 分钟失误 ${goal.value}（不超过 ${goal.need}）`, `Turnovers per 28 minutes: ${goal.value} (${goal.need} or fewer)`, lang),
-    trust: () => L(`信任 ${goal.value}（开始时是 ${goal.need}，不要往下掉）`, `Trust ${goal.value} (it was ${goal.need} when this began; do not let it fall)`, lang),
+    trust: () => L(`${done ? "结束时信任" : "信任"} ${goal.value}（开始时是 ${goal.need}，不要往下掉）`, `Trust ${goal.value}${done ? " at the close" : ""} (it was ${goal.need} when this began; do not let it fall)`, lang),
   }[goal.id]();
   return `<li data-goal="${esc(goal.id)}" data-met="${goal.met ? "1" : "0"}"><b>${mark}</b> ${esc(body)}</li>`;
 }

@@ -86,3 +86,9 @@ export function evaluateTryout(type, line) {
 
 /** How many more games he is to be dressed for one tier up after a passed tryout (0 when none). */
 export const tryoutBoostLeft = (reborn) => Math.max(0, Number(reborn?.player?.tryout?.boostLeft) || 0);
+
+/** The same, for a chance the coach granted when he was asked (C5a) or a passed start review earned (C5b). */
+export const askBoostLeft = (reborn) => Math.max(0, Number(reborn?.player?.ask?.boostLeft) || 0);
+
+/** Games still to be played one tier up, from either source (the lift never stacks, so it is the larger of the two). */
+export const chanceLeftOf = (reborn) => Math.max(tryoutBoostLeft(reborn), askBoostLeft(reborn));

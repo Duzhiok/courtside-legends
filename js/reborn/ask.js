@@ -11,14 +11,19 @@ import { rivalsFor } from "./competition.js";
 import { rosterRows } from "./rosters.js";
 import { overall } from "../data/players.js";
 import { MIN_JUDGED_MINUTES, ROLE_LABEL, expectedGameScore, roleForTrust, trainingTrust } from "./trust.js";
-import { tryoutBoostLeft } from "./tryoutRules.js";
+import { askBoostLeft, chanceLeftOf } from "./tryoutRules.js";
 import { reviewCooldown, reviewLeft } from "./review.js";
 
 export const ASK_COOLDOWN_GAMES = 6;
 export const ASK_BOOST_GAMES = 2;
 export const RECENT_GAMES = 5;
 export const JUDGED_NEEDED = 3;
-export const EXCELLENT_MARGIN = 2;
+// Game Score against what his tier expects. Up: a run this far above it earns a chance. Down: this far under it is "clearly worse".
+// They are two numbers on purpose: measured over 32 rookies, the mean sits at or under the expectation at every tier (median -1.1 to 0.0)
+// and the 90th percentile is +0.4 to +1.8, so +2 up was reached in 4% of weekly checks (13 of 32 heroes ever; 5 grants in 304 checks) while -2 down
+// is where the real "poor" starts. +1 up: 9% of checks, 18 of 32 heroes, about 1.6 weeks a season.
+export const GRANT_MARGIN = 1;
+export const POOR_MARGIN = 2;
 export const TRAINED_WEEKS_NEEDED = 2;
 export const TRAINING_WINDOW_GAMES = 16; // four weeks
 export const RIVAL_GAP = 10; // OVR points: "clearly stronger", and only ever a reason while he is also playing below his tier
@@ -26,8 +31,7 @@ export const RIVAL_GAP = 10; // OVR points: "clearly stronger", and only ever a 
 const L = (zh, en, lang) => (lang === "en" ? en : zh);
 const round1 = (v) => Math.round(v * 10) / 10;
 
-/** The chance an ask granted that is still to be played (0 when none). */
-export const askBoostLeft = (reborn) => Math.max(0, Number(reborn?.player?.ask?.boostLeft) || 0);
+export { askBoostLeft }; // the chance an ask granted that is still to be played (0 when none); it lives with the tryout's so both can be read without a cycle
 
 /** Everything the coach looks at, from the run (and the man ahead of him at his position, when known). */
 export function askFacts(reborn, { rival = null, heroOvr = null, year = null, week = null } = {}) {
@@ -44,7 +48,7 @@ export function askFacts(reborn, { rival = null, heroOvr = null, year = null, we
     trainedWeeks: log.slice(-TRAINING_WINDOW_GAMES).filter((g) => g.trained).length,
     rivalName: rival?.name || null, rivalGap: rival && Number.isFinite(heroOvr) ? rival.ovr - heroOvr : null,
     cooldownLeft: Math.max(0, ASK_COOLDOWN_GAMES - since),
-    chanceLeft: Math.max(askBoostLeft(reborn), tryoutBoostLeft(reborn)),
+    chanceLeft: chanceLeftOf(reborn),
     reviewLeft: reviewLeft(reborn), reviewCooldown: reviewCooldown(reborn), // C5b: a start review running / just closed
     tryoutUsed: !!(used && used.year === year && used.week === week),
   };
@@ -59,8 +63,8 @@ export function assessAsk(f) {
   const tryout = (reason) => (f.tryoutUsed ? { verdict: "wait", reason: "tryout-used" } : { verdict: "tryout", reason });
   const rivalAhead = f.rivalGap != null && f.rivalGap >= RIVAL_GAP;
   if (f.judged >= JUDGED_NEEDED) {
-    if (f.meanGs >= f.expected + EXCELLENT_MARGIN) return { verdict: "grant", reason: "excellent" };
-    if (f.meanGs < f.expected - EXCELLENT_MARGIN) return { verdict: "refuse", reason: rivalAhead ? "rival" : "poor" };
+    if (f.meanGs >= f.expected + GRANT_MARGIN) return { verdict: "grant", reason: "excellent" };
+    if (f.meanGs < f.expected - POOR_MARGIN) return { verdict: "refuse", reason: rivalAhead ? "rival" : "poor" };
     return tryout("unstable"); // mixed games: he proves it himself, whoever stands ahead of him on paper
   }
   if (f.trainedWeeks >= TRAINED_WEEKS_NEEDED) return tryout("trained");

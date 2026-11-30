@@ -183,7 +183,7 @@ Seen but not changed: the closed rotation line has no visible sign that it opens
 **The coach answers from facts, with no dice** (`assessAsk`, all numbers are the ones he quotes back):
 | Facts | Answer |
 | --- | --- |
-| 3+ judged games (3+ min) in the last 5, mean Game Score at least his tier's expectation + 2 | **grant**: the next 2 games one tier up. The C4a mechanism: judged at his real tier, so a chance, not a promotion; it never stacks with a tryout's or a vacancy's |
+| 3+ judged games (3+ min) in the last 5, mean Game Score at least his tier's expectation + 1 (it was +2, see §9) | **grant**: the next 2 games one tier up. The C4a mechanism: judged at his real tier, so a chance, not a promotion; it never stacks with a tryout's or a vacancy's |
 | 3+ judged games, mean within expectation +-2 | **tryout** this week, without the DNP streak (`ask.tryoutWeek`; still once a week) |
 | fewer than 3 judged games but trained 2+ of the last 4 weeks | **tryout** ("trains but has nothing to judge") |
 | 3+ judged games, mean more than 2 under his tier | **refuse** (`poor`; `rival` when the man ahead at his position is also 10+ OVR above him, said by name) |
@@ -266,7 +266,18 @@ No feature code was written. What the code and the data say:
 
 **A flaw this found, and the fix.** The first run had the diligent hero at **41.7** trust, and the same 197 tryouts / 98 passes meant about +30 trust a season from tryouts alone, as much as the training: C5a let any hero who *asked* take the tryout, and C4a's +5 on a pass was written for a DNP streak. So an ask every 6 games was a farm, against "no free trust" and "a cooldown against repeat farming". Now `tryoutTrust` pays the +5 only to a hero on a real cold bench (3+ games under 3 minutes); one arranged by the coach for a hero who is playing pays **no trust**, only the two-game lift. After the fix: 36.1 (see the table), tryouts 204 / 100 passed, and the UI says it ("no trust reward this time: you are playing"). `tests/rebornAsk.test.js` #9 plays the tryouts for real (a playing hero never gains trust, a cold bench still +5) and a mutant that pays everyone again fails it.
 
-**What did not connect, from the browser runs.** The rotation line still shows the standing role's target while a starter trial plays him as a starter. The disabled ask buttons read as dimmed gold, easy to take for "selected". Nothing in the home says that training is worth more than all the asks put together.
+**What did not connect, from the browser runs.** The rotation line showed the standing role's target while a starter trial played him as a starter, and the disabled ask buttons read as dimmed gold, easy to take for "selected" (both fixed in §9). Nothing in the home says that training is worth more than all the asks put together.
 
 **Not measured, so no claim:** how it feels with the in-game decisions on, whether the skills and fragments change the ladder, or how often a human asks. One seed set, one era (1997), no parameter sweep.
+
+## 9. Follow-ups from the rookie season (2026-11-30)
+**"A good run earns a chance" was almost never the answer.** 5 grants in 304 weekly checks (1.6%), 8 in a diligent season across 16 heroes. Diagnosis on the real engine (no guessing): the mean Game Score sits **at or under the tier's expectation at every tier** (median garbage -1.1, bench -0.4, rotation -0.5, starter 0.0) and its 90th percentile is only +0.4 to +1.8, so "+2 over the expectation for the last 5 games" was a top-5% result, not "a good run". Over 32 rookies, the share of weekly checks that reach each margin: +2 3.8% (13 of 32 heroes ever), +1.5 5.6% (14), **+1 8.6% (18 of 32, about 1.6 weeks a season)**, +0.5 12.2% (24).
+
+**Change:** `GRANT_MARGIN = 1` (up) and `POOR_MARGIN = 2` (down) are now two numbers (one `EXCELLENT_MARGIN` had to serve both, and lowering it alone would have called half the garbage-tier heroes "poor" and refused them). Result on the same 16 seeds, diligent: grants 8 -> 17 (about one per hero a season), tryouts 204 -> 195, trust at game 82 36.1 -> 35.0, 8+ minute games 43.3 -> 43.3: no inflation. First version, not a sweep; the 16-hero sample is 9 bigs.
+
+**The rotation line tells the truth during a chance.** While a chance is on him (an ask, a passed tryout, a starter trial), it reads "Rotation: Rotation -> Starter (a chance, 2 games left) · target about 30 min": the tier he plays these games and that tier's minutes (it showed the standing tier's 18 while he played 33). `chanceLeftOf` / `askBoostLeft` moved to the leaf `tryoutRules.js` so `competition.js` can read them without a cycle; `ask.js` still exports `askBoostLeft`.
+
+**Disabled buttons** are an empty dashed outline (they were dimmed gold and read as "selected"); the reason stays in the line under them. `arena.css?v=15`. The last start review labels the trust row "at the close" (the header may already show a lower number after the trial's first game).
+
+**Verified.** Tests: `tests/rebornAsk.test.js` #1 (the new margins at their edges, 4.9 / 5, 2.1 / 1.9) and #10 (the line, both sources, never stacked, a starter announces nothing; a mutant that ignores the chance fails it). Browser (`reborn-review.mjs` en and zh, `reborn-ask.mjs`, `reborn-rotation.mjs`): the line reads "Rotation -> Starter (a chance, 3 games left) · target about 30 min" after a real pass; the disabled buttons compute `border-style: dashed`.
 

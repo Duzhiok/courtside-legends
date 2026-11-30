@@ -89,6 +89,12 @@ for (const [width, height, tag] of [[1440, 900, "desktop"], [390, 844, "mobile"]
   c = await card(page);
   check(`${tag}: the result is in the report card and on the coach card`, c.outcome.length > 10 && c.resultHead.length > 0 && c.rows.length === 4, c.outcome.slice(0, 120));
   if (status === "passed") {
+    const line = await page.evaluate(() => ({
+      summary: document.querySelector(".reborn-competition summary")?.textContent.replace(/\s+/g, " ").trim() || "",
+      border: getComputedStyle(document.querySelector("[data-ask=start]")).borderStyle,
+    }));
+    check(`${tag}: the rotation line says he plays as a starter for these games and how many are left`, (LANG === "en" ? /Rotation → Starter \(a chance, 3 games left\).*target about 30 min/ : /轮换 → 首发（机会，还剩 3 场）.*目标约 30 分钟/).test(line.summary), line.summary);
+    check(`${tag}: a button that cannot be pressed is a dashed empty one, not a dimmed gold one`, line.border === "dashed", line.border);
     check(`${tag}: a pass is exactly ${3} starter games, and no trust of its own`, closed.player.ask?.boostLeft === 3 && closed.player.ask.trial === true && /3/.test(c.chance), c.chance.slice(0, 100));
     await playOne(page);
     const after = await root(page);

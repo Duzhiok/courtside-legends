@@ -6,7 +6,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { createRebornState } from "../js/reborn/identity.js";
+import { buildPlayerCard, createRebornState } from "../js/reborn/identity.js";
+import { competitionSummary, competitionView } from "../js/reborn/competition.js";
+import { rosterRows } from "../js/reborn/rosters.js";
 import { buildSeason, playGame } from "../js/reborn/season.js";
 import { ASK_BOOST_GAMES, ASK_COOLDOWN_GAMES, RIVAL_GAP, applyAsk, askBoostLeft, askFacts, assessAsk, describeAsk } from "../js/reborn/ask.js";
 import { expectedGameScore, describeNextTier, trainingTrust } from "../js/reborn/trust.js";
@@ -27,6 +29,10 @@ const runWith = (log, trust = 31, extra = {}) => {
 test("1. the answer follows the facts: grant, tryout, refuse (with its reason), wait, top", () => {
   assert.deepEqual(assessAsk(g({ judged: 4, meanGs: 7, expected: 4 })), { verdict: "grant", reason: "excellent" }, "clearly above his tier: a chance");
   assert.deepEqual(assessAsk(g({ judged: 4, meanGs: 4.5 })), { verdict: "tryout", reason: "unstable" }, "around his tier: show it in a tryout");
+  assert.equal(assessAsk(g({ judged: 4, meanGs: 4.9 })).verdict, "tryout", "just under +1 over the tier's 4: not yet a chance");
+  assert.equal(assessAsk(g({ judged: 4, meanGs: 5 })).verdict, "grant", "+1 over the tier's expectation is enough (it was +2: reached in 4% of weeks)");
+  assert.equal(assessAsk(g({ judged: 4, meanGs: 2.1 })).verdict, "tryout", "and the way down is still 2 under: 1.9 under is not poor");
+  assert.equal(assessAsk(g({ judged: 4, meanGs: 1.9 })).reason, "poor");
   assert.deepEqual(assessAsk(g({ judged: 1, trainedWeeks: 2 })), { verdict: "tryout", reason: "trained" }, "trains, but nothing to judge: a tryout");
   assert.deepEqual(assessAsk(g({ judged: 4, meanGs: 0.5 })), { verdict: "refuse", reason: "poor" }, "clearly below his tier: play your role first");
   assert.deepEqual(assessAsk(g({ judged: 4, meanGs: 0.5, rivalGap: RIVAL_GAP })), { verdict: "refuse", reason: "rival" }, "and a clearly stronger man ahead: said so");
@@ -168,4 +174,24 @@ test("9. a tryout the coach arranged for a hero who is playing pays no trust; a 
     passedCold += c.report.passed ? 1 : 0;
   }
   assert.ok(passedPlaying > 0 && passedCold > 0, `both kinds passed at least once, so the checks above were not vacuous (${passedPlaying}/${passedCold})`);
+});
+
+test("10. the rotation line tells the truth while a chance is on him: the tier he plays these games, how many are left, and that tier's minutes", () => {
+  const start = createRebornState("ask-line-1", ROWS);
+  const year = start.identity.season;
+  const card = buildPlayerCard(start.identity, ROWS, { season: year });
+  const rows = rosterRows(ROWS, start.player.teamId, year);
+  const view = (player) => competitionView({ reborn: { ...start, player: { ...start.player, coachTrust: 50, seasonLog: [], ...player } }, rows, year, card });
+  const plain = view({});
+  assert.equal(plain.chance, null);
+  assert.equal(plain.target, 18, "a rotation hero aims at the rotation's 18");
+  assert.doesNotMatch(competitionSummary(plain, "en"), /chance/);
+  const asked = view({ ask: { boostLeft: 2 } });
+  assert.deepEqual(asked.chance, { role: "starter", left: 2 });
+  assert.equal(asked.target, 30, "and at a starter's 30 while the chance lasts");
+  assert.match(competitionSummary(asked, "en"), /Rotation: Rotation → Starter \(a chance, 2 games left\) · target about 30 min/);
+  assert.match(competitionSummary(asked, "zh"), /轮换: 轮换 → 首发（机会，还剩 2 场）/);
+  assert.equal(view({ tryout: { boostLeft: 1 } }).chance.left, 1, "a passed tryout's lift reads the same");
+  assert.equal(view({ ask: { boostLeft: 2 }, tryout: { boostLeft: 1 } }).chance.left, 2, "never stacked: the larger of the two");
+  assert.equal(view({ coachTrust: 80, ask: { boostLeft: 2 } }).chance, null, "a starter has no tier above: nothing to announce");
 });

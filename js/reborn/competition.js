@@ -5,6 +5,7 @@ import { overall, seasonToCard } from "../data/players.js";
 import { coversPosition } from "./availability.js";
 import { defaultTargetOf, reallocateMinutes } from "./minutes.js";
 import { ROLE_LABEL, ROLE_MINUTES, expectedGameScore, roleForTrust, tierFloor } from "./trust.js";
+import { chanceLeftOf } from "./tryoutRules.js";
 
 export const RECENT_GAMES = 5;
 /** Fewer games than this and a "recent form" is a coin flip, not a trend: say nothing. */
@@ -63,11 +64,15 @@ export function competitionView({ reborn, rows, year, card, out = new Set(), car
   const recent = recentOf(reborn.player.seasonLog, year);
   const rivals = rivalsFor(rows, { id: card.id, pos: card.pos }, { out });
   const floor = tierFloor(role);
+  // A chance on him (an ask, a passed tryout, a starter trial) plays him one tier up for these games: the panel says so and aims at that tier's minutes.
+  const left = chanceLeftOf(reborn);
+  const chance = left > 0 && roleForTrust(trust, { vacancy: true }) !== role ? { role: roleForTrust(trust, { vacancy: true }), left } : null;
+  const playRole = chance ? chance.role : role;
   const slipping = role !== "dnp" && trust - floor <= SLIP_NEAR && recent.trustChange != null && recent.trustChange < 0;
   return {
-    role, trust, target: ROLE_MINUTES[role], expectedGs: expectedGameScore(role),
+    role, trust, chance, target: ROLE_MINUTES[playRole], expectedGs: expectedGameScore(role),
     you: { pos: card.pos, ovr: Math.round(overall(card)) }, rivals, recent,
-    shift: cards ? shiftFor(cards, card, ROLE_MINUTES[role]) : null,
+    shift: cards ? shiftFor(cards, card, ROLE_MINUTES[playRole]) : null,
     slip: slipping ? { floor, room: trust - floor, change: recent.trustChange } : null,
   };
 }
@@ -78,7 +83,7 @@ const roleName = (role, lang) => ROLE_LABEL[role]?.[lang === "en" ? "en" : "zh"]
 /** The headline that stays visible when the panel is closed. */
 export function competitionSummary(v, lang = "zh") {
   const parts = [
-    `${L("轮换", "Rotation", lang)}: ${roleName(v.role, lang)}`,
+    `${L("轮换", "Rotation", lang)}: ${roleName(v.role, lang)}${v.chance ? L(` → ${roleName(v.chance.role, lang)}（机会，还剩 ${v.chance.left} 场）`, ` → ${roleName(v.chance.role, lang)} (a chance, ${v.chance.left} game${v.chance.left === 1 ? "" : "s"} left)`, lang) : ""}`,
     `${L("目标约 ", "target about ", lang)}${v.target}${L(" 分钟", " min", lang)}`,
   ];
   if (v.recent.games >= MIN_RECENT) parts.push(`${L(`近 ${v.recent.games} 场平均 `, `last ${v.recent.games} avg `, lang)}${v.recent.avgMin}${L(" 分钟", " min", lang)}`);

@@ -612,7 +612,8 @@ body.has-tabbar .account-gate { bottom: calc(var(--tabbar-pad, 96px) + env(safe-
 #screen-reborn.arena .reborn-ask h3 { color: var(--gold); letter-spacing: .03em; }
 #screen-reborn.arena .reborn-ask .reborn-ask-buttons { display: flex; flex-wrap: wrap; gap: 8px; margin: 6px 0; }
 #screen-reborn.arena .reborn-ask .btn { min-height: 44px; }
-#screen-reborn.arena .reborn-ask .btn[disabled] { opacity: .55; cursor: not-allowed; }
+/* Not available: an empty dashed button, not a dimmed gold one (that read as "selected"). The reason is in the line under the buttons. */
+#screen-reborn.arena .reborn-ask .btn[disabled] { opacity: 1; cursor: not-allowed; background: transparent; box-shadow: none; border: 1px dashed rgba(246, 200, 112, .45); color: var(--text-mid); }
 #screen-reborn.arena .reborn-ask small { color: var(--text-mid); }
 #screen-reborn.arena .reborn-ask p { margin: 6px 0 0; }
 /* C3: the rotation panel is one line until opened. */
