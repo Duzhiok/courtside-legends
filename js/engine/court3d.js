@@ -94,6 +94,8 @@ export const FRAMING_ZOOM = 0.8;
 export const GLB_FRAMING_ZOOM = 0.72;
 const PAN_FOLLOW = 0.5;
 const PAN_LIMIT_M = 6;
+const WARMUP_PAN_FOLLOW = 0.9;
+const WARMUP_PAN_LIMIT_M = 9;
 /** The arena select and the 2D/3D button sit along the top of the view (about 44 px tall plus their margin): names stay below them. */
 const UI_SAFE_TOP_PX = 56;
 const RIM_CLEAR_PX = 45; // half-size of the square kept free of names around the rim a shot is flying to
@@ -194,7 +196,7 @@ export function snapshotTo3DPositions(snap, phase = 1, tSec = 0) {
       x: m.x,
       y: 0,
       z: m.z,
-      pts: p.stats?.pts || 0,
+      pts: p.stats ? p.stats.pts || 0 : null, // null = not in a game (warm-up): the plate shows the name only
       pos: p.pos || p.playPos || "", // only for the figure's build when the card has no height
     });
   };
@@ -333,6 +335,9 @@ export class CourtView3D {
     this.onShotLanded = null; // set by the match controller: ({ made, pts, side, shooterId, dunk }) when a shot/dunk reaches the rim
     this._env = null; // the stands/crowd/courtside group (null where InstancedMesh is missing or the build failed)
     this._fov = opts.fov || 50;
+    // Warm-up (My Home panel): no match is on, so the hung board stays blank and plates carry no points. `zoom` < 1 frames closer.
+    this._warmup = !!opts.warmup;
+    this._zoom = Number(opts.zoom) > 0 ? Number(opts.zoom) : 1;
     this._disposed = false;
     this._snap = null;
     this._possession = null;
@@ -581,7 +586,7 @@ export class CourtView3D {
     const h = this.root?.clientHeight || 0;
     const aspect = w > 0 && h > 0 ? w / h : 16 / 9;
     const dist = fitCameraDistance(aspect, this._fov);
-    const zoom = this._playerTpl ? GLB_FRAMING_ZOOM : FRAMING_ZOOM;
+    const zoom = (this._playerTpl ? GLB_FRAMING_ZOOM : FRAMING_ZOOM) * this._zoom;
     this._camera.position.set(dist * 0.94 * zoom, dist * 0.5 * zoom, panZ);
     this._camera.lookAt(0, 0.6, panZ);
   }
@@ -710,7 +715,7 @@ export class CourtView3D {
       ctx.font = "bold 38px sans-serif";
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
-      ctx.fillText(`${name} · ${pts}`, canvas.width / 2, canvas.height / 2 + 1);
+      ctx.fillText(pts == null ? name : `${name} · ${pts}`, canvas.width / 2, canvas.height / 2 + 1); // no points outside a game
     } else {
       ctx.fillStyle = "rgba(6, 20, 14, 0.78)";
       ctx.fillRect(0, 0, canvas.width, canvas.height);
@@ -745,7 +750,7 @@ export class CourtView3D {
     if (typeof T.Vector3?.prototype?.project !== "function" || !W || !H || !this._figures.size) return;
     this._v3 = this._v3 || new T.Vector3();
     this._camera.updateMatrixWorld?.();
-    const focus = this._focusId();
+    const focus = this._warmup ? null : this._focusId(); // warm-up: nobody is "on the ball" in a game sense, all plates stay small
     this._plateFocusId = focus; // the focus these plates were drawn for this frame
     const focusFig = focus ? this._figures.get(focus) : null;
     const items = [];
@@ -829,7 +834,7 @@ export class CourtView3D {
   render(snap) {
     if (this._disposed) return Promise.resolve();
     this._snap = snap;
-    this._env?.setSnapshot(snap);
+    if (!this._warmup) this._env?.setSnapshot(snap); // a warm-up is not a game: no 0-0 and no clock on the board
     const offSide = snap.possession === "away" ? "away" : "home";
     if (this._possession !== offSide) {
       this._possession = offSide;
@@ -1131,7 +1136,12 @@ export class CourtView3D {
     // the handler's half (camera and look-target move together, so the
     // framing never rotates).
     // Closer than the whole-court fit, so the camera pans along the court with the ball (eased: a new holder never snaps the view).
-    const panTarget = handlerPos ? clamp(handlerPos.z * PAN_FOLLOW, -PAN_LIMIT_M, PAN_LIMIT_M) : 0;
+    let panTarget = handlerPos ? clamp(handlerPos.z * PAN_FOLLOW, -PAN_LIMIT_M, PAN_LIMIT_M) : 0;
+    if (this._warmup && this._figures.size) { // warm-up: hold the half the five are on, not the ball
+      let zs = 0;
+      for (const f of this._figures.values()) zs += f.group.position.z;
+      panTarget = clamp((zs / this._figures.size) * WARMUP_PAN_FOLLOW, -WARMUP_PAN_LIMIT_M, WARMUP_PAN_LIMIT_M);
+    }
     this._panZ += (panTarget - this._panZ) * (1 - Math.exp(-this._dt * 4));
     this._layoutCamera(this._panZ);
     this._updateBall(now, attackingUp, handlerPos, handlerFig); // a dunk moves its dunker here, so plates are laid out after it

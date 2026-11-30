@@ -9,18 +9,20 @@ const EXE = `${process.env.HOME}/Library/Caches/ms-playwright/chromium_headless_
 const OUT = process.argv[2] || "/tmp/cls-qa/my-home";
 const BASE = process.argv[3] || "http://127.0.0.1:5188/";
 mkdirSync(OUT, { recursive: true });
-const browser = await chromium.launch({ executablePath: EXE });
+const browser = await chromium.launch({ executablePath: EXE, args: ["--use-gl=swiftshader", "--enable-unsafe-swiftshader"] }); // WebGL for the 3D warm-up panel
 let fails = 0;
 const check = (l, ok, d = "") => { console.log(`${ok ? "PASS" : "FAIL"} ${l}${d ? " — " + d : ""}`); if (!ok) fails++; };
 const reload = async (page) => { await page.reload({ waitUntil: "domcontentloaded" }); await homeActive(page); };
 
 /** Account with ten real cards, plenty of gold, and all eight furniture pieces bought through the real shop rules. */
 const seed = (page, name, buyAll) => page.evaluate(async ({ name, buyAll }) => {
-  const { PLAYERS, overall } = await import("/js/data/players.js");
+  const pm = await import("/js/data/players.js"); const { overall, playersReady } = pm; // pm.PLAYERS: a destructured PLAYERS is a stale copy (the pool is reassigned when it loads)
+  for (let i = 0; i < 1200 && pm.PLAYERS.length < 1000; i++) await new Promise((r) => setTimeout(r, 100)); // the pool loads after boot: an early read seeds a cardless account
+  await playersReady();
   const { createAccount, getAccount, saveAccount, setActiveAccountId } = await import("/js/data/account.js");
   const { SHOP_ITEMS } = await import("/js/data/shopCatalog.js");
   const { purchaseShopItem } = await import("/js/data/shop.js");
-  const sorted = [...PLAYERS].sort((a, b) => overall(b) - overall(a));
+  const sorted = [...pm.PLAYERS].sort((a, b) => overall(b) - overall(a));
   const seen = new Set();
   const ids = [];
   for (const p of sorted) { if (!seen.has(p.bref)) { seen.add(p.bref); ids.push(p.id); } if (ids.length === 10) break; }
@@ -51,7 +53,7 @@ for (const [tag, viewport] of [["desktop", { width: 1440, height: 900 }], ["mobi
   page.on("pageerror", (e) => errors.push(String(e)));
   page.on("dialog", (d) => d.accept());
   await page.goto(BASE, { waitUntil: "domcontentloaded" });
-  await page.evaluate(() => localStorage.clear());
+  await page.evaluate(() => { localStorage.clear(); localStorage.setItem("cls_guide_first_run_v1", "seen"); localStorage.setItem("cls_tip_play_now_v1", "seen"); }); // the first-run guide would swallow every click
   await reload(page);
 
   // —— Guest: the room opens honestly empty, nothing can be saved ——
@@ -59,6 +61,7 @@ for (const [tag, viewport] of [["desktop", { width: 1440, height: 900 }], ["mobi
   check(`[${tag}] guest: room opens`, !!(await page.$("#screen-my-home.active")));
   check(`[${tag}] guest: no furniture drawn, empty tray hint`, !(await page.$("#screen-my-home [data-furniture]")) && (await text(page, "#screen-my-home .mh-tray, #screen-my-home .mh-empty")).includes("还没有家具"));
   check(`[${tag}] guest: three framed slots are honest empty frames`, (await page.$$("#screen-my-home .mh-room-svg title")).length >= 3);
+  check(`[${tag}] guest: no 3D warm-up (no cards to put on court)`, !(await page.$("#screen-my-home .mh-court-card")));
   await page.click("#btn-my-home-back");
   await homeActive(page);
   await reload(page);
@@ -81,6 +84,21 @@ for (const [tag, viewport] of [["desktop", { width: 1440, height: 900 }], ["mobi
   // —— Full room ——
   await page.click('#my-world-root [data-mw-action="open-home"]');
   await page.waitForSelector("#screen-my-home.active .mh-room-svg.is-interactive");
+  // —— 3D warm-up panel: the real starting five, presentation only ——
+  await page.waitForSelector("#screen-my-home .mh-court-view canvas", { timeout: 30000 });
+  await page.waitForFunction(() => document.querySelector("#screen-my-home .mh-court-view")?.dataset.players, null, { timeout: 30000 });
+  const court = await page.evaluate(async () => {
+    const { getAccount } = await import("/js/data/account.js");
+    const { warmupFive } = await import("/js/ui/myHome/homeCourt3d.js");
+    const v = document.querySelector("#screen-my-home .mh-court-view");
+    return { players: v.dataset.players, h: v.getBoundingClientRect().height, head: document.querySelector("#screen-my-home .mh-court-head")?.textContent || "", five: warmupFive(getAccount()).cards.length };
+  });
+  check(`[${tag}] 3D: warm-up panel is drawn with the five real starters`, court.five === 5 && !!court.players, JSON.stringify(court));
+  check(`[${tag}] 3D: labelled as the automatic starters (nothing saved yet)`, court.head.includes("自动推荐首发"), court.head);
+  check(`[${tag}] 3D: panel is a usable size`, court.h >= 200, String(court.h));
+  await page.waitForTimeout(3500); // run-in + the first pass
+  await shoot(page, `${OUT}/${tag}-court3d.png`);
+  await page.$eval("#screen-my-home .mh-court-view canvas", (c) => (c.dataset.qaMark = "1"));
   check(`[${tag}] room: 36 floor cells and 3 wall hooks are clickable`, (await page.$$("#screen-my-home .mh-cell")).length === 36 && (await page.$$("#screen-my-home .mh-slot")).length === 3);
   check(`[${tag}] room: 8 chips in the tray`, (await page.$$("#screen-my-home .mh-chip")).length === 8);
   check(`[${tag}] room: stats show 8 furniture and 3/3 framed cards`, (await text(page, "#screen-my-home .mh-stats")).includes("3/3") && (await text(page, "#screen-my-home .mh-stats")).includes("8"));
@@ -135,6 +153,8 @@ for (const [tag, viewport] of [["desktop", { width: 1440, height: 900 }], ["mobi
   await page.click(`#screen-my-home [data-slot="${posterSlot}"]`, { force: true });
   check(`[${tag}] occupied hook: selects the poster instead of stacking`, (await page.$eval('#screen-my-home [data-mh-pick="star-poster"]', (e) => e.getAttribute("aria-pressed"))) === "true");
 
+  check(`[${tag}] 3D: furniture clicks re-render the room but keep the same 3D canvas`, (await page.$eval("#screen-my-home .mh-court-view canvas", (c) => c.dataset.qaMark).catch(() => null)) === "1");
+
   // Persistence across a reload.
   const saved = JSON.stringify(await layoutOf(page));
   await reload(page);
@@ -161,6 +181,7 @@ for (const [tag, viewport] of [["desktop", { width: 1440, height: 900 }], ["mobi
   await page.click("#btn-my-home-back");
   await page.waitForSelector("#screen-home.active");
   check(`[${tag}] back returns to the home screen`, true);
+  check(`[${tag}] 3D: leaving My Home disposes the warm-up (no canvas left)`, !(await page.$("#screen-my-home .mh-court-view canvas")));
   const B = await seed(page, "QA 另一个家", false);
   await reload(page);
   await openHome(page);

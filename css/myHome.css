@@ -33,6 +33,13 @@
 .mh-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .mh-note { margin: 0; color: #4f5e55; }
 
+/* 3D warm-up panel (the account's real starting five; presentation only). */
+.mh-court-card { margin: 0 0 16px; border-radius: 16px; overflow: hidden; background: #0b1220; box-shadow: 0 10px 26px rgba(16, 36, 26, 0.35); }
+.mh-court-head { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; padding: 10px 14px; color: #e6eefc; font-size: 0.92rem; }
+.mh-court-head small { margin-left: auto; color: #9fb3d1; font-size: 0.75rem; }
+.mh-court-dot { width: 8px; height: 8px; border-radius: 50%; background: #38bdf8; box-shadow: 0 0 8px #38bdf8; }
+.mh-court-view { position: relative; height: clamp(220px, 34vw, 380px); }
+
 @media (max-width: 860px) {
   .mh-layout { grid-template-columns: 1fr; }
   .mh-stage-card { padding: 8px; border-radius: 12px; }

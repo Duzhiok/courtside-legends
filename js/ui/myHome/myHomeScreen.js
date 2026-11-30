@@ -9,6 +9,8 @@ import { HOME_GRID, WALL_SLOTS, getHomeLayout, movePiece, resetHomeLayout, resol
 import { ownedFurnitureIds } from "../../data/shop.js";
 import { SHOP_ITEMS, itemName } from "../../data/shopCatalog.js";
 import { renderIsoRoom } from "./isoRoom.js";
+import { mountHomeCourt3D, warmupFive } from "./homeCourt3d.js";
+import { playersReady } from "../../data/players.js";
 import { esc } from "../../core/html.js";
 import { TL } from "../../i18n.js";
 
@@ -56,6 +58,11 @@ export function createMyHome({ getLang, getModel, show, goBack, onOpenShop } = {
   let wired = false;
   let selected = null;
   let status = "";
+  // 3D warm-up panel: one persistent node, so the furniture re-renders below never tear down the WebGL canvas.
+  let courtCard = null;
+  let court3d = null;
+  let courtGen = 0;
+  let courtSource = "auto";
 
   const model = () => (typeof getModel === "function" ? getModel() : { account: null, cards: [], trophyCount: 0, portrait: null, name: "" });
   const owned = (account) => ownedFurnitureIds(account);
@@ -99,7 +106,9 @@ export function createMyHome({ getLang, getModel, show, goBack, onOpenShop } = {
     const { m, ids, placed } = state();
     const room = renderIsoRoom({ placed, trophyCount: m.trophyCount, cards: m.cards, portrait: m.portrait?.src || null, name: m.name, lang: l, interactive: true, selectedId: selected, label: TL(l, "我的篮球房间（可点选家具并摆放）", "My basketball room (select a piece and place it)") });
     const hint = selected ? TL(l, `已选中「${pieceName(selected, l)}」：点地板格子或墙上的挂钩来移动。`, `“${pieceName(selected, l)}” selected: click a floor tile or a wall hook to move it.`) : TL(l, "先在「我的家具」里点选一件，再点房间的地板格子或墙上的挂钩。", "Pick a piece under “My furniture”, then click a floor tile or a wall hook in the room.");
-    body.innerHTML = `<div class="mh-layout">
+    const court = courtCard;
+    if (court) court.remove();
+    body.innerHTML = `<div data-mh-court-slot></div><div class="mh-layout">
       <section class="mh-stage-card"><div class="mh-stage">${room}</div><p class="mh-status" role="status" aria-live="polite">${esc(status || hint)}</p></section>
       <aside class="mh-side">
         <div class="mh-stats">
@@ -113,6 +122,70 @@ export function createMyHome({ getLang, getModel, show, goBack, onOpenShop } = {
         <p class="tiny mh-note">${TL(l, "金币只买外观与便利：家具只是装饰，不影响球员能力和比赛。", "Gold buys looks and convenience only: furniture is decoration and never changes ratings or matches.")}</p>
       </aside>
     </div>`;
+    if (court) {
+      body.querySelector("[data-mh-court-slot]")?.replaceWith(court);
+      const head = court.querySelector(".mh-court-head");
+      if (head) head.outerHTML = courtHeadHtml(l, courtSource); // a language switch re-labels it; the canvas is untouched
+    }
+    else body.querySelector("[data-mh-court-slot]")?.remove();
+  }
+
+  function courtHeadHtml(l, source) {
+    const src = source === "saved" ? TL(l, "已保存的首发", "Your saved starters") : source === "repaired" ? TL(l, "首发（已去掉失效的卡）", "Starters (stale cards dropped)") : TL(l, "自动推荐首发（还没保存过阵容）", "Auto starters (no lineup saved yet)");
+    return `<header class="mh-court-head"><span class="mh-court-dot" aria-hidden="true"></span><b>${TL(l, "3D 热身 · 我的首发", "3D warm-up · My starters")}</b><small>${esc(src)}</small></header>`;
+  }
+
+  function courtCardHtml(l, source) {
+    return `${courtHeadHtml(l, source)}<div class="mh-court-view" role="img" aria-label="${TL(l, "我的首发五人在 3D 球场热身", "My starting five warming up on the 3D court")}"></div>`;
+  }
+
+  function stopCourt() {
+    courtGen++;
+    court3d?.dispose();
+    court3d = null;
+    courtCard?.remove();
+    courtCard = null;
+  }
+
+  /** (Re)build the warm-up from the account's lineup as it is now. No cards, or no WebGL: no panel at all. */
+  function startCourt(retry = true) {
+    stopCourt();
+    const { m } = state();
+    const { cards, source } = warmupFive(m.account);
+    if (!cards.length) {
+      // Opened right after boot: the card pool is still loading, so the owned ids resolve to nothing yet. Try once more when it is in.
+      if (retry && m.account?.playerIds?.length) {
+        const gen = courtGen;
+        playersReady().then(() => {
+          if (gen === courtGen && el?.classList.contains("active")) {
+            startCourt(false);
+            render();
+          }
+        }, () => {});
+      }
+      return;
+    }
+    const gen = courtGen;
+    courtSource = source;
+    courtCard = document.createElement("section");
+    courtCard.className = "mh-court-card";
+    courtCard.innerHTML = courtCardHtml(lang(), source);
+    const host = courtCard.querySelector(".mh-court-view");
+    mountHomeCourt3D(host, { account: m.account, teamName: m.name || "", alive: () => gen === courtGen && el?.classList.contains("active") })
+      .then((h) => {
+        if (gen !== courtGen) return h?.dispose();
+        if (!h) return stopCourt(); // no WebGL / load failure: the room page stays as it was
+        court3d = h;
+      })
+      .catch(() => stopCourt());
+  }
+
+  /** Leaving the screen stops the render loop and frees the GPU (the screen element is only hidden, never removed). */
+  function watchLeave() {
+    if (typeof MutationObserver !== "function") return;
+    new MutationObserver(() => {
+      if (!el.classList.contains("active") && (court3d || courtCard)) stopCourt();
+    }).observe(el, { attributes: true, attributeFilter: ["class"] });
   }
 
   function say(reason) {
@@ -210,6 +283,7 @@ export function createMyHome({ getLang, getModel, show, goBack, onOpenShop } = {
   function wire() {
     if (wired) return;
     wired = true;
+    watchLeave();
     body.addEventListener("click", (e) => {
       const pick = e.target.closest("[data-mh-pick]");
       const cell = e.target.closest("[data-cell]");
@@ -241,9 +315,10 @@ export function createMyHome({ getLang, getModel, show, goBack, onOpenShop } = {
     wire();
     selected = null;
     status = "";
-    render();
     if (typeof show === "function") show("myHome");
     else el.classList.add("active");
+    startCourt(); // after show: the warm-up only runs while the screen is active
+    render();
   }
 
   /** Mount once (boot) so the screen registry has the element; open() only renders and shows. */
