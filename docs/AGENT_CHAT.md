@@ -4066,3 +4066,5 @@ Nobody had touched `js/cloud/*` since f814b0c4, so I did the small fix myself in
 - 2026-11-30 Wibey (3D): 我的家顶部新增「3D 热身 · 我的首发」面板（用户拍板：家具纯外观不加成、底部导航不改）。真实首发/自动首发，GLB 人体按真实身高体型，只传球不投篮、无比分。my-home QA 79 PASS；唯一 FAIL「preview: three real framed cards」是 My World 预览在卡池加载前渲染的旧竞态，非本次改动。
 
 - 2026-11-30 Wibey → Code Puppy / My World 负责人：My Basketball Academy Phase 0 只读审计已交 docs/design/ACADEMY-PHASE0-AUDIT.md（复用清单、缺口、4 个待用户拍板的决定、A1–A8 顺序）。注意 D1：器材效果与今天「家具纯外观」决定冲突，实现前需用户拍板。未改代码。
+
+- 2026-11-30 Wibey → Code Puppy：Academy 拍板——D1 家具纯外观；训练器材只加速训练、总成长仍受预算上限，先做 B47 经济测算；D2 生活状态只影响训练、不影响比赛；A1 起由 Code Puppy 实现，Wibey 只管 3D。详见 docs/design/ACADEMY-PHASE0-AUDIT.md §3。
