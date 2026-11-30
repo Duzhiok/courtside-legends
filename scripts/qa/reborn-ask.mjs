@@ -36,7 +36,7 @@ const ask = (page) => page.evaluate(() => {
   return {
     text: s.textContent.replace(/\s+/g, " ").trim(), answer: s.querySelector("[data-testid=ask-answer]")?.textContent || "", chance: s.querySelector("[data-testid=ask-chance]")?.textContent || "",
     askDisabled: btn("minutes")?.disabled, askH: Math.round(btn("minutes")?.getBoundingClientRect().height || 0), talkH: Math.round(btn("talk")?.getBoundingClientRect().height || 0),
-    top: top(s), play: play ? top(play) : null, vh: innerHeight,
+    top: top(s), play: play ? top(play) : null, awakening: document.querySelector(".reborn-awakening") ? top(document.querySelector(".reborn-awakening")) : null, vh: innerHeight,
   };
 });
 const patch = (page, fn, arg) => page.evaluate(([src, a]) => {
@@ -51,7 +51,7 @@ for (const [width, height, tag] of [[1440, 900, "desktop"], [390, 844, "mobile"]
   let page = first.page;
   let c = await ask(page);
   check(`${tag}: the coach block is on the home with two real tap targets`, !!c && c.askH >= 44 && c.talkH >= 44, c && `${c.talkH}/${c.askH}px`);
-  check(`${tag}: it sits below the game buttons (the report comes first), within three screens`, c.play != null && c.top > c.play && c.top < c.vh * 3, `block ${c.top}, play ${c.play}`);
+  check(`${tag}: it sits below the game buttons and above the awakening panel`, c.play != null && c.top > c.play && (c.awakening == null || c.top < c.awakening), `block ${c.top}, play ${c.play}, awakening ${c.awakening}`);
   await page.click("[data-ask=talk]");
   c = await ask(page);
   check(`${tag}: talking says what the answer would be, and costs nothing`, (LANG === "en" ? /If you asked now: /.test(c.answer) : /如果你现在去问：/.test(c.answer)) && (await root(page)).player.ask === undefined, c.answer.slice(0, 120));

@@ -65,9 +65,10 @@ for (const [width, height, tag] of [[1440, 900, "desktop"], [390, 844, "mobile"]
     const top = (el) => (el ? Math.round(el.getBoundingClientRect().top + window.scrollY) : null);
     const report = document.querySelector(".reborn-report");
     const awakening = document.querySelector(".reborn-awakening");
-    return { report: top(report), awakening: top(awakening), vh: innerHeight };
+    return { report: top(report), awakening: top(awakening), ask: top(document.querySelector(".reborn-ask")), vh: innerHeight };
   });
   check(`${tag}: the result of the game just played is not buried: within two screens, above the awakening panel`, placed.report != null && placed.report < placed.vh * 2 && (placed.awakening == null || placed.report < placed.awakening), `report ${placed.report}, awakening ${placed.awakening}, viewport ${placed.vh}`);
+  check(`${tag}: the coach card follows the report and comes before the awakening panel`, placed.ask != null && placed.ask > placed.report && placed.ask < placed.awakening, `report ${placed.report}, ask ${placed.ask}, awakening ${placed.awakening}`);
   check(`${tag}: no page errors`, errors.length === 0, errors.join(" | "));
   await page.close();
 }

@@ -31,6 +31,7 @@ import { createDecidedTracker, isDecided, weighDecided } from "./decided.js";
 import { defaultTargetOf, reallocateMinutes, seatStarter } from "./minutes.js";
 import { tryoutBoostLeft } from "./tryoutRules.js";
 import { askBoostLeft } from "./ask.js";
+import { settleReview } from "./review.js";
 import { AUTONOMY_START, buildDecisionContext, clampAutonomy, combineGrades, gradeTakeover, signatureOption, teamCoach } from "./agency.js";
 import { AUTO_MAX_REFUSALS, autoFires, signaturesLeft, signaturesOf } from "./signature.js";
 import { equippedOf, loadoutOf } from "./loadout.js";
@@ -628,7 +629,7 @@ export async function playGame(
     ast: line.ast,
     // C5: the rest of the line (a start review is judged on it), and whether this game closed a trained week (the coach reads the training
     // record from it). A log from before has none of them: unknown, not zero.
-    stl: line.stl, blk: line.blk, tov: line.tov, fgm: line.fgm, fga: line.fga,
+    stl: line.stl, blk: line.blk, tov: line.tov, pf: line.pf, fgm: line.fgm, fga: line.fga,
     ...(trainingThisWeek ? { trained: true } : {}),
     // C3: what the coach saw (the line he judged, the trust it left, the minutes he was aiming for). A log from before has none of them.
     gs,
@@ -643,6 +644,8 @@ export async function playGame(
     ptsFor: isHome ? sim.score.home : sim.score.away,
     ptsAgainst: isHome ? sim.score.away : sim.score.home,
   });
+  // C5b: a start review closes on its own last game (this game's ask-chance already counted down above; a pass sets the starter trial after it).
+  const reviewOutcome = settleReview(next);
   // PR3: the game's XP converts into attribute gains under the current
   // training focus (awardGrowth + ceilings; the ledger is the only store).
   const growthOut = applyGameGrowth(next, {
@@ -716,6 +719,7 @@ export async function playGame(
       // C3b: the minutes his role asked for, against what the roster data gives him, and which teammates at his position paid or were paid.
       tryoutBoost: tryoutBoost ? { role, baseRole, left: tryoutBoostLeft(reborn) - 1 } : null, // played one tier up after a passed tryout
       askBoost: askBoost ? { role, baseRole, left: askBoostLeft(reborn) - 1 } : null, // ... or after the coach granted an ask
+      review: reviewOutcome, // the start review that closed with this game: { status, result } or null
       minutes: minutesShift ? { target: minutesShift.asked, baseline: defaultTargetOf(playerCard), delta: minutesShift.delta, moved: minutesShift.moved, shortfall: minutesShift.shortfall, moves: minutesShift.moves.map(({ name, from, to }) => ({ name, from, to })) } : null,
       revealedNow,
       growth: growthOut.entries,

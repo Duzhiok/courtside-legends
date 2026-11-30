@@ -42,7 +42,8 @@ export async function startReborn(browser, { base, lang, width, height, seedName
   await page.waitForSelector(".reborn-create-pick", { timeout: 10000 });
   await page.click(".reborn-create-pick");
   await page.click(".reborn-create-confirm");
-  await page.waitForSelector("[data-play]", { timeout: 20000 });
+  // A home that never draws is nearly always a render error: say which, instead of a bare timeout.
+  await page.waitForSelector("[data-play]", { timeout: 20000 }).catch((e) => { throw new Error(`${e.message.split("\n")[0]}; page errors: ${errors.join(" | ") || "none"}`); });
   return { page, errors };
 }
 

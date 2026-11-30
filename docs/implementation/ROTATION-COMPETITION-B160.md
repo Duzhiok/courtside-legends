@@ -178,7 +178,7 @@ Measured on a phone (390px, after two games): the page is 4228px, the awakening 
 Seen but not changed: the closed rotation line has no visible sign that it opens, and the training card does not say what training is worth (about +2 trust a week, the main lever in 4.3).
 
 ## 5. C5a: talk to the coach, ask for more minutes (2026-11-30)
-**What a player can do.** A "Talk to the coach" card sits under the game buttons and the report. *Hear what the coach thinks* is free: it says what the answer would be if he asked now. *Ask for more minutes* is the real request; it costs a cooldown of six games whatever the answer, and shows a disabled button plus the number of games left. Nothing here hands out trust, a role or a promise.
+**What a player can do.** A "Talk to the coach" card follows the report (same play group, so it comes before the awakening panel). *Hear what the coach thinks* is free: it says what the answer would be if he asked now. *Ask for more minutes* is the real request; it costs a cooldown of six games whatever the answer, and shows a disabled button plus the number of games left. Nothing here hands out trust, a role or a promise.
 
 **The coach answers from facts, with no dice** (`assessAsk`, all numbers are the ones he quotes back):
 | Facts | Answer |
@@ -195,9 +195,31 @@ A stronger man ahead on paper never closes the tryout: the first browser run gav
 
 **Small UI that went with it.** The rotation line has a visible chevron (turns when open); the training card says what a finished week pays (`trainingTrust`, one source for the rule, the next-tier line and the card: +2, +4 when not playing), the condition (the week's 4 games) and the weekly limit. `arena.css?v=14`: the earlier position change had not bumped the cache version.
 
-**Measured placement.** Putting the coach card before the game buttons pushed the report from 1417 to 1725px on a phone, past the two-screen check; so it sits after the report (phone 1471, desktop 1024).
+**Measured placement.** Putting the coach card before the game buttons pushed the report from 1417 to 1725px on a phone, past the two-screen check; so it follows the report (phone: report 1471, coach card 1791, awakening 2097; desktop 1024 / 1220 / 1373). The first version of this fix left it in the default order group, which put it *below* the 1178px awakening panel; the screenshot showed it, the position check did not (it now asserts report < card < awakening).
 
 **Verified.** 8 focused tests (`tests/rebornAsk.test.js`), 5 mutants caught; browser (`scripts/qa/reborn-ask.mjs`, desktop 1440 and phone 390, zh and en): default refusal, talk is free, answer survives re-render and reload, cooldown, granted chance counted down by a real game, arranged tryout taken for real. Paths 2 and 3 write a few games into the save as a stand-in for playing them. Related Reborn tests 409/409.
 
 **Not done / limits.** Parameters (6-game cooldown, 2 games, +-2 band, 2 trained weeks, 10 OVR) are a first version, not swept. The disabled ask button reads as dimmed gold, easy to take for "selected". C5b (start review) and C5c (trade audit) are next.
+
+## 6. C5b: compete for a start (2026-11-30)
+**What a player can do.** A third button, *Compete for a start*, on the coach card. A hero **in the rotation tier** (one below a start) who has been seen and is not playing under his tier opens a **review**: the coach watches the next 5 games on four goals, and 3 must be met. Lower tiers are told to win a rotation place first (one tier at a time, "a favour, not a review"); a starter is told he already starts. The refusal costs nothing.
+
+**The four goals** (`review.js`, read from the season log from the ask on, per 28 minutes: the tryout's own yardstick, so a rotation player's 18 minutes are not held against him):
+| Goal | Rule |
+| --- | --- |
+| Performance | overall line (Game Score) per 28 minutes at least a starter's expectation, 10 |
+| His type's standard | the tryout's own goals for his type, 2 of 3 on the per-28 line (a defender is not asked to score; a big is judged on the glass and the rim) |
+| Ball security | turnovers per 28 minutes at most 2.5 (3 for a playmaker) |
+| Trust | at the end no lower than when it began |
+Fewer than 3 judged games (3+ minutes) is **inconclusive**: no reward, no penalty.
+
+**Result.** *Pass*: the next 3 games as a starter, through the C5a lift (`ask.boostLeft`, `ask.trial`), still judged at his **real** tier: no trust, no rating, no promise. The first browser run showed the downside: the first trial game (33 minutes, game line -0.6) cost -4 trust and put him back at 50. *Miss*: nothing changes. After either, 10 games before another review (counted in games, so a new season or a reload does not reset it). While a review runs, a minutes ask waits (no lift stacked under a review's evidence) and a review cannot start while a chance is running.
+
+**State and UI.** `reborn.player.review = { status, type, startLog, trust0, year, endedAtLog, result }` is the only store; progress and result are computed from `seasonLog`, so a reload mid-review resumes it. The coach card shows the running review (game k of 5, the four rows with the numbers the rule compares, a ✓ meaning "met right now", not final), then the last result while the cooldown lasts; the game that closes it also says so in "Last game's chance". The log gained `pf`.
+
+**Bugs the tests and the browser found on the way.** (1) `rowText` built the text of all four goals at once, so a goal without the fields of another threw: the card would not draw. (2) `rebornOpportunityHtml` read `report.review` while a new run has no report: every new run's home failed to draw. Both are covered now (the second by a unit test, the first by the card test).
+
+**Verified.** `tests/rebornReview.test.js` (7 tests: eligibility, per-28 evidence, goals by type, opening, closing and the three results, real games for a full review and the trial's real-tier judgement, the card in both languages); 6 mutants caught (a lift under a review, a failed review granting the trial, evidence not per 28, a bench hero reviewed, all four goals needed, too-few-games counted as a failure). Browser (`scripts/qa/reborn-review.mjs`, desktop 1440 and phone 390, zh and en): a low-tier refusal that changes nothing; a rotation hero's review opened, five real games with a reload at game 2, the result in both cards, the trial started and counted down by a real game. The rotation hero's recent games are written into the save (a stand-in for playing them); the review itself is played for real.
+
+**Not done / limits.** The thresholds (5 games, 3 of 4, 10 per 28, 2.5 turnovers, 3 trial games, 10-game cooldown) are a first version, not swept; one real run is not a measure of how often a hero passes. The rotation line still shows the standing role's target (18) while a trial plays him as a starter (30). A vacancy lifting the hero during a review inflates the evidence slightly (not excluded). C5c (a trade request) is only to be audited: Reborn has no trade market, and none is built here.
 

@@ -594,7 +594,7 @@ body.has-tabbar .account-gate { bottom: calc(var(--tabbar-pad, 96px) + env(safe-
 #screen-reborn.arena #reborn-body > .reborn-identity { order: -4; }
 #screen-reborn.arena #reborn-body > :is(.reborn-reveal, .reborn-contract) { order: -3; }
 #screen-reborn.arena #reborn-body > p:not([class]) { order: -2; }
-#screen-reborn.arena #reborn-body > :is(.reborn-opportunity, .reborn-recovery, .reborn-training, .reborn-competition, .reborn-report, .btn[data-play], .btn[data-ff], .reborn-ff-progress, .reborn-ff) { order: -1; }
+#screen-reborn.arena #reborn-body > :is(.reborn-opportunity, .reborn-recovery, .reborn-training, .reborn-competition, .reborn-report, .reborn-ask, .btn[data-play], .btn[data-ff], .reborn-ff-progress, .reborn-ff) { order: -1; }
 /* The result of the game just played sits in the play group, right under the game buttons: it used to be below the awakening and fragment
    panels (about 3700px down on a phone, five screens). Those panels stay visible below it. */
 /* A chance to take, not a log line: it sits in the play group and is marked like the coach's own words. */
@@ -607,8 +607,8 @@ body.has-tabbar .account-gate { bottom: calc(var(--tabbar-pad, 96px) + env(safe-
 #screen-reborn.arena .reborn-recovery .reborn-tryout-goals li.met { color: var(--gold); font-weight: 700; }
 #screen-reborn.arena .reborn-recovery small { color: var(--text-mid); }
 #screen-reborn.arena .reborn-recovery .btn { min-height: 44px; }
-/* C5a: talking to the coach: two real tap targets and his words. It sits after the report, not before the game buttons: an ask is rare (a
-   cooldown of six games), the report is read every game, and putting this block in front pushed the report back past two screens. */
+/* C5a: talking to the coach: two real tap targets and his words. It follows the report (same play group, later in the DOM), not the game
+   buttons: an ask is rare, the report is read every game, and in front of the buttons this block pushed the report past two screens. */
 #screen-reborn.arena .reborn-ask h3 { color: var(--gold); letter-spacing: .03em; }
 #screen-reborn.arena .reborn-ask .reborn-ask-buttons { display: flex; flex-wrap: wrap; gap: 8px; margin: 6px 0; }
 #screen-reborn.arena .reborn-ask .btn { min-height: 44px; }

@@ -12,6 +12,7 @@ import { rosterRows } from "./rosters.js";
 import { overall } from "../data/players.js";
 import { MIN_JUDGED_MINUTES, ROLE_LABEL, expectedGameScore, roleForTrust, trainingTrust } from "./trust.js";
 import { tryoutBoostLeft } from "./tryoutRules.js";
+import { reviewCooldown, reviewLeft } from "./review.js";
 
 export const ASK_COOLDOWN_GAMES = 6;
 export const ASK_BOOST_GAMES = 2;
@@ -44,6 +45,7 @@ export function askFacts(reborn, { rival = null, heroOvr = null, year = null, we
     rivalName: rival?.name || null, rivalGap: rival && Number.isFinite(heroOvr) ? rival.ovr - heroOvr : null,
     cooldownLeft: Math.max(0, ASK_COOLDOWN_GAMES - since),
     chanceLeft: Math.max(askBoostLeft(reborn), tryoutBoostLeft(reborn)),
+    reviewLeft: reviewLeft(reborn), reviewCooldown: reviewCooldown(reborn), // C5b: a start review running / just closed
     tryoutUsed: !!(used && used.year === year && used.week === week),
   };
 }
@@ -51,6 +53,7 @@ export function askFacts(reborn, { rival = null, heroOvr = null, year = null, we
 /** The coach's answer to an ask made now: { verdict, reason }. Pure; asking applies it (applyAsk), talking only reads it. */
 export function assessAsk(f) {
   if (f.role === "starter") return { verdict: "top", reason: "starter" };
+  if (f.reviewLeft > 0) return { verdict: "wait", reason: "review" }; // a review is judged on what he does at his own tier: no lifts on top
   if (f.cooldownLeft > 0) return { verdict: "wait", reason: "cooldown" };
   if (f.chanceLeft > 0) return { verdict: "wait", reason: "chance" };
   const tryout = (reason) => (f.tryoutUsed ? { verdict: "wait", reason: "tryout-used" } : { verdict: "tryout", reason });
@@ -73,7 +76,7 @@ export function applyAsk(reborn, { year, week, facts }) {
     atLog: (reborn.player.seasonLog || []).length, year, week, verdict: result.verdict, reason: result.reason,
     boostLeft: result.verdict === "grant" ? ASK_BOOST_GAMES : 0,
     tryoutWeek: result.verdict === "tryout" ? { year, week } : null,
-    facts: { ...facts, cooldownLeft: undefined, chanceLeft: undefined },
+    facts: { ...facts, cooldownLeft: undefined, chanceLeft: undefined, reviewLeft: undefined, reviewCooldown: undefined },
   };
   return { reborn: next, result };
 }
@@ -105,6 +108,7 @@ export function describeAsk({ reason }, f, lang = "zh", { talk = false, bare = f
     "no-evidence": L(`最近 ${RECENT_GAMES} 场里${f.judged ? `能评价你的只有 ${f.judged} 场` : "没有一场能让他评价你"}，训练也只有 ${f.trainedWeeks} 周（要 ${TRAINED_WEEKS_NEEDED} 周）。他手里没有东西可看：坚持每周训练，把拿到的分钟打好。`,
       `${f.judged ? `Only ${f.judged} of` : "None of"} your last ${RECENT_GAMES} games gave him something to judge and you trained ${f.trainedWeeks} week${f.trainedWeeks === 1 ? "" : "s"} (${TRAINED_WEEKS_NEEDED} needed). He has nothing to look at: train every week and use the minutes you get.`, lang),
     cooldown: L(`你刚问过，再打 ${f.cooldownLeft} 场之后才能再问。`, `You asked recently; ask again after ${f.cooldownLeft} more game${f.cooldownLeft === 1 ? "" : "s"}.`, lang),
+    review: L(`一场首发考核正在进行（还剩 ${f.reviewLeft} 场），先把它打完。`, `A start review is running (${f.reviewLeft} game${f.reviewLeft === 1 ? "" : "s"} left). Finish it first.`, lang),
     chance: L(`已经有一个机会在路上（还有 ${f.chanceLeft} 场提升一档），先把它打好。`, `A chance is already on its way (${f.chanceLeft} more game${f.chanceLeft === 1 ? "" : "s"} one tier up). Use it first.`, lang),
     "tryout-used": L("本周的试训已经参加过了，下周再说。", "You have already taken this week's tryout; next week.", lang),
     starter: L("你已经是首发了。想争取的是别的（比如让首发更稳）。", "You already start. What is left to win is something else, such as holding the start.", lang),

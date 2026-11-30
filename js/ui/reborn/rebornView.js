@@ -16,6 +16,8 @@ import { competitionHtml } from "./competitionView.js";
 import { recoveryHtml } from "./recoveryView.js";
 import { askHtml } from "./askView.js";
 import { applyAsk, askContext, assessAsk } from "../../reborn/ask.js";
+import { applyStart } from "../../reborn/start.js";
+import { reviewOutcomeText } from "./reviewView.js";
 import { playTryout } from "../../reborn/tryout.js";
 import { tryoutBlocker } from "../../reborn/tryoutRules.js";
 import { confirmAction } from "../confirmModal.js";
@@ -188,6 +190,7 @@ export function careerTimelineHtml({ reborn, lang = "zh" } = {}) {
 export function rebornOpportunityHtml({ report, lang = "zh" } = {}) {
   const lines = [
     ...describeVacancy(report, lang).map((l) => `<p class="reborn-teamplay-feedback" data-testid="vacancy-feedback">${esc(l)}</p>`),
+    ...(report?.review ? [`<p class="reborn-teamplay-feedback" data-testid="review-outcome">${esc(reviewOutcomeText(report.review, lang))}</p>`] : []),
     ...describeDecided(report, lang).map((l) => `<p class="reborn-teamplay-feedback" data-testid="decided-feedback">${esc(l)}</p>`),
   ];
   if (!lines.length) return "";
@@ -421,7 +424,6 @@ export function createRebornView({ getLang, readRootSave, writeRootSave, show, g
         : "",
       !done ? recoveryHtml({ reborn, year: season.year, week, card, report: lastTryout?.week === week && lastTryout?.year === season.year ? lastTryout : null, lang: lang() }) : "",
       !done ? competitionHtml({ reborn, rows, year: season.year, card, season, lang: lang() }) : "",
-      !done ? askHtml({ reborn, facts: askContext(reborn, { rows, year: season.year, week, card }), last: lastCoach, lang: lang() }) : "",
       training && !done
         ? `<p>${L("本周训练：", "This week's training: ", lang)}${TRAINING_FOCUS_LABEL[training.focus][lang() === "en" ? "en" : "zh"]}</p>`
         : "",
@@ -445,6 +447,8 @@ export function createRebornView({ getLang, readRootSave, writeRootSave, show, g
       ffSummary,
       standingsHtml({ reborn, year: season.year, lang: lang() }),
       rebornReportHtml({ report: lastReport, lang: lang() }),
+      // Right after the report in the DOM: both are in the play group of the arena layout, so it is read next, before the awakening panel.
+      !done ? askHtml({ reborn, facts: askContext(reborn, { rows, year: season.year, week, card }), last: lastCoach, lang: lang() }) : "",
       rivalryReportHtml({ report: lastReport, reborn, lang: lang() }),
       jerseyOffersHtml({ reborn, lang: lang() }),
       rivalsPanelHtml({ reborn, lang: lang() }),
@@ -652,6 +656,10 @@ export function createRebornView({ getLang, readRootSave, writeRootSave, show, g
         const facts = askContext(reborn, { rows, year: season.year, week, card: playerCardFor(reborn, season.year) });
         if (askBtn.dataset.ask === "talk") {
           lastCoach = { kind: "talk", result: assessAsk(facts), facts };
+        } else if (askBtn.dataset.ask === "start") {
+          const out = applyStart(reborn, { year: season.year, card: playerCardFor(reborn, season.year), facts });
+          if (out.reborn !== reborn) { reborn = out.reborn; persist(); }
+          lastCoach = { kind: "start", result: out.result, facts };
         } else {
           const out = applyAsk(reborn, { year: season.year, week, facts });
           if (out.reborn !== reborn) { reborn = out.reborn; persist(); }
