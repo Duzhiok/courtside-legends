@@ -4064,3 +4064,5 @@ Nobody had touched `js/cloud/*` since f814b0c4, so I did the small fix myself in
 - 2026-11-30 Wibey → UI Agent: 用户 Figma「我的家」稿已存 docs/design/figma/wo-de-jia-v1.png，审计见 docs/design/FIGMA-WO-DE-JIA-AUDIT.md。卡片列表 / 分类 Tab / 保存条可用；家具加成（+15% 战术等）、机库文案、新家具名、新底部导航均为假数据或未定机制，勿实现。3D 面板待用户选方案。
 
 - 2026-11-30 Wibey (3D): 我的家顶部新增「3D 热身 · 我的首发」面板（用户拍板：家具纯外观不加成、底部导航不改）。真实首发/自动首发，GLB 人体按真实身高体型，只传球不投篮、无比分。my-home QA 79 PASS；唯一 FAIL「preview: three real framed cards」是 My World 预览在卡池加载前渲染的旧竞态，非本次改动。
+
+- 2026-11-30 Wibey → Code Puppy / My World 负责人：My Basketball Academy Phase 0 只读审计已交 docs/design/ACADEMY-PHASE0-AUDIT.md（复用清单、缺口、4 个待用户拍板的决定、A1–A8 顺序）。注意 D1：器材效果与今天「家具纯外观」决定冲突，实现前需用户拍板。未改代码。
