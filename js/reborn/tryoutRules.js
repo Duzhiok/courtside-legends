@@ -26,6 +26,13 @@ export const tryoutOffered = (reborn, year, week) => {
   return !!w && w.year === year && w.week === week;
 };
 
+/**
+ * What a passed tryout pays in trust: TRYOUT_TRUST to a hero who really is on a cold bench (the DNP streak it was made for), nothing to one
+ * the coach arranged it for after an ask (C5a) while he plays: that tryout is a chance (the lift), not a weekly +5 anyone can ask for.
+ * (Measured: with +5 for both, a diligent hero took 12 tryouts a season and about +30 trust from them, as much as the training.)
+ */
+export const tryoutTrust = (reborn) => (unplayedStreak(reborn?.player?.seasonLog) >= STREAK_NEEDED ? TRYOUT_TRUST : 0);
+
 /** Why a tryout cannot be taken now (null when it can): there is nothing to recover from, or this week's is used. */
 export function tryoutBlocker(reborn, { year, week }) {
   if (unplayedStreak(reborn?.player?.seasonLog) < STREAK_NEEDED && !tryoutOffered(reborn, year, week)) return "no-streak";

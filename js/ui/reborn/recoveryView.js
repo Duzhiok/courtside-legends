@@ -3,7 +3,7 @@
 // him, and what passing and failing do. It never promises a spot.
 import { esc } from "../../core/html.js";
 import { ROLE_LABEL, roleForTrust } from "../../reborn/trust.js";
-import { STREAK_NEEDED, TRYOUT_BOOST_GAMES, TRYOUT_TRUST, GOALS_NEEDED, TRYOUT_GOALS, evaluateTryout, tryoutBlocker, tryoutBoostLeft, tryoutOffered, tryoutType, unplayedStreak } from "../../reborn/tryoutRules.js";
+import { STREAK_NEEDED, TRYOUT_BOOST_GAMES, TRYOUT_TRUST, GOALS_NEEDED, TRYOUT_GOALS, evaluateTryout, tryoutBlocker, tryoutBoostLeft, tryoutOffered, tryoutTrust, tryoutType, unplayedStreak } from "../../reborn/tryoutRules.js";
 
 const L = (zh, en, lang) => (lang === "en" ? en : zh);
 const TYPE_LABEL = { scorer: ["进攻型", "scoring"], playmaker: ["组织型", "playmaking"], defender: ["防守型", "defensive"], big: ["内线型", "big-man"] };
@@ -48,8 +48,8 @@ export function recoveryHtml({ reborn, year, week, card, report = null, lang = "
       `本周试训（队内对抗赛，你首发约 28 分钟）。你是${typeLabel[0]}球员，所以考核你的是这几项，达成其中 ${GOALS_NEEDED} 项即通过：`,
       `This week's tryout (an intra-squad game, you start for about 28 minutes). You are a ${typeLabel[1]} player, so you are judged on these; meet ${GOALS_NEEDED} of them to pass:`, lang))}</p><ul class="reborn-tryout-goals" data-testid="recovery-goals">${goalItems}</ul>`);
     parts.push(`<p><small>${esc(L(
-      `通过：信任 +${TRYOUT_TRUST}，接下来 ${TRYOUT_BOOST_GAMES} 场提升一档出场。没通过：什么都不会扣，下周可以再来。试训不计入正式数据、奖项或荣誉，也不保证任何上场时间。`,
-      `Pass: trust +${TRYOUT_TRUST} and your next ${TRYOUT_BOOST_GAMES} games one tier up. Fail: nothing is taken and you can try again next week. A tryout counts for no stats, awards or honours, and promises no minutes.`, lang))}</small></p>`);
+      `通过：${tryoutTrust(reborn) ? `信任 +${TRYOUT_TRUST}，` : ""}接下来 ${TRYOUT_BOOST_GAMES} 场提升一档出场${tryoutTrust(reborn) ? "" : "（你现在有比赛可打，所以这次没有信任奖励：信任来自训练和比赛）"}。没通过：什么都不会扣，下周可以再来。试训不计入正式数据、奖项或荣誉，也不保证任何上场时间。`,
+      `Pass: ${tryoutTrust(reborn) ? `trust +${TRYOUT_TRUST} and ` : ""}your next ${TRYOUT_BOOST_GAMES} games one tier up${tryoutTrust(reborn) ? "" : " (no trust reward this time: you are playing, and trust comes from training and games)"}. Fail: nothing is taken and you can try again next week. A tryout counts for no stats, awards or honours, and promises no minutes.`, lang))}</small></p>`);
     parts.push(`<button type="button" class="btn primary" data-tryout="1" data-testid="tryout-btn">${esc(L("参加本周试训", "Take this week's tryout", lang))}</button>`);
   } else if (blocker === "used" && !report) {
     parts.push(`<p><small>${esc(L("本周的试训已经参加过，下周再来。每周训练和上场表现同样能涨信任。", "You have already taken this week's tryout; come back next week. Weekly training and any minutes you play move trust too.", lang))}</small></p>`);
@@ -58,7 +58,7 @@ export function recoveryHtml({ reborn, year, week, card, report = null, lang = "
     parts.push(`<p data-testid="recovery-result"><b>${esc(report.passed ? L("试训通过", "Tryout passed", lang) : L("试训没通过", "Tryout not passed", lang))}</b> · ${esc(lineText(report.line, lang))}</p>`
       + `<ul class="reborn-tryout-goals">${goalItems}</ul>`
       + `<p><small>${esc(report.passed
-        ? L(`信任 ${report.trustBefore} → ${report.trustAfter}，接下来 ${TRYOUT_BOOST_GAMES} 场提升一档出场。`, `Trust ${report.trustBefore} → ${report.trustAfter}; your next ${TRYOUT_BOOST_GAMES} games are one tier up.`, lang)
+        ? L(`${report.trustAfter > report.trustBefore ? `信任 ${report.trustBefore} → ${report.trustAfter}，` : ""}接下来 ${TRYOUT_BOOST_GAMES} 场提升一档出场。`, `${report.trustAfter > report.trustBefore ? `Trust ${report.trustBefore} → ${report.trustAfter}; y` : "Y"}our next ${TRYOUT_BOOST_GAMES} games are one tier up.`, lang)
         : L("没有任何惩罚。下周还能再来，期间照常训练。", "Nothing is taken. You can try again next week; keep training meanwhile.", lang))}</small></p>`);
   }
   return `<section class="reborn-recovery" data-testid="recovery"><h3>${esc(L("重新争取轮换", "Earn your way back", lang))}</h3>${parts.join("")}</section>`;

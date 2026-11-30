@@ -10,7 +10,8 @@ import { createRebornState } from "../js/reborn/identity.js";
 import { buildSeason, playGame } from "../js/reborn/season.js";
 import { ASK_BOOST_GAMES, ASK_COOLDOWN_GAMES, RIVAL_GAP, applyAsk, askBoostLeft, askFacts, assessAsk, describeAsk } from "../js/reborn/ask.js";
 import { expectedGameScore, describeNextTier, trainingTrust } from "../js/reborn/trust.js";
-import { tryoutBlocker, tryoutOffered } from "../js/reborn/tryoutRules.js";
+import { TRYOUT_BOOST_GAMES, TRYOUT_TRUST, tryoutBlocker, tryoutOffered, tryoutTrust } from "../js/reborn/tryoutRules.js";
+import { playTryout } from "../js/reborn/tryout.js";
 import { askHtml } from "../js/ui/reborn/askView.js";
 
 const ROWS = JSON.parse(readFileSync(new URL("../js/data/roster.json", import.meta.url), "utf8")).players;
@@ -145,4 +146,26 @@ test("8. the card and the words: both languages, escaped, honest about the coold
   assert.equal(trainingTrust("bench"), 2);
   assert.match(describeNextTier(25, "en"), /\(\+2 a week\)/);
   assert.match(describeNextTier(10, "en"), /\(\+4 a week\)/);
+});
+
+test("9. a tryout the coach arranged for a hero who is playing pays no trust; a cold bench's still pays its +5 (measured: +5 for both was farmed every 6 games)", async () => {
+  const start = createRebornState("ask-tryout-pay-1", ROWS);
+  const season = { ...buildSeason(start, ROWS), league: false };
+  const playing = [game(1, 20, 6), game(2, 20, 6), game(3, 18, 6), game(4, 20, 6)];
+  const cold = [game(1, 0, 0), game(2, 0, 0), game(3, 1, 0), game(4, 0, 0)];
+  assert.equal(tryoutTrust(runWith(playing)), 0);
+  assert.equal(tryoutTrust(runWith(cold)), TRYOUT_TRUST);
+  const arranged = (log, week) => ({ ...runWith(log, 31), identity: start.identity, player: { ...runWith(log, 31).player, teamId: start.player.teamId, ask: { tryoutWeek: { year: season.year, week } } } });
+  let passedPlaying = 0;
+  let passedCold = 0;
+  for (let week = 1; week <= 10; week++) {
+    const a = await playTryout(arranged(playing, week), season, ROWS, week);
+    assert.equal(a.report.trustAfter, a.report.trustBefore, `week ${week}: a playing hero's tryout never moves trust`);
+    assert.equal(a.reborn.player.tryout.boostLeft, a.report.passed ? TRYOUT_BOOST_GAMES : 0, "but a pass still earns the lift");
+    passedPlaying += a.report.passed ? 1 : 0;
+    const c = await playTryout(arranged(cold, week), season, ROWS, week);
+    assert.equal(c.report.trustAfter - c.report.trustBefore, c.report.passed ? TRYOUT_TRUST : 0, `week ${week}: a cold bench still gets +5 on a pass`);
+    passedCold += c.report.passed ? 1 : 0;
+  }
+  assert.ok(passedPlaying > 0 && passedCold > 0, `both kinds passed at least once, so the checks above were not vacuous (${passedPlaying}/${passedCold})`);
 });

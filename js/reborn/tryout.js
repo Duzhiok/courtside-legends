@@ -13,7 +13,7 @@ import { applyIdentityToRoster, buildPlayerCard, maybeReveal } from "./identity.
 import { bestFive, rosterCards } from "./rosters.js";
 import { seatStarter } from "./minutes.js";
 import { clampTrust } from "./trust.js";
-import { TRYOUT_BOOST_GAMES, TRYOUT_MINUTES, TRYOUT_TRUST, evaluateTryout, tryoutBlocker, tryoutType } from "./tryoutRules.js";
+import { TRYOUT_BOOST_GAMES, TRYOUT_MINUTES, evaluateTryout, tryoutBlocker, tryoutTrust, tryoutType } from "./tryoutRules.js";
 import { driveGame } from "./season.js";
 
 const lineOf = (p) => {
@@ -54,7 +54,7 @@ export async function playTryout(reborn, season, players, week) {
   const verdict = evaluateTryout(tryoutType(playerCard), line);
   const next = structuredClone(reborn);
   const trustBefore = reborn.player.coachTrust;
-  const trustAfter = verdict.passed ? clampTrust(trustBefore + TRYOUT_TRUST) : trustBefore;
+  const trustAfter = verdict.passed ? clampTrust(trustBefore + tryoutTrust(reborn)) : trustBefore;
   next.player.coachTrust = trustAfter;
   next.identity = maybeReveal(next.identity, trustAfter);
   next.player.tryout = { year, week, passed: verdict.passed, type: verdict.type, line, trustGained: trustAfter - trustBefore, boostLeft: verdict.passed ? TRYOUT_BOOST_GAMES : 0 };

@@ -247,3 +247,26 @@ No feature code was written. What the code and the data say:
 2. **May a hero who is already a rotation player or better ask?** A limit (a request only when he is bench or below, or when his position is blocked by a clearly stronger man) keeps it from being the default "reroll".
 3. **Should being cut now really move him?** It is the cheapest way to give the dead `freeAgency` label a meaning, but it changes what a cut feels like.
 
+## 8. A rookie season, three kinds of player (2026-11-30, `scripts/measure/rookie-season.mjs`)
+16 heroes x 82 games per policy on the real engine and the real C2-C5 rules. *passive*: plays what he is given. *trains*: a training focus every week. *diligent*: trains, hears the coach before asking (asks only for a yes or a tryout), takes the tryout when one is open, asks for a start when the coach would open a review. **Not modelled**: the in-game decisions (Full control), skills, fragments, rivalries, teammates. They add to what a hero gets; none of them is needed to read the role ladder.
+
+| | passive | trains | diligent |
+| --- | --- | --- | --- |
+| trust at game 10 / 20 / 40 / 82 | 28.6 / 30.2 / 25.1 / **24.7** | 31.8 / 36.0 / 31.3 / **33.5** | 32.3 / 36.8 / 32.1 / **36.1** |
+| role at game 82 (dnp / garbage / bench / rotation / starter) | 8 / 4 / 1 / 3 / 0 | 0 / 11 / 2 / 2 / 1 | 1 / 10 / 2 / 1 / 2 |
+| games played as dnp / garbage / bench / rotation / starter | 25 / 50 / 8 / 15 / 2 % | 4 / 63 / 13 / 14 / 6 % | 2 / 53 / 18 / 15 / 11 % |
+| games with 8+ minutes (of 82) | 38.5 | 39.3 | 43.3 |
+
+**What the numbers say.**
+- Taking part pays: 24.7 -> 36.1 trust over a season, 8+ minute games 38.5 -> 43.3, starter games 2% -> 11%, and a hero nobody plays (DNP) mostly disappears (25% of games -> 2%). Most of it is the weekly training (+8.8); the whole C4/C5 package on top is +2.6 trust and +4 played games.
+- It is still a hard road: even the diligent rookie ends the year at garbage tier in 10 of 16 runs. The sample is 9 bigs, 3 scorers, 2 playmakers, 2 defenders (the 16 seeds drew it so), so this is not a rate for the game; it is one more sign that the ladder is steep from camp, which you said not to loosen globally.
+- Start reviews: 19 opened in 5 of the 16 heroes, 11 passed, 7 failed, one still running at the end.
+- Asks: 166 answered with a tryout, **8 with a grant**. A hero is rarely clearly better than his tier (3 judged games, Game Score 2 over the tier's expectation), so "a good run earns a chance" is the answer players will almost never see. Not changed; a tuning question (lower the margin, or count games, not only the mean).
+- Tryouts: 204 taken (12 a hero, almost one a week), 100 passed. The tryout is now the garbage-tier hero's weekly routine.
+
+**A flaw this found, and the fix.** The first run had the diligent hero at **41.7** trust, and the same 197 tryouts / 98 passes meant about +30 trust a season from tryouts alone, as much as the training: C5a let any hero who *asked* take the tryout, and C4a's +5 on a pass was written for a DNP streak. So an ask every 6 games was a farm, against "no free trust" and "a cooldown against repeat farming". Now `tryoutTrust` pays the +5 only to a hero on a real cold bench (3+ games under 3 minutes); one arranged by the coach for a hero who is playing pays **no trust**, only the two-game lift. After the fix: 36.1 (see the table), tryouts 204 / 100 passed, and the UI says it ("no trust reward this time: you are playing"). `tests/rebornAsk.test.js` #9 plays the tryouts for real (a playing hero never gains trust, a cold bench still +5) and a mutant that pays everyone again fails it.
+
+**What did not connect, from the browser runs.** The rotation line still shows the standing role's target while a starter trial plays him as a starter. The disabled ask buttons read as dimmed gold, easy to take for "selected". Nothing in the home says that training is worth more than all the asks put together.
+
+**Not measured, so no claim:** how it feels with the in-game decisions on, whether the skills and fragments change the ladder, or how often a human asks. One seed set, one era (1997), no parameter sweep.
+

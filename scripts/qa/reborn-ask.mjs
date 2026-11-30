@@ -104,7 +104,7 @@ for (const [width, height, tag] of [[1440, 900, "desktop"], [390, 844, "mobile"]
   await page.click("[data-tryout]");
   await page.waitForSelector("[data-testid=recovery-result]", { timeout: 60000 });
   const done = await root(page);
-  check(`${tag}: the tryout is a real game that moved only trust (+5 if passed) and its own record`, done.player.seasonLog.length === 4 && done.player.coachTrust - trustBefore === (done.player.tryout.passed ? 5 : 0), `passed=${done.player.tryout.passed}`);
+  check(`${tag}: the tryout is a real game; he is playing, so it moves no trust (a pass is the two-game lift)`, done.player.seasonLog.length === 4 && done.player.coachTrust === trustBefore && done.player.tryout.boostLeft === (done.player.tryout.passed ? 2 : 0), `passed=${done.player.tryout.passed}, boostLeft ${done.player.tryout.boostLeft}`);
   check(`${tag}: no page errors`, third.errors.length === 0, third.errors.join(" | "));
   await page.close();
 }
