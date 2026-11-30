@@ -223,3 +223,27 @@ Fewer than 3 judged games (3+ minutes) is **inconclusive**: no reward, no penalt
 
 **Not done / limits.** The thresholds (5 games, 3 of 4, 10 per 28, 2.5 turnovers, 3 trial games, 10-game cooldown) are a first version, not swept; one real run is not a measure of how often a hero passes. The rotation line still shows the standing role's target (18) while a trial plays him as a starter (30). A vacancy lifting the hero during a review inflates the evidence slightly (not excluded). C5c (a trade request) is only to be audited: Reborn has no trade market, and none is built here.
 
+## 7. C5c audit: a trade request (read only, 2026-11-30)
+No feature code was written. What the code and the data say:
+
+**Facts.**
+1. **Being cut moves nobody.** `settleContract` sets `freeAgency = { status: "tryout" }` and `rolloverSeason` resets trust to camp (25), but neither ever changes `reborn.player.teamId`. "Go to tryouts and keep playing" is a label: the hero keeps his team. So the only existing "leave" path has no destination.
+2. **`teamId` is one field read in one way.** The schedule (`buildSeason`), the league table, the playoffs, the rosters, the rotation panel, the jersey and the honours all read `reborn.player.teamId`, and `league.js` is generic over it. Changing it **between seasons** (at the rollover, where the schedule is rebuilt anyway) is structurally clean. **Mid-season is not**: `season.games` and the standings are baked with the team, so a mid-season move would mean rebuilding both.
+3. **Putting him on another roster already works.** `applyIdentityToRoster` replaces his card by bref on his team and appends it otherwise.
+4. **A move resets the thing a role is made of.** The role is trust, and trust is one coach's. A cut hero restarts at 25 (camp: two tiers down from a rotation hero at 50). A trade that is meant to *help* him cannot do the same. What a team changes for him is the competition at his position (C3b takes extra minutes from the men who play it), the team's strength, and who is hurt (C1) — not a role.
+5. **Candidates can be read from data with code that exists.** `rosterRows` + `rivalsFor` give, for any team in `leagueLayout(year).teamIds`, who plays his position or the next one, for how many minutes, and how much stronger they are than him. Nothing needs inventing.
+6. **A trade event schema exists.** `promiseEvidence.js` already reads `{ event: "trade", to, year }` timeline events (for "trade me" promises), so a move can be recorded in the form promises already settle against.
+
+**A pre-existing issue found by the audit.** In 120 runs, the year after his draw the hero's own historical row is: on his team 29 times (24%), **on another team 27 times (22.5%)**, absent 64 times (53%). In the 22.5% he exists twice, once as the hero and once as his real self on that team (`applyIdentityToRoster` only cleans his own team's roster). It is independent of trades; a one-line filter of his bref from the other rosters closes it. Not fixed here (not in scope) and worth doing first, because a trade makes it likelier to be seen.
+
+**Smallest honest design (not built).**
+- Offseason only, at the contract step: a cut hero (today a no-op) or a hero who asks for a move is shown **three** teams, chosen from data by his position (the most open minutes at his position and the next, not the strongest roster), and picks one. `teamId` changes at the rollover; a `trade` timeline event is written; teammates' relationships persist (they are keyed by person).
+- A trade request is a request: the coach/GM may refuse on facts (a rotation-or-better hero on a team that plays him is told so); a cut hero cannot refuse.
+- Nothing is guaranteed: a new team gives a new coach, so the role is earned again.
+- About 250 lines (`teamchange.js` candidates + apply, one step in the contract screen) and tests, no new store beyond `player.teamId` and one timeline event.
+
+**Decisions needed from you before it is built** (these are product, not engineering):
+1. **How much trust carries to a new team?** All of it makes a trade a free promotion; none (camp, 25) makes it a two-tier demotion for a rotation hero and nobody would ask. A middle rule (for example keep a fraction, never below camp) is a design choice.
+2. **May a hero who is already a rotation player or better ask?** A limit (a request only when he is bench or below, or when his position is blocked by a clearly stronger man) keeps it from being the default "reroll".
+3. **Should being cut now really move him?** It is the cheapest way to give the dead `freeAgency` label a meaning, but it changes what a cut feels like.
+
