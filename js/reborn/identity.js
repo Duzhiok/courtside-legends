@@ -22,6 +22,7 @@ import { rookieClassForYear } from "../engine/leagueDraft.js";
 import { seasonToCard } from "../data/players.js";
 import { isLearnableSkill, canRetainSkill, skillSlotsFull } from "../data/skills.js";
 import { snapshotIdentityPlaces } from "../career/careerIdentitySnapshot.js";
+import { TRUST_START, roleForTrust } from "./trust.js";
 
 const REBORN_START_YEAR = 1996;
 /** roster.json season = end year, so the 1996-97 season is season 1997. */
@@ -236,6 +237,8 @@ export function buildPlayerCard(identity, players, { growth = {}, season = REBOR
     // A generated prospect is rating-only; the engine needs shooting percentages (see prospectCard.js).
     card = completeProspectCard({ ...generated, team: identity.team });
   }
+  // A custom player ages with the seasons (the other fictional rookies keep their draw age): growth speed and the 33+ cutoff follow it.
+  if (identity.custom && Number.isFinite(card.age)) card.age += Math.max(0, season - identity.season);
   const deltas = growth?.[identity.bref]?.deltas || {};
   for (const [attribute, delta] of Object.entries(deltas)) {
     if (Number.isFinite(card[attribute]) && Number.isFinite(delta)) {
@@ -276,7 +279,7 @@ export function applyIdentityToRoster(teamCards, identity, { players, growth = {
 export function createRebornState(
   seed,
   players,
-  { startYear = REBORN_START_YEAR, identity = null, origin = null, identityPlaces } = {},
+  { startYear = REBORN_START_YEAR, identity = null, origin = null, identityPlaces, startTrust = TRUST_START } = {},
 ) {
   const season = seasonForStartYear(startYear);
   // A chosen identity skips the draw (creation flow); a random run draws.
@@ -300,8 +303,8 @@ export function createRebornState(
     identity: drawn,
     player: {
       teamId: drawn.team,
-      coachTrust: 25,
-      rotationRole: "garbage",
+      coachTrust: startTrust,
+      rotationRole: roleForTrust(startTrust),
       contractStatus: "camp",
       seasonYear: season,
       growth: {},

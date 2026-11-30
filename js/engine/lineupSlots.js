@@ -56,7 +56,9 @@ const MIN_HEIGHT_FOR_SLOT = Object.freeze({ PF: 201, C: 206 });
 const TALL_ENOUGH_FIT = 72;
 
 function slotFit(p, slot) {
-  const fit = positionFitScore(normalizePos(p.pos), slot, p);
+  const natural = positionFitScore(normalizePos(p.pos), slot, p);
+  // A secondary position (custom players) is a second natural spot: he fits a slot as well as his better position does.
+  const fit = p.pos2 ? Math.max(natural, positionFitScore(normalizePos(p.pos2), slot, p)) : natural;
   const need = MIN_HEIGHT_FOR_SLOT[slot];
   return need && (p.heightCm || 0) >= need ? Math.max(fit, TALL_ENOUGH_FIT) : fit;
 }

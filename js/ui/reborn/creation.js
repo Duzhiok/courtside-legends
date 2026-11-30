@@ -30,6 +30,10 @@ import { seasonToCard, overall } from "../../data/players.js";
 import { hashSeed, seededStream } from "../../core/seededRandom.js";
 import { esc } from "../../core/html.js";
 import { TL } from "../../i18n.js";
+import { ORIGINS, buildCustomPlayer, identityForCustom, validateSpec } from "../../reborn/customPlayer.js";
+import { customBuilderHtml, newSpec } from "./customBuilder.js";
+import { readLook, sanitizeLook } from "../../data/avatarLook.js";
+import { DEFAULT_BUILD } from "../../data/avatarBuild.js";
 
 /** One line of era background per offered start year. */
 const ERA_BACKGROUND = {
@@ -137,7 +141,36 @@ export function createRebornFromChoice({ seed, rows, choice, identityPlaces } = 
       identityPlaces,
     });
   }
+  if (destiny === "custom") return createCustomReborn({ seed, startYear, season, rows, spec: choice.spec, look: choice.look, identityPlaces });
   throw new TypeError(`creation: unknown destiny ${destiny}`);
+}
+
+/**
+ * "Create my player": a fictional + custom identity built from the player's spec. The camp team is the same seeded draw the other
+ * rookies get; the origin sets the opening trust (and so the opening role). `look` is a snapshot of the appearance at this moment,
+ * so changing the account avatar later never rewrites this career's player.
+ */
+function createCustomReborn({ seed, startYear, season, rows, spec, look, identityPlaces }) {
+  const check = validateSpec(spec);
+  if (!check.ok) throw new RangeError(`creation: custom player invalid (${check.errors.join(", ")})`);
+  const player = buildCustomPlayer(spec, { seed, startYear });
+  const identity = identityForCustom(player, campTeamFor(seed, player.bref), season);
+  if (look) identity.look = structuredClone(look);
+  return createRebornState(seed, rows, {
+    startYear,
+    identity,
+    origin: "custom-player",
+    identityPlaces,
+    startTrust: ORIGINS[spec.origin].trust,
+  });
+}
+
+export { newSpec as newCustomSpec };
+
+/** The appearance to freeze onto a custom career: the account's current look, drawn at the player's real height (heightCm is the authority). */
+export function lookSnapshotFor(account, heightCm) {
+  const look = readLook(account);
+  return sanitizeLook({ ...look, build: { ...(look.build || DEFAULT_BUILD), height: heightCm } });
 }
 
 
@@ -149,6 +182,7 @@ export function creationHtml({
   startYear = 1996,
   destiny = null,
   pickedBref = null,
+  customSpec = null,
 } = {}) {
   const zh = lang !== "en";
   const choices = creationChoices(rows, seed, startYear);
@@ -172,6 +206,11 @@ export function creationHtml({
       title: TL(lang, "自选虚构新秀", "Pick a fictional rookie"),
       desc: TL(lang, "原创身份，从训练营打起", "An original identity, starting at camp"),
     },
+    {
+      id: "custom",
+      title: TL(lang, "创造我的球员", "Create my player"),
+      desc: TL(lang, "自己定姓名、身体、位置、能力和潜力", "Set the name, body, position, ratings and potential yourself"),
+    },
   ]
     .map(
       (d) =>
@@ -194,7 +233,7 @@ export function creationHtml({
       + `<div class="reborn-create-list-body">${rowsHtml}</div></section>`;
   }
 
-  const canConfirm = destiny === "random" || !!pickedBref;
+  const canConfirm = destiny === "random" || (destiny === "custom" ? !!customSpec && validateSpec(customSpec).ok : !!pickedBref);
   const confirmLabel =
     destiny === "random"
       ? TL(lang, "抽取命运，进入训练营", "Draw your destiny, enter camp")
@@ -211,6 +250,7 @@ export function creationHtml({
       <div class="reborn-create-destinies">${destinyButtons}</div>
     </section>
     ${listHtml}
+    ${destiny === "custom" && customSpec ? customBuilderHtml(customSpec, lang) : ""}
     <button type="button" class="reborn-create-confirm" data-reborn-confirm="1" ${canConfirm ? "" : "disabled"}>${confirmLabel}</button>
   </section>`;
 }

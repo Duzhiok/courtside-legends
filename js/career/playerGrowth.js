@@ -57,6 +57,9 @@ export const trainedAttributes = (plan) =>
  * a card from this season onward, plus the slack; without one, only the 99 wall.
  */
 export function attributeCeiling(player, attribute, base, ladder) {
+  // A custom player has no real later cards; the potential he was built with is his ceiling (never below where he already is).
+  const own = Number(player?.ceilings?.[attribute]);
+  if (Number.isFinite(own)) return Math.min(ATTRIBUTE_MAX, Math.max(base, own));
   const season = Number(player?.season) || 0;
   const later = (ladder || [])
     .filter((card) => Number(card.season) >= season)

@@ -23,7 +23,8 @@ import { playTryout } from "../../reborn/tryout.js";
 import { tryoutBlocker } from "../../reborn/tryoutRules.js";
 import { confirmAction } from "../confirmModal.js";
 import { buildPlayerCard } from "../../reborn/identity.js";
-import { creationHtml, createRebornFromChoice, seedFromSearch } from "./creation.js";
+import { creationHtml, createRebornFromChoice, seedFromSearch, newCustomSpec, lookSnapshotFor } from "./creation.js";
+import { actionFromTarget, reduceBuilder, refreshBuilder } from "./customBuilder.js";
 import { REBORN_GAMES_PER_WEEK, buildSeason, playGame } from "../../reborn/season.js";
 import {
   fastForward,
@@ -395,6 +396,7 @@ export function createRebornView({ getLang, readRootSave, writeRootSave, show, g
         startYear: creating.startYear,
         destiny: creating.destiny,
         pickedBref: creating.pickedBref,
+        customSpec: creating.custom,
       });
       return;
     }
@@ -581,6 +583,20 @@ export function createRebornView({ getLang, readRootSave, writeRootSave, show, g
   }
 
   function wire() {
+    // Builder sliders and fields: apply, then refresh only the numbers (never the buttons around them, so a click that follows is not lost).
+    const applyField = (event) => {
+      const action = creating?.custom ? actionFromTarget(event.target) : null;
+      if (!action) return;
+      const focusKey = ["data-cb-attr", "data-cb-ceil"].find((a) => event.target.hasAttribute(a));
+      const focusValue = focusKey && event.target.getAttribute(focusKey);
+      creating.custom = reduceBuilder(creating.custom, action);
+      refreshBuilder(el.querySelector("#reborn-body"), creating.custom, lang());
+      if (focusKey) el.querySelector(`#reborn-body [${focusKey}="${focusValue}"]`)?.focus();
+    };
+    el.querySelector("#reborn-body").addEventListener("change", applyField);
+    el.querySelector("#reborn-body").addEventListener("input", (event) => {
+      if (event.target.dataset?.cbField === "name") applyField(event);   // typing a name enables Start at once
+    });
     el.querySelector("#reborn-body").addEventListener("click", async (event) => {
       if (creating) {
         const yearBtn = event.target.closest("[data-reborn-year]");
@@ -594,6 +610,14 @@ export function createRebornView({ getLang, readRootSave, writeRootSave, show, g
         if (destinyBtn) {
           creating.destiny = destinyBtn.dataset.rebornDestiny;
           creating.pickedBref = null;
+          if (creating.destiny === "custom" && !creating.custom) creating.custom = newCustomSpec();
+          render();
+          return;
+        }
+        // Builder buttons (origin, archetype, position). Sliders and fields act on `change`, so a drag is never interrupted by a re-render.
+        const builderAction = event.target.closest("button") && creating.custom ? actionFromTarget(event.target) : null;
+        if (builderAction) {
+          creating.custom = reduceBuilder(creating.custom, builderAction);
           render();
           return;
         }
@@ -612,6 +636,8 @@ export function createRebornView({ getLang, readRootSave, writeRootSave, show, g
                 startYear: creating.startYear,
                 destiny: creating.destiny || "random",
                 bref: creating.pickedBref,
+                spec: creating.custom,
+                look: creating.custom ? lookSnapshotFor(getAccount(), creating.custom.heightCm) : null,
               },
               // M4-C: freeze the account's identity places as they are at
               // creation (readIdentity covers guests too); later account
