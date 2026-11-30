@@ -62,8 +62,8 @@ const legible = async (page, s, tag, when) => {
   const [r, g, b, a = 1] = (s.stroke.match(/[\d.]+/g) || []).map(Number);
   check(`[${tag}] ${when}: the joins are visible (dark, not nearly transparent)`, r + g + b < 300 && a >= 0.25, s.stroke);
   const bad = [];
-  for (const root of ["#season-playoffs .po-next", "#season-playoffs .bt-path-wrap", "#season-playoffs details.season-bracket"]) bad.push(...(await textContrast(page, root, { min: 4.5 })));
-  check(`[${tag}] ${when}: every piece of text of the head, the road and the bracket passes AA (4.5:1)`, bad.length === 0, bad.slice(0, 4).join(" | "));
+  for (const root of ["#season-playoffs .po-next", "#season-playoffs .bt-path-wrap", "#season-playoffs details.season-bracket", "#season-playoffs .playoff-live-stats"]) bad.push(...(await textContrast(page, root, { min: 4.5 })));
+  check(`[${tag}] ${when}: every piece of text of the head, the road, the bracket and the stats card passes AA (4.5:1)`, bad.length === 0, bad.slice(0, 4).join(" | "));
 };
 
 /** A bulk playoff sim ends on the result page when the user played in it; "continue" lands back on the playoffs tab. */

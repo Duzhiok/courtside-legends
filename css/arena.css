@@ -715,6 +715,11 @@ body.has-tabbar .account-gate { bottom: calc(var(--tabbar-pad, 96px) + env(safe-
 #screen-season.arena .season-table td.rank { color: var(--text-low); }
 #screen-season.arena .season-table tbody tr.you td { background: rgba(255, 122, 26, .16); color: #fff; }
 #screen-season.arena .season-table tbody tr.you td:first-child { box-shadow: inset 3px 0 0 var(--orange); }
+/* A table inside a light award/stats card keeps dark ink: the dark-theme rules above would make it light-on-light (measured 1.10:1). */
+#screen-season.arena #season-hub-panel .season-award-card .season-table th { background: rgba(0, 0, 0, .04); color: #4b5a54; border-bottom-color: var(--line, #d9d2c3); }
+#screen-season.arena #season-hub-panel .season-award-card .season-table td { color: var(--ink, #0f1c14); border-bottom-color: rgba(0, 0, 0, .08); }
+#screen-season.arena #season-hub-panel .season-award-card .season-table tbody tr:nth-child(even) td { background: #f8faf8; }
+#screen-season.arena #season-hub-panel .season-award-card .season-table tbody tr.you td { background: rgba(255, 122, 26, .14); color: var(--ink, #0f1c14); }
 /* Tabs and cards built from light legacy components stay legible as a cream "clipboard" panel on the dark floor,
    until each one gets its own dark pass. Text and fields are reset to the light-ground values inside it. */
 #screen-season.arena :is(.season-rotation, .season-market, .season-evaluation, .draft-board, .development-plan, .career-history, .season-playoffs, .msc) {
