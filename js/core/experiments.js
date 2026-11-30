@@ -7,7 +7,7 @@ export const EXP_KEY = "cls_exp_v1";
 
 /** The experiments that exist. A slice adds its own name here when it starts, not before. */
 export const EXPERIMENTS = Object.freeze({
-  takeover: { zh: "球星爆发能量槽", en: "Star takeover meter" },
+  surge: { zh: "球星爆发能量槽", en: "Star Surge meter" },
 });
 
 const known = (names) => [...new Set(names.map((n) => String(n).trim()).filter((n) => Object.hasOwn(EXPERIMENTS, n)))];

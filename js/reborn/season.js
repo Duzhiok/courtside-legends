@@ -28,6 +28,7 @@ import { isWeekBoundary, GAMES_PER_WEEK } from "../career/calendar.js";
 import { roleForTrust, updateTrust, ROLE_MINUTES, TRUST_START } from "./trust.js";
 import { absentTonight, openingEnded, vacancyFor } from "./availability.js";
 import { createDecidedTracker, isDecided, weighDecided } from "./decided.js";
+import { createSurgeMeter, wantsSurge } from "./surge.js";
 import { defaultTargetOf, reallocateMinutes, seatStarter } from "./minutes.js";
 import { tryoutBoostLeft } from "./tryoutRules.js";
 import { askBoostLeft } from "./ask.js";
@@ -292,7 +293,7 @@ function playChoice(sim, t, playerId, agency) {
  * on its own seeded stream, never the sim's, so the sim's dice are identical
  * with the egg on or off.
  */
-export async function driveGame(sim, playerId, { onTakeover = null, window = DEFAULT_TAKEOVER_WINDOW, egg = null, agency = null, participation = null } = {}) {
+export async function driveGame(sim, playerId, { onTakeover = null, window = DEFAULT_TAKEOVER_WINDOW, egg = null, agency = null, participation = null, surge = null } = {}) {
   sim._quiet = true;
   sim.running = true;
   sim.paused = false;
@@ -311,6 +312,8 @@ export async function driveGame(sim, playerId, { onTakeover = null, window = DEF
   const watcher = egg ? createEggWatcher({ sim, rivalBrefs: egg.rivalBrefs, rng: egg.rng }) : null;
   const autoSignatures = []; // moves the autopilot fired when he was not asked
   const decided = createDecidedTracker(sim, playerId); // the part of his line that came once the game was decided
+  // Star Surge (experimental): `surge` = { onSurge, startLevel } switches the meter on; null (the default) means none of it exists in this game.
+  const meter = surge ? createSurgeMeter(sim, playerId, { startLevel: surge.startLevel, tuning: surge.tuning }) : null;
   let guard = 0;
   while (sim.running && guard++ < 8000) {
     // Skills M1b: a possession nobody asked him about (Auto mode, a skipped question, an unanswered bubble): his move still gets
@@ -322,7 +325,9 @@ export async function driveGame(sim, playerId, { onTakeover = null, window = DEF
       continue;
     }
     decided.before();
+    meter?.before();
     sim.step();
+    meter?.after();
     decided.after();
     const auto = !!autoGate && gate.mode() === "auto";
     const hook = auto ? autoDecide : onTakeover;
@@ -377,9 +382,18 @@ export async function driveGame(sim, playerId, { onTakeover = null, window = DEF
         }
       } else if (onCourt) pace.skipped();
     }
+    // Star Surge: full, his team's ball, he is on the floor and it is not a lost cause. Automatic mode (and any game with nobody to ask, like a fast-forward)
+    // decides by the same rule every time; otherwise the player is asked. "Not yet" keeps the meter full and asks again a few possessions later.
+    if (meter && sim.running && !sim.clutchDecision && sim.possession === sim.youSide && meter.ready()) {
+      const byRule = auto || !surge.onSurge;
+      const context = { kind: "surge", options: ["surge", "hold"], tier: "L2", level: meter.level(), possessions: meter.tuning.possessions, fatigueCost: meter.tuning.fatigue, quarter: sim.quarter, clock: Math.round(Number(sim.clock) || 0), fatigue: Math.round(Number(youSide().onCourt.find((p) => p.id === playerId)?.fatigue) || 0), margin: (sim.score?.[sim.youSide] || 0) - (sim.score?.[sim.youSide === "home" ? "away" : "home"] || 0) };
+      const answer = byRule ? (wantsSurge(sim) ? "surge" : "hold") : await surge.onSurge({ sim, playerId, context });
+      if (answer === "surge") meter.activate();
+      else meter.declined();
+    }
     if (watcher && !eggIncident) eggIncident = watcher.maybeFire();
   }
-  return { takeover, extras, egg: eggIncident, autoSignatures, decided: decided.result() };
+  return { takeover, extras, egg: eggIncident, autoSignatures, decided: decided.result(), surge: meter ? meter.result() : null };
 }
 
 /**
@@ -392,7 +406,7 @@ export async function playGame(
   reborn,
   season,
   players,
-  { rng = null, onTakeover = null, trainingDone = false, game: gameOverride = null, participation = null, garbageTime = true, positional = true } = {},
+  { rng = null, onTakeover = null, trainingDone = false, game: gameOverride = null, participation = null, garbageTime = true, positional = true, surge = null } = {},
 ) {
   // gameOverride: a playoff game (playoffs.js decides who plays whom next, so it is not in the season's list). It may carry `po`:
   // { round, series, n, titleGame } and is logged as a playoff game; `titleGame` = this game wins the championship if the player wins it.
@@ -515,7 +529,7 @@ export async function playGame(
     mateStrength: Object.fromEntries(Object.entries(teamplayOf(reborn).mates).map(([id, m]) => [id, m.strength])),
     signatureMoves, // Skills M1b: the offensive signature moves he owns (plain ids)
   };
-  const { takeover, extras, egg: eggIncident, autoSignatures, decided } = await driveGame(sim, playerCard.id, { onTakeover, window: takeoverWindowFor(rivalryLedger(reborn), oppCards), egg: eggCtx, agency: agencyCtx, participation });
+  const { takeover, extras, egg: eggIncident, autoSignatures, decided, surge: surgeResult } = await driveGame(sim, playerCard.id, { onTakeover, window: takeoverWindowFor(rivalryLedger(reborn), oppCards), egg: eggCtx, agency: agencyCtx, participation, surge });
 
   const youSide = sim.youSide === "home" ? sim.home : sim.away;
   const stats = youSide.roster.find((p) => p.id === playerCard.id)?.stats || {};
@@ -682,6 +696,7 @@ export async function playGame(
     gameScore: gs,
     // B160 C2: what he did once the game was decided (4th quarter, 20+ either way); absent when he was not on the floor for any of it.
     ...(decided ? { decided } : {}),
+    ...(surgeResult ? { surge: surgeResult } : {}), // Star Surge: only a game played with the experiment on has one
     you: { pos: playerCard.pos, ovr: overall(myClone) },
     opponents,
     takeover: takeoverOutcome ? { attempted: takeoverOutcome.attempted, made: takeoverOutcome.made } : null,

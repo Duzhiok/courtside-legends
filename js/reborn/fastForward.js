@@ -173,7 +173,7 @@ export async function fastForward(
   reborn,
   season,
   players,
-  { playOne = playGame, onTakeover = null, onGame = null, participation = null } = {},
+  { playOne = playGame, onTakeover = null, onGame = null, participation = null, surge = null } = {},
 ) {
   let current = reborn;
   const reports = [];
@@ -201,6 +201,8 @@ export async function fastForward(
       // Fast play: the mode can still silence the clutch ask (auto), but it never asks the everyday questions.
       participation: participation ? { ...participation, fastSimulation: true } : null,
       trainingDone: current.player.training?.week === week,
+      // Star Surge (experimental): fast play asks nothing, so a full meter is used by the automatic rule (surge.js wantsSurge), never by a dialog.
+      surge: surge ? { ...surge, onSurge: null } : null,
     });
     if (!out) break;
     current = out.reborn;

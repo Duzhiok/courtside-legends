@@ -102,9 +102,34 @@ export function createTakeoverHook({ onAsk, root, getLang = () => "zh", getMode 
   return ({ sim, playerId, context }) => askTakeover({ sim, playerId, onAsk: (args) => ask({ ...args, mode: getMode ? getMode() : null, onMode, pace }), root, context });
 }
 
+/** The Star Surge question (experimental): the meter is full. Two choices, in the dialog's own markup so the 1 / 2 keys and the click handling are shared. */
+export function surgeDialogHtml({ context, lang = "zh" }) {
+  const zh = lang !== "en";
+  const q = context.quarter <= 4 ? `Q${context.quarter}` : `OT${context.quarter - 4}`;
+  const mmss = `${Math.floor(context.clock / 60)}:${String(context.clock % 60).padStart(2, "0")}`;
+  const lead = context.margin === 0 ? (zh ? "平分" : "tied") : `${context.margin > 0 ? "+" : ""}${context.margin}`;
+  const rows = [
+    { id: "surge", label: zh ? "接管比赛" : "Take over", desc: zh ? `接下来 ${context.possessions} 个回合球都在你手里，你的出手稍微更容易进；代价：每回合 +${context.fatigueCost} 疲劳，队友会少碰球` : `For the next ${context.possessions} possessions the ball is yours and your shots get a little easier. The price: +${context.fatigueCost} fatigue each, and your teammates touch it less` },
+    { id: "hold", label: zh ? "再等等" : "Not yet", desc: zh ? "能量槽保持充满，几个回合后再问你" : "The meter stays full; you are asked again in a few possessions" },
+  ];
+  const buttons = rows.map((o, i) => `<button type="button" class="reborn-takeover-option" data-option="${o.id}" data-key="${i + 1}"><span class="reborn-takeover-key">${i + 1}</span> <span class="reborn-takeover-label">${o.label}</span> <span class="reborn-takeover-desc">${o.desc}</span></button>`).join("");
+  return `<div class="reborn-takeover-dialog reborn-surge" role="dialog" aria-modal="true" aria-label="${zh ? "球星爆发" : "Star Surge"}">`
+    + `<h2>${zh ? "球星爆发已就绪" : "Star Surge is ready"}</h2>`
+    + `<p class="reborn-takeover-situation">${q} ${mmss} · ${lead} · ${zh ? "体能消耗" : "fatigue"} ${context.fatigue}</p>`
+    + `<div class="reborn-takeover-options">${buttons}</div>`
+    + `<p class="reborn-takeover-hint">${zh ? "按 1 / 2 选择" : "Press 1 / 2 to choose"}</p></div>`;
+}
+
+/** The season driver's onSurge hook: the same dialog shell as the takeover, answering "surge" or "hold" (a dismissed dialog is "not yet"). */
+export function createSurgeHook({ onAsk, getLang = () => "zh" } = {}) {
+  const ask = onAsk || ((args) => showTakeoverDialog({ ...args, lang: getLang() }));
+  return ({ sim, playerId, context }) => ask({ sim, playerId, context });
+}
+
 /** Pure HTML for the takeover dialog (no percentages, no win probability). */
 export function takeoverDialogHtml({ sim, playerId, lang = "zh", context = null, mode = null } = {}) {
   const zh = lang !== "en";
+  if (context?.kind === "surge") return surgeDialogHtml({ context, lang });
   if (context) return agencyDialogHtml({ sim, playerId, lang, context, mode, compact: context.tier === "L2" });
   const player = sim?.you?.()?.onCourt?.find((p) => p.id === playerId)
     || sim?.you?.()?.roster?.find((p) => p.id === playerId);

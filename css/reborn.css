@@ -87,3 +87,11 @@
 
 /* the playoffs panel is a grid item of the screen body: without this it grows to its widest child and the bracket never scrolls inside itself */
 .reborn-playoffs { min-width: 0; }
+
+/* Star Surge question (experimental): the same dialog shell as the takeover, but its two options are a label with a sentence under it, so they are a two-row grid
+   (the shell's one-line flex broke "Take over" / "Not yet" into two lines on a phone) and the sentence is the card's own dark ink, not the shell's muted grey. */
+.reborn-surge .reborn-takeover-option { display: grid; grid-template-columns: 22px 1fr; gap: 2px 10px; align-items: baseline; }
+.reborn-surge .reborn-takeover-key { grid-row: 1 / span 2; align-self: start; }
+.reborn-surge .reborn-takeover-label { white-space: nowrap; }
+.reborn-surge .reborn-takeover-desc { font-size: .875rem; color: inherit; opacity: .88; }
+.reborn-surge .reborn-takeover-situation, .reborn-surge .reborn-takeover-hint { color: inherit; opacity: .85; } /* the shell's grey measured 4.21:1 on the card */

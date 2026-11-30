@@ -49,7 +49,9 @@ import { readParticipation, writeParticipation } from "../../reborn/participatio
 import { settleSkills } from "../../reborn/skillSettle.js";
 import { activeStudy } from "../../reborn/study.js";
 import { levelUpBannerHtml, loadoutClick, loadoutHtml } from "./loadoutView.js";
-import { createTakeoverHook, describeTakeoverOutcome } from "./takeover.js";
+import { createSurgeHook, createTakeoverHook, describeTakeoverOutcome } from "./takeover.js";
+import { experimentOn } from "../../core/experiments.js";
+import { describeSurge } from "../../reborn/surge.js";
 import { describeAgencyFeedback, describeDefenseFeedback, describeSignatureFeedback, describeTeamplayFeedback, participationBarHtml } from "./agencyView.js";
 import { mirrorTeammatesToAccount, teamplayOf } from "../../reborn/teamplay.js";
 import { AUTONOMY_START, autonomyTier } from "../../reborn/agency.js";
@@ -128,7 +130,7 @@ function autonomyLine(reborn, lang) {
   return `<p class="reborn-autonomy" data-testid="autonomy">${L("战术自主权", "Tactical autonomy", lang)} ${a} / 100 · ${lang === "en" ? tier.en : tier.zh}</p>`;
 }
 
-export function rebornIdentityHtml({ reborn, card, lang = "zh", mode = null } = {}) {
+export function rebornIdentityHtml({ reborn, card, lang = "zh", mode = null, experiments = {} } = {}) {
   const name = reborn.identity.revealed ? reborn.identity.name : L("无名试训球员", "Unnamed camp player", lang);
   const trust = reborn.player.coachTrust;
   const role = roleForTrust(trust);
@@ -147,6 +149,7 @@ export function rebornIdentityHtml({ reborn, card, lang = "zh", mode = null } = 
     + ladderLine
     + autonomyLine(reborn, lang)
     + (mode ? participationBarHtml(mode, lang) : "")
+    + (experiments.surge ? `<p class="reborn-hint" data-testid="exp-surge">${esc(L("实验玩法已开启：球星爆发。打得好能量槽就会充满，满了会问你要不要接管比赛——球在你手里，但会更累。（地址里加 ?exp=off 关闭）", "Experiment on: Star Surge. Play well and the meter fills; when it is full you are asked whether to take the game over: the ball is yours, and it tires you. (Add ?exp=off to the address to turn it off)", lang))}</p>` : "")
     + hintLine
     + `</section>`;
 }
@@ -193,6 +196,7 @@ export function rebornOpportunityHtml({ report, lang = "zh" } = {}) {
     ...describeVacancy(report, lang).map((l) => `<p class="reborn-teamplay-feedback" data-testid="vacancy-feedback">${esc(l)}</p>`),
     ...(report?.review ? [`<p class="reborn-teamplay-feedback" data-testid="review-outcome">${esc(reviewOutcomeText(report.review, lang))}</p>`] : []),
     ...describeDecided(report, lang).map((l) => `<p class="reborn-teamplay-feedback" data-testid="decided-feedback">${esc(l)}</p>`),
+    ...describeSurge(report?.surge, lang).map((l) => `<p class="reborn-teamplay-feedback" data-testid="surge-feedback">${esc(l)}</p>`),
   ];
   if (!lines.length) return "";
   return `<section class="reborn-opportunity" data-testid="opportunity"><h3>${L("上一场的机会", "Last game's chance", lang)}</h3>${lines.join("")}</section>`;
@@ -254,6 +258,10 @@ export function createRebornView({ getLang, readRootSave, writeRootSave, show, g
   let lastCoach = null; // this session's answer from the coach { kind, result, facts }, until the next game
   let lastTryout = null; // this session's tryout report, shown in the recovery card for its week
   let contractOutcome = null;
+  // Star Surge is an experiment (?exp=surge): off, a game has no meter at all. On, the meter fills and the player is asked when it is full.
+  // `?surge-start=12` (a dev/QA entry, like ?reborn-seed=) starts every game with the meter at that level, so a smoke test does not wait for a lucky night.
+  const surgeStart = () => Number(new URLSearchParams(globalThis.location?.search ?? "").get("surge-start")) || 0;
+  const surgeOption = () => (experimentOn("surge") ? { onSurge: createSurgeHook({ getLang: lang }), startLevel: surgeStart() } : null);
   const tradeUi = { motive: null, pick: null }; // the offseason trade card: what he is looking at (not saved)
   const tradeCard = () => nextSeasonCard(reborn, { year: season.year + 1, players: rows }); // his card in the season he would join
   let busy = false;
@@ -410,7 +418,7 @@ export function createRebornView({ getLang, readRootSave, writeRootSave, show, g
         ? `<section class="reborn-ff"><p>${describeFastForwardEvent(ffState.event, lang())}</p><p>${L("模拟了", "Simmed ", lang)}${ffState.reports.length}${L(" 场", " games", lang)} · ${ffState.reports.filter((r) => r.won).length}${L("胜", "W", lang)}${ffState.reports.length - ffState.reports.filter((r) => r.won).length}${L("负", "L", lang)} · ${L("信任", "Trust", lang)} ${ffState.trustBefore} → ${reborn.player.coachTrust}</p></section>`
         : "";
     const html = [
-      rebornIdentityHtml({ reborn, card, lang: lang(), mode: readParticipation() }),
+      rebornIdentityHtml({ reborn, card, lang: lang(), mode: readParticipation(), experiments: { surge: experimentOn("surge") } }),
       revealBanner,
       awakeningBannerHtml({ awakened: lastAwakened, lang: lang() }),
       levelUpBannerHtml({ levelUps: lastLeveled, lang: lang() }),
@@ -476,6 +484,7 @@ export function createRebornView({ getLang, readRootSave, writeRootSave, show, g
       const out = await playGame(reborn, season, rows, {
         onTakeover: createTakeoverHook({ root: readRootSave(), getLang: lang, getMode: readParticipation, onMode: writeParticipation }),
         participation: { getMode: readParticipation },
+        surge: surgeOption(),
         trainingDone: reborn.player.training?.week === week,
       });
       if (!out) return;
@@ -521,6 +530,7 @@ export function createRebornView({ getLang, readRootSave, writeRootSave, show, g
       const out = await playPlayoffGame(reborn, rows, {
         onTakeover: createTakeoverHook({ root: readRootSave(), getLang: lang, getMode: readParticipation, onMode: writeParticipation }),
         participation: { getMode: readParticipation },
+        surge: surgeOption(),
         trainingDone: reborn.player.training?.week === week,
       });
       if (!out) return;
@@ -550,6 +560,7 @@ export function createRebornView({ getLang, readRootSave, writeRootSave, show, g
       const out = await fastForward(reborn, season, rows, {
         onTakeover: createTakeoverHook({ root: readRootSave(), getLang: lang, getMode: readParticipation, onMode: writeParticipation }),
         participation: { getMode: readParticipation },
+        surge: surgeOption(),
         // The second arg is the reborn state after that game: record the
         // awakening evidence live, so a skill fired mid-run is on the card
         // from the next simmed game on.

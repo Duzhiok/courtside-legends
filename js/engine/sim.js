@@ -205,6 +205,10 @@ export class GameSim {
     this.requestedSignature = null;
     /** Skills M1b: how many of the shared per-game signature uses are spent. Saved with the game: pauses, subs, OT and a reload cannot refund it. */
     this.activeSignatureUses = 0;
+    // Star Surge (Reborn, experimental): { playerId, left, makeBoost, fatigue } while a star has taken the game over, else null. See the possession
+    // start. `_surgeLive` is the player whose possession THIS one is (set and cleared there, never saved).
+    this.surge = null;
+    this._surgeLive = null;
     /** M2b-1 clutch decision: armed by submitDecision(), consumed by your next offensive possession. */
     this.clutchDecision = null;
     /** Structured outcomes of every consumed clutch decision (also sent as a `coach` event's meta). */
@@ -267,6 +271,7 @@ export class GameSim {
       breakReason: this.breakReason || "manual",
       _pendingQuarterStart: !!this._pendingQuarterStart,
       activeSignatureUses: this.activeSignatureUses || 0,
+      surge: this.surge ? { ...this.surge } : null,
       speed: this.speed,
       timeouts: { ...this.timeouts },
       defensePlan: this.defensePlan
@@ -333,6 +338,7 @@ export class GameSim {
     sim.breakReason = data.breakReason || "manual";
     sim._pendingQuarterStart = !!data._pendingQuarterStart;
     sim.activeSignatureUses = Number.isFinite(data.activeSignatureUses) ? data.activeSignatureUses : 0; // an older save has none: a fresh budget
+    sim.surge = data.surge && Number.isFinite(data.surge.left) ? { ...data.surge } : null; // an older save has none
     sim.speed = clamp(Number(data.speed) || 1, 1, 3);
     sim.timeouts = data.timeouts || { home: 7, away: 7 };
     sim.defensePlan = data.defensePlan || { scheme: null, targetId: null };
@@ -913,6 +919,23 @@ export class GameSim {
       if (requested) baller = requested;
       this.requestedBallHandlerId = null;
     }
+    // Star Surge: while it lasts the ball is the star's on every one of this side's possessions (the draw above has already happened, so the dice are
+    // used exactly as before; with no surge nothing here runs). It costs him: each possession adds fatigue, which the engine already turns into worse
+    // play and a tired sub. A put-back stays a put-back. If he has gone to the bench the surge is over, not paused.
+    this._surgeLive = null;
+    if (off === this.you() && this.surge) {
+      const star = this.surge.left > 0 ? off.onCourt.find((p) => p.id === this.surge.playerId) : null;
+      if (!star) this.surge = null;
+      else {
+        this.surge.left -= 1;
+        if (!putbackId) {
+          baller = star;
+          this._surgeLive = star.id;
+          star.fatigue = Math.min(100, (star.fatigue || 0) + this.surge.fatigue);
+        }
+      }
+    }
+    const surgeHold = !!baller && this._surgeLive === baller.id; // the pass-first reflexes below must not take the ball off him
     // Skills M1b: he chose to fire a move he owns, so HE shoots it. Neither "pass first" reflex (the organizer's kick below, the
     // low-appetite re-pass further down) may take the ball away. Both conditions test `!wantsSig` BEFORE they roll, so a game with no
     // request draws exactly the dice it always did. (Measured: without this ~80% of fired moves were refused, the ball already passed on.)
@@ -989,7 +1012,7 @@ export class GameSim {
         schemeKick = true;
       }
     }
-    if (schemeKick && !wantsSig && rnd() < kickChance) {
+    if (schemeKick && !wantsSig && !surgeHold && rnd() < kickChance) {
       const organizer = baller;
       const kicked = kickToTeammate(off, baller, offenseFocusId, pnrPlay?.ghost ? null : initAction, pnrPlay);
       if (kicked) {
@@ -1246,7 +1269,7 @@ export class GameSim {
     // so ordinary possessions roll nothing extra.
     const pressuredPick =
       !!pick && onBallPick && baller.id === pick.shooterId && aggNow > 0.4 && (open < openNeed || doubled) && rnd() < kickChance;
-    if (((aggNow <= 0.4 && open < openNeed) || pressuredPick) && !calledSpecialist && !(wantsSig && baller.id === chosenSig.playerId)) {
+    if (((aggNow <= 0.4 && open < openNeed) || pressuredPick) && !calledSpecialist && !(wantsSig && baller.id === chosenSig.playerId) && !surgeHold) {
       const passer = baller;
       const kicked2 = kickToTeammate(off, baller, offenseFocusId, sideCtx.scheme || (sideCtx.pnr?.ghost ? null : initAction), sideCtx.pnr);
       if (kicked2 && kicked2.id !== baller.id) {
@@ -1378,6 +1401,7 @@ export class GameSim {
       quarter: this.quarter,
       scoreDiff: this.score[off.side] - this.score[def.side],
       sigMakeBoost: baller._sigMakeBoost || 0,
+      surgeBoost: surgeHold ? this.surge?.makeBoost || 0 : 0,
       scheme: sideCtx.scheme,
       kickedOut: sideCtx.kickedOut,
       cov: coverageCtx(sideCtx),
@@ -2666,6 +2690,10 @@ export class GameSim {
       if (t === this.you()) this.emit("coach", this.S("换人失败", "Substitution failed"));
       return false;
     }
+    // Star Surge: while it lasts, the star who has taken the game over stays on the floor (the rotation autopilots all come through here). An injury
+    // or a sixth foul still takes him off.
+    const leaving = t.onCourt[outIdx];
+    if (this.surge?.left > 0 && outId === this.surge.playerId && !(leaving.injuredGames > 0) && !fouledOut(leaving)) return false;
     // Never check an injured player back onto the floor
     if (inbound.injuredGames > 0) {
       if (t === this.you()) {
@@ -4945,6 +4973,8 @@ export function calcMakeProb(baller, shot, open, off, def, defender, plan, momen
   base += shot.zone === "three" ? Math.min(skillBonus, THREE_SKILL_BONUS_CAP) : skillBonus;
   // Signature proc: big bump, still not a guaranteed make
   if (gameCtx.sigMakeBoost) base += gameCtx.sigMakeBoost;
+  // Star Surge: a small lift on his own shots, and unlike a signature proc it does NOT raise the caps below, so a star on fire is still capped like anyone.
+  if (gameCtx.surgeBoost) base += gameCtx.surgeBoost;
   // 挡拆/突破分球制造的优质出手
   const scheme = gameCtx.scheme;
   if (scheme === "pnr" || scheme === "drive_kick") {
