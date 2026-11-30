@@ -20,6 +20,12 @@ export function rosterRows(players, team, season) {
 }
 
 /** The five who start for a team nobody coaches: the best five by overall. */
+/**
+ * The hero is one man on one team. History may have moved his real self to another club by the next season (it did for about one run in
+ * four), but this run has not: his real row on any roster but his own is dropped, so he is not on both benches of one game.
+ */
+export const withoutPlayer = (cards, bref) => (bref ? (cards || []).filter((c) => c?.bref !== bref) : cards);
+
 export const bestFive = (cards) => [...cards].sort((a, b) => overall(b) - overall(a)).slice(0, 5).map((p) => p.id);
 
 /** A game nobody plays by hand: the same three automatic coaching switches the player's own games run with. */

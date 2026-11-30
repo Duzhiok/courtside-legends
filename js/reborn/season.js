@@ -56,7 +56,7 @@ import {
 import { jerseyState, offersForGame } from "../collectibles/jerseyExchange.js";
 import { createEggWatcher } from "./enforcerEgg.js";
 import { advanceLeague, leagueSchedule } from "./league.js";
-import { bestFive, rosterCards, rosterRows } from "./rosters.js";
+import { bestFive, rosterCards, rosterRows, withoutPlayer } from "./rosters.js";
 import {
   buildPlayerCard,
   applyIdentityToRoster,
@@ -436,6 +436,7 @@ export async function playGame(
   let minutesShift = null; // what the budget moved for his team tonight (teamOf sets it; the report tells it)
   const teamOf = (code) => {
     let cards = rosterCards(players, code, year);
+    if (code !== teamId) cards = withoutPlayer(cards, reborn.identity.bref);
     if (code === teamId) {
       cards = applyIdentityToRoster(cards, reborn.identity, {
         players,
