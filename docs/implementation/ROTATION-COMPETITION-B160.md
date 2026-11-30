@@ -223,7 +223,7 @@ Fewer than 3 judged games (3+ minutes) is **inconclusive**: no reward, no penalt
 
 **Not done / limits.** The thresholds (5 games, 3 of 4, 10 per 28, 2.5 turnovers, 3 trial games, 10-game cooldown) are a first version, not swept; one real run is not a measure of how often a hero passes. The rotation line still shows the standing role's target (18) while a trial plays him as a starter (30). A vacancy lifting the hero during a review inflates the evidence slightly (not excluded). C5c (a trade request) is only to be audited: Reborn has no trade market, and none is built here.
 
-## 7. C5c audit: a trade request (read only, 2026-11-30)
+## 7. C5c audit: a trade request (read only, 2026-11-30; built in §12)
 No feature code was written. What the code and the data say:
 
 **Facts.**
@@ -318,4 +318,22 @@ Everything in §8 and §9 is a hero who answers **no** question in the game. Sam
 **Reading it honestly.** The Automatic hero (60) ends level with a full-control player who only follows the coach and above the default-mode one: the AI reads the floor decently, a button-clicker who follows the coach does not read anything. A player who reads well is ahead of the Automatic hero (67 in the default mode vs 60, 8+ minute games 62 vs 53), but not by much: the AI's blur is small. If the owner wants Automatic clearly below an engaged reader, the single knob is the blur used by `autoAnswer`.
 
 **Verified.** `tests/rebornFairness.test.js` (6): diminishing returns and ceiling, L3 not squeezed, the hero's read by IQ (sharp vs cloudy, seeded, never an option off the table), a real game in Automatic (the hook never called, graded, grades differ, replays the same), the classic path unchanged, the coach's line. Three mutants killed (no squeeze, auto never graded, auto a perfect reader). Browser `reborn-auto.mjs` (en, zh, desktop, mobile): zero dialogs, the line is there. Reborn related 432/432.
+
+## 12. C5c: seek a trade (owner approved, 2026-11-30)
+**Ruling taken as given:** every hero may ask, at any stage, for one of three things (more minutes, a better fit, a contender); asking is not a promise and a new team promises no start; offseason first, no market, no salary matching, no picks, no three-way deals; the schedule, team, rosters, contract, playoffs and career record stay consistent.
+
+**What was built** (`js/reborn/teamchange.js`, `js/ui/reborn/tradeView.js`, a step in `rolloverSeason`):
+- **When:** the offseason card under the contract (after the playoffs, before "Start next season"); **one request per offseason** (otherwise a "no" is just asked again until it is a "yes").
+- **Three teams from the next season's real rosters**, by what he asked: *more minutes* = the team where the man in front of him at his position line (the most-used, same position first, as the rotation panel reads it) is weakest, minutes already taken as the tie-break; *a better fit* = he is better at his kind (scorer / playmaker / defender / big, the tryout's reading) than their best at the position by the most; *a contender* = the strongest eight (average OVR). The card shows the fact behind each team and a chance label. (A first version ranked "minutes" by the minutes already taken at the position line and offered two teams with an OVR-72 starter at 35 minutes as "the most open": a crowd is not a wall. Seen in a screenshot, fixed, and the line now names the man.)
+- **The answer is a chance, not a rule:** `p = clamp(0.5 + (his OVR - the weakest rotation man of that team) / 40, 0.15, 0.9)`, +0.25 for a hero who was cut (he costs nothing to sign); rolled once with a seeded stream (`seed|year|trade|team`), so it replays the same and the dice of the game are untouched. A "no" costs nothing.
+- **The move happens when the next season starts** (`player.transfer` read by `rolloverSeason`): the season just played, its table and playoffs are left as they were. New team, **half of his standing above camp carries** (`TRADE_TRUST_KEEP = 0.5`: 50 -> 38, 80 -> 53, 100 -> 63; a hero below camp starts at camp, as a cut one always did), `contractStatus` camp, and the old coach's chances (`ask`, `tryout`, `review`) do not follow him. The accepted request is a `trade` timeline event (the shape the "trade me" promises already read), a refusal a separate `trade_request` event so it never settles one.
+- **Being cut is not changed** (the old path: stays, camp at 25). The card is how a cut hero can now find somewhere to go, with the free-agent bonus; whether being cut should *force* a move is still the owner's open question.
+
+**Two assumptions of mine, for the owner to confirm or change (both are one constant):**
+1. **Trust carry = half of the standing above camp.** The owner did not set it. All would make a trade a free promotion, none a demotion nobody would ask for; the half is a middle, not a measurement.
+2. **One request per offseason.**
+
+**Verified.** `tests/rebornTrade.test.js` (9) and `tests/rebornTradeView.test.js` (5): the carry, three teams per ask and the rule behind each (against an independent computation over all teams), the chance and its bounds, one request, a request outside the three refused, replay, both answers over 40 heroes, nothing moves until the new season (and nothing is lost on asking), the rollover (team, trust, contract, no old chances, the event), a refusal and a cut hero as before, the next season's schedule is the new team's, escaping, both languages. Mutants killed: keeps all trust, moves at once, no one-request guard, a refusal recorded as a trade, always yes, offers his own team, no free-agent bonus. Browser (`reborn-trade.mjs`, en 97 / zh 92 checks, desktop and mobile, five flows: yes, no, a better fit, mobile, a cut hero): the card, the three teams, the dashed disabled ask, 44px buttons, 4.5:1 text, no overflow, the answer saved and still there after a reload, and the next season really starting on the new team with the right trust.
+
+**Not built (and not to be, per the ruling):** a market, salary matching, picks, three-way deals, an in-season move. The in-season move would change the pre-built schedule, the table and the playoffs of a season already under way.
 

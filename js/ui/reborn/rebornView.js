@@ -15,6 +15,7 @@ import { esc } from "../../core/html.js";
 import { competitionHtml } from "./competitionView.js";
 import { recoveryHtml } from "./recoveryView.js";
 import { askHtml } from "./askView.js";
+import { tradeClick, tradeHtml } from "./tradeView.js";
 import { applyAsk, askContext, assessAsk } from "../../reborn/ask.js";
 import { applyStart } from "../../reborn/start.js";
 import { reviewOutcomeText } from "./reviewView.js";
@@ -56,7 +57,7 @@ import { watchBracketLinks } from "../bracketLinks.js";
 import { playoffReportLine, playoffsPanelHtml, playoffsTimelineLine, standingsHtml } from "./playoffsView.js";
 import { mirrorHonorsToAccount } from "../../reborn/honors.js";
 import { enterPlayoffs, playPlayoffGame, regularGames } from "../../reborn/playoffFlow.js";
-import { settleContract, rolloverSeason, describeContract, seasonSummary, contractDecision, contractStatusLabel } from "../../reborn/contract.js";
+import { settleContract, rolloverSeason, describeContract, seasonSummary, contractDecision, contractStatusLabel, nextSeasonCard } from "../../reborn/contract.js";
 import { overall } from "../../data/players.js";
 import { readIdentity } from "../../data/profile.js";
 import { createRootState } from "../../data/saveRoot.js";
@@ -253,6 +254,8 @@ export function createRebornView({ getLang, readRootSave, writeRootSave, show, g
   let lastCoach = null; // this session's answer from the coach { kind, result, facts }, until the next game
   let lastTryout = null; // this session's tryout report, shown in the recovery card for its week
   let contractOutcome = null;
+  const tradeUi = { motive: null, pick: null }; // the offseason trade card: what he is looking at (not saved)
+  const tradeCard = () => nextSeasonCard(reborn, { year: season.year + 1, players: rows }); // his card in the season he would join
   let busy = false;
   // Skills awakened in the last run of games (manual or fast-forward) — the
   // banner shows them until the next run starts.
@@ -442,7 +445,7 @@ export function createRebornView({ getLang, readRootSave, writeRootSave, show, g
         ? `<button type="button" class="btn" data-settle="1">${L("赛季结束，结算合同", "Season over — settle contract", lang)}</button>`
         : "",
       contractOutcome
-        ? `<section class="reborn-contract"><p>${describeContract(contractOutcome, lang())}</p><button type="button" class="btn" data-rollover="1">${L("开始下赛季", "Start next season", lang)}</button></section>`
+        ? `<section class="reborn-contract"><p>${describeContract(contractOutcome, lang())}</p>${tradeHtml({ reborn, year: season.year, rows, card: tradeCard(), ui: tradeUi, lang: lang() })}<button type="button" class="btn" data-rollover="1">${L("开始下赛季", "Start next season", lang)}</button></section>`
         : "",
       ffSummary,
       standingsHtml({ reborn, year: season.year, lang: lang() }),
@@ -722,6 +725,16 @@ export function createRebornView({ getLang, readRootSave, writeRootSave, show, g
         await playFastForward();
         return;
       }
+      const trade = event.target.closest("[data-trade-motive], [data-trade-pick], [data-trade-ask]") ? tradeClick(event, { reborn, year: season.year, rows, card: tradeCard(), ui: tradeUi }) : null;
+      if (trade) {
+        if (trade.reborn) {
+          reborn = trade.reborn;
+          syncAccount(reborn); // an accepted request is a trade event, evidence for a "trade me" promise
+          persist();
+        }
+        render();
+        return;
+      }
       if (event.target.closest("[data-settle]")) {
         const settled = settleContract(reborn, { year: season.year });
         reborn = settled.reborn;
@@ -736,6 +749,8 @@ export function createRebornView({ getLang, readRootSave, writeRootSave, show, g
         reborn = rolled.reborn;
         syncAccount(reborn); // the new season passes every old deadline
         contractOutcome = null;
+        tradeUi.motive = null;
+        tradeUi.pick = null;
         lastReport = null;
         ffState = null;
         rebuildSeason();
@@ -779,6 +794,8 @@ export function createRebornView({ getLang, readRootSave, writeRootSave, show, g
       lastReport = null;
       ffState = null;
       contractOutcome = null;
+      tradeUi.motive = null;
+      tradeUi.pick = null;
       render();
       if (typeof show === "function") show("reborn");
       return;

@@ -1,0 +1,125 @@
+// B160 C5c: a trade request, in the offseason only (the owner's ruling, 2026-11-30). The hero says what he wants from a team (more minutes, a
+// better fit, a contender), is shown three teams read from the next season's real rosters, asks one of them, and the team answers on the facts.
+// Nothing here is a promise: a "yes" is a chance rolled on how much the team wants him, a new team is a new coach (he keeps half of his
+// standing above camp and earns the role again) and nobody is guaranteed a start. The move happens when the next season starts
+// (rolloverSeason reads `player.transfer`), so the season just played, its table and its playoffs are left exactly as they were.
+// No salary matching, no picks, no three-way deals, no market: the request, three teams, one answer.
+import { overall, seasonToCard } from "../data/players.js";
+import { clamp, seededStream, hashSeed } from "../core/seededRandom.js";
+import { coversPosition } from "./availability.js";
+import { MIN_RIVAL_MPG, rivalsFor } from "./competition.js";
+import { leagueLayout } from "./franchises.js";
+import { rosterRows } from "./rosters.js";
+import { TRUST_START } from "./trust.js";
+import { tryoutType } from "./tryoutRules.js";
+
+export const TRADE_MOTIVES = Object.freeze(["minutes", "fit", "contender"]);
+/** How much of his standing above camp (25) he brings to a new coach. 50: a rotation hero (50) arrives at 38, a starter (80) at 53. A choice, not a measurement. */
+export const TRADE_TRUST_KEEP = 0.5;
+export const CANDIDATES = 3;
+const MIN_ROWS = 8; // a team with fewer men on file than this is not a team in the data
+const FREE_AGENT_BONUS = 0.25; // a hero who was cut costs a team nothing to sign
+const P_MIN = 0.15;
+const P_MAX = 0.9;
+const round1 = (v) => Math.round(v * 10) / 10;
+
+/** The trust he arrives with: part of what he had above camp; a hero below camp starts at camp, as a cut one does. */
+export const carriedTrust = (trust) => (Number(trust) > TRUST_START ? TRUST_START + Math.round((Number(trust) - TRUST_START) * TRADE_TRUST_KEEP) : TRUST_START);
+
+/** The one rating that is "his kind" (the type the tryout uses): what a team that lacks it would want from him. */
+export function skillOf(type, card) {
+  const n = (k) => Number(card?.[k]) || 0;
+  if (type === "big") return (n("paint") + n("interiorDef")) / 2;
+  if (type === "playmaker") return (n("pass") + n("handle")) / 2;
+  if (type === "defender") return (n("defense") + Math.max(n("perimDef"), n("interiorDef")) + Math.max(n("steal"), n("block"))) / 3;
+  return Math.max(n("scoring"), (n("three") + n("mid") + n("paint")) / 3);
+}
+
+/** What a team looks like to him, from its real rows of the season he would join. Null when the data holds too few men for it. */
+export function teamFacts(rows, card, type) {
+  if ((rows || []).length < MIN_ROWS) return null;
+  const cards = rows.map((r) => ({ row: r, card: seasonToCard(r) }));
+  const rotation = cards.filter(({ row }) => Number(row.mpg) >= MIN_RIVAL_MPG);
+  if (!rotation.length) return null;
+  const line = rotation.filter(({ row }) => coversPosition(card.pos, row.pos));
+  const ovrs = cards.map(({ card: c }) => overall(c)).sort((a, b) => b - a);
+  const [rival = null] = rivalsFor(rows, { id: card.id, pos: card.pos }, { limit: 1 }); // the man most in his way there: same position first, then the most minutes
+  return {
+    rival: rival && { name: rival.name, pos: rival.pos, ovr: rival.ovr, mpg: rival.mpg },
+    crowd: round1(line.reduce((s, { row }) => s + Number(row.mpg), 0)), // minutes a game the men at his position line already take
+    line: line.length,
+    supply: Math.round(Math.max(0, ...line.map(({ card: c }) => skillOf(type, c)))), // the best of his kind they have at his position line
+    weakest: Math.round(Math.min(...rotation.map(({ card: c }) => overall(c)))), // the weakest man they play at all
+    strength: round1(ovrs.slice(0, 8).reduce((s, v) => s + v, 0) / Math.min(8, ovrs.length)), // average overall of their best eight
+  };
+}
+
+/** How much a team wants him: his overall against its weakest rotation man, more for a hero who was cut. Always a chance, never a certainty. */
+export function interestOf(heroOvr, facts, { freeAgent = false } = {}) {
+  const p = 0.5 + (heroOvr - facts.weakest) / 40 + (freeAgent ? FREE_AGENT_BONUS : 0);
+  return Math.round(clamp(p, P_MIN, P_MAX) * 100) / 100;
+}
+export const interestLabel = (p) => (p >= 0.65 ? "good" : p >= 0.4 ? "fair" : "slim");
+
+const SCORE = {
+  // The weakest man in front of him (the most-used at his position line), then the fewest minutes already taken there. (Ranking by minutes
+  // alone offered a star playing 35 minutes at his position as "the most open" team: a crowd is not the same as a wall.)
+  minutes: (f) => -((f.rival ? f.rival.ovr : 0) + f.crowd / 100),
+  fit: (f, hero) => hero - f.supply, // he is better at his kind than their best, by the most
+  contender: (f) => f.strength, // the strongest eight
+};
+
+/** Three teams for what he asks. `year` is the season just played; the teams are read for the next one. */
+export function tradeCandidates(reborn, { players, year, card, motive, limit = CANDIDATES }) {
+  if (!TRADE_MOTIVES.includes(motive)) throw new TypeError(`trade motive is invalid: ${motive}`);
+  const next = Number(year) + 1;
+  const type = tryoutType(card);
+  const heroSkill = skillOf(type, card);
+  const heroOvr = overall(card);
+  const freeAgent = reborn?.player?.freeAgency?.status === "tryout";
+  return leagueLayout(next).teamIds
+    .filter((id) => id !== reborn.player.teamId)
+    .map((teamId) => ({ teamId, facts: teamFacts(rosterRows(players, teamId, next), card, type) }))
+    .filter((t) => t.facts)
+    .map((t) => ({ ...t, score: SCORE[motive](t.facts, heroSkill), p: interestOf(heroOvr, t.facts, { freeAgent }) }))
+    .sort((a, b) => b.score - a.score || a.teamId.localeCompare(b.teamId))
+    .slice(0, limit)
+    .map(({ teamId, facts, p }) => ({ teamId, facts, p, interest: interestLabel(p), type, heroSkill: Math.round(heroSkill), heroOvr: Math.round(heroOvr) }));
+}
+
+/** Why he cannot ask now: one request per offseason, so a "no" cannot simply be asked again until it is a "yes". */
+export const tradeBlocker = (reborn, { year }) => (reborn?.player?.tradeRequest?.year === Number(year) ? "used" : null);
+
+/**
+ * Ask one of the teams. The answer is a seeded roll against what the team wants him for (replayable, nothing else in the game moves), the
+ * request is recorded either way and a yes records `player.transfer`, which the next season's start carries out.
+ * @returns { reborn, result: { accepted, p, to, motive } } Throws when he may not ask or the team is not one of the three.
+ */
+export function requestTrade(reborn, { players, year, card, motive, to }) {
+  const blocker = tradeBlocker(reborn, { year });
+  if (blocker) throw new Error(`trade request unavailable: ${blocker}`);
+  const team = tradeCandidates(reborn, { players, year, card, motive }).find((t) => t.teamId === to);
+  if (!team) throw new Error(`${to} is not one of the teams offered for ${motive}`);
+  const accepted = seededStream(hashSeed(`${reborn.seed}|${year}|trade|${to}`))() < team.p;
+  const next = structuredClone(reborn);
+  const from = reborn.player.teamId;
+  next.player.tradeRequest = { year: Number(year), motive, to, accepted, p: team.p };
+  if (accepted) next.player.transfer = { year: Number(year), from, to, motive };
+  // `trade` is the shape a "trade me" promise reads (promiseEvidence); a refusal is its own event so it never settles one.
+  next.timeline = { ...(next.timeline || {}), events: [...(next.timeline?.events || []), { year: Number(year), event: accepted ? "trade" : "trade_request", from, to, motive }] };
+  return { reborn: next, result: { accepted, p: team.p, to, motive } };
+}
+
+/**
+ * The start of the next season, for a hero whose request was accepted: the new team, a new coach (part of his standing carries, nothing of
+ * the old coach's chances or reviews does) and a fresh contract. Mutates the clone `next` the rollover is building. Returns whether it moved him.
+ */
+export function applyTransfer(next, seasonYear) {
+  const move = next.player.transfer;
+  if (!move || move.year !== Number(seasonYear)) return false;
+  next.player.teamId = move.to;
+  next.player.coachTrust = carriedTrust(next.player.coachTrust);
+  next.player.contractStatus = "camp";
+  for (const key of ["freeAgency", "ask", "tryout", "review", "transfer"]) delete next.player[key];
+  return true;
+}

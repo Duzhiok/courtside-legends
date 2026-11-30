@@ -12,6 +12,7 @@
  * (carriedDeltas), the coach's trust carries on the same team and resets to
  * camp for a cut player, and timeline events store aggregate values only.
  */
+import { applyTransfer } from "./teamchange.js";
 import { carriedDeltas } from "../engine/developmentRules.js";
 import { seasonResetFragments } from "./fragments.js";
 import { awakenedSkillIds } from "../career/player/signatureAwakening.js";
@@ -133,7 +134,9 @@ export function rolloverSeason(reborn, { year, players } = {}) {
   next.player.seasonYear = nextYear;
   delete next.player.training;
   if (next.player.fragments) next.player.fragments = seasonResetFragments(next);   // balance carries, last season's weekly buys don't
-  if (next.player.contractStatus === "cut") {
+  // A trade the team agreed to (teamchange.js) happens now: a new team, a new coach, part of his standing, a fresh contract.
+  const moved = applyTransfer(next, seasonYear);
+  if (!moved && next.player.contractStatus === "cut") {
     next.player.coachTrust = TRUST_START;
     next.player.contractStatus = "camp";
   }
@@ -142,6 +145,7 @@ export function rolloverSeason(reborn, { year, players } = {}) {
   events.push({
     year: nextYear,
     event: "season_start",
+    ...(moved ? { team: next.player.teamId } : {}),
     outcome: next.player.contractStatus,
     trust: next.player.coachTrust,
   });
