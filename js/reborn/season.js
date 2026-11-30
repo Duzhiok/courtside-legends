@@ -30,6 +30,7 @@ import { absentTonight, openingEnded, vacancyFor } from "./availability.js";
 import { createDecidedTracker, isDecided, weighDecided } from "./decided.js";
 import { defaultTargetOf, reallocateMinutes, seatStarter } from "./minutes.js";
 import { tryoutBoostLeft } from "./tryoutRules.js";
+import { askBoostLeft } from "./ask.js";
 import { AUTONOMY_START, buildDecisionContext, clampAutonomy, combineGrades, gradeTakeover, signatureOption, teamCoach } from "./agency.js";
 import { AUTO_MAX_REFUSALS, autoFires, signaturesLeft, signaturesOf } from "./signature.js";
 import { equippedOf, loadoutOf } from "./loadout.js";
@@ -410,8 +411,11 @@ export async function playGame(
   const open = vacancyFor(playerCard.pos, myOut, ROLE_MINUTES[baseRole]);
   // C4a: the games right after a passed tryout are played one tier up too (the same one-tier lift as an opening, never two: a recovering
   // hero needs minutes to be judged on). Trust, not this, is what keeps the role afterwards.
+  // C5a: a chance the coach granted when he was asked is the same lift (one tier, judged at the real tier), and it never stacks with the others.
   const tryoutBoost = tryoutBoostLeft(reborn) > 0;
-  const role = roleForTrust(reborn.player.coachTrust, { vacancy: open.length > 0 || tryoutBoost });
+  const askBoost = askBoostLeft(reborn) > 0;
+  const chance = tryoutBoost || askBoost;
+  const role = roleForTrust(reborn.player.coachTrust, { vacancy: open.length > 0 || chance });
   // An opening that lifts nothing (he already holds the top role) is not one: nothing to report, nothing to flag.
   const openings = role !== baseRole ? open : [];
   playerCard.roleExpectation = role === "starter" ? "starter" : role === "rotation" ? "role" : "bench";
@@ -536,7 +540,7 @@ export async function playGame(
   const trainingThisWeek = trainingDone && isWeekBoundary(season.index + 1, REBORN_GAMES_PER_WEEK);
   // A tryout's extra minutes are a chance, not a higher bar: he is judged as the player the coach really has him as (an opening that
   // happens to fall in the same game keeps its own rule: judged at the tier he played).
-  const judgedRole = tryoutBoost && !open.length ? baseRole : role;
+  const judgedRole = chance && !open.length ? baseRole : role;
   const trustChange = updateTrust(trustBefore, {
     gameScore: gs,
     role: judgedRole,
@@ -574,6 +578,7 @@ export async function playGame(
   next.player.coachTrust = trustAfter;
   // One of the boosted games is used up (a game he was dressed for, whatever he did in it).
   if (tryoutBoost) next.player.tryout = { ...next.player.tryout, boostLeft: tryoutBoostLeft(reborn) - 1 };
+  if (askBoost) next.player.ask = { ...next.player.ask, boostLeft: askBoostLeft(reborn) - 1 };
   const autonomyAfter = clampAutonomy(autonomyBefore + (agency?.autonomyDelta || 0));
   next.player.autonomy = autonomyAfter;
   next.player.rotationRole = roleAfter;
@@ -621,6 +626,10 @@ export async function playGame(
     pts: line.pts,
     reb: line.reb,
     ast: line.ast,
+    // C5: the rest of the line (a start review is judged on it), and whether this game closed a trained week (the coach reads the training
+    // record from it). A log from before has none of them: unknown, not zero.
+    stl: line.stl, blk: line.blk, tov: line.tov, fgm: line.fgm, fga: line.fga,
+    ...(trainingThisWeek ? { trained: true } : {}),
     // C3: what the coach saw (the line he judged, the trust it left, the minutes he was aiming for). A log from before has none of them.
     gs,
     trust: trustAfter,
@@ -706,6 +715,7 @@ export async function playGame(
       vacancyEnded: openings.length ? null : openingEnded(reborn.player.seasonLog, baseRole, roleForTrust(TRUST_START)),
       // C3b: the minutes his role asked for, against what the roster data gives him, and which teammates at his position paid or were paid.
       tryoutBoost: tryoutBoost ? { role, baseRole, left: tryoutBoostLeft(reborn) - 1 } : null, // played one tier up after a passed tryout
+      askBoost: askBoost ? { role, baseRole, left: askBoostLeft(reborn) - 1 } : null, // ... or after the coach granted an ask
       minutes: minutesShift ? { target: minutesShift.asked, baseline: defaultTargetOf(playerCard), delta: minutesShift.delta, moved: minutesShift.moved, shortfall: minutesShift.shortfall, moves: minutesShift.moves.map(({ name, from, to }) => ({ name, from, to })) } : null,
       revealedNow,
       growth: growthOut.entries,

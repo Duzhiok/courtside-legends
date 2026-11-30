@@ -176,3 +176,28 @@ Both benches clear in a decided game (not only the leader's): garbage time opens
 ### 4.5 UI position (2026-11-29)
 Measured on a phone (390px, after two games): the page is 4228px, the awakening panel is 1178px and the fragment panel 1059px, and the report of the game just played sat at y=3726, five screens down (desktop 2348). The report now joins the play group of the arena layout, right under the game buttons (phone 1417, desktop 995), above the awakening panel; those panels stay visible below. CSS only, arena theme only (`scripts/qa/reborn-rotation.mjs` checks it). Two report lines fixed on the way: the score now reads his team first (an away win printed as "70-91 W"), and the English "Your line:" no longer carries a full-width colon.
 Seen but not changed: the closed rotation line has no visible sign that it opens, and the training card does not say what training is worth (about +2 trust a week, the main lever in 4.3).
+
+## 5. C5a: talk to the coach, ask for more minutes (2026-11-30)
+**What a player can do.** A "Talk to the coach" card sits under the game buttons and the report. *Hear what the coach thinks* is free: it says what the answer would be if he asked now. *Ask for more minutes* is the real request; it costs a cooldown of six games whatever the answer, and shows a disabled button plus the number of games left. Nothing here hands out trust, a role or a promise.
+
+**The coach answers from facts, with no dice** (`assessAsk`, all numbers are the ones he quotes back):
+| Facts | Answer |
+| --- | --- |
+| 3+ judged games (3+ min) in the last 5, mean Game Score at least his tier's expectation + 2 | **grant**: the next 2 games one tier up. The C4a mechanism: judged at his real tier, so a chance, not a promotion; it never stacks with a tryout's or a vacancy's |
+| 3+ judged games, mean within expectation +-2 | **tryout** this week, without the DNP streak (`ask.tryoutWeek`; still once a week) |
+| fewer than 3 judged games but trained 2+ of the last 4 weeks | **tryout** ("trains but has nothing to judge") |
+| 3+ judged games, mean more than 2 under his tier | **refuse** (`poor`; `rival` when the man ahead at his position is also 10+ OVR above him, said by name) |
+| nothing to judge, not trained, DNP tier | **refuse** `low-trust`; otherwise `no-evidence`. Both say what to do |
+| cooldown / a chance running / this week's tryout taken | **wait**: nothing spent. A starter gets **top** (that is C5b) |
+A stronger man ahead on paper never closes the tryout: the first browser run gave a hero 26 OVR behind Anthony Mason a refusal for a mixed run, and nearly every bench hero has such a man. The product table says the rival's *performance*; the rule uses his OVR only as an explanation on top of a clearly poor run.
+
+**State.** `reborn.player.ask = { atLog, year, week, verdict, reason, boostLeft, tryoutWeek, facts }`; the cooldown counts games in `seasonLog` (it carries over a new season, and a reload cannot reset it). The log gained additive fields: `stl blk tov fgm fga` and `trained` (set on the game that closes a trained week); an old log has none of them and the coach reads that as nothing to judge, not as zero.
+
+**Small UI that went with it.** The rotation line has a visible chevron (turns when open); the training card says what a finished week pays (`trainingTrust`, one source for the rule, the next-tier line and the card: +2, +4 when not playing), the condition (the week's 4 games) and the weekly limit. `arena.css?v=14`: the earlier position change had not bumped the cache version.
+
+**Measured placement.** Putting the coach card before the game buttons pushed the report from 1417 to 1725px on a phone, past the two-screen check; so it sits after the report (phone 1471, desktop 1024).
+
+**Verified.** 8 focused tests (`tests/rebornAsk.test.js`), 5 mutants caught; browser (`scripts/qa/reborn-ask.mjs`, desktop 1440 and phone 390, zh and en): default refusal, talk is free, answer survives re-render and reload, cooldown, granted chance counted down by a real game, arranged tryout taken for real. Paths 2 and 3 write a few games into the save as a stand-in for playing them. Related Reborn tests 409/409.
+
+**Not done / limits.** Parameters (6-game cooldown, 2 games, +-2 band, 2 trained weeks, 10 OVR) are a first version, not swept. The disabled ask button reads as dimmed gold, easy to take for "selected". C5b (start review) and C5c (trade audit) are next.
+

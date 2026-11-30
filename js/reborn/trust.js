@@ -24,6 +24,11 @@ export const ROLE_LABEL = {
   starter: { zh: "首发", en: "Starter" },
 };
 
+/** What a finished training week pays: the one number the trust rule, the next-tier line and the training card all quote. */
+export const TRAINING_TRUST = 2;
+export const TRAINING_TRUST_DNP = 4; // a hero the coach is not playing gets the catch-up bonus
+export const trainingTrust = (role) => (role === "dnp" ? TRAINING_TRUST_DNP : TRAINING_TRUST);
+
 export const clampTrust = (value) => Math.max(TRUST_MIN, Math.min(TRUST_MAX, Math.round(value)));
 
 /** Trust tier -> role. A vacancy (injury / trade opening) bumps one tier. */
@@ -95,7 +100,7 @@ export function updateTrust(
   const perfDelta = unplayed ? 0 : Math.max(-5, Math.min(7, Math.round((judged - expected) * 1.2)));
   // Practice pays by where the coach really has him (`standing`), not by a one-night vacancy lift: a DNP who is handed minutes tonight
   // still earns the catch-up bonus, or an opening would cost him trust.
-  const trainingDelta = trainingDone ? (standing === "dnp" ? 4 : 2) : 0;
+  const trainingDelta = trainingDone ? trainingTrust(standing) : 0;
   // A graded decision (agency.js: read before the action + what the sim did) replaces the old made/missed rule.
   const takeoverDelta = agency ? Math.round(agency.trustDelta) : takeover?.attempted ? (takeover.made ? 4 : -2) : 0;
   const delta = perfDelta + trainingDelta + takeoverDelta;
@@ -114,8 +119,8 @@ export function describeNextTier(trust, lang = "zh") {
   if (!next) return "";
   const label = ROLE_LABEL[next.role];
   return lang === "en"
-    ? `Next: ${label.en} at trust ${next.at} (${next.missing} to go). Finish the week's training (+${trust < 15 ? 4 : 2} a week); good minutes move it faster.`
-    : `下一档「${label.zh}」：信任 ${next.at}（还差 ${next.missing}）。每周完成训练 +${trust < 15 ? 4 : 2}，上场表现好涨得更快。`;
+    ? `Next: ${label.en} at trust ${next.at} (${next.missing} to go). Finish the week's training (+${trainingTrust(roleForTrust(trust))} a week); good minutes move it faster.`
+    : `下一档「${label.zh}」：信任 ${next.at}（还差 ${next.missing}）。每周完成训练 +${trainingTrust(roleForTrust(trust))}，上场表现好涨得更快。`;
 }
 
 /** Render a trust change as a card line. */

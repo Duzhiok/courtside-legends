@@ -3,7 +3,7 @@
 // him, and what passing and failing do. It never promises a spot.
 import { esc } from "../../core/html.js";
 import { ROLE_LABEL, roleForTrust } from "../../reborn/trust.js";
-import { STREAK_NEEDED, TRYOUT_BOOST_GAMES, TRYOUT_TRUST, GOALS_NEEDED, TRYOUT_GOALS, evaluateTryout, tryoutBlocker, tryoutBoostLeft, tryoutType, unplayedStreak } from "../../reborn/tryoutRules.js";
+import { STREAK_NEEDED, TRYOUT_BOOST_GAMES, TRYOUT_TRUST, GOALS_NEEDED, TRYOUT_GOALS, evaluateTryout, tryoutBlocker, tryoutBoostLeft, tryoutOffered, tryoutType, unplayedStreak } from "../../reborn/tryoutRules.js";
 
 const L = (zh, en, lang) => (lang === "en" ? en : zh);
 const TYPE_LABEL = { scorer: ["进攻型", "scoring"], playmaker: ["组织型", "playmaking"], defender: ["防守型", "defensive"], big: ["内线型", "big-man"] };
@@ -17,7 +17,8 @@ export function recoveryHtml({ reborn, year, week, card, report = null, lang = "
   if (!reborn || !card) return "";
   const streak = unplayedStreak(reborn.player.seasonLog);
   const boost = tryoutBoostLeft(reborn);
-  if (streak < STREAK_NEEDED && !boost && !report) return "";
+  const offered = tryoutOffered(reborn, year, week);
+  if (streak < STREAK_NEEDED && !boost && !report && !offered) return "";
   const trust = reborn.player.coachTrust;
   const role = ROLE_LABEL[roleForTrust(trust)];
   const type = report?.type || tryoutType(card);
@@ -31,6 +32,11 @@ export function recoveryHtml({ reborn, year, week, card, report = null, lang = "
     parts.push(`<p data-testid="recovery-coach">${esc(L(
       `教练评价：你已经连续 ${streak} 场上场不足 3 分钟，没法评价你。你现在的信任是 ${trust}，教练给你的位置是「${role.zh}」。${open ? "不是被放弃：下面的试训就是让他看你一眼的机会。" : "不是被放弃，只是还没有能评价你的比赛。"}`,
       `The coach's view: ${streak} games in a row under 3 minutes, so there is nothing to judge you on. Your trust is ${trust}, and the coach has you down as "${role.en}". ${open ? "You are not written off: the tryout below is how you get seen." : "You are not written off; there just has not been a game to judge you on."}`, lang))}</p>`);
+  }
+  if (offered && streak < STREAK_NEEDED && !report) {
+    parts.push(`<p data-testid="recovery-coach">${esc(L(
+      `教练的安排：你问过他，他要先在本周的试训里看你打。不用等到被冷落才有这个机会，这是给你的考核。`,
+      `The coach's arrangement: you asked, and he wants to see you in this week's tryout first. You do not have to be out of the rotation for it; it is your test.`, lang))}</p>`);
   }
   if (boost && !report?.passed) {
     parts.push(`<p data-testid="recovery-boost">${esc(L(

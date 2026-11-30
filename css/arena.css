@@ -607,8 +607,22 @@ body.has-tabbar .account-gate { bottom: calc(var(--tabbar-pad, 96px) + env(safe-
 #screen-reborn.arena .reborn-recovery .reborn-tryout-goals li.met { color: var(--gold); font-weight: 700; }
 #screen-reborn.arena .reborn-recovery small { color: var(--text-mid); }
 #screen-reborn.arena .reborn-recovery .btn { min-height: 44px; }
+/* C5a: talking to the coach: two real tap targets and his words. It sits after the report, not before the game buttons: an ask is rare (a
+   cooldown of six games), the report is read every game, and putting this block in front pushed the report back past two screens. */
+#screen-reborn.arena .reborn-ask h3 { color: var(--gold); letter-spacing: .03em; }
+#screen-reborn.arena .reborn-ask .reborn-ask-buttons { display: flex; flex-wrap: wrap; gap: 8px; margin: 6px 0; }
+#screen-reborn.arena .reborn-ask .btn { min-height: 44px; }
+#screen-reborn.arena .reborn-ask .btn[disabled] { opacity: .55; cursor: not-allowed; }
+#screen-reborn.arena .reborn-ask small { color: var(--text-mid); }
+#screen-reborn.arena .reborn-ask p { margin: 6px 0 0; }
 /* C3: the rotation panel is one line until opened. */
 #screen-reborn.arena .reborn-competition summary { cursor: pointer; font-weight: 700; color: var(--text-hi); min-height: 44px; display: flex; align-items: center; }
+/* A visible sign that it opens: a chevron that turns when it is open (the summary is the whole 44px tap target). */
+#screen-reborn.arena .reborn-competition summary { list-style: none; gap: 8px; }
+#screen-reborn.arena .reborn-competition summary::-webkit-details-marker { display: none; }
+#screen-reborn.arena .reborn-competition summary::before { content: "\25B8"; color: var(--gold); flex: none; font-size: 1.5em; line-height: 1; margin-top: -.12em; align-self: flex-start; transition: transform .15s; }
+#screen-reborn.arena .reborn-competition[open] summary::before { transform: rotate(90deg); }
+@media (prefers-reduced-motion: reduce) { #screen-reborn.arena .reborn-competition summary::before { transition: none; } }
 #screen-reborn.arena .reborn-competition .reborn-rivals { list-style: none; padding-left: 0; margin: 10px 0 6px; display: grid; gap: 4px; }
 #screen-reborn.arena .reborn-competition .reborn-rival-you b { color: var(--gold); }
 #screen-reborn.arena .reborn-competition small { color: var(--text-mid); }

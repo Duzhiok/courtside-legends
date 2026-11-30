@@ -14,12 +14,14 @@ import { mountScreen } from "../screenShell.js";
 import { esc } from "../../core/html.js";
 import { competitionHtml } from "./competitionView.js";
 import { recoveryHtml } from "./recoveryView.js";
+import { askHtml } from "./askView.js";
+import { applyAsk, askContext, assessAsk } from "../../reborn/ask.js";
 import { playTryout } from "../../reborn/tryout.js";
 import { tryoutBlocker } from "../../reborn/tryoutRules.js";
 import { confirmAction } from "../confirmModal.js";
 import { buildPlayerCard } from "../../reborn/identity.js";
 import { creationHtml, createRebornFromChoice, seedFromSearch } from "./creation.js";
-import { buildSeason, playGame } from "../../reborn/season.js";
+import { REBORN_GAMES_PER_WEEK, buildSeason, playGame } from "../../reborn/season.js";
 import {
   fastForward,
   nextFastForwardTarget,
@@ -27,7 +29,7 @@ import {
   describeFastForwardEvent,
 } from "../../reborn/fastForward.js";
 import { latestRevealHint, revealLine } from "../../reborn/reveal.js";
-import { ROLE_LABEL, roleForTrust, describeTrustChange, describeNextTier, TRUST_START } from "../../reborn/trust.js";
+import { ROLE_LABEL, TRAINING_TRUST, roleForTrust, trainingTrust, describeTrustChange, describeNextTier, TRUST_START } from "../../reborn/trust.js";
 import { describeVacancy } from "../../reborn/availability.js";
 import { describeDecided } from "../../reborn/decided.js";
 import { settleRebornPromises } from "../../reborn/promiseSettle.js";
@@ -107,6 +109,14 @@ const L = (zh, en, lang) => ((typeof lang === "function" ? lang() : lang) === "e
 
 /** The identity card: who you are, your trust, your role. */
 /** The score as the player reads it: his team first (the sim keeps home and away, and an away win used to print as "70–91 W"). */
+/** What the training pays, the condition and the weekly limit; only the rule's own numbers (nothing about how the games will go). */
+const trainingPayLine = (reborn, lang) => {
+  const pay = trainingTrust(roleForTrust(reborn.player.coachTrust));
+  return L(
+    `完成本周训练（打满这一周的 ${REBORN_GAMES_PER_WEEK} 场）：信任 +${pay}，每周最多一次${pay > TRAINING_TRUST ? "（目前没有上场机会，所以是双倍补偿）" : ""}。`,
+    `Finish the week (play its ${REBORN_GAMES_PER_WEEK} games): trust +${pay}, once a week${pay > TRAINING_TRUST ? " (the catch-up bonus: you are not playing yet)" : ""}.`, lang);
+};
+
 const ownScore = (report) => (report.home ? `${report.score.home}–${report.score.away}` : `${report.score.away}–${report.score.home}`);
 
 function autonomyLine(reborn, lang) {
@@ -237,6 +247,7 @@ export function createRebornView({ getLang, readRootSave, writeRootSave, show, g
   let reborn = null;
   let season = null;
   let lastReport = null;
+  let lastCoach = null; // this session's answer from the coach { kind, result, facts }, until the next game
   let lastTryout = null; // this session's tryout report, shown in the recovery card for its week
   let contractOutcome = null;
   let busy = false;
@@ -403,13 +414,14 @@ export function createRebornView({ getLang, readRootSave, writeRootSave, show, g
       `<p>${L("赛季", "Season", lang)} ${season.year} · ${L("第", "Game ", lang)}${Math.min(season.index + 1, season.games.length)}/${season.games.length} ${L("场", "", lang)} · ${summary.wins}${L("胜", "W", lang)}${summary.games - summary.wins}${L("负", "L", lang)}</p>`,
       rebornOpportunityHtml({ report: lastReport, lang: lang() }),
       canTrain
-        ? `<section class="reborn-training"><h3>${L(`第 ${week} 周训练`, `Week ${week} training`, lang)}</h3><p>${L("每周选一个训练方向。", "Pick one training focus per week.", lang)}</p><div class="reborn-training-options">${TRAINING_FOCI.map((f) => {
+        ? `<section class="reborn-training"><h3>${L(`第 ${week} 周训练`, `Week ${week} training`, lang)}</h3><p>${L("每周选一个训练方向。", "Pick one training focus per week.", lang)}</p><p><small>${trainingPayLine(reborn, lang)}</small></p><div class="reborn-training-options">${TRAINING_FOCI.map((f) => {
           const label = TRAINING_FOCUS_LABEL[f][lang() === "en" ? "en" : "zh"];
           return `<button type="button" class="btn" data-train="${f}">${label}</button>`;
         }).join("")}</div></section>`
         : "",
       !done ? recoveryHtml({ reborn, year: season.year, week, card, report: lastTryout?.week === week && lastTryout?.year === season.year ? lastTryout : null, lang: lang() }) : "",
       !done ? competitionHtml({ reborn, rows, year: season.year, card, season, lang: lang() }) : "",
+      !done ? askHtml({ reborn, facts: askContext(reborn, { rows, year: season.year, week, card }), last: lastCoach, lang: lang() }) : "",
       training && !done
         ? `<p>${L("本周训练：", "This week's training: ", lang)}${TRAINING_FOCUS_LABEL[training.focus][lang() === "en" ? "en" : "zh"]}</p>`
         : "",
@@ -448,6 +460,7 @@ export function createRebornView({ getLang, readRootSave, writeRootSave, show, g
     busy = true;
     ffState = null;
     lastAwakened = [];
+    lastCoach = null;
     lastLeveled = [];
     lastPromises = [];
     render();
@@ -491,6 +504,7 @@ export function createRebornView({ getLang, readRootSave, writeRootSave, show, g
     if (busy || !reborn.playoffs) return;
     busy = true;
     lastAwakened = [];
+    lastCoach = null;
     lastLeveled = [];
     lastPromises = [];
     ffState = null;
@@ -520,6 +534,7 @@ export function createRebornView({ getLang, readRootSave, writeRootSave, show, g
     busy = true;
     ffRunning = true;
     lastAwakened = [];
+    lastCoach = null;
     lastLeveled = [];
     lastPromises = [];
     const trustBefore = reborn.player.coachTrust;
@@ -631,6 +646,20 @@ export function createRebornView({ getLang, readRootSave, writeRootSave, show, g
         || specializeClick(event, reborn, currentWeek(), playerCardFor(reborn, season.year))
         || studyClick(event, reborn, currentWeek(), playerCardFor(reborn, season.year));
       if (bought) { reborn = bought; persist(); render(); return; }
+      const askBtn = event.target.closest("[data-ask]");
+      if (askBtn && !busy && !askBtn.disabled) {
+        const week = currentWeek();
+        const facts = askContext(reborn, { rows, year: season.year, week, card: playerCardFor(reborn, season.year) });
+        if (askBtn.dataset.ask === "talk") {
+          lastCoach = { kind: "talk", result: assessAsk(facts), facts };
+        } else {
+          const out = applyAsk(reborn, { year: season.year, week, facts });
+          if (out.reborn !== reborn) { reborn = out.reborn; persist(); }
+          lastCoach = { kind: "ask", result: out.result, facts };
+        }
+        render();
+        return;
+      }
       if (event.target.closest("[data-tryout]")) {
         if (busy || tryoutBlocker(reborn, { year: season.year, week: currentWeek() })) return;
         busy = true;

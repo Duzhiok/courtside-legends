@@ -20,9 +20,15 @@ export function unplayedStreak(log) {
   return n;
 }
 
+/** The coach arranged this week's tryout when he was asked (C5a): it needs no DNP streak. */
+export const tryoutOffered = (reborn, year, week) => {
+  const w = reborn?.player?.ask?.tryoutWeek;
+  return !!w && w.year === year && w.week === week;
+};
+
 /** Why a tryout cannot be taken now (null when it can): there is nothing to recover from, or this week's is used. */
 export function tryoutBlocker(reborn, { year, week }) {
-  if (unplayedStreak(reborn?.player?.seasonLog) < STREAK_NEEDED) return "no-streak";
+  if (unplayedStreak(reborn?.player?.seasonLog) < STREAK_NEEDED && !tryoutOffered(reborn, year, week)) return "no-streak";
   const last = reborn?.player?.tryout;
   if (last && last.year === year && last.week === week) return "used";
   return null;
