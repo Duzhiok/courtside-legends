@@ -487,6 +487,7 @@ export function createRebornView({ getLang, readRootSave, writeRootSave, show, g
         onTakeover: createTakeoverHook({ root: readRootSave(), getLang: lang, getMode: readParticipation, onMode: writeParticipation }),
         participation: { getMode: readParticipation },
         surge: surgeOption(),
+        activeSkills: experimentOn("askills"),
         trainingDone: reborn.player.training?.week === week,
       });
       if (!out) return;
@@ -533,6 +534,7 @@ export function createRebornView({ getLang, readRootSave, writeRootSave, show, g
         onTakeover: createTakeoverHook({ root: readRootSave(), getLang: lang, getMode: readParticipation, onMode: writeParticipation }),
         participation: { getMode: readParticipation },
         surge: surgeOption(),
+        activeSkills: experimentOn("askills"),
         trainingDone: reborn.player.training?.week === week,
       });
       if (!out) return;
@@ -563,6 +565,7 @@ export function createRebornView({ getLang, readRootSave, writeRootSave, show, g
         onTakeover: createTakeoverHook({ root: readRootSave(), getLang: lang, getMode: readParticipation, onMode: writeParticipation }),
         participation: { getMode: readParticipation },
         surge: surgeOption(),
+        activeSkills: experimentOn("askills"),
         // The second arg is the reborn state after that game: record the
         // awakening evidence live, so a skill fired mid-run is on the card
         // from the next simmed game on.

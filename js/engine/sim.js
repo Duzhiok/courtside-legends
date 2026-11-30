@@ -203,6 +203,11 @@ export class GameSim {
     this.requestedBallHandlerId = null;
     /** Skills M1b: `{ playerId, id, fired }` fires one of the player's signature moves in ONE possession (default null = nothing changes). */
     this.requestedSignature = null;
+    // AS3: a defensive move the player asked for, { playerId, id, stealBoost?, blockBoost? } (the numbers come from the caller, like sim.surge). Consumed by the one
+    // possession it was set for; `defenseUsed` is set ONLY when the engine really applied it (he was the defender, and for a block the shot was in the paint),
+    // so the caller charges the price for a move that happened and not for one that was never his to make. Transient: never saved.
+    this.requestedDefense = null;
+    this.defenseUsed = null;
     /** Skills M1b: how many of the shared per-game signature uses are spent. Saved with the game: pauses, subs, OT and a reload cannot refund it. */
     this.activeSignatureUses = 0;
     // Star Surge (Reborn, experimental): { playerId, left, makeBoost, fatigue } while a star has taken the game over, else null. See the possession
@@ -1055,7 +1060,7 @@ export class GameSim {
     for (const p of off.onCourt) {
       if ((p.tempTacticFocus || 0) > 0) p.tempTacticFocus -= 1;
     }
-    let defender = pickDefender(def, baller, plan);
+    let defender = this._defenderFor(def, baller, plan);
     if (!baller || !defender) {
       this._burnIdle(8);
       this.possession = flip(this.possession);
@@ -1141,6 +1146,8 @@ export class GameSim {
     // Steal / turnover package — high D press forces more turnovers; high hunt by weak handlers also TOVs
     const defOrder = defender.orders?.defFocus;
     const sigStl = trySignatureSteal(defender);
+    const pressing = this.requestedDefense?.id === "press" && this.requestedDefense.playerId === defender.id && this.requestedDefense.stealBoost ? this.requestedDefense : null;
+    if (pressing) this.defenseUsed = { id: pressing.id, playerId: defender.id };
     if (sigStl)
       this.emit("coach", `${defender.name} 「${sigStl.name}」！`, {
         skill: { id: sigStl.id, playerId: defender.id, isOffense: false },
@@ -1159,7 +1166,8 @@ export class GameSim {
       (defOrder === "deny" || defOrder === "onball" || defOrder === "smart" ? 0.018 : 0) +
       (defOrder === "allout" || isAllOutDefense(defender) ? 0.028 : 0) +
       skillStealBonus(defender, def.onCourt) +
-      (sigStl?.stealBoost || 0);
+      (sigStl?.stealBoost || 0) +
+      (pressing?.stealBoost || 0);
     if (rnd() < stlChance) {
       baller.stats.tov += 1;
       defender.stats.stl += 1;
@@ -1285,7 +1293,7 @@ export class GameSim {
           { pass: { passerId: passer.id, receiverId: kicked2.id, kind: "repass" } }
         );
         baller = kicked2;
-        defender = pickDefender(def, baller, plan);
+        defender = this._defenderFor(def, baller, plan);
         if (!defender) {
           this.possession = flip(this.possession);
           return;
@@ -1355,19 +1363,24 @@ export class GameSim {
     }
 
     // Block attempt — size/position matter (PG almost never rejects Howard at the rim)
-    const sigBlk = trySignatureBlock(defender, shot);
+    // AS3: a rim request makes him the man who meets a paint shot (a help-side rotation), whoever was guarding the ball. Fatigue still lands on the man who was.
+    const rimAsk = this.requestedDefense?.id === "rim" && this.requestedDefense.blockBoost && shot.zone === "paint" ? this.requestedDefense : null;
+    const blocker = (rimAsk && def.onCourt.find((p) => p.id === rimAsk.playerId)) || defender;
+    const rimming = rimAsk && blocker.id === rimAsk.playerId ? rimAsk : null;
+    if (rimming) this.defenseUsed = { id: rimming.id, playerId: blocker.id };
+    const sigBlk = trySignatureBlock(blocker, shot);
     if (sigBlk) {
-      this.emit("coach", this.S(`${defender.name} 「${sigBlk.name}」！`, `${defender.name} — "${this.nL(sigBlk.name)}"!`), {
-        skill: { id: sigBlk.id, playerId: defender.id, isOffense: false },
+      this.emit("coach", this.S(`${blocker.name} 「${sigBlk.name}」！`, `${blocker.name} — "${this.nL(sigBlk.name)}"!`), {
+        skill: { id: sigBlk.id, playerId: blocker.id, isOffense: false },
       });
     }
     // 上帝附体必进：不会被盖；单脚抛射 / 答案等出手更难被盖
     const blkChance = sigOff?.guaranteed
       ? 0
-      : calcBlockChance(baller, defender, shot, open, {
+      : calcBlockChance(baller, blocker, shot, open, {
           defPress,
-          skillBonus: skillBlockBonus(defender, shot, def.onCourt),
-          sigBoost: sigBlk?.blockBoost || 0,
+          skillBonus: skillBlockBonus(blocker, shot, def.onCourt),
+          sigBoost: (sigBlk?.blockBoost || 0) + (rimming?.blockBoost || 0),
           packPaint: def.tactic?.packPaint,
           coverageMult: blockMult(coverageOf(def.tactic), coverageCtx(sideCtx), shot.zone),
         }) * skillBlockResist(baller);
@@ -1375,18 +1388,18 @@ export class GameSim {
       baller.stats.fga += 1;
       if (shot.pts === 3) baller.stats.tpa += 1;
       tallyShot(baller, shot.zone, { made: false, selfCreated: !sideCtx.kickedOut });
-      defender.stats.blk += 1;
-      gradeBlock(defender);
+      blocker.stats.blk += 1;
+      gradeBlock(blocker);
       gradeMiss(baller, { pts: shot.pts, open });
       this.emit(
         "miss",
         sigBlk
-          ? this.S(`${defender.name} 「${sigBlk.name}」盖帽 ${baller.name}！`, `${defender.name} "${this.nL(sigBlk.name)}" BLOCKS ${baller.name}!`)
-          : this.S(`${defender.name} 盖帽 ${baller.name}！`, `${defender.name} blocks ${baller.name}!`),
+          ? this.S(`${blocker.name} 「${sigBlk.name}」盖帽 ${baller.name}！`, `${blocker.name} "${this.nL(sigBlk.name)}" BLOCKS ${baller.name}!`)
+          : this.S(`${blocker.name} 盖帽 ${baller.name}！`, `${blocker.name} blocks ${baller.name}!`),
         // Display-only: lets the feed show the blocker's avatar and side. No effect on the sim.
-        { actorId: defender.id, block: { blockedName: baller.name, side: def.side } }
+        { actorId: blocker.id, block: { blockedName: baller.name, side: def.side } }
       );
-      sparkTeamFromHighlight(def, "block", defender, (t, msg) => this.emit(t, msg), this.lang);
+      sparkTeamFromHighlight(def, "block", blocker, (t, msg) => this.emit(t, msg), this.lang);
       // 被帽方略受挫
       off.morale = clamp((off.morale || 50) - 1.5, 0, 100);
       if (baller) baller.mood = clamp((baller.mood ?? 50) - 3, 15, 95);
@@ -2419,6 +2432,13 @@ export class GameSim {
    * Clock that runs off without a played possession (skipped / failed possession). It used to come off the clock only, so
    * those seconds never reached elapsedSec or anyone's minutes and team minutes summed to less than 5 x the game length.
    */
+  /** Who guards this ball handler. A "press" request (AS3) names the man: he picks the ball handler up. Otherwise the usual weighted pick, with the same dice as before. */
+  _defenderFor(def, baller, plan) {
+    const ask = this.requestedDefense;
+    const asked = ask?.id === "press" ? def.onCourt.find((p) => p.id === ask.playerId) : null;
+    return asked || pickDefender(def, baller, plan);
+  }
+
   _burnIdle(sec) {
     const used = Math.min(sec, Math.max(0, this.clock));
     this.clock = Math.max(0, this.clock - sec);

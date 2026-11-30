@@ -13,6 +13,7 @@
  * Starting numbers, not calibrated - tests pin directions, never magnitudes.
  */
 import { coachTolerance } from "./agency.js";
+import { APPLIES, fatigueAfter, moveValue, requestFor } from "./activeSkills.js";
 
 export const DEFENSE_OPTIONS = Object.freeze(["gamble", "stay"]);
 /** The only engine focus used: the all-out defender (the "stay" choice changes nothing, the team's own defense runs). */
@@ -60,11 +61,18 @@ export function defenseValues(facts) {
   return { gamble: round3(skill + trouble + tired + state), stay: 0 };
 }
 
-/** The decision, in the shape agency.js grades and the dialog renders (side: "defense"). */
-export function buildDefenseContext(sim, playerId, { coach = null, iq = 50, decisionId, trust = 0, autonomy = 0, importance = 0 } = {}) {
+/** How much any option on the table differs from staying home (points per possession): what decides whether the question is worth asking. */
+export const defenseStakes = (values) => Math.max(0, ...Object.entries(values || {}).filter(([id]) => id !== "stay").map(([, v]) => Math.abs(v)));
+
+/**
+ * The decision, in the shape agency.js grades and the dialog renders (side: "defense").
+ * `moves` (activeSkills.defenseMovesOf, off-cooldown ones only) adds the ordinary skills he owns as options in front of the gamble.
+ */
+export function buildDefenseContext(sim, playerId, { coach = null, iq = 50, decisionId, trust = 0, autonomy = 0, importance = 0, moves = [] } = {}) {
   const facts = defenseFacts(sim, playerId);
-  const values = defenseValues(facts);
-  if (!values) return null;
+  const base = defenseValues(facts);
+  if (!base) return null;
+  const values = { ...Object.fromEntries(moves.map((m) => [m.move, moveValue(m.move, facts, { boost: m.boost, applies: APPLIES[m.move] })])), ...base };
   return {
     side: "defense",
     decisionId,
@@ -74,7 +82,8 @@ export function buildDefenseContext(sim, playerId, { coach = null, iq = 50, deci
     coachInstruction: null, // a coach does not stop play to call a steal
     observation: null,
     audible: null,
-    options: [...DEFENSE_OPTIONS],
+    options: [...moves.map((m) => m.move), ...DEFENSE_OPTIONS],
+    moves: moves.map((m) => ({ move: m.move, skill: m.skill, boost: m.boost })),
     values,
     baseline: 0, // graded against "stay", not against the median of a two-option list
     facts,
@@ -89,16 +98,25 @@ const teamTurnovers = (team) => (team.roster || []).reduce((t, p) => t + (p.stat
  * Returns what the sim recorded.
  */
 export function playGamblePossession(sim, { playerId }) {
+  const me = sideOf(sim).you.roster.find((p) => p.id === playerId);
+  const saved = me?.orders ? { ...me.orders } : null;
+  return runPossession(sim, playerId, () => {
+    sim.setPlayerOrders(playerId, { defFocus: GAMBLE_FOCUS });
+    sim.step();
+    sim.setPlayerOrders(playerId, saved || { defFocus: "auto" });
+  });
+}
+
+/** Play ONE opposing possession and read back what the sim recorded about him and his team's defense. */
+function runPossession(sim, playerId, play) {
   const { you, opp } = sideOf(sim);
   const me = you.roster.find((p) => p.id === playerId);
-  const saved = me?.orders ? { ...me.orders } : null;
   const stat = (k) => me?.stats?.[k] || 0;
-  const before = { stl: stat("stl"), pf: stat("pf"), forced: teamTurnovers(opp), points: sim.youSide === "home" ? sim.score.away : sim.score.home };
-  sim.setPlayerOrders(playerId, { defFocus: GAMBLE_FOCUS });
-  sim.step();
-  sim.setPlayerOrders(playerId, saved || { defFocus: "auto" });
+  const before = { stl: stat("stl"), blk: stat("blk"), pf: stat("pf"), forced: teamTurnovers(opp), points: sim.youSide === "home" ? sim.score.away : sim.score.home };
+  play();
   return {
     steal: stat("stl") > before.stl,
+    blocked: stat("blk") > before.blk,
     foul: stat("pf") > before.pf,
     fouls: stat("pf"),
     forcedTurnover: teamTurnovers(opp) > before.forced,
@@ -106,8 +124,31 @@ export function playGamblePossession(sim, { playerId }) {
   };
 }
 
+/**
+ * AS3: ask for an ordinary defensive skill for ONE opposing possession (`sim.requestedDefense`, consumed by that possession). The engine says whether it was really
+ * his to use (`defenseUsed`); only then are the fatigue and the cooldown charged. `move` is one of activeSkills.defenseMovesOf().
+ */
+export function playMovePossession(sim, { playerId, move, cooldowns }) {
+  const me = sideOf(sim).you.roster.find((p) => p.id === playerId);
+  let used = false;
+  const run = runPossession(sim, playerId, () => {
+    sim.requestedDefense = requestFor(playerId, move);
+    sim.defenseUsed = null;
+    sim.step();
+    used = !!sim.defenseUsed;
+    sim.requestedDefense = null;
+    sim.defenseUsed = null;
+  });
+  if (used && me) {
+    me.fatigue = fatigueAfter(me.fatigue, move.move);
+    cooldowns?.start(move.move);
+  }
+  return { ...run, move: move.move, skill: move.skill, used };
+}
+
 /** Execution in [-1, 1] from the evidence: a steal is the point of the gamble, a foul is its price (a late foul more so). */
 export function defenseExecution(run) {
+  if (run.blocked) return run.foul ? 0.4 : 1;
   if (run.steal) return run.foul ? 0.4 : 1;
   if (run.foul) return run.fouls >= 5 ? -1 : -0.6;
   return run.forcedTurnover ? 0.4 : 0;

@@ -95,3 +95,5 @@
 .reborn-surge .reborn-takeover-label { white-space: nowrap; }
 .reborn-surge .reborn-takeover-desc { font-size: .875rem; color: inherit; opacity: .88; }
 .reborn-surge .reborn-takeover-situation, .reborn-surge .reborn-takeover-hint { color: inherit; opacity: .85; } /* the shell's grey measured 4.21:1 on the card */
+/* The defensive panel (PA3 + AS3): the shell's grey measured 4.21:1 (situation, hint) and 4.31:1 (the small option titles) on the card; the card's own ink at a touch less is enough. */
+.reborn-agency-defense .reborn-takeover-situation, .reborn-agency-defense .reborn-takeover-hint, .reborn-agency-defense .reborn-takeover-desc { color: inherit; opacity: .85; }

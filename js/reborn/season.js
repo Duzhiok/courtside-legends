@@ -39,7 +39,8 @@ import { equippedOf, loadoutOf } from "./loadout.js";
 import { levelOf, levelsMap } from "./proficiency.js";
 import { activeStudy } from "./study.js";
 import { askTier, createDecisionGate, importanceOf, opportunityOf } from "./participation.js";
-import { DEFENSE_COOLDOWN, MIN_DEFENSE_STAKES, buildDefenseContext, defenseExecution, playGamblePossession } from "./defense.js";
+import { DEFENSE_COOLDOWN, MIN_DEFENSE_STAKES, buildDefenseContext, defenseExecution, defenseStakes, playGamblePossession, playMovePossession } from "./defense.js";
+import { createCooldowns, defenseMovesOf } from "./activeSkills.js";
 import { REL_START, acceptanceChance, playScreenPossession, playSpotPossession, recordTeammateEvidence, requestOpportunity, respondToRequest, roleInfluence, settleFeed, settleScreen, settleSpot, teamplayOf } from "./teamplay.js";
 import { rosterCode } from "./franchises.js";
 import { applyGameGrowth } from "./training.js";
@@ -116,7 +117,7 @@ export function takeoverEligible(sim, playerId, window = DEFAULT_TAKEOVER_WINDOW
 }
 
 /** Which kind of possession each non-shot agency choice plays (anything else is "keep reading"). */
-const CHOICE_KIND = { follow: "plan", setup: "audible", screen: "screen", screenAlt: "screen", spot: "spot", feed: "feed", signature: "signature", gamble: "defense", stay: "defense" };
+const CHOICE_KIND = { follow: "plan", setup: "audible", screen: "screen", screenAlt: "screen", spot: "spot", feed: "feed", signature: "signature", gamble: "defense", stay: "defense", press: "defense", rim: "defense" };
 /** Every choice a decision can be answered with besides the two personal moves. The UI's answer check reads THIS list (one source). */
 export const CHOICE_IDS = Object.freeze(["pass", ...Object.keys(CHOICE_KIND)]);
 const PLAYED_KINDS = ["plan", "audible", "pass", "screen", "spot", "feed", "signature", "defense"];
@@ -271,10 +272,15 @@ function playFeedChoice(sim, t) {
  * S3a: the defensive gamble. "Stay home" runs nothing (the possession plays on the team's own defense at the next step);
  * "gamble" runs ONE opposing possession with his focus all-out, then restores it. The evidence is his own steal / foul.
  */
-function playDefenseChoice(sim, t, playerId) {
+function playDefenseChoice(sim, t, playerId, cooldowns = null) {
   if (t.choiceId === "gamble") {
     t.run = playGamblePossession(sim, { playerId });
     t.execution = defenseExecution(t.run);
+  } else if (t.choiceId === "press" || t.choiceId === "rim") {
+    // AS3: an ordinary skill he owns. Fatigue and cooldown are charged inside only if the engine says the move was really his to make.
+    const move = t.context.moves.find((m) => m.move === t.choiceId);
+    t.run = playMovePossession(sim, { playerId, move, cooldowns });
+    t.execution = t.run.used ? defenseExecution(t.run) : 0;
   }
   return 0;
 }
@@ -282,7 +288,7 @@ function playDefenseChoice(sim, t, playerId) {
 /** Play the possession a non-shot agency choice covers and record its points on the choice (the evidence it is graded on). */
 function playChoice(sim, t, playerId, agency) {
   if (!PLAYED_KINDS.includes(t?.kind)) return;
-  t.points = t.kind === "screen" ? playScreenChoice(sim, t, playerId, agency) : t.kind === "spot" ? playSpotChoice(sim, t, playerId, agency) : t.kind === "defense" ? playDefenseChoice(sim, t, playerId) : t.kind === "feed" ? playFeedChoice(sim, t) : t.kind === "signature" ? playSignatureChoice(sim, t, playerId) : playChoicePossession(sim, t);
+  t.points = t.kind === "screen" ? playScreenChoice(sim, t, playerId, agency) : t.kind === "spot" ? playSpotChoice(sim, t, playerId, agency) : t.kind === "defense" ? playDefenseChoice(sim, t, playerId, agency?.cooldowns) : t.kind === "feed" ? playFeedChoice(sim, t) : t.kind === "signature" ? playSignatureChoice(sim, t, playerId) : playChoicePossession(sim, t);
 }
 
 /**
@@ -293,7 +299,7 @@ function playChoice(sim, t, playerId, agency) {
  * on its own seeded stream, never the sim's, so the sim's dice are identical
  * with the egg on or off.
  */
-export async function driveGame(sim, playerId, { onTakeover = null, window = DEFAULT_TAKEOVER_WINDOW, egg = null, agency = null, participation = null, surge = null } = {}) {
+export async function driveGame(sim, playerId, { onTakeover = null, window = DEFAULT_TAKEOVER_WINDOW, egg = null, agency = null, participation = null, surge = null, activeSkills = null } = {}) {
   sim._quiet = true;
   sim.running = true;
   sim.paused = false;
@@ -309,6 +315,8 @@ export async function driveGame(sim, playerId, { onTakeover = null, window = DEF
   const youSide = () => (sim.youSide === "home" ? sim.home : sim.away);
   let eggIncident = null;
   let defenseCooldown = 0; // opposing possessions left before the defense may be asked again
+  const cooldowns = createCooldowns(); // AS3: the ordinary skills' own cooldowns, in his opponent's possessions
+  const ownedMoves = activeSkills ? defenseMovesOf(activeSkills.skills) : [];
   const watcher = egg ? createEggWatcher({ sim, rivalBrefs: egg.rivalBrefs, rng: egg.rng }) : null;
   const autoSignatures = []; // moves the autopilot fired when he was not asked
   const decided = createDecidedTracker(sim, playerId); // the part of his line that came once the game was decided
@@ -369,15 +377,17 @@ export async function driveGame(sim, playerId, { onTakeover = null, window = DEF
       const onCourt = youSide().onCourt?.some((p) => p.id === playerId);
       const importance = importanceOf(sim);
       if (defenseCooldown > 0 && onCourt) defenseCooldown -= 1;
-      const built = onCourt && defenseCooldown === 0 && (auto || gate.mode() !== "auto") ? buildDefenseContext(sim, playerId, { ...agency, decisionId: `${agency.decisionId}|d${extras.length + 1}`, importance }) : null;
+      if (onCourt) cooldowns.tick(); // one of their possessions with him on the floor: the ordinary skills cool down
+      const moves = ownedMoves.filter((m) => cooldowns.ready(m.move));
+      const built = onCourt && defenseCooldown === 0 && (auto || gate.mode() !== "auto") ? buildDefenseContext(sim, playerId, { ...agency, decisionId: `${agency.decisionId}|d${extras.length + 1}`, importance, moves }) : null;
       const context = built ? { ...built, tier: askTier({ importance }) } : null; // a style choice is never a clutch moment: L2 when the game is close and late, else a bubble
-      if (context && Math.abs(context.values.gamble) >= MIN_DEFENSE_STAKES && pace.ask({ onCourt, importance, opportunity: Math.abs(context.values.gamble) })) {
+      if (context && defenseStakes(context.values) >= MIN_DEFENSE_STAKES && pace.ask({ onCourt, importance, opportunity: defenseStakes(context.values) })) {
         defenseCooldown = DEFENSE_COOLDOWN;
         const asked = await attemptTakeover(sim, playerId, hook, window, context, true);
         if (asked) {
           if (auto) asked.auto = true;
           if (isDecided(sim)) asked.decided = true;
-          playChoice(sim, asked, playerId, agency);
+          playChoice(sim, asked, playerId, { ...agency, cooldowns });
           extras.push(asked);
         }
       } else if (onCourt) pace.skipped();
@@ -406,7 +416,7 @@ export async function playGame(
   reborn,
   season,
   players,
-  { rng = null, onTakeover = null, trainingDone = false, game: gameOverride = null, participation = null, garbageTime = true, positional = true, surge = null } = {},
+  { rng = null, onTakeover = null, trainingDone = false, game: gameOverride = null, participation = null, garbageTime = true, positional = true, surge = null, activeSkills = false } = {},
 ) {
   // gameOverride: a playoff game (playoffs.js decides who plays whom next, so it is not in the season's list). It may carry `po`:
   // { round, series, n, titleGame } and is logged as a playoff game; `titleGame` = this game wins the championship if the player wins it.
@@ -529,7 +539,7 @@ export async function playGame(
     mateStrength: Object.fromEntries(Object.entries(teamplayOf(reborn).mates).map(([id, m]) => [id, m.strength])),
     signatureMoves, // Skills M1b: the offensive signature moves he owns (plain ids)
   };
-  const { takeover, extras, egg: eggIncident, autoSignatures, decided, surge: surgeResult } = await driveGame(sim, playerCard.id, { onTakeover, window: takeoverWindowFor(rivalryLedger(reborn), oppCards), egg: eggCtx, agency: agencyCtx, participation, surge });
+  const { takeover, extras, egg: eggIncident, autoSignatures, decided, surge: surgeResult } = await driveGame(sim, playerCard.id, { onTakeover, window: takeoverWindowFor(rivalryLedger(reborn), oppCards), egg: eggCtx, agency: agencyCtx, participation, surge, activeSkills: activeSkills ? { skills: playerCard.skills || [] } : null });
 
   const youSide = sim.youSide === "home" ? sim.home : sim.away;
   const stats = youSide.roster.find((p) => p.id === playerCard.id)?.stats || {};
@@ -620,8 +630,8 @@ export async function playGame(
       : settleScreen({ decisionId: t.context.decisionId, offer: t.teammate.offer, points: t.points || 0, turnover: !!t.turnover, critical: !t.context.routine, proposed: t.teammate.proposed })));
   const mates = recordTeammateEvidence(reborn, gameId, mateEvidence);
   next.teamplay = mates.teamplay;
-  const gambles = [takeover, ...extras].filter((t) => t?.kind === "defense" && t.choiceId === "gamble" && t.run);
-  const defense = gambles.length ? gambles.map((t) => ({ steal: t.run.steal, foul: t.run.foul, fouls: t.run.fouls, forcedTurnover: t.run.forcedTurnover })) : null;
+  const gambles = [takeover, ...extras].filter((t) => t?.kind === "defense" && t.choiceId !== "stay" && t.run);
+  const defense = gambles.length ? gambles.map((t) => ({ move: t.choiceId, skill: t.run.skill, used: t.run.used, steal: t.run.steal, blocked: !!t.run.blocked, foul: t.run.foul, fouls: t.run.fouls, forcedTurnover: t.run.forcedTurnover })) : null;
   // Skills M1b: every move fired this game (his own choices and the autopilot's), for the post-game line. A refused attempt is
   // listed as such and spent nothing.
   const signatureRuns = [...[takeover, ...extras].filter((t) => t?.kind === "signature" && t.run).map((t) => ({ ...t.run, auto: false })), ...autoSignatures];

@@ -170,6 +170,23 @@ export const AWAKENING_RULES = [
     qualifies: (ev) => ev.clutchMade === true,
     keyGame: (ev) => ev.clutchGameWinner === true,
   },
+  {
+    // AS3: the steal-side skill, so a defender who earns it has something to ask for (activeSkills.js: "press the ball"). Rim protectors already had theirs.
+    id: "thief",
+    skillId: "thief",
+    name: "盗球鬼才",
+    nameEn: "Thief",
+    window: "last5",
+    unlocks: "解锁持球压迫：可以主动盯上持球人，抢断概率大增",
+    unlocksEn: "Unlocks pressing the ball: ask to pick up the ball handler, with a much better chance to take it",
+    evidenceLabel: "单场抢断按 36 分钟 ≥ 2.0（出场 ≥ 8 分钟），最近 5 场中 3 场达标 + 一场 3+ 抢断",
+    evidenceLabelEn: "≥ 2.0 steals per 36 min (≥ 8 min played), 3 of the last 5 games + one 3-steal game",
+    abilityMet: (card) => (card?.steal ?? 0) >= 62 && canRetainSkill(card, "thief"),
+    abilityLabel: (card) => `抢断 ${card?.steal ?? "?"} / 62`,
+    abilityLabelEn: (card) => `Steal ${card?.steal ?? "?"} / 62`,
+    qualifies: (ev) => per36(ev.stl, ev.min) >= 2.0,
+    keyGame: (ev) => ev.stl >= 3,
+  },
   ...zoneRules(),
 ];
 
@@ -228,6 +245,7 @@ export function evidenceFromReport(report) {
     season: report?.year ?? null,
     min: line.min || 0,
     blk: line.blk || 0,
+    stl: line.stl || 0,
     reb: line.reb || 0,
     ast: line.ast || 0,
     tov: line.tov || 0,
