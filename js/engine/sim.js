@@ -2902,9 +2902,26 @@ export function suggestDefenseScheme(oppOnCourt, deficit) {
  * was fitted to attempts that included about 7 phantom ones per team-game.
  */
 const SHOTS_PER_GAME_AT_PACE_1 = 76.5;
+
+/**
+ * The factor above is only meaningful for ONE real team: its players' shots add up to that team's shots and their minutes to ~240. A roster built out of
+ * player-seasons from different clubs and eras (the My Team league's all-era franchise clubs, a collector's all-star five) adds up every star's own
+ * shot volume instead: ~310 minutes of shooting, so 30 of 31 league clubs sat on the 1.25 cap and played ~123 possessions where real teams play ~92
+ * (scripts/measure/superteam-scoring.mjs). Such a roster has no real pace of its own: it plays at the neutral 1. A roster counts as a mashup when no
+ * single team-season holds MASHUP_SHARE of its rows; rows without a team and season (custom players) never make it one, so nothing else changes.
+ */
+const MASHUP_SHARE = 0.7;
+function isMashupRoster(rows) {
+  const keyed = rows.filter((p) => p.team && p.season);
+  if (keyed.length < 5) return false;
+  const counts = new Map();
+  for (const p of keyed) counts.set(`${p.team}|${p.season}`, (counts.get(`${p.team}|${p.season}`) || 0) + 1);
+  return Math.max(...counts.values()) / keyed.length < MASHUP_SHARE;
+}
 export function realPaceFactor(players) {
   const rows = (players || []).filter((p) => p?.raw?.gp > 0 && p.raw.fga >= 0 && p.raw.mpg > 0);
   if (rows.length < 5) return 1;
+  if (isMashupRoster(rows)) return 1;
   const games = Math.max(...rows.map((p) => p.raw.gp));
   const perGame = rows.reduce((sum, p) => sum + p.raw.fga * p.raw.gp, 0) / games;
   return Math.min(1.25, Math.max(0.85, perGame / SHOTS_PER_GAME_AT_PACE_1));
