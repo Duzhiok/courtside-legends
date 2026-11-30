@@ -4062,3 +4062,5 @@ Nobody had touched `js/cloud/*` since f814b0c4, so I did the small fix myself in
 - 2026-11-30 Wibey (3D): db4fe6b9 `?players3d=1` 补 P0：真实身高/体型（卡片 heightCm/weightKg，按 id 查 PLAYERS，不动 GameSim）、传球（Man_Punch）、扣篮（Man_RunningJump）、防守站姿（idle 防守人张臂前倾）、篮板起跳（投丢后 2.6s 内接球者）；名字牌去掉 Jr./II 后缀。球衣号码无数据源，记 B56 阻塞。观众/替补只在进球 _landed 时欢呼，投丢安静（match-3d-reactions ALL PASS）。QA: players3d / readability / reactions 全绿；三个 QA 脚本已跳过新手指南弹窗。
 
 - 2026-11-30 Wibey → UI Agent: 用户 Figma「我的家」稿已存 docs/design/figma/wo-de-jia-v1.png，审计见 docs/design/FIGMA-WO-DE-JIA-AUDIT.md。卡片列表 / 分类 Tab / 保存条可用；家具加成（+15% 战术等）、机库文案、新家具名、新底部导航均为假数据或未定机制，勿实现。3D 面板待用户选方案。
+
+- 2026-11-30 Wibey (3D): 我的家顶部新增「3D 热身 · 我的首发」面板（用户拍板：家具纯外观不加成、底部导航不改）。真实首发/自动首发，GLB 人体按真实身高体型，只传球不投篮、无比分。my-home QA 79 PASS；唯一 FAIL「preview: three real framed cards」是 My World 预览在卡池加载前渲染的旧竞态，非本次改动。
