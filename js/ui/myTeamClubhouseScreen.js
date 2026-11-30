@@ -6,6 +6,7 @@
  * collection, accounts). A bench swap is an explicit save through the same saveLineup
  * path the lineup editor uses — it never writes silently.
  */
+import { writeTierPref } from "../myteam/leagueTierPref.js";
 import { toggleStarter, MY_TEAM_RULES } from "../myteam/lineup.js";
 import { clubhouseHtml, clubhouseSummary } from "./myTeamClubhouseView.js";
 import { seasonReport } from "../myteam/seasonReport.js";
@@ -56,6 +57,7 @@ export function createMyTeamClubhouse({
       case "accounts": return onOpenAccounts();
       case "open-collection": return onOpenCollection();
       case "edit-lineup": return onOpenLineup();
+      case "league-tier": writeTierPref(btn.dataset.tier); return render();
       case "start-quick": return onStartSeason("quick");
       case "start-full": return onStartSeason("full");
       case "resume-season": return onResumeSeason();

@@ -9,6 +9,7 @@ import { playerSlotPos } from "../engine/gameplan.js";
 import { subAttrChipsHtml } from "./rotationBoard.js";
 import { esc } from "../core/html.js";
 import { TL } from "../i18n.js";
+import { leagueTierPickerHtml } from "./leagueTierPicker.js";
 
 /** Plain-language text for a validation issue (or a blocked editor action). */
 export function issueText(issue, lang = "zh") {
@@ -56,6 +57,7 @@ function seasonPanel({ eligible, dirty, resume, lang }) {
   const hint = !eligible ? "" : dirty ? TL(lang, "先点「保存阵容」，赛季会使用已保存的阵容。", "Save the lineup first: a season uses the saved lineup.") : "";
   return `<div class="mtl-season">
     <h4>${TL(lang, "用这套阵容打赛季", "Play a season with this lineup")}</h4>
+    ${leagueTierPickerHtml(lang)}
     <div class="mtl-actions">
       <button type="button" class="btn primary" data-act="start-quick" ${can ? "" : "disabled"}>${TL(lang, "快速赛季 · 20 场", "Quick season · 20 games")}</button>
       <button type="button" class="btn" data-act="start-full" ${can ? "" : "disabled"}>${TL(lang, "完整赛季 · 82 场", "Full season · 82 games")}</button>

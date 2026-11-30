@@ -422,6 +422,8 @@ import { restoreAnyCup, isLegends } from "./modes/legendsCup.js";
 import { confirmAction } from "./ui/confirmModal.js";
 import { myTeamSig, careerSig, foreignOwnerOf, ForeignSaveError, GUEST, hiddenFromMe, keyHasData, markSessionResumed, markSlotResumed, saveVisibility, seasonSig, sessionSig, slotLockReason, stampLegacySaves } from "./data/saveOwnership.js";
 import { buildMyTeamSeason } from "./myteam/mySeason.js";
+import { readTierPref } from "./myteam/leagueTierPref.js";
+import { tierName } from "./ui/leagueTierPicker.js";
 import { myTeamResult, recordMyTeamResult, seasonRecordSummary } from "./myteam/seasonRecord.js";
 import { grantSeasonGold } from "./myteam/seasonRewards.js";
 import { seasonObjectives, seasonReport } from "./myteam/seasonReport.js";
@@ -10977,14 +10979,15 @@ async function startMyTeamSeason(variant, { again = false } = {}) {
     alert(L(`再抽 ${competitivePlayersNeeded(account)} 张球员即可解锁我的赛季。`, `Draw ${competitivePlayersNeeded(account)} more players to unlock My Team Season.`));
     return;
   }
-  let built = buildMyTeamSeason(account, { variant });
+  const leagueTier = readTierPref(); // fixed for this season from here on
+  let built = buildMyTeamSeason(account, { variant, leagueTier });
   if (!built.ok && built.reason === "repaired") {
     const go = await confirmAction(L(
       "你保存的阵容里有卡已不在收藏中，已按当前收藏修复。用修复后的阵容开赛？（可以先回去看一眼）",
       "Some saved cards are no longer in your collection, so the lineup was repaired. Start with the repaired lineup? (You can go back and look first.)",
     ), { title: L("阵容已被修复", "Lineup repaired"), acceptLabel: L("用修复后的阵容开赛", "Start with it") });
     if (!go) { myTeamLineup.open(); return; }
-    built = buildMyTeamSeason(account, { variant, acceptRepaired: true });
+    built = buildMyTeamSeason(account, { variant, acceptRepaired: true, leagueTier });
   }
   if (!built.ok) {
     alert(built.reason === "invalid" ? L("阵容还不满足开赛条件，请先在阵容页补齐。", "The lineup isn't ready yet; finish it on the lineup page.") : L("无法创建赛季。", "Couldn't create the season."));
@@ -10998,8 +11001,8 @@ async function startMyTeamSeason(variant, { again = false } = {}) {
   });
   const games = st.myTeam.rules.seasonLength;
   if (!again && !(await confirmAction(L(
-    `首发：${names.join("、")}\n${st.myTeam.roster.length} 人名单 · ${games} 场常规赛 + 季后赛。\n开赛后阵容锁定：之后抽到或升级的卡不影响这个赛季。`,
-    `Starters: ${names.join(", ")}\n${st.myTeam.roster.length}-man roster · ${games}-game regular season + playoffs.\nThe lineup locks once it starts: cards you pull or upgrade later won't affect this season.`,
+    `联盟：${tierName(leagueTier, "zh")}\n首发：${names.join("、")}\n${st.myTeam.roster.length} 人名单 · ${games} 场常规赛 + 季后赛。\n开赛后阵容锁定：之后抽到或升级的卡不影响这个赛季。`,
+    `League: ${tierName(leagueTier, "en")}\nStarters: ${names.join(", ")}\n${st.myTeam.roster.length}-man roster · ${games}-game regular season + playoffs.\nThe lineup locks once it starts: cards you pull or upgrade later won't affect this season.`,
   ), { title: L("开始我的赛季？", "Start my season?"), acceptLabel: L("开赛", "Start") }))) return;
 
   // Never silently replace a save: someone else's / unlinked is refused; my own earlier season needs a yes.
@@ -12149,7 +12152,7 @@ async function boot() {
       getSeason: () => readMyTeamSeason(),
       onStartSeason: startMyTeamSeason,
       onResumeSeason: resumeMyTeamSeason,
-      onOpenLineup: () => { myTeamLineup.open(); show("myTeamLineup"); },
+      onOpenLineup: async () => { await playersReady(); myTeamLineup.open(); show("myTeamLineup"); }, // perf-r3: ownedCards() reads PLAYERS synchronously; opened before the library is built it says "no cards" and never re-renders
       onOpenCollection: () => openCollection(),
       onOpenAccounts: () => openAccountScreen(),
     });

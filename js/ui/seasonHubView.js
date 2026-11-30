@@ -6,6 +6,7 @@
 // (The old code also had an empty `if (!st.awards && st.phase === "regular") { /* ... */ }` in the "season is over" branch; it did nothing and is gone.)
 import { L } from "../i18n.js";
 import { esc } from "../core/html.js";
+import { tierName } from "./leagueTierPicker.js";
 import { seasonGames, seasonProgressLabel, seasonTeamIds, userGamesPlayed } from "../engine/season.js";
 import { formatSalary, SEASON_SALARY_CAP } from "../engine/seasonMarket.js";
 
@@ -23,7 +24,7 @@ export function hubHeading(st, { you, pay, lang }) {
   const capMetaText = `${seasonProgressLabel(st, lang)}${histNote} · ${L(`薪资 ${formatSalary(pay.payroll)}/${SEASON_SALARY_CAP}`, `Payroll ${formatSalary(pay.payroll)}/${SEASON_SALARY_CAP}`)}${
     pay.overCap ? L("（超软帽）", " (over soft cap)") : ""
   } · ${L(`空间 ${formatSalary(pay.space)}`, `Room ${formatSalary(pay.space)}`)}`;
-  const metaText = st.myTeam ? `${seasonProgressLabel(st, lang)} · ${L("阵容已锁定", "Lineup locked")}${st.myTeam.goldEarned ? ` · 🪙 ¤${st.myTeam.goldEarned}` : ""}` : capMetaText;
+  const metaText = st.myTeam ? `${seasonProgressLabel(st, lang)} · ${st.leagueTier ? `${tierName(st.leagueTier, lang)} · ` : ""}${L("阵容已锁定", "Lineup locked")}${st.myTeam.goldEarned ? ` · 🪙 ¤${st.myTeam.goldEarned}` : ""}` : capMetaText;
   return {
     title: `${you?.name || L("我方", "Your team")} · ${eraTitle}`,
     metaParts: metaText.split(" · ").filter(Boolean),

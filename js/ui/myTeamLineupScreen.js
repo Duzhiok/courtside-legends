@@ -3,6 +3,7 @@
  * Opening / re-rendering / editing / auto-picking NEVER writes the account: the single write path is the
  * explicit Save (or Clear) button, delegated to the injected store functions.
  */
+import { writeTierPref } from "../myteam/leagueTierPref.js";
 import { MY_TEAM_RULES, autoLineup, ownedCards, resolveSavedLineup, toggleRoster, toggleStarter, validateMyTeamLineup } from "../myteam/lineup.js";
 import { issueText, myTeamLineupHtml } from "./myTeamLineupView.js";
 
@@ -86,6 +87,7 @@ export function createMyTeamLineup({
         return render();
       }
       case "accounts": return onOpenAccounts();
+      case "league-tier": writeTierPref(btn.dataset.tier); return render();
       case "start-quick": return onStartSeason("quick");
       case "start-full": return onStartSeason("full");
       case "resume-season": return onResumeSeason();

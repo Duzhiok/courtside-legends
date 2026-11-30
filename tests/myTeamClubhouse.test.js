@@ -156,7 +156,7 @@ test("guest sees an honest empty state and no fake team", () => {
 test("every rendered clubhouse action has a handler; English has no Chinese left", async () => {
   const s = view.clubhouseSummary(acct());
   const html = view.clubhouseHtml({ summary: s, swapFor: s.starters[0].id, resume: "x", lang: "zh" });
-  const known = ["accounts", "open-collection", "edit-lineup", "start-quick", "start-full", "resume-season", "swap", "pick-bench", "cancel-swap"];
+  const known = ["accounts", "open-collection", "edit-lineup", "start-quick", "start-full", "resume-season", "swap", "pick-bench", "cancel-swap", "league-tier"];
   const handlerSource = (await import("node:fs")).readFileSync(new URL("../js/ui/myTeamClubhouseScreen.js", import.meta.url), "utf8");
   for (const [, name] of html.matchAll(/data-act="([^"]+)"/g)) {
     assert.ok(known.includes(name), name);

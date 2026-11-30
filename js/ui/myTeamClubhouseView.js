@@ -23,6 +23,7 @@ import { issueText } from "./myTeamLineupView.js";
 import { esc, displayName } from "./myTeamViewKit.js";
 import { courtHtml } from "./myTeamCourtView.js";
 import { honoursHtml } from "./myTeamHonoursView.js";
+import { leagueTierPickerHtml } from "./leagueTierPicker.js";
 
 /** Everything the clubhouse renders, derived from the account + the live season only. Pure. */
 export function clubhouseSummary(account, { season = null, report = null } = {}) {
@@ -172,7 +173,7 @@ function wallHtml(s, lang) {
 
 function seasonCenterHtml(s, resume, lang) {
   const season = s.season;
-  const startBtns = (disabled) => `<div class="btn-row">
+  const startBtns = (disabled) => `${leagueTierPickerHtml(lang)}<div class="btn-row">
       <button type="button" class="btn primary" data-act="start-quick" ${disabled ? "disabled" : ""}>${TL(lang, "快速赛季 · 20 场", "Quick season · 20 games")}</button>
       <button type="button" class="btn" data-act="start-full" ${disabled ? "disabled" : ""}>${TL(lang, "完整赛季 · 82 场", "Full season · 82 games")}</button>
     </div>`;

@@ -34,6 +34,7 @@ import { shuffle } from "../core/seededRandom.js";
 import { prunePickLedger } from "./pickLedger.js";
 import { clearSaveOwner, keyHasData, recordMirrorWrite, recordSaveWrite, seasonSig, slotLocked } from "../data/saveOwnership.js";
 import { validateSeasonNames } from "../data/saveNames.js";
+import { normalizeTier, tierPool } from "./leagueTier.js";
 
 const RS_GAMES = 82;
 const SAVE_KEY = "cls_season_v1";
@@ -327,13 +328,13 @@ function teamFromRoster(name, players, coach, { isCpu = false, teamId = null } =
 }
 
 /** Prefer franchise players across eras when building modern CPU clubs. */
-function buildCpuTeam(teamId, displayName, usedIds, power = 1) {
+function buildCpuTeam(teamId, displayName, usedIds, power = 1, poolSize = tierPool(null)) {
   const fr = leagueFranchiseRecord(teamId);
   let pool = fr ? playersForFranchise(PLAYERS, fr) : [];
   pool = pool.filter((p) => !usedIds.has(p.id)).sort((a, b) => overall(b) - overall(a));
   const picks = [];
   // Take a spread of eras / OVRs so clubs aren't all the same peak
-  const top = pool.slice(0, Math.min(80, pool.length));
+  const top = pool.slice(0, Math.min(poolSize, pool.length));
   const shuffled = shuffle(top);
   for (const p of shuffled) {
     if (picks.length >= 12) break;
@@ -459,9 +460,13 @@ export function createSeason(opts) {
     mode = "modern",
     year: yearOpt,
     seed = Date.now(),
+    leagueTier, // My Team league strength (leagueTier.js); modern league only, undefined = the legacy (legends) pool
+    leaguePool, // measurement scripts only: draw the CPU clubs from this many top player-seasons instead of the tier's
     gamesPerTeam = RS_GAMES, // a shorter regular season (quick My Team seasons); modern 32-team league only
   } = opts;
 
+  const tier = normalizeTier(leagueTier);
+  const leaguePoolSize = tierPool(tier, leaguePool);
   const historical = mode === "historical";
   const year = historical ? Number(yearOpt) : Number(yearOpt) || new Date().getFullYear();
   const hist = historical ? historicalSeason(year) : null;
@@ -497,7 +502,7 @@ export function createSeason(opts) {
       teams[id] = buildCpuTeamForYear(year, meta, used);
     } else {
       const power = id === "SEA" || id === "BOS" || id === "LAL" ? 2 : 1;
-      teams[id] = buildCpuTeam(id, label, used, power);
+      teams[id] = buildCpuTeam(id, label, used, power, leaguePoolSize);
     }
   }
 
@@ -532,6 +537,7 @@ export function createSeason(opts) {
     year,
     seed,
     ...(short ? { rsGames: Number(gamesPerTeam) } : {}),
+    ...(tier && !historical ? { leagueTier: tier } : {}),
     phase: "regular", // regular | awards | playoffs | done
     dayIndex: 0,
     userTeamId,

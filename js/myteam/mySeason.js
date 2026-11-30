@@ -24,7 +24,7 @@ const newSeasonId = () => `mts_${Date.now().toString(36)}${Math.random().toStrin
  * @param {{variant?: "quick"|"full", seed?: number, acceptRepaired?: boolean}} opts
  * @returns {{ok: true, season: object} | {ok: false, reason: "guest"|"invalid"|"repaired", issues?: object[], draft?: object}}
  */
-export function buildMyTeamSeason(account, { variant = "quick", seed = Date.now(), acceptRepaired = false } = {}) {
+export function buildMyTeamSeason(account, { variant = "quick", seed = Date.now(), acceptRepaired = false, leagueTier } = {}) {
   if (!account) return { ok: false, reason: "guest" };
   // Never trust what was saved earlier: re-check against the collection as it is right now.
   const { draft, dropped } = resolveSavedLineup(account);
@@ -48,6 +48,7 @@ export function buildMyTeamSeason(account, { variant = "quick", seed = Date.now(
     year: new Date().getFullYear(),
     seed,
     gamesPerTeam: games,
+    leagueTier, // which player-seasons the CPU clubs are drawn from (engine/leagueTier.js); fixed for the season, undefined = the legacy league
   });
   // createSeason's team builder drops the starters: put the player's five back.
   const team = st.teams[st.userTeamId];
@@ -59,7 +60,7 @@ export function buildMyTeamSeason(account, { variant = "quick", seed = Date.now(
     mode: "myTeamSeason",
     ownerAccountId: account.id,
     createdAt: Date.now(),
-    rules: { variant, seasonLength: games, injuries: true, market: false, allowMidSeasonPickups: false },
+    rules: { variant, seasonLength: games, leagueTier: st.leagueTier ?? null, injuries: true, market: false, allowMidSeasonPickups: false },
     roster: check.roster.map((c) => ({ ownedCardId: c.id, personId: c.bref || c.id, startOvr: overall(c) })),
     start: { starterIds: [...team.starterIds], coachId: account.coachId || null, tacticId },
     result: null,
