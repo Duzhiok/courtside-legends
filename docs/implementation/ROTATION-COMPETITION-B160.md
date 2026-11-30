@@ -281,3 +281,28 @@ No feature code was written. What the code and the data say:
 
 **Verified.** Tests: `tests/rebornAsk.test.js` #1 (the new margins at their edges, 4.9 / 5, 2.1 / 1.9) and #10 (the line, both sources, never stacked, a starter announces nothing; a mutant that ignores the chance fails it). Browser (`reborn-review.mjs` en and zh, `reborn-ask.mjs`, `reborn-rotation.mjs`): the line reads "Rotation -> Starter (a chance, 3 games left) · target about 30 min" after a real pass; the disabled buttons compute `border-style: dashed`.
 
+## 10. The in-game decisions are the biggest lever (2026-11-30, `rookie-season.mjs ... diligent <answer> <mode>`)
+Everything in §8 and §9 is a hero who answers **no** question in the game. Same 8 diligent heroes (training, asks, tryouts, reviews), 82 games, but now answering what the game asks: *follow* = the coach's call when there is one, else keep reading; *best* = the option with the highest value the game itself computes (a perfect reader; the player does not see those numbers); *worst* = the lowest (deliberate sabotage, the floor).
+
+| how he takes part | questions a game | trust at game 20 / 40 / 82 | role at 82 (dnp / garbage / bench / rotation / starter) | games as a starter | minutes a game |
+| --- | --- | --- | --- | --- | --- |
+| answers nothing | 0 | 26 / 23 / **25** | 1 / 6 / 1 / 0 / 0 | 0% | 6.1 |
+| key (the default), follows the coach | 4.4 | 37 / 46 / **59** | 0 / 1 / 3 / 1 / 3 | 17% | 12.0 |
+| high, follows the coach | 12.7 | 45 / 59 / **76** | 0 / 1 / 1 / 1 / 5 | 29% | 15.6 |
+| full, follows the coach | 35.3 | 55 / 74 / **92** | 0 / 0 / 1 / 0 / 7 | 48% | 19.0 |
+| key, best | 6.1 | 80 / 96 / **100** | all 8 starters | 73% | 24.8 |
+| full, worst | 7.3 | 6 / 3 / **3** | 8 DNP | 0% | 4.2 |
+
+**Reading it.**
+- The ladder of §8 is the ladder of a hero who sits out the decisions (the *Automatic* mode in practice). One who answers climbs 2 to 4 times as far: following the coach in the default mode ends the year at 59 (a bench-to-rotation hero with a few starters), in full control at 92.
+- Failure is real: always taking the worst option leaves a hero on trust 3, DNP in 69% of games, and the weekly training, asks and tryouts do not pull him out (all 8 DNP at game 82). A hero who reads the game well is a starter by game 20 to 25 in any mode and sits at the cap of 100 by game 40 (see the open question).
+- The C4/C5 levers (tryouts, asks, reviews) matter for the hero who answers little: a full-control hero who follows the coach took 22 tryouts a season, the one who answers nothing 118.
+- Nothing was changed on this: it is a reading of the game as it stands.
+
+**Open questions for the owner (not changed):**
+1. Is it meant that a hero who follows the coach in Full control is a starter around game 40 (trust 74), while the default mode takes the whole year to reach 59? The default mode asks 4 questions a game; the pace of the career depends on a mode setting more than on anything else measured here.
+2. Trust reaches the cap of 100 around game 40 for a good reader, so the rest of that season adds nothing to the ladder. Is that wanted (the top is "done") or should the cap bite later?
+3. The Automatic mode leaves a hero stuck (trust 25, garbage tier). Meant as a hands-off option, or should auto play still earn some of what a decision would?
+
+**Limits:** 8 heroes (6 bigs), one era (1997), the answer styles are bounds (follow is a compliant player, best a perfect reader, worst sabotage), not a real player's mix. Skills and fragments are still not modelled.
+
