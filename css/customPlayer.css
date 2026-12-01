@@ -35,3 +35,25 @@
   #screen-reborn.arena .cb-attr .cb-ceil { grid-column: 2; }
   #screen-reborn.arena .cb-attr .cb-ceil + output { grid-column: 3; }
 }
+
+/* Reborn home: "my player" panel (js/ui/reborn/customProfile.js). */
+#screen-reborn.arena #reborn-body > .cp { order: -3; display: grid; grid-template-columns: 180px 1fr; gap: 16px; align-items: start; }
+#screen-reborn.arena .cp-avatar { width: 180px; height: 240px; border-radius: 14px; background: rgba(255, 255, 255, .05); border: 1px solid var(--surface-line); overflow: hidden; }
+#screen-reborn.arena .cp h4 { margin: 0 0 4px; }
+#screen-reborn.arena .cp-facts { margin: 0; color: var(--gold); font-weight: 700; }
+#screen-reborn.arena .cp-ovr { margin: 4px 0; color: var(--text-mid); }
+#screen-reborn.arena .cp-ovr strong { font-size: 1.4rem; color: #fff; }
+#screen-reborn.arena .cp-ovr span strong { color: #8fb4ff; }
+#screen-reborn.arena .cp-badge { margin: 4px 0; padding: 4px 10px; border-radius: 8px; background: rgba(143, 180, 255, .14); color: #cfe0ff; font-weight: 600; }
+#screen-reborn.arena .cp-note { margin: 2px 0 8px; font-size: .85rem; color: var(--text-mid); }
+#screen-reborn.arena .cp-bars { display: grid; gap: 4px 18px; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); }
+#screen-reborn.arena .cp-bar { display: grid; grid-template-columns: 5.2rem 1fr 4.2rem; align-items: center; gap: 8px; font-size: .88rem; }
+#screen-reborn.arena .cp-bar b { text-align: right; font-variant-numeric: tabular-nums; color: var(--text-hi); }
+#screen-reborn.arena .cp-track { position: relative; height: 8px; border-radius: 4px; background: rgba(255, 255, 255, .1); overflow: hidden; }
+#screen-reborn.arena .cp-track i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 4px; }
+#screen-reborn.arena .cp-cap { background: #8fb4ff; opacity: .55; }
+#screen-reborn.arena .cp-now { background: var(--gold); }
+@media (max-width: 640px) {
+  #screen-reborn.arena #reborn-body > .cp { grid-template-columns: 1fr; }
+  #screen-reborn.arena .cp-avatar { width: 150px; height: 200px; justify-self: center; }
+}

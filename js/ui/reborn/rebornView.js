@@ -25,6 +25,7 @@ import { confirmAction } from "../confirmModal.js";
 import { buildPlayerCard } from "../../reborn/identity.js";
 import { creationHtml, createRebornFromChoice, seedFromSearch, newCustomSpec, lookSnapshotFor } from "./creation.js";
 import { actionFromTarget, reduceBuilder, refreshBuilder } from "./customBuilder.js";
+import { createAvatarSlot, customProfileHtml } from "./customProfile.js";
 import { REBORN_GAMES_PER_WEEK, buildSeason, playGame } from "../../reborn/season.js";
 import {
   fastForward,
@@ -275,6 +276,7 @@ export function createRebornView({ getLang, readRootSave, writeRootSave, show, g
   // is fixed when creation opens so the random draw is stable while the
   // player browses the lists.
   let creating = null;
+  const avatarSlot = createAvatarSlot();
   // The last fast-forward run: { event, reports, trustBefore } — shown as a
   // summary until the next manual game. Null when nothing was simmed yet.
   let ffState = null;
@@ -421,6 +423,7 @@ export function createRebornView({ getLang, readRootSave, writeRootSave, show, g
         : "";
     const html = [
       rebornIdentityHtml({ reborn, card, lang: lang(), mode: readParticipation(), experiments: { surge: experimentOn("surge") } }),
+      customProfileHtml({ reborn, card, lang: lang() }),
       revealBanner,
       awakeningBannerHtml({ awakened: lastAwakened, lang: lang() }),
       levelUpBannerHtml({ levelUps: lastLeveled, lang: lang() }),
@@ -469,6 +472,7 @@ export function createRebornView({ getLang, readRootSave, writeRootSave, show, g
       `<button type="button" class="btn" data-reset="1">${L("换一个身份（重新开始）", "New identity (restart)", lang)}</button>`,
     ].join("");
     body.innerHTML = html;
+    avatarSlot.mountInto(body, reborn.identity?.look);   // his own frozen look, not the account's current one
     watchBracketLinks(body); // the joins of the playoff bracket, once it is on the page
   }
 

@@ -63,6 +63,10 @@ async function run(browser, { label, width, height }) {
   await page.waitForSelector("[data-play]", { timeout: 20000 });
   const body = await page.$eval("#reborn-body", (el) => el.textContent);
   check(`${label}: he is on the season screen under his own name`, body.includes("Wang Cai"));
+  check(`${label}: my-player panel shows 14 rating-vs-cap bars`, (await page.$$("[data-testid=my-player] .cp-bar")).length === 14);
+  const drawn = await page.waitForSelector(".cp-avatar canvas", { timeout: 15000 }).then(() => true).catch(() => false);
+  check(`${label}: his own look is drawn on the career home`, drawn);
+  await shoot(page, `${OUT}/${label}-home.png`);
   await playOne(page);
   check(`${label}: a real game finished with a report`, !!(await page.$(".reborn-report")));
   await shoot(page, `${OUT}/${label}-after-game.png`);

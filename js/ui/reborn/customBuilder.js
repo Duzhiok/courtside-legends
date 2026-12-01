@@ -15,11 +15,12 @@ import { positionFitScore } from "../../data/franchises.js";
 import { completeProspectCard } from "../../data/prospectCard.js";
 import { clamp } from "../../core/seededRandom.js";
 import { esc } from "../../core/html.js";
+import { ROLE_LABEL, roleForTrust } from "../../reborn/trust.js";
 import { TL } from "../../i18n.js";
 
 const whole = (value, fallback) => (Number.isFinite(Number(value)) ? Math.round(Number(value)) : fallback);
 
-const ATTRIBUTE_LABEL = Object.freeze({
+export const ATTRIBUTE_LABEL = Object.freeze({
   scoring: ["得分", "Scoring"], three: ["三分", "Three"], mid: ["中距离", "Mid-range"], paint: ["禁区", "Paint"], defense: ["防守", "Defense"],
   rebound: ["篮板", "Rebound"], pass: ["传球", "Passing"], speed: ["速度", "Speed"], strength: ["力量", "Strength"], stamina: ["体力", "Stamina"],
   iq: ["篮球智商", "IQ"], clutch: ["关键球", "Clutch"], steal: ["抢断", "Steal"], block: ["盖帽", "Block"],
@@ -116,6 +117,15 @@ export function actionFromTarget(target) {
   return null;
 }
 
+/** What the chosen career start actually changes, in numbers the player can compare (all read from the ORIGINS table). */
+function originBlurb(origin, lang) {
+  const role = ROLE_LABEL[roleForTrust(origin.trust)];
+  const budget = origin.sandbox
+    ? TL(lang, "能力和潜力都没有预算，只有 99 的上限；这是自定义规则，不是标准成长。", "No budget for ratings or potential, only the 99 wall; custom rules, not the standard growth.")
+    : TL(lang, `能力预算 ${origin.budget}、潜力预算 ${origin.potentialBudget}；现在最高 ${origin.cap}，潜力最高 ${origin.ceilingCap}。`, `Rating budget ${origin.budget}, potential budget ${origin.potentialBudget}; ratings up to ${origin.cap}, potential up to ${origin.ceilingCap}.`);
+  return `${budget} ${TL(lang, `开局教练信任 ${origin.trust}，起步角色：${role.zh}。高起点不保证首发，表现差一样会失去信任。`, `Opening coach trust ${origin.trust}, starting role: ${role.en}. A high start does not guarantee a starting spot — poor play still costs trust.`)}`;
+}
+
 const btn = (attribute, id, label, active) => `<button type="button" class="cb-chip${active ? " is-active" : ""}" ${attribute}="${id}" aria-pressed="${active}">${label}</button>`;
 const numberField = (field, value, range, label) => `<label class="cb-field"><span>${label}</span><input type="number" data-cb-field="${field}" min="${range.min}" max="${range.max}" value="${value}" /></label>`;
 const fmt = (n) => (Number.isFinite(n) ? String(n) : "∞");
@@ -142,7 +152,7 @@ function dynamicHtml(spec, lang) {
   return `<div class="cb-summary" role="status">
       <span>${TL(lang, "当前能力预算", "Rating budget")} <strong>${rating} / ${fmt(origin.budget)}</strong></span>
       <span>${TL(lang, "潜力预算", "Potential budget")} <strong>${potential} / ${fmt(origin.potentialBudget)}</strong></span>
-      <span>OVR <strong>${overall(card)}</strong></span>
+      <span>OVR <strong>${overall(card)}</strong> → ${TL(lang, "潜力", "potential")} <strong>${overall(completeProspectCard({ ...card, ...spec.ceilings }))}</strong></span>
       ${fit == null ? "" : `<span>${TL(lang, "副位置适配度", "Second-position fit")} <strong>${fit}</strong></span>`}
     </div>
     <p class="cb-note">${TL(lang, "左边的条是现在的能力，右边的条是未来最多能成长到哪里（只是上限，成长要靠训练、比赛和年龄）。身高会影响各项能力能到多高。", "The first bar is what he is now; the second is how far he may grow (a cap only — growth is earned through training, minutes and age). Height changes how high each rating can go.")}</p>
@@ -168,7 +178,7 @@ export function customBuilderHtml(spec, lang = "zh") {
   const pos2Buttons = [btn("data-cb-pos2", "none", TL(lang, "无", "None"), !spec.pos2), ...POSITIONS.filter((p) => p !== spec.pos).map((p) => btn("data-cb-pos2", p, p, p === spec.pos2))].join("");
   return `<section class="cb" data-cb-valid="${validateSpec(spec).ok}">
     <h4>${TL(lang, "创造我的球员", "Create my player")}</h4>
-    <div class="cb-group"><h5>${TL(lang, "职业起点", "Career start")}</h5>${originButtons}</div>
+    <div class="cb-group"><h5>${TL(lang, "职业起点", "Career start")}</h5>${originButtons}<p class="cb-note cb-origin-note">${originBlurb(ORIGINS[spec.origin], lang)}</p></div>
     <div class="cb-group"><h5>${TL(lang, "球员类型（推荐，可随意改）", "Archetype (a suggestion — change anything)")}</h5>${archetypeButtons}
       <button type="button" class="cb-chip" data-cb-template="1">${TL(lang, "按推荐重新分配", "Re-apply the suggestion")}</button></div>
     <div class="cb-group cb-identity">

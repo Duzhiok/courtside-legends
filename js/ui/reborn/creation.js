@@ -156,13 +156,17 @@ function createCustomReborn({ seed, startYear, season, rows, spec, look, identit
   const player = buildCustomPlayer(spec, { seed, startYear });
   const identity = identityForCustom(player, campTeamFor(seed, player.bref), season);
   if (look) identity.look = structuredClone(look);
-  return createRebornState(seed, rows, {
-    startYear,
-    identity,
-    origin: "custom-player",
-    identityPlaces,
-    startTrust: ORIGINS[spec.origin].trust,
-  });
+  return {
+    ...createRebornState(seed, rows, {
+      startYear,
+      identity,
+      origin: "custom-player",
+      identityPlaces,
+      startTrust: ORIGINS[spec.origin].trust,
+    }),
+    // Saved with the run, so a future shared economy or ranking can tell sandbox careers apart from standard-rule ones.
+    ...(ORIGINS[spec.origin].sandbox ? { rules: { sandbox: true } } : {}),
+  };
 }
 
 export { newSpec as newCustomSpec };

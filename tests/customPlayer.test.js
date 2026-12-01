@@ -9,7 +9,8 @@ import {
   ORIGINS, ARCHETYPES, CUSTOM_ATTRIBUTES, FLOOR, attributeCap, templateBuild, spendOf, validateSpec, buildCustomPlayer,
 } from "../js/reborn/customPlayer.js";
 import { reduceBuilder, newSpec, customBuilderHtml } from "../js/ui/reborn/customBuilder.js";
-import { createRebornFromChoice, creationHtml } from "../js/ui/reborn/creation.js";
+import { createRebornFromChoice, creationHtml, creationChoices } from "../js/ui/reborn/creation.js";
+import { customProfileHtml, createAvatarSlot, potentialOvr } from "../js/ui/reborn/customProfile.js";
 import { buildPlayerCard } from "../js/reborn/identity.js";
 import { nextSeasonCard } from "../js/reborn/contract.js";
 import { buildSeason, playGame } from "../js/reborn/season.js";
@@ -162,4 +163,41 @@ test("the 1995 start button is not a trap: a custom player starts there too, and
       assert.ok(CUSTOM_ATTRIBUTES.every((a) => attrs[a] >= 40), `${origin}/${archetype} leaves an attribute near the floor`);
     }
   }
+});
+
+test("my-player panel: custom only; shows body, OVR now and at the cap, every rating against its ceiling, and the sandbox mark", () => {
+  const { reborn } = createHero("rookie", "sniper");
+  const card = buildPlayerCard(reborn.identity, ROWS, { growth: {}, season: reborn.identity.season });
+  const html = customProfileHtml({ reborn, card, lang: "en" });
+  assert.ok(html.includes("data-reborn-avatar") && html.includes(`${card.heightCm} cm`));
+  assert.equal((html.match(/class="cp-bar"/g) || []).length, 14);
+  assert.ok(potentialOvr(card) >= overall(card), "the cap can never be below where he is");
+  assert.ok(!html.includes("sandbox-badge"));
+  const sandbox = createHero("sandbox").reborn;
+  assert.deepEqual(sandbox.rules, { sandbox: true });
+  assert.equal(createHero("rookie").reborn.rules, undefined, "standard careers carry no custom-rules mark");
+  const sbCard = buildPlayerCard(sandbox.identity, ROWS, { growth: {}, season: sandbox.identity.season });
+  assert.ok(customProfileHtml({ reborn: sandbox, card: sbCard }).includes("sandbox-badge"));
+  const historical = createRebornFromChoice({ seed: "h", rows: ROWS, choice: { startYear: 1996, destiny: "random" } });
+  assert.equal(customProfileHtml({ reborn: historical, card }), "");
+});
+
+test("avatar slot draws the career's own look and disposes a mount that lost the race", async () => {
+  const disposed = [];
+  const stage = { isConnected: true };
+  const root = { querySelector: () => stage };
+  const slot = createAvatarSlot({ mount: async (_stage, { look }) => ({ look, dispose: () => disposed.push(look.skin) }) });
+  assert.equal(await slot.mountInto(root, { skin: "warm" }), true);
+  assert.equal(await slot.mountInto(root, { skin: "dark" }), true);
+  assert.deepEqual(disposed, ["warm"], "the previous figure is released on the next render");
+  assert.equal(await slot.mountInto({ querySelector: () => null }, { skin: "x" }), false);
+  assert.equal(await slot.mountInto(root, null), false, "no frozen look (older careers), nothing to draw");
+});
+
+test("every fictional rookie ages with the seasons, not only custom players", () => {
+  const pick = creationChoices(ROWS, "age-seed", 1996).fictional[0];
+  const reborn = createRebornFromChoice({ seed: "age-seed", rows: ROWS, choice: { startYear: 1996, destiny: "fictional", bref: pick.bref } });
+  const first = buildPlayerCard(reborn.identity, ROWS, { growth: {}, season: reborn.identity.season });
+  const later = buildPlayerCard(reborn.identity, ROWS, { growth: {}, season: reborn.identity.season + 4 });
+  assert.equal(later.age, first.age + 4);
 });
