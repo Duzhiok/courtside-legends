@@ -13,6 +13,7 @@
  */
 import { PLAYER_HEIGHT_M, figureScale, loadPlayerTemplate, makeGlbFigure } from "../court3dPlayers.js";
 import { activityLine, labelName, layoutResidents } from "./academyActivities.js";
+import { AREAS, easeView, labelScale, tourStops, viewFor } from "./academyCamera.js";
 
 const THREE_URL = new URL("../../vendor/three.module.js", import.meta.url).href;
 const K = PLAYER_HEIGHT_M / 2.0; // the figures are drawn 15 % tall for readability; the furniture follows them
@@ -22,6 +23,9 @@ const TEAM_COLOR = 0x1d4ed8;
 const BALL_R = 0.14 * K;
 // Sleeper's duvet (spot-relative): the figure lies feet at spot.z + 1.15, head on the pillow; the duvet covers feet to chest.
 const COVER = { w: 1.22, h: 0.3, d: 1.6, y: 0.8, dz: 0.4 };
+const CAM_OFFSET = { x: 10.7, y: 11.4, z: 15 }; // isometric: camera = look point + offset (overview: camera 11, 12, 15 -> look 0.3, 0.6, 0)
+const LABEL_W = 2.2;
+const LABEL_H = 0.66;
 
 function webglOk(doc) {
   try {
@@ -84,7 +88,7 @@ function makeLabel(T, doc) {
   if (T.SRGBColorSpace) tex.colorSpace = T.SRGBColorSpace;
   const sprite = new T.Sprite(new T.SpriteMaterial({ map: tex, transparent: true, depthTest: false, depthWrite: false }));
   sprite.renderOrder = 10;
-  sprite.scale.set(2.2, 0.66, 1);
+  sprite.scale.set(LABEL_W, LABEL_H, 1);
   let shown = "";
   return {
     sprite,
@@ -212,19 +216,29 @@ export async function mountAcademy3D(host, opts = {}) {
   scene.add(rooms);
 
   const cam = new T.OrthographicCamera(-10, 10, 6, -6, 0.1, 100);
-  const fit = () => {
-    const w = host.clientWidth || 640;
-    const h = host.clientHeight || 360;
-    const aspect = w / h;
-    let halfH = 5.6;
-    if (halfH * aspect < 9.4) halfH = 9.4 / aspect; // the whole floor always fits across
+  // View: the overview fits the whole floor; a facility close-up refocuses the same camera (see academyCamera.js).
+  let area = AREAS[opts.focus] ? opts.focus : "overview";
+  let aspect = 16 / 9;
+  let goal = null;
+  let view = null;
+  const applyView = () => {
+    const halfH = view.halfH;
     cam.left = -halfH * aspect;
     cam.right = halfH * aspect;
     cam.top = halfH;
     cam.bottom = -halfH;
-    cam.position.set(11, 12, 15);
-    cam.lookAt(0.3, 0.6, 0);
+    const y = view.y ?? 0.6;
+    cam.position.set(view.x + CAM_OFFSET.x, y + CAM_OFFSET.y, view.z + CAM_OFFSET.z);
+    cam.lookAt(view.x, y, view.z);
     cam.updateProjectionMatrix();
+  };
+  const fit = () => {
+    const w = host.clientWidth || 640;
+    const h = host.clientHeight || 360;
+    aspect = w / h;
+    goal = viewFor(area, aspect);
+    if (!view || reduced) view = { ...goal };
+    applyView();
     renderer.setPixelRatio(pixelRatioFor(w, globalThis.devicePixelRatio || 1));
     renderer.setSize(w, h, false);
   };
@@ -327,7 +341,10 @@ export async function mountAcademy3D(host, opts = {}) {
     ndc.set(((e.clientX - rect.left) / rect.width) * 2 - 1, -((e.clientY - rect.top) / rect.height) * 2 + 1);
     ray.setFromCamera(ndc, cam);
     const hits = ray.intersectObjects([...figs.values()].map((f) => f.fig.group), true);
-    for (const h of hits) {
+    // Bodies first, then labels: a label drawn over someone else's body must not steal the tap; a hidden
+    // (decluttered) label never picks.
+    const ordered = [...hits.filter((h) => !h.object.isSprite), ...hits.filter((h) => h.object.isSprite && h.object.visible)];
+    for (const h of ordered) {
       let o = h.object;
       while (o && !o.userData?.cardId) o = o.parent;
       const r = o && residents.find((x) => x.cardId === o.userData.cardId);
@@ -374,6 +391,12 @@ export async function mountAcademy3D(host, opts = {}) {
     last = tMs;
     const t = tMs / 1000;
     const wall = now();
+    if (goal && (view.x !== goal.x || view.y !== goal.y || view.z !== goal.z || view.halfH !== goal.halfH)) {
+      view = easeView(view, goal, dt);
+      applyView();
+    }
+    // Labels keep the overview's on-screen size in a close-up (sprites are sized in metres), readable on a small card.
+    const ls = labelScale(host.clientHeight || 360, view.halfH, viewFor("overview", aspect).halfH, LABEL_H);
     for (const f of figs.values()) {
       const { look, spot, resident } = f.entry;
       let x = spot.x;
@@ -419,8 +442,9 @@ export async function mountAcademy3D(host, opts = {}) {
         } else f.ball.position.copy(hand);
       }
       f.label.draw(labelName(resident.name), activityLine(resident, wall, lang()), ACCENT[resident.activity] || ACCENT.rest);
+      f.label.sprite.scale.set(LABEL_W * ls, LABEL_H * ls, 1);
       if (look.lying) f.label.sprite.position.set(0, 0.2, 0.9); // the group is rotated: lift the label off the pillow
-      else f.label.sprite.position.set(0, PLAYER_HEIGHT_M * f.hScale + 0.55 + (f.entry.lift || 0), 0);
+      else f.label.sprite.position.set(0, PLAYER_HEIGHT_M * f.hScale + (0.55 + (f.entry.lift || 0)) * ls, 0);
     }
     // Labels: project, then hide the less important of any two that overlap.
     const w = host.clientWidth || 1;
@@ -444,10 +468,58 @@ export async function mountAcademy3D(host, opts = {}) {
   if (reduced) globalThis.setInterval && (host.__academyTimer = globalThis.setInterval(() => tick(performance.now()), 1000)); // labels' time left still counts down
 
   host.dataset.academy3d = tpl ? "glb" : "capsule";
+
+  const focus = (next) => {
+    area = AREAS[next] ? next : "overview";
+    goal = viewFor(area, aspect);
+    if (reduced) {
+      view = { ...goal };
+      applyView();
+      tick(performance.now());
+    }
+    host.dataset.academyArea = area;
+    return area;
+  };
+  host.dataset.academyArea = area;
+  // 一键巡视: overview -> every occupied area -> overview, one stop per dwell. Any tap on the view hands control back.
+  let tourTimer = 0;
+  const stopTour = () => {
+    if (tourTimer) globalThis.clearTimeout(tourTimer);
+    tourTimer = 0;
+  };
+  const tour = ({ dwellMs = 3200, onStep, onEnd } = {}) => {
+    stopTour();
+    const stops = tourStops(residents);
+    let i = 0;
+    const step = () => {
+      if (gone) return;
+      if (i >= stops.length) {
+        tourTimer = 0;
+        onEnd?.();
+        return;
+      }
+      onStep?.(focus(stops[i]), i, stops.length);
+      i++;
+      tourTimer = globalThis.setTimeout(step, dwellMs);
+    };
+    step();
+    return stops;
+  };
+  renderer.domElement.addEventListener("pointerdown", stopTour);
+
   return {
     update(next) {
       update(next);
       if (reduced) tick(performance.now());
+    },
+    focus,
+    tour,
+    stopTour,
+    get area() {
+      return area;
+    },
+    get touring() {
+      return !!tourTimer;
     },
     get residents() {
       return residents;
@@ -463,6 +535,8 @@ export async function mountAcademy3D(host, opts = {}) {
       ro?.disconnect();
       io?.disconnect();
       doc.removeEventListener?.("visibilitychange", onVis);
+      stopTour();
+      renderer.domElement.removeEventListener("pointerdown", stopTour);
       renderer.domElement.removeEventListener("pointerdown", onPointer);
       for (const f of figs.values()) {
         f.fig.glb?.dispose();

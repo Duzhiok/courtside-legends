@@ -93,6 +93,29 @@ for (const [tag, viewport] of [["desktop", { width: 1280, height: 800 }], ["mobi
   await page.mouse.click(screen.x, screen.y);
   const picked = await page.evaluate(() => window.__picked);
   check(`[${tag}] clicking a resident picks his card`, picked === at.cardId, `${picked} vs ${at.cardId}`);
+  // Facility close-up: the same view refocuses on the shooting camp (no second WebGL scene).
+  const before = await page.evaluate(() => document.querySelector("#qa-academy canvas").toDataURL("image/jpeg", 0.5));
+  await page.evaluate(() => window.__room.focus("shooting"));
+  await page.waitForTimeout(2500);
+  const fx = await page.evaluate(() => ({ area: document.querySelector("#qa-academy").dataset.academyArea, canvases: document.querySelectorAll("#qa-academy canvas").length, img: document.querySelector("#qa-academy canvas").toDataURL("image/jpeg", 0.5) }));
+  check(`[${tag}] focus("shooting") refocuses the one view`, fx.area === "shooting" && fx.canvases === 1 && fx.img !== before, `${fx.area} canvases=${fx.canvases}`);
+  await page.screenshot({ path: `${OUT}/${tag}-focus-shooting.png` });
+  // 一键巡视: overview -> occupied areas only -> overview; a tap hands control back.
+  const tour = await page.evaluate(async () => {
+    const steps = [];
+    let ended = false;
+    window.__room.tour({ dwellMs: 300, onStep: (a) => steps.push(a), onEnd: () => (ended = true) });
+    await new Promise((r) => setTimeout(r, 2200));
+    return { steps, ended, touring: window.__room.touring, area: window.__room.area };
+  });
+  check(`[${tag}] tour visits only the occupied areas`, JSON.stringify(tour.steps) === JSON.stringify(["overview", "dorm", "shooting", "ready", "overview"]) && tour.ended && !tour.touring && tour.area === "overview", JSON.stringify(tour));
+  const stopped = await page.evaluate(() => {
+    window.__room.tour({ dwellMs: 5000 });
+    const c = document.querySelector("#qa-academy canvas");
+    c.dispatchEvent(new PointerEvent("pointerdown", { clientX: 2, clientY: 2, bubbles: true }));
+    return window.__room.touring;
+  });
+  check(`[${tag}] a tap stops the tour`, stopped === false);
   await page.evaluate(() => { window.__room.dispose(); });
   check(`[${tag}] dispose removes the canvas`, !(await page.$("#qa-academy canvas")));
   check(`[${tag}] no page errors`, errors.length === 0, errors.join(" | "));

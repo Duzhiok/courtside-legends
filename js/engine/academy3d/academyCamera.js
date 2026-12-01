@@ -1,0 +1,66 @@
+/**
+ * Academy 3D camera views (pure: no THREE, no DOM). One WebGL view per page: a page shows a room close-up ("设施实景")
+ * by refocusing this camera, not by mounting a second scene. "一键巡视" is a tour over the views that have someone in them.
+ *
+ * Area: { x, z } = ground point to look at (room metres), y = look height (close-ups look at chest height so heads and
+ * labels stay in frame; the hoop view looks higher, at the rim),
+ * hw / hh = half extent that must fit across / up (metres).
+ */
+import { lookKey } from "./academyActivities.js";
+
+export const AREAS = Object.freeze({
+  overview: { x: 0.3, z: 0, hw: 9.4, hh: 5.6 },
+  dorm: { x: -4.6, z: -0.6, y: 1.0, hw: 4.6, hh: 3.6 },
+  shooting: { x: 4.6, z: -1.9, y: 2.4, hw: 2.9, hh: 2.9 }, // looks up: shooters, rim and backboard in one frame
+  playmaking: { x: 3.9, z: 3.0, y: 1.4, hw: 2.7, hh: 2.2 },
+  defense: { x: 2.0, z: 1.1, y: 1.3, hw: 2.3, hh: 2.1 },
+  inside: { x: 6.9, z: 1.2, y: 1.3, hw: 2.1, hh: 2.3 },
+  ready: { x: 6.6, z: 3.6, y: 1.3, hw: 2.0, hh: 2.0 },
+});
+
+/** Tour order: the dorm first (where they live), then the camps, then the finished sessions waiting to be claimed. */
+export const TOUR_ORDER = Object.freeze(["dorm", "shooting", "playmaking", "defense", "inside", "ready"]);
+
+/** Pure: which area a resident is drawn in. */
+export function areaOf(r) {
+  const k = lookKey(r);
+  return k === "sleep" || k === "rest" || k === "free" ? "dorm" : k;
+}
+
+/** Pure: the camera half-height that fits the area on a host of this aspect (w / h). Unknown area -> overview. */
+export function viewFor(area, aspect) {
+  const a = AREAS[area] || AREAS.overview;
+  const asp = aspect > 0 ? aspect : 16 / 9;
+  return { x: a.x, y: a.y ?? 0.6, z: a.z, halfH: Math.max(a.hh, a.hw / asp) };
+}
+
+/** Pure: the tour = overview, then every area that has at least one resident (in TOUR_ORDER), then back to overview. */
+export function tourStops(residents) {
+  const used = new Set((residents || []).map(areaOf));
+  return ["overview", ...TOUR_ORDER.filter((k) => used.has(k)), "overview"];
+}
+
+/**
+ * Pure: label scale (x the base sprite size) so a label reads the same as in the overview, but never smaller than `minPx`
+ * or larger than `maxPx` on screen. hostH in px; halfH = the current view; overviewHalfH = the overview on this host.
+ */
+export function labelScale(hostH, halfH, overviewHalfH, labelH, { minPx = 26, maxPx = 44 } = {}) {
+  const pxPerM = hostH / (2 * halfH);
+  const overviewPx = (labelH * hostH) / (2 * overviewHalfH);
+  const want = Math.min(maxPx, Math.max(minPx, overviewPx));
+  return want / (labelH * pxPerM);
+}
+
+/** Pure: one smoothing step from `cur` toward `goal` ({ x, y, z, halfH }); rate per second; snaps when close. */
+export function easeView(cur, goal, dt, rate = 5) {
+  const k = 1 - Math.exp(-rate * Math.max(0, dt));
+  const next = {};
+  let close = true;
+  for (const key of ["x", "y", "z", "halfH"]) {
+    const c = cur[key] ?? 0;
+    const g = goal[key] ?? 0;
+    next[key] = c + (g - c) * k;
+    if (Math.abs(next[key] - g) >= 1e-3) close = false;
+  }
+  return close ? { ...goal } : next;
+}

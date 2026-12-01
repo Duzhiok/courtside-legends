@@ -9,8 +9,12 @@ import { mountAcademy3D } from "./js/engine/academy3d/academyScene.js";
 const room = await mountAcademy3D(hostEl, { residents, lang: () => getLang(), onSelect: (r) => openTraining(r.cardId) });
 // null = no WebGL / load failure -> keep a 2D view
 room.update(residents);   // call whenever residency / activity changes (start, claim, cancel, move-in, move-out)
+room.focus("shooting");   // facility close-up on the same view: dorm | shooting | playmaking | defense | inside | ready | overview
+room.tour({ onStep });    // 一键巡视: overview -> occupied areas -> overview; any tap stops it
 room.dispose();           // when the screen is left (frees the GPU; nothing runs offline)
 ```
+
+`mountAcademy3D(host, { focus: "dorm" })` starts on a close-up. Areas: `academyCamera.js`. Mockup triage: ACADEMY-HUB-MOCKUP-TRIAGE.md.
 
 `hostEl` needs a height (the scene fills it). Players are the GLB figures, scaled from each card's real height / weight.
 The loop stops drawing while the tab is hidden or the host is scrolled out of view, and resumes on its own; phones (host < 600 px wide) render at ≤ 1.5× pixel ratio.
