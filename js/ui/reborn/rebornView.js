@@ -27,6 +27,7 @@ import { creationHtml, createRebornFromChoice, seedFromSearch, newCustomSpec, lo
 import { actionFromTarget, reduceBuilder, refreshBuilder } from "./customBuilder.js";
 import { createAvatarSlot, customProfileHtml } from "./customProfile.js";
 import { createAvatarChips } from "./avatarChip.js";
+import { developmentHtml } from "./developmentView.js";
 import { REBORN_GAMES_PER_WEEK, buildSeason, playGame } from "../../reborn/season.js";
 import {
   fastForward,
@@ -63,7 +64,7 @@ import { watchBracketLinks } from "../bracketLinks.js";
 import { playoffReportLine, playoffsPanelHtml, playoffsTimelineLine, standingsHtml } from "./playoffsView.js";
 import { mirrorHonorsToAccount } from "../../reborn/honors.js";
 import { enterPlayoffs, playPlayoffGame, regularGames } from "../../reborn/playoffFlow.js";
-import { settleContract, rolloverSeason, describeContract, seasonSummary, contractDecision, contractStatusLabel, nextSeasonCard } from "../../reborn/contract.js";
+import { settleContract, rolloverSeason, seasonDevelopment, describeContract, seasonSummary, contractDecision, contractStatusLabel, nextSeasonCard } from "../../reborn/contract.js";
 import { overall } from "../../data/players.js";
 import { readIdentity } from "../../data/profile.js";
 import { createRootState } from "../../data/saveRoot.js";
@@ -462,8 +463,10 @@ export function createRebornView({ getLang, readRootSave, writeRootSave, show, g
       done && poOver && !contractOutcome
         ? `<button type="button" class="btn" data-settle="1">${L("赛季结束，结算合同", "Season over — settle contract", lang)}</button>`
         : "",
+      // The summer's growth, recalled when the new season opens (the PREVIEW lives inside the contract card below, next to the button that applies it).
+      developmentHtml({ last: !contractOutcome && season.index === 0 && reborn.player.development?.year === season.year ? reborn.player.development : null, lang: lang() }),
       contractOutcome
-        ? `<section class="reborn-contract"><p>${describeContract(contractOutcome, lang())}</p>${tradeHtml({ reborn, year: season.year, rows, card: tradeCard(), ui: tradeUi, lang: lang() })}<button type="button" class="btn" data-rollover="1">${L("开始下赛季", "Start next season", lang)}</button></section>`
+        ? `<section class="reborn-contract"><p>${describeContract(contractOutcome, lang())}</p>${developmentHtml({ summer: seasonDevelopment(reborn, { year: season.year, players: rows }), lang: lang() })}${tradeHtml({ reborn, year: season.year, rows, card: tradeCard(), ui: tradeUi, lang: lang() })}<button type="button" class="btn" data-rollover="1">${L("开始下赛季", "Start next season", lang)}</button></section>`
         : "",
       ffSummary,
       standingsHtml({ reborn, year: season.year, lang: lang() }),

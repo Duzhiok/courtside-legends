@@ -40,10 +40,9 @@ Single attributes are too noisy to use one by one (speed reads -3.0 at 29-30 and
 
 At 38 the engine ratings average 36 and the craft ratings 60: the player has turned from a body into a brain. 51 is still above a real bench player (OVR 40-50), so a veteran is not worthless. Training offsets about 4 points by 38.
 
-## Open decisions (not made here)
+## Open decisions (superseded by docs/implementation/reborn-growth.md)
 
-1. **Maintenance for veterans.** The age table gives 0 levels from 33, so a veteran cannot train. "Train and equip your way to a longer career" currently means the gains made at 27-32 persist (now carried in full) and nothing more. Giving 33+ a maintenance level changes a table Career shares; it needs its own decision.
-2. **The growth table caps a career.** Levels per season (4, 3, 2, 1, 0 by age band) add up to at most about 29 attribute points over a career, and only three attributes train at a time, so the measured trained all-round hero gained **+2 OVR** by 27 (64 to 66). Potential budgets above that are unreachable, so "an ordinary rookie becoming a 90 OVR star" is impossible by development however high the potential is. Not changed; it is the same question as the existing potential-versus-star observation, now with the mechanism named.
+1. ~~Maintenance for veterans~~ and 2. ~~the growth table caps a career~~: both are handled by the offseason development slice (a veteran's points are pulled toward what is ageing; growth is bounded by potential and age, not a level cap).
 3. **Retirement.** Nothing ends a career; a 45-year-old hero would still play.
-4. **Derived percentages.** Ratings age, but shooting percentages on a generated card (`prospectCard.js`) are derived once at creation; the sim reads the ratings directly (`.three`, `.speed`, ... 21 places), so decline does matter in games, but a precise check of percentage-based paths was not done.
+4. ~~Derived percentages~~: measured and fixed in the growth slice (`followRatings`): ageing and training now reach the percentages and sub-attributes the engine reads.
 5. Existing saves are not migrated: a save keeps playing, and its next rollover simply uses the new rules.

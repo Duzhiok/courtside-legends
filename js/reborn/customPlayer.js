@@ -31,10 +31,10 @@ const SANDBOX_CAP = 99;
  * role). Adding a start is adding a row — nothing else reads the ids.
  */
 export const ORIGINS = Object.freeze({
-  undrafted: { id: "undrafted", zh: "落选新秀", en: "Undrafted", budget: 330, potentialBudget: 100, trust: 25, cap: 85, ceilingCap: 92 },
-  rookie: { id: "rookie", zh: "普通新秀", en: "Rookie", budget: 400, potentialBudget: 130, trust: 35, cap: 90, ceilingCap: 95 },
-  topProspect: { id: "topProspect", zh: "高潜力新秀", en: "Top prospect", budget: 440, potentialBudget: 190, trust: 40, cap: 92, ceilingCap: 97 },
-  generational: { id: "generational", zh: "天才新秀", en: "Generational talent", budget: 520, potentialBudget: 250, trust: 50, cap: 95, ceilingCap: 99 },
+  undrafted: { id: "undrafted", zh: "落选新秀", en: "Undrafted", budget: 330, potentialBudget: 190, trust: 25, cap: 85, ceilingCap: 92 },
+  rookie: { id: "rookie", zh: "普通新秀", en: "Rookie", budget: 400, potentialBudget: 215, trust: 35, cap: 90, ceilingCap: 95 },
+  topProspect: { id: "topProspect", zh: "高潜力新秀", en: "Top prospect", budget: 440, potentialBudget: 260, trust: 40, cap: 92, ceilingCap: 97 },
+  generational: { id: "generational", zh: "天才新秀", en: "Generational talent", budget: 520, potentialBudget: 340, trust: 50, cap: 95, ceilingCap: 99 },
   sandbox: { id: "sandbox", zh: "自由沙盒", en: "Sandbox", budget: Infinity, potentialBudget: Infinity, trust: 40, cap: SANDBOX_CAP, ceilingCap: SANDBOX_CAP, sandbox: true },
 });
 export const DEFAULT_ORIGIN = "rookie";

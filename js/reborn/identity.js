@@ -19,13 +19,14 @@
 import { completeProspectCard, followRatings } from "../data/prospectCard.js";
 import { hashSeed, seededStream } from "../core/seededRandom.js";
 import { rookieClassForYear } from "../engine/leagueDraft.js";
-import { seasonToCard } from "../data/players.js";
+import { overall, seasonToCard } from "../data/players.js";
 import { isLearnableSkill, canRetainSkill, skillSlotsFull } from "../data/skills.js";
 import { snapshotIdentityPlaces } from "../career/careerIdentitySnapshot.js";
 import { TRUST_START, roleForTrust } from "./trust.js";
 import { REBORN_START_YEARS } from "./eras.js";
 import { REBORN_EAST_IDS, REBORN_WEST_IDS, REBORN_TEAM_IDS, stableTeamId } from "./teamCodes.js";
 import { ageCard } from "./aging.js";
+import { ceilingsFromPotential, DEFAULT_POTENTIAL_GAP } from "./development.js";
 import { resolvedAge } from "../data/playerAge.js";
 import { leagueLayout } from "./franchises.js";
 
@@ -102,7 +103,8 @@ export function drawIdentity(seed, players, { season = REBORN_SEASON } = {}) {
   if (!generated.length) throw new Error("drawIdentity: no generated prospect");
   // A generated prospect is a wrapper ({ prospectId, bref, player, ... });
   // the playable card is the nested player object.
-  const pick = generated[Math.floor(rng() * generated.length)].player;
+  const wrapper = generated[Math.floor(rng() * generated.length)];
+  const pick = wrapper.player;
   const clubs = leagueLayout(seasonYear).teamIds;   // the first 29 are the 1996-97 franchises, in the same order, so earlier seeds draw the same club
   const team = clubs[Math.floor(rng() * clubs.length)];
   return {
@@ -116,6 +118,7 @@ export function drawIdentity(seed, players, { season = REBORN_SEASON } = {}) {
     cardId: pick.id,
     revealed: true,
     generated: pick,
+    ...(Number.isFinite(wrapper.potential) ? { potential: wrapper.potential } : {}),   // the OVR he may reach: a ceiling, not a promise (reborn/development.js)
   };
 }
 
@@ -159,7 +162,7 @@ export function identityForRow(row, season = REBORN_SEASON) {
 }
 
 /** A chosen fictional identity: the prospect must be a generated rookie. */
-export function identityForGenerated(player, team, season = REBORN_SEASON) {
+export function identityForGenerated(player, team, season = REBORN_SEASON, { potential = null } = {}) {
   if (!player || !String(player.bref || "").startsWith("generated-")) {
     throw new TypeError("identityForGenerated: not a generated prospect");
   }
@@ -177,6 +180,7 @@ export function identityForGenerated(player, team, season = REBORN_SEASON) {
     cardId: player.id,
     revealed: true,
     generated: player,
+    ...(Number.isFinite(potential) ? { potential } : {}),
   };
 }
 
@@ -236,6 +240,9 @@ export function buildPlayerCard(identity, players, { growth = {}, season = REBOR
     if (!generated) throw new Error("buildPlayerCard: fictional identity has no generated prospect");
     // A generated prospect is rating-only; the engine needs shooting percentages (see prospectCard.js).
     card = completeProspectCard({ ...generated, team: identity.team });
+    // Potential is a per-attribute ceiling for every hero without real later cards (a custom hero brings his own): derived from the prospect's potential
+    // OVR, or the draft's rule of thumb for a save that kept none. Growth and offseason development never buy past it.
+    if (!card.ceilings) card.ceilings = ceilingsFromPotential(card, Number.isFinite(identity.potential) ? identity.potential : overall(card) + DEFAULT_POTENTIAL_GAP);
   }
   const before = { ...card };   // the card as its derived fields were made: followRatings moves them by what the ratings change below
   // Every fictional identity ages with the seasons: older, and from 27 on weaker attribute by attribute (aging.js). A historical card brings its own real ratings.

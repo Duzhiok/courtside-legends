@@ -84,11 +84,14 @@ test("growth that survives the rollover: half with a real next card, all of it w
   const historical = createRebornFromChoice({ seed: "age-3", rows: ROWS, choice: { startYear: 2001, destiny: "historical", bref: benchPool(ROWS, 2002).find((r) => ROWS.some((x) => x.bref === r.bref && x.season === 2003)).bref } });
   assert.equal(growthCarryShare(historical, 2003, ROWS), 0.5);
   assert.equal(growthCarryShare(historical, 2040, ROWS), 1, "past his real career nothing else carries his development");
-  // End to end: three points earned in a season are three points next season for the custom hero, two for the historical one.
-  for (const [hero, expected] of [[custom, 3], [historical, 2]]) {
+  // End to end: three points earned in a season are all still there next season for the custom hero (the summer's development comes on top, so at
+  // least three), and two for the historical one (half, and no summer: his real next card brings his growth).
+  const rolled = (hero) => {
     const state = structuredClone(hero);
     state.player.growth = { [state.identity.bref]: { year: 2002, xp: 0, levels: 3, deltas: { scoring: 3 } } };
     const next = rolloverSeason(state, { year: 2002, players: ROWS }).reborn;
-    assert.equal(next.player.growth[next.identity.bref].deltas.scoring, expected, hero.identity.kind);
-  }
+    return next.player.growth[next.identity.bref].deltas.scoring;
+  };
+  assert.ok(rolled(custom) >= 3, "a custom hero keeps all of it");
+  assert.equal(rolled(historical), 2, "a hero with a real next card keeps half");
 });

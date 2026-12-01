@@ -15,6 +15,8 @@
 import { applyTransfer } from "./teamchange.js";
 import { carriedDeltas } from "../engine/developmentRules.js";
 import { GROWTH_CARRYOVER } from "../core/tuning.js";
+import { developOffseason } from "./development.js";
+import { focusAttributes } from "./training.js";
 import { seasonResetFragments } from "./fragments.js";
 import { awakenedSkillIds } from "../career/player/signatureAwakening.js";
 import { buildPlayerCard, REBORN_SEASON } from "./identity.js";
@@ -107,16 +109,34 @@ export function growthCarryShare(reborn, nextYear, players) {
 }
 
 /**
+ * What the summer will add to a hero with no real next card (reborn/development.js), or null for one whose next real card brings real growth.
+ * Pure: the contract panel previews it before the rollover and the rollover applies exactly this, so what the player was told is what happens.
+ */
+export function seasonDevelopment(reborn, { year, players } = {}) {
+  const seasonYear = year ?? reborn?.player?.seasonYear ?? REBORN_SEASON;
+  if (growthCarryShare(reborn, seasonYear + 1, players) !== 1) return null;
+  const card = buildPlayerCard(reborn.identity, players || [], { growth: reborn.player.growth || {}, season: seasonYear });
+  const focus = reborn.player.training?.focus ? focusAttributes(reborn.player.training.focus) : [];
+  return { year: seasonYear, ...developOffseason({ card, log: reborn.player.seasonLog, year: seasonYear, focus }) };
+}
+
+/** The ledger entry for the new year: last season's growth carried, plus what the summer bought. */
+function rolloverEntry(reborn, seasonYear, nextYear, players) {
+  const carried = carriedDeltas(reborn.player.growth?.[reborn.identity.bref], seasonYear, growthCarryShare(reborn, nextYear, players));
+  const summer = seasonDevelopment(reborn, { year: seasonYear, players });
+  const deltas = { ...carried };
+  for (const [attribute, n] of Object.entries(summer?.deltas || {})) deltas[attribute] = (deltas[attribute] || 0) + n;
+  return { entry: { year: nextYear, xp: 0, levels: 0, deltas }, summer };
+}
+
+/**
  * The player's card for the next season: the new year's real card when it
  * exists (else the last real card), with the carried growth on top.
  */
 export function nextSeasonCard(reborn, { year, players } = {}) {
   const nextYear = year ?? (reborn?.player?.seasonYear ?? REBORN_SEASON) + 1;
   const oldYear = nextYear - 1;
-  const carried = carriedDeltas(reborn?.player?.growth?.[reborn.identity.bref], oldYear, growthCarryShare(reborn, nextYear, players));
-  const growth = {
-    [reborn.identity.bref]: { year: nextYear, xp: 0, levels: 0, deltas: carried },
-  };
+  const growth = { [reborn.identity.bref]: rolloverEntry(reborn, oldYear, nextYear, players).entry };
   return buildPlayerCard(reborn.identity, players, {
     growth,
     season: nextYear,
@@ -140,10 +160,9 @@ export function rolloverSeason(reborn, { year, players } = {}) {
   // the old year's entry.
   const card = players ? nextSeasonCard(reborn, { year: nextYear, players }) : null;
   const next = archivePlayoffSeason(reborn, seasonYear);   // a clone: the year's bracket and league results become a one-line history
-  const carried = carriedDeltas(next.player.growth?.[next.identity.bref], seasonYear, growthCarryShare(next, nextYear, players));
-  next.player.growth = {
-    [next.identity.bref]: { year: nextYear, xp: 0, levels: 0, deltas: carried },
-  };
+  const { entry, summer } = rolloverEntry(next, seasonYear, nextYear, players);
+  next.player.growth = { [next.identity.bref]: entry };
+  if (summer) next.player.development = { year: nextYear, age: summer.age, points: summer.points, spent: summer.spent, factors: summer.factors };   // last summer, for the report
   next.player.seasonYear = nextYear;
   delete next.player.training;
   if (next.player.fragments) next.player.fragments = seasonResetFragments(next);   // balance carries, last season's weekly buys don't

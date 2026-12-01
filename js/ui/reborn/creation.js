@@ -130,7 +130,7 @@ export function createRebornFromChoice({ seed, rows, choice, identityPlaces } = 
     const team = campTeamFor(seed, found.player.bref, season);
     return createRebornState(seed, rows, {
       startYear,
-      identity: identityForGenerated(found.player, team, season),
+      identity: identityForGenerated(found.player, team, season, { potential: found.potential }),
       identityPlaces,
     });
   }
