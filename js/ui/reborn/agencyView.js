@@ -9,9 +9,12 @@ import { skillNameL } from "../../i18n.js";
 import { SIGNATURE_BUDGET } from "../../reborn/signature.js";
 import { DEFENSE_MOVES } from "../../reborn/activeSkills.js";
 import { autonomyTier } from "../../reborn/agency.js";
+import { offenseOptionLabel, setScreenLine } from "./offenseMovesView.js";
 import { MODE_LABELS, MODE_PACING, PARTICIPATION_MODES, sanitizeMode } from "../../reborn/participation.js";
 
 const T = (zh, en, lang) => (lang === "en" ? en : zh);
+/** A spoken line in quotes: the corner brackets are Chinese typography, the English panel uses plain ones. */
+const quote = (text, lang) => (lang === "en" ? `"${text}"` : `「${text}」`);
 
 function callLabel(call, lang) {
   const who = esc(call.targetName || "");
@@ -61,7 +64,7 @@ function mateLine(offer, lang) {
 function mateCard(offer, lang) {
   if (!offer) return "";
   const name = esc(lang === "en" ? offer.nameEn || offer.name : offer.name);
-  return `<div class="reborn-agency-card reborn-agency-mate" data-testid="teammate-offer"><b>${T("队友交流", "Teammate", lang)} · ${name}${T(`（${esc(offer.pos || "")}）`, ` (${esc(offer.pos || "")})`, lang)}</b><p>「${mateLine(offer, lang)}」</p><small>${T("他愿意为你掩护；也可以提出另一种打法，但他不一定答应。", "He is ready to screen for you; you can ask for another way, but he may say no.", lang)}</small></div>`;
+  return `<div class="reborn-agency-card reborn-agency-mate" data-testid="teammate-offer"><b>${T("队友交流", "Teammate", lang)} · ${name}${T(`（${esc(offer.pos || "")}）`, ` (${esc(offer.pos || "")})`, lang)}</b><p>${quote(mateLine(offer, lang), lang)}</p><small>${T("他愿意为你掩护；也可以提出另一种打法，但他不一定答应。", "He is ready to screen for you; you can ask for another way, but he may say no.", lang)}</small></div>`;
 }
 
 /** What a big says when his post matchup beats the rest of the floor's. The only "why" is a rating comparison against his actual defender. */
@@ -72,7 +75,7 @@ function feedLine(offer, lang) {
 function feedCard(offer, lang) {
   if (!offer) return "";
   const name = esc(lang === "en" ? offer.nameEn || offer.name : offer.name);
-  return `<div class="reborn-agency-card reborn-agency-mate" data-testid="feed-offer"><b>${T("队友要球", "A teammate wants it", lang)} · ${name}${T(`（${esc(offer.pos || "")}）`, ` (${esc(offer.pos || "")})`, lang)}</b><p>「${feedLine(offer, lang)}」</p><small>${T("给他球，他的出手机会会多很多；不保证进，也不保证全队得分更高。", "Give it to him and he shoots far more; it is no promise it falls, or that the team scores more.", lang)}</small></div>`;
+  return `<div class="reborn-agency-card reborn-agency-mate" data-testid="feed-offer"><b>${T("队友要球", "A teammate wants it", lang)} · ${name}${T(`（${esc(offer.pos || "")}）`, ` (${esc(offer.pos || "")})`, lang)}</b><p>${quote(feedLine(offer, lang), lang)}</p><small>${T("给他球，他的出手机会会多很多；不保证进，也不保证全队得分更高。", "Give it to him and he shoots far more; it is no promise it falls, or that the team scores more.", lang)}</small></div>`;
 }
 
 const ZONE_WORD = { paint: ["禁区", "the paint"], mid: ["中距离", "mid-range"], three: ["三分", "the three"] };
@@ -88,6 +91,7 @@ function signatureCard(sig, lang) {
 
 function optionLabel(id, context, lang) {
   const offer = context.offer;
+  if (id === "crash" || id === "setscreen") return offenseOptionLabel(id, context, lang);
   if (id === "signature") {
     const sig = context.signature;
     return [T("招牌动作", "Signature move", lang), T(`发动「${esc(skillNameL(sig.name, lang))}」（${zoneWord(sig.zone, lang)}）· 本场还剩 ${sig.left}/${SIGNATURE_BUDGET} 次，不保证进`, `Fire "${esc(skillNameL(sig.name, lang))}" (${zoneWord(sig.zone, lang)}) · ${sig.left}/${SIGNATURE_BUDGET} left this game, no promise it falls`, lang)];
@@ -183,7 +187,7 @@ export function agencyDialogHtml({ sim, lang = "zh", context, mode = null, compa
   const q = Number(sim?.quarter) || 4;
   const call = context.coachInstruction;
   const coachCard = call
-    ? `<div class="reborn-agency-card reborn-agency-coach"><b>${T("教练指令", "Coach's call", lang)}</b><p>「${callLabel(call, lang)}」</p><small>${coachLine(context.coach, lang)}</small></div>`
+    ? `<div class="reborn-agency-card reborn-agency-coach"><b>${T("教练指令", "Coach's call", lang)}</b><p>${quote(callLabel(call, lang), lang)}</p><small>${coachLine(context.coach, lang)}</small></div>`
     : `<div class="reborn-agency-card reborn-agency-coach reborn-agency-nocall"><b>${T("教练指令", "Coach's call", lang)}</b><p>${T("教练没有新的指令——按球队的原则，你自己判断。这不算违背教练。", "No new call from the bench: play the team's principles on your own read. That is not defying the coach.", lang)}</p></div>`;
   const readCard = `<div class="reborn-agency-card reborn-agency-read"><b>${T("你的观察", "Your read", lang)}</b><p>${observationLine(context.observation, lang)}</p><small>${T("观察的准确度取决于你的球商", "How sharp this is depends on your basketball IQ", lang)}</small></div>`;
   const tier = autonomyTier(context.playerState?.autonomy);
@@ -204,7 +208,7 @@ export function agencyDialogHtml({ sim, lang = "zh", context, mode = null, compa
 const BUBBLE_SHORT = {
   follow: ["执行战术", "Run the call"], drive: ["突破", "Drive"], pullup: ["跳投", "Pull-up"], pass: ["传球", "Pass"],
   setup: ["自己布置", "Set one up"], feed: ["给他球", "Feed him"], signature: ["发动招牌", "Signature"], screen: ["接受挡拆", "Take the screen"], screenAlt: ["换种打法", "Another way"], spot: ["要球", "Ask for it"],
-  gamble: ["赌抢断", "Gamble"], stay: ["稳守", "Stay home"], press: ["持球压迫", "Press"], rim: ["补防篮下", "Rim help"], box: ["卡位", "Box out"],
+  gamble: ["赌抢断", "Gamble"], stay: ["稳守", "Stay home"], press: ["持球压迫", "Press"], rim: ["补防篮下", "Rim help"], box: ["卡位", "Box out"], crash: ["冲抢篮板", "Crash"], setscreen: ["主动掩护", "Set a screen"],
 };
 
 /**
@@ -213,7 +217,7 @@ const BUBBLE_SHORT = {
  */
 export function agencyBubbleHtml({ lang = "zh", context }) {
   const defense = context.side === "defense";
-  const line = defense ? defenseFactsLine(context.facts, lang) : context.feedOffer ? `「${feedLine(context.feedOffer, lang)}」` : context.offer ? `「${mateLine(context.offer, lang)}」` : observationLine(context.observation, lang);
+  const line = defense ? defenseFactsLine(context.facts, lang) : context.feedOffer ? quote(feedLine(context.feedOffer, lang), lang) : context.offer ? quote(mateLine(context.offer, lang), lang) : observationLine(context.observation, lang);
   const chips = context.options.map((id, i) => {
     const [zh, en] = BUBBLE_SHORT[id] || [id, id];
     const label = defense ? defenseOptionList(lang, context.moves || []).find(([k]) => k === id)?.[2] : optionLabel(id, context, lang)[1];
@@ -284,13 +288,14 @@ export function describeTeamplayFeedback(teamplay, lang = "zh") {
       if (i.reason === "shot") return T(`你要到了球，拿到出手机会，${i.made ? `打成了（${i.points} 分）` : "没有投进"}。`, `You got the ball and a shot${i.made ? ` (${i.points} pts)` : ", it did not fall"}.`, lang);
       return T("你站位要球，这一回合队友没有找到你。", "You spotted up; the team did not find you this possession.", lang);
     }
+    if (i.kind === "setscreen") return setScreenLine(i, lang);
     if (i.rejected) return T(`${who} 没有接你的要求，这一回合按球队的原则打了。`, `${who} did not go along with your request; the possession played on the team's principles.`, lang);
     if (i.reason === "turnover") return T(`和 ${who} 的挡拆出现了失误。`, `The screen with ${who} ended in a turnover.`, lang);
     if (i.points > 0) return T(`和 ${who} 的挡拆打成了（${i.points} 分）。`, `The screen with ${who} paid off (${i.points} pts).`, lang);
     return T(`和 ${who} 的挡拆没投进，配合本身没有问题。`, `The screen with ${who} did not fall, but the play itself was fine.`, lang);
   });
   const sign = (v) => (v > 0 ? `+${v}` : `${v}`);
-  for (const m of teamplay.moved || []) lines.push(T(`你和 ${nameOf(m)} 的默契 ${sign(m.delta)}`, `Chemistry with ${nameOf(m)} ${sign(m.delta)}`, lang));
+  for (const m of (teamplay.moved || []).filter((x) => x.delta)) lines.push(T(`你和 ${nameOf(m)} 的默契 ${sign(m.delta)}`, `Chemistry with ${nameOf(m)} ${sign(m.delta)}`, lang));
   return lines;
 }
 
@@ -348,10 +353,10 @@ function movesFeedback(list, lang) {
   const hits = used.filter((d) => (move === "press" ? d.steal : move === "box" ? d.boardMine : d.blocked)).length;
   const mine = used.filter((d) => d.rebounded).length;
   const what = move === "press"
-    ? T(`你用${by}压迫了持球人 ${n} 次，断下 ${hits} 次`, `You put ${by} on the ball handler ${n} times and took it ${hits} ${hits === 1 ? "time" : "times"}`, lang)
+    ? T(`你用${by}压迫了持球人 ${n} 次，断下 ${hits} 次`, `You put ${by} on the ball handler ${n} ${n === 1 ? "time" : "times"} and took it ${hits} ${hits === 1 ? "time" : "times"}`, lang)
     : move === "box"
-      ? T(`你用${by}卡位 ${n} 次，球队拿到 ${hits} 个板（你自己抢到 ${mine} 个）`, `You boxed out with ${by} ${n} times and your side got ${hits} of the boards (you took ${mine} yourself)`, lang)
-      : T(`你用${by}补防篮下 ${n} 次，盖掉 ${hits} 次`, `You covered the rim with ${by} ${n} times and blocked ${hits}`, lang);
+      ? T(`你用${by}卡位 ${n} 次，球队拿到 ${hits} 个板（你自己抢到 ${mine} 个）`, `You boxed out with ${by} ${n} ${n === 1 ? "time" : "times"} and your side got ${hits} of the boards (you took ${mine} yourself)`, lang)
+      : T(`你用${by}补防篮下 ${n} 次，盖掉 ${hits} 次`, `You covered the rim with ${by} ${n} ${n === 1 ? "time" : "times"} and blocked ${hits}`, lang);
   return `${what}${T(`（每次体力 −${fatigue}）。`, ` (stamina −${fatigue} each).`, lang)}${tail}`;
 }
 

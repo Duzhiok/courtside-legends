@@ -19,6 +19,29 @@ export const DEFENSE_MOVES = Object.freeze({
   rim: Object.freeze({ id: "rim", field: "blockBoost", engine: "requestedDefense", fatigue: 5, cooldown: 8 }),
   box: Object.freeze({ id: "box", field: "teamDelta", engine: "requestedBoard", fatigue: 5, cooldown: 8 }),
 });
+/**
+ * AS4 (the offence's half) and AS5, first batch: what he can ask for on HIS possession. Same economy as the defence (stamina and a cooldown, nothing else), same rule (a basic move
+ * for everybody, a skill is the better version), and the same truth: the engine says whether it reached him, and only then is anything charged.
+ *
+ *   crash      (rebound_maniac, crash_board, board_man) - go for the offensive glass: the SAME team lever as the box-out, on the other side (`requestedBoard`, kind "crash": his side's
+ *                                                         offensive-rebound chance goes up, and he is likelier to be the one who gets it). Measured 22.2% -> 28.4% at +0.05.
+ *   setscreen  - no skill yet                           - he is the screener and a teammate (the best ball handler on the floor) runs the pick and roll with him: the engine's own
+ *                                                         `team.gameplan.pnr`, the handler and the roll / pop the engine's own planner would use. No new engine lever.
+ */
+export const OFFENSE_MOVES = Object.freeze({
+  crash: Object.freeze({ id: "crash", field: "teamDelta", engine: "requestedBoard", fatigue: 5, cooldown: 8 }),
+  setscreen: Object.freeze({ id: "setscreen", field: null, engine: "gameplan", fatigue: 5, cooldown: 8 }),
+});
+export const OFFENSE_ORDER = Object.freeze(["setscreen", "crash"]);
+/** The offence's own skill versions (the glass skills the engine already reads on a rebound): bigger than the basic 0.03, the same order of size as the proven +0.05. */
+export const ACTIVE_OFFENSE = Object.freeze({
+  rebound_maniac: Object.freeze({ move: "crash", boost: 0.08 }),
+  crash_board: Object.freeze({ move: "crash", boost: 0.06 }),
+  board_man: Object.freeze({ move: "crash", boost: 0.05 }),
+});
+/** Every move's own price and engine seam, offence or defence. */
+const MOVES = Object.freeze({ ...DEFENSE_MOVES, ...OFFENSE_MOVES });
+
 /** The order they are offered in (and the order of the report). */
 export const MOVE_ORDER = Object.freeze(["press", "rim", "box"]);
 
@@ -39,14 +62,14 @@ const POSSESSION_VALUE = 1.05;
  * named to the ball is a better thief than the average pick); on the possession itself the opponent scored 0.76 (a normal one is 1.05). Rim help: +0.08 blocks whatever the
  * boost (the engine caps a paint block at 0.20), so it is a flat number, and a small one.
  */
-export const GAIN = Object.freeze({ press: (boost) => 1.7 * boost, rim: () => 0.08, box: (boost) => 0.9 * boost }); // box: of every board taken, 0.9 of the delta moves to his side (79.5 -> 84.0 at 0.05)
+export const GAIN = Object.freeze({ press: (boost) => 1.7 * boost, rim: () => 0.08, box: (boost) => 0.9 * boost, crash: (boost) => 1.24 * boost }); // crash: +6.2 points of second chances at +0.05 // box: of every board taken, 0.9 of the delta moves to his side (79.5 -> 84.0 at 0.05)
 
 /**
  * Basic basketball: nobody needs a skill to press the ball or to meet a shot at the rim. A skill makes him better at it (a bigger boost here, and more to come: more options,
  * a say in the question, a place in his growth); it is not the licence. The base boost is a measurement start (half a skill's), not a rule: what a man is worth in the move
  * comes from his own steal / block rating (the engine names HIM, so his ratings are what the possession is played with) and the situation, see `moveValue`.
  */
-export const BASE_BOOST = Object.freeze({ press: 0.05, rim: 0.06, box: 0.03 });
+export const BASE_BOOST = Object.freeze({ press: 0.05, rim: 0.06, box: 0.03, crash: 0.03 });
 
 /** How much of the box-out's team delta he delivers, from his own rebounding: a 30 is 0.6 of it, a 90 is 1.4 (he is the one in the way). */
 export const boxFactor = (rebound) => 0.6 + 0.8 * Math.min(1, Math.max(0, ((Number(rebound) || 50) - 30) / 60));
@@ -55,6 +78,19 @@ export const boxFactor = (rebound) => 0.6 + 0.8 * Math.min(1, Math.max(0, ((Numb
 export function defenseMovesFor(skills = []) {
   const owned = Object.fromEntries(defenseMovesOf(skills).map((m) => [m.move, m]));
   return MOVE_ORDER.map((move) => owned[move] || { move, skill: null, boost: BASE_BOOST[move], base: true });
+}
+
+/**
+ * His offence moves, in the order they are offered: the screen he can set (a basic move; no skill makes it better yet) and the offensive glass (his own glass skill's version where he has one).
+ * [{ move, skill (null = basic), boost, base }]
+ */
+export function offenseMovesFor(skills = []) {
+  let best = null;
+  for (const id of skills || []) {
+    const a = ACTIVE_OFFENSE[id];
+    if (a && (!best || a.boost > best.boost)) best = { move: a.move, skill: id, boost: a.boost };
+  }
+  return OFFENSE_ORDER.map((move) => (move === "crash" ? best || { move, skill: null, boost: BASE_BOOST.crash, base: true } : { move, skill: null, boost: 0, base: true }));
 }
 
 /** The moves a player owns, one per kind: the strongest skill for it. [{ move, skill, boost }], press before rim. Unknown skills and duplicates are ignored. */
@@ -75,7 +111,7 @@ export function createCooldowns() {
     left: (move) => left[move] || 0,
     /** One of his opponent's possessions has gone by. */
     tick: () => { for (const k of Object.keys(left)) if (left[k] > 0) left[k] -= 1; },
-    start: (move) => { left[move] = DEFENSE_MOVES[move].cooldown; },
+    start: (move) => { left[move] = MOVES[move].cooldown; },
   };
 }
 
@@ -83,11 +119,16 @@ export function createCooldowns() {
 export function requestFor(playerId, { move, skill, boost }, me = null) {
   // The box-out's delta is on the other side's chance (so negative) and scales with what he can do on the glass; the other two are the engine's own boosts.
   if (move === "box") return { playerId, id: move, kind: "box", skill, teamDelta: -boost * boxFactor(me?.defReb ?? me?.rebound) };
+  // The offensive glass: his side's chance goes UP (positive), and he is the likelier one to get it (the weight the measurement used).
+  if (move === "crash") return { playerId, id: move, kind: "crash", skill, teamDelta: boost * boxFactor(me?.offReb ?? me?.rebound), weight: 1.5 };
   return { playerId, id: move, skill, [DEFENSE_MOVES[move].field]: boost };
 }
 
+/** Which engine seam a move asks (offence or defence). */
+export const moveEngine = (move) => MOVES[move]?.engine;
+
 /** Fatigue a used move costs him, and the clamp the engine already uses (100). */
-export const fatigueAfter = (fatigue, move) => Math.min(100, (Number(fatigue) || 0) + DEFENSE_MOVES[move].fatigue);
+export const fatigueAfter = (fatigue, move) => Math.min(100, (Number(fatigue) || 0) + MOVES[move].fatigue);
 
 /**
  * Points per possession the move is worth right now, in the same currency as defense.js's `gamble` (stay home = 0).
@@ -97,8 +138,9 @@ export const fatigueAfter = (fatigue, move) => Math.min(100, (Number(fatigue) ||
 export function moveValue(move, facts, { boost, applies }) {
   // The request names HIM as the man on the ball, so what he is worth there is his own steal rating too (defense.js prices the gamble the same way, 0.002 a point); the rim help is a block, so it is his block rating.
   // a box-out is worth what the engine's delta is worth with HIS rebounding behind it (boxFactor); the other two are worth their own rating on top of the boost
-  const skill = move === "box" ? 0 : (((move === "press" ? Number(facts.stealRating) : Number(facts.blockRating)) || 50) - 50) * 0.002;
-  if (move === "box") boost *= boxFactor(facts.reboundRating);
+  const glass = move === "box" || move === "crash";
+  const skill = glass ? 0 : (((move === "press" ? Number(facts.stealRating) : Number(facts.blockRating)) || 50) - 50) * 0.002;
+  if (glass) boost *= boxFactor(facts.reboundRating);
   const tired = facts.fatigue >= 70 ? 0.04 : 0;
   const trouble = 0.03 * Math.max(0, facts.fouls - 3); // he guards more possessions than usual, so he fouls more (+0.08 a press, measured)
   const state = facts.state === "chasing" ? 0.03 : facts.state === "protecting" ? -0.02 : 0;
@@ -106,4 +148,4 @@ export function moveValue(move, facts, { boost, applies }) {
 }
 
 /** How likely a request is really his to use once the engine honours it (the request names the man): 79% of presses, 33% of rim helps (only a paint shot counts). */
-export const APPLIES = Object.freeze({ press: 0.8, rim: 0.33, box: 0.43 }); // box: a board is taken on 43% of the possessions
+export const APPLIES = Object.freeze({ press: 0.8, rim: 0.33, box: 0.43, crash: 0.43 }); // box: a board is taken on 43% of the possessions

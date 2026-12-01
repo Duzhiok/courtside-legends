@@ -105,4 +105,19 @@
 }
 /* The L1 bubble's hint measured 4.21:1 in grey on the paper; the card's own ink at a touch less is enough. */
 .reborn-bubble-hint { color: inherit; opacity: .85; }
+/* The question can carry up to eight options (a big is offered the screen and the glass too). Whatever the height, the panel never outgrows the screen: it scrolls inside itself, so the option
+   he wants is always reachable. On a phone the cards are tighter and the mode switch drops its explanatory line (the chips say what they are). */
+.screen-shell-modal[data-tier] .reborn-agency { max-height: calc(100dvh - 56px); overflow-y: auto; overscroll-behavior: contain; }
+/* Seven cards: a little less air between them, so a desktop screen shows them all without scrolling. */
+.screen-shell-modal[data-tier] .reborn-agency .reborn-takeover-option { padding-top: 8px; padding-bottom: 8px; }
+.screen-shell-modal[data-tier] .reborn-agency .reborn-agency-card { padding-top: 7px; padding-bottom: 7px; }
+/* The muted lines measured 4.21 - 4.31:1 on the paper; the card's own ink at a touch less is enough (the same fix the defence panel got). */
+.reborn-agency .reborn-takeover-situation, .reborn-agency .reborn-takeover-hint, .reborn-agency .reborn-takeover-desc, .reborn-agency-readline, .reborn-agency-card small { color: inherit; opacity: .85; }
+@media (max-width: 480px) {
+  .screen-shell-modal[data-tier] .reborn-agency .reborn-takeover-option { padding: 7px 10px; }
+  .screen-shell-modal[data-tier] .reborn-agency .reborn-takeover-label { font-size: .9rem; line-height: 1.28; }
+  .screen-shell-modal[data-tier] .reborn-agency .reborn-mode-desc { display: none; }
+  /* When the cards do not all fit, the usual answer ("keep reading") stays pinned to the bottom edge: it is always reachable, and floating over the cards it says there is more above. */
+  .screen-shell-modal[data-tier] .reborn-agency .reborn-takeover-option[data-option="pass"] { position: sticky; bottom: 0; z-index: 1; box-shadow: 0 -8px 10px -4px rgba(0, 0, 0, .18); }
+}
 

@@ -10,7 +10,7 @@ export const visible = (page, sel) => page.$eval(sel, (el) => !el.hidden && el.g
  * Open a page, sign in a QA account, create a new historical Reborn run on `?reborn-seed=${seedName}`, and wait for the first game button.
  * `transformRoster(players)` (optional) rewrites roster.json as the page loads it (a "thin world" for the vacancy check).
  */
-export async function startReborn(browser, { base, lang, width, height, seedName, accountId = "qa-reborn", transformRoster = null }) {
+export async function startReborn(browser, { base, lang, width, height, seedName, accountId = "qa-reborn", transformRoster = null, pick = null }) {
   const page = await browser.newPage({ viewport: { width, height } });
   const errors = [];
   page.on("pageerror", (e) => errors.push(e.message));
@@ -40,7 +40,9 @@ export async function startReborn(browser, { base, lang, width, height, seedName
   await page.waitForSelector(".reborn-create", { timeout: 20000 });
   await page.click('[data-reborn-destiny="historical"]');
   await page.waitForSelector(".reborn-create-pick", { timeout: 10000 });
-  await page.click(".reborn-create-pick");
+  // `pick` (a RegExp on the candidate's text, e.g. /· C ·/) chooses WHICH hero; the default is the first on the list.
+  if (pick) await page.locator(".reborn-create-pick", { hasText: pick }).first().click();
+  else await page.click(".reborn-create-pick");
   await page.click(".reborn-create-confirm");
   // A home that never draws is nearly always a render error: say which, instead of a bare timeout.
   await page.waitForSelector("[data-play]", { timeout: 20000 }).catch((e) => { throw new Error(`${e.message.split("\n")[0]}; page errors: ${errors.join(" | ") || "none"}`); });

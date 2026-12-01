@@ -13,7 +13,7 @@
  * Starting numbers, not calibrated - tests pin directions, never magnitudes.
  */
 import { coachTolerance } from "./agency.js";
-import { APPLIES, DEFENSE_MOVES, fatigueAfter, moveValue, requestFor } from "./activeSkills.js";
+import { APPLIES, fatigueAfter, moveEngine, moveValue, requestFor } from "./activeSkills.js";
 
 export const DEFENSE_OPTIONS = Object.freeze(["gamble", "stay"]);
 /** The only engine focus used: the all-out defender (the "stay" choice changes nothing, the team's own defense runs). */
@@ -133,7 +133,7 @@ function runPossession(sim, playerId, play) {
  */
 export function playMovePossession(sim, { playerId, move, cooldowns }) {
   const me = sideOf(sim).you.roster.find((p) => p.id === playerId);
-  const board = DEFENSE_MOVES[move.move].engine === "requestedBoard"; // the box-out asks the rebound toss, the other two ask the defender / the shot
+  const board = moveEngine(move.move) === "requestedBoard"; // the box-out asks the rebound toss, the other two ask the defender / the shot
   const [asked, said] = board ? ["requestedBoard", "boardUsed"] : ["requestedDefense", "defenseUsed"];
   let used = false;
   let boardMine = false;

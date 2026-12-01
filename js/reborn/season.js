@@ -40,7 +40,8 @@ import { levelOf, levelsMap } from "./proficiency.js";
 import { activeStudy } from "./study.js";
 import { askTier, createDecisionGate, importanceOf, opportunityOf } from "./participation.js";
 import { DEFENSE_COOLDOWN, MIN_DEFENSE_STAKES, buildDefenseContext, defenseExecution, defenseStakes, playGamblePossession, playMovePossession } from "./defense.js";
-import { DEFENSE_MOVES, createCooldowns, defenseMovesFor } from "./activeSkills.js";
+import { DEFENSE_MOVES, createCooldowns, defenseMovesFor, offenseMovesFor } from "./activeSkills.js";
+import { crashExecution, playCrashPossession, playSetScreenPossession, settleSetScreen } from "./offenseMoves.js";
 import { REL_START, acceptanceChance, playScreenPossession, playSpotPossession, recordTeammateEvidence, requestOpportunity, respondToRequest, roleInfluence, settleFeed, settleScreen, settleSpot, teamplayOf } from "./teamplay.js";
 import { rosterCode } from "./franchises.js";
 import { applyGameGrowth } from "./training.js";
@@ -117,10 +118,10 @@ export function takeoverEligible(sim, playerId, window = DEFAULT_TAKEOVER_WINDOW
 }
 
 /** Which kind of possession each non-shot agency choice plays (anything else is "keep reading"). */
-const CHOICE_KIND = { follow: "plan", setup: "audible", screen: "screen", screenAlt: "screen", spot: "spot", feed: "feed", signature: "signature", gamble: "defense", stay: "defense", ...Object.fromEntries(Object.keys(DEFENSE_MOVES).map((id) => [id, "defense"])) }; // every basic move is a defensive possession: one source (activeSkills.js)
+const CHOICE_KIND = { follow: "plan", setup: "audible", screen: "screen", screenAlt: "screen", spot: "spot", feed: "feed", signature: "signature", crash: "crash", setscreen: "setscreen", gamble: "defense", stay: "defense", ...Object.fromEntries(Object.keys(DEFENSE_MOVES).map((id) => [id, "defense"])) }; // every basic move is a defensive possession: one source (activeSkills.js)
 /** Every choice a decision can be answered with besides the two personal moves. The UI's answer check reads THIS list (one source). */
 export const CHOICE_IDS = Object.freeze(["pass", ...Object.keys(CHOICE_KIND)]);
-const PLAYED_KINDS = ["plan", "audible", "pass", "screen", "spot", "feed", "signature", "defense"];
+const PLAYED_KINDS = ["plan", "audible", "pass", "screen", "spot", "feed", "signature", "defense", "crash", "setscreen"];
 
 /**
  * Ask the hook for a takeover decision and submit it through the M2b
@@ -285,10 +286,27 @@ function playDefenseChoice(sim, t, playerId, cooldowns = null) {
   return 0;
 }
 
+/** AS4: the offensive glass for ONE of his possessions. Charged (stamina, cooldown) only if a board really was taken; graded on whether HIS SIDE got it. */
+function playCrashChoice(sim, t, playerId, cooldowns = null) {
+  const move = t.context.moves.find((m) => m.move === "crash");
+  t.run = playCrashPossession(sim, { playerId, move, cooldowns });
+  t.execution = crashExecution(t.run);
+  return 0;
+}
+
+/** AS5: he screens for the best ball handler on the floor. His own action (nobody to ask), played through the engine's own pick and roll; graded on the possession like a screen taken. */
+function playSetScreenChoice(sim, t, playerId, cooldowns = null) {
+  const offer = t.context.screenSetOffer;
+  t.run = playSetScreenPossession(sim, { playerId, offer, cooldowns });
+  t.teammate = { offer, proposed: false };
+  t.turnover = t.run.turnover;
+  return t.run.points;
+}
+
 /** Play the possession a non-shot agency choice covers and record its points on the choice (the evidence it is graded on). */
 function playChoice(sim, t, playerId, agency) {
   if (!PLAYED_KINDS.includes(t?.kind)) return;
-  t.points = t.kind === "screen" ? playScreenChoice(sim, t, playerId, agency) : t.kind === "spot" ? playSpotChoice(sim, t, playerId, agency) : t.kind === "defense" ? playDefenseChoice(sim, t, playerId, agency?.cooldowns) : t.kind === "feed" ? playFeedChoice(sim, t) : t.kind === "signature" ? playSignatureChoice(sim, t, playerId) : playChoicePossession(sim, t);
+  t.points = t.kind === "screen" ? playScreenChoice(sim, t, playerId, agency) : t.kind === "spot" ? playSpotChoice(sim, t, playerId, agency) : t.kind === "defense" ? playDefenseChoice(sim, t, playerId, agency?.cooldowns) : t.kind === "crash" ? playCrashChoice(sim, t, playerId, agency?.cooldowns) : t.kind === "setscreen" ? playSetScreenChoice(sim, t, playerId, agency?.cooldowns) : t.kind === "feed" ? playFeedChoice(sim, t) : t.kind === "signature" ? playSignatureChoice(sim, t, playerId) : playChoicePossession(sim, t);
 }
 
 /**
@@ -316,6 +334,7 @@ export async function driveGame(sim, playerId, { onTakeover = null, window = DEF
   let eggIncident = null;
   let defenseCooldown = 0; // opposing possessions left before the defense may be asked again
   const cooldowns = createCooldowns(); // AS3: the ordinary skills' own cooldowns, in his opponent's possessions
+  const ownedOffense = activeSkills ? offenseMovesFor(activeSkills.skills) : []; // AS4 / AS5: the glass and the screen he can set, the same rule
   const ownedMoves = activeSkills ? defenseMovesFor(activeSkills.skills) : []; // everyone has the basic moves; a skill is the better version
   const watcher = egg ? createEggWatcher({ sim, rivalBrefs: egg.rivalBrefs, rng: egg.rng }) : null;
   const autoSignatures = []; // moves the autopilot fired when he was not asked
@@ -357,7 +376,7 @@ export async function driveGame(sim, playerId, { onTakeover = null, window = DEF
       const critical = takeoverEligible(sim, playerId, window);
       // The hero's own answers (auto) and the player's (the other modes) both need a context; a mode that asks nobody never builds one.
       const built = onCourt && (auto || gate.mode() !== "auto") && agency
-        ? buildDecisionContext(sim, playerId, { ...agency, signatureLeft: signaturesLeft(sim), decisionId: `${agency.decisionId}|r${extras.length + 1}`, routine: !critical, importance })
+        ? buildDecisionContext(sim, playerId, { ...agency, signatureLeft: signaturesLeft(sim), decisionId: `${agency.decisionId}|r${extras.length + 1}`, routine: !critical, importance, offenseMoves: ownedOffense.filter((m) => cooldowns.ready(m.move)) })
         : null;
       const opportunity = built ? opportunityOf(built.values) : 0;
       const context = built ? { ...built, importance, tier: askTier({ critical, conflict: !!built.coachInstruction, importance, opportunity }) } : null;
@@ -368,7 +387,7 @@ export async function driveGame(sim, playerId, { onTakeover = null, window = DEF
           if (isDecided(sim)) asked.decided = true; // asked once the game was decided: it counts for half
           // B134 ①, same rule as the classic ask above: a dismissed ask costs no timeout.
           if (critical && asked.accepted && context.coachInstruction) sim.timeouts[sim.youSide] = Math.max(0, sim.timeouts[sim.youSide] - 1);
-          playChoice(sim, asked, playerId, agency);
+          playChoice(sim, asked, playerId, { ...agency, cooldowns });
           extras.push(asked);
         }
       } else if (onCourt) pace.skipped();
@@ -620,11 +639,13 @@ export async function playGame(
   next.player.rotationRole = roleAfter;
   // PA3: what the screens you called really did (GameSim's points / turnover), settled into the run once per game and
   // teammate. A teammate who said no is reported but moves nothing.
-  const screens = [takeover, ...extras].filter((t) => (t?.kind === "screen" || t?.kind === "spot" || t?.kind === "feed") && t.teammate);
+  const screens = [takeover, ...extras].filter((t) => (t?.kind === "screen" || t?.kind === "spot" || t?.kind === "feed" || t?.kind === "setscreen") && t.teammate);
   const mateEvidence = screens
     .filter((t) => t.accepted)
     .map((t) => (t.kind === "feed"
       ? settleFeed({ decisionId: t.context.decisionId, offer: t.teammate.offer, run: t.run, critical: !t.context.routine })
+      : t.kind === "setscreen"
+      ? settleSetScreen({ decisionId: t.context.decisionId, offer: t.teammate.offer, points: t.points || 0, turnover: !!t.turnover, critical: !t.context.routine })
       : t.kind === "spot"
       ? settleSpot({ decisionId: t.context.decisionId, offer: t.teammate.offer, run: t.run, critical: !t.context.routine })
       : settleScreen({ decisionId: t.context.decisionId, offer: t.teammate.offer, points: t.points || 0, turnover: !!t.turnover, critical: !t.context.routine, proposed: t.teammate.proposed })));
@@ -632,6 +653,9 @@ export async function playGame(
   next.teamplay = mates.teamplay;
   const gambles = [takeover, ...extras].filter((t) => t?.kind === "defense" && t.choiceId !== "stay" && t.run);
   const defense = gambles.length ? gambles.map((t) => ({ move: t.choiceId, skill: t.run.skill, used: t.run.used, steal: t.run.steal, blocked: !!t.run.blocked, rebounded: !!t.run.rebounded, boardMine: !!t.run.boardMine, foul: t.run.foul, fouls: t.run.fouls, forcedTurnover: t.run.forcedTurnover })) : null;
+  // AS4 / AS5: what he asked of the offence (the glass, the screen he set): whether it reached him, and what came of it.
+  const offered = [takeover, ...extras].filter((t) => (t?.kind === "crash" || t?.kind === "setscreen") && t.run);
+  const offense = offered.length ? offered.map((t) => ({ move: t.choiceId, skill: t.run.skill ?? null, used: !!t.run.used, boardMine: !!t.run.boardMine, rebounded: !!t.run.rebounded, points: t.run.points ?? 0, turnover: !!t.run.turnover, name: t.teammate?.offer?.name, nameEn: t.teammate?.offer?.nameEn })) : null;
   // Skills M1b: every move fired this game (his own choices and the autopilot's), for the post-game line. A refused attempt is
   // listed as such and spent nothing.
   const signatureRuns = [...[takeover, ...extras].filter((t) => t?.kind === "signature" && t.run).map((t) => ({ ...t.run, auto: false })), ...autoSignatures];
@@ -777,6 +801,7 @@ export async function playGame(
       agency: agency ? { ...agency, trustApplied: Math.round(agency.trustDelta), autonomyBefore, autonomyAfter } : null,
       teamplay,
       defense,
+      offense,
       signature,
       weekBoundary: isWeekBoundary(season.index, REBORN_GAMES_PER_WEEK),
       enforcerEgg: eggIncident || null,

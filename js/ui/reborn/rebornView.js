@@ -55,6 +55,7 @@ import { levelUpBannerHtml, loadoutClick, loadoutHtml } from "./loadoutView.js";
 import { createSurgeHook, createTakeoverHook, describeTakeoverOutcome } from "./takeover.js";
 import { experimentOn } from "../../core/experiments.js";
 import { describeSurge } from "../../reborn/surge.js";
+import { describeOffenseFeedback } from "./offenseMovesView.js";
 import { describeAgencyFeedback, describeDefenseFeedback, describeSignatureFeedback, describeTeamplayFeedback, participationBarHtml } from "./agencyView.js";
 import { mirrorTeammatesToAccount, teamplayOf } from "../../reborn/teamplay.js";
 import { AUTONOMY_START, autonomyTier } from "../../reborn/agency.js";
@@ -229,6 +230,7 @@ export function rebornReportHtml({ report, lang = "zh" } = {}) {
     ...(takeover ? [`<p>${takeover}</p>`] : []),
     ...(report.agency ? [`<p class="reborn-agency-feedback" data-testid="agency-feedback">${describeAgencyFeedback(report.agency, lang)}</p>`] : []),
     ...describeTeamplayFeedback(report.teamplay, lang).map((l) => `<p class="reborn-teamplay-feedback" data-testid="teamplay-feedback">${l}</p>`),
+    ...describeOffenseFeedback(report.offense, lang).map((l) => `<p class="reborn-teamplay-feedback" data-testid="offense-feedback">${l}</p>`),
     ...describeDefenseFeedback(report.defense, lang).map((l) => `<p class="reborn-teamplay-feedback" data-testid="defense-feedback">${l}</p>`),
     ...describeSignatureFeedback(report.signature, lang).map((l) => `<p class="reborn-teamplay-feedback" data-testid="signature-feedback">${l}</p>`),
   ];

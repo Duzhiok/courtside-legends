@@ -14,6 +14,8 @@
  */
 import { COACHES } from "../data/coaches.js";
 import { clamp, hashSeed, seededStream } from "../core/seededRandom.js";
+import { APPLIES, moveValue } from "./activeSkills.js";
+import { MAX_OPTIONS, SET_SCREEN_DELTA, crashOffer, offenseFacts, setScreenOffer } from "./offenseMoves.js";
 import { screenOffer, spotOffer, withoutTeamOptions } from "./teamplay.js";
 import { SKILL_PACKS } from "../data/skills.js";
 
@@ -202,7 +204,7 @@ export function signatureOption(sim, playerId, moves, two = twoDiscount(sim)) {
 }
 
 /** Expected points per option, from the floor as it stands before anyone moves. `offer` = a teammate's screen (PA3). */
-export function optionValues(sim, playerId, instruction, offer = null, spot = null, feed = null) {
+export function optionValues(sim, playerId, instruction, offer = null, spot = null, feed = null, extra = null) {
   const { you, opp } = sides(sim);
   const me = you.onCourt.find((p) => p.id === playerId);
   const two = twoDiscount(sim);
@@ -230,6 +232,10 @@ export function optionValues(sim, playerId, instruction, offer = null, spot = nu
   if (spot) values.spot = 0.8 * values.pass + 0.2 * mine.three;
   // PA3.1: the ball goes to the man who asked: his own look (what the engine's own matchup says it is worth).
   if (feed) values.feed = feed.value;
+  // AS5: he sets the screen. Measured, not modelled: it hands the finish to a teammate and adds nothing (offenseMoves.js), so it is the normal flow less a hair.
+  if (extra?.setscreen) values.setscreen = values.pass + SET_SCREEN_DELTA;
+  // AS4: the glass. It is the normal flow of the possession plus what the proven team lever is worth with HIS rebounding behind it, less the price of being tired.
+  if (extra?.crash) values.crash = values.pass + moveValue("crash", extra.crash.facts, { boost: extra.crash.boost, applies: APPLIES.crash });
   return values;
 }
 
@@ -254,19 +260,34 @@ export function observe(values, { iq = 50, decisionId = "" } = {}) {
 /** A coach only stops play for a call when it matters; on an everyday possession he calls it only in a close game. */
 const ROUTINE_CALL_IMPORTANCE = 0.4;
 
-export function buildDecisionContext(sim, playerId, { coach = null, iq = 50, decisionId, trust = 0, autonomy = AUTONOMY_START, routine = false, importance = 1, signatureMoves = null, signatureLeft = 0 } = {}) {
+export function buildDecisionContext(sim, playerId, { coach = null, iq = 50, decisionId, trust = 0, autonomy = AUTONOMY_START, routine = false, importance = 1, signatureMoves = null, signatureLeft = 0, offenseMoves = [] } = {}) {
   const calls = coachCallsPlay(sim, coach) && (!routine || importance >= ROUTINE_CALL_IMPORTANCE);
   const instruction = calls ? coachInstruction(sim, coach, playerId) : null;
   const offer = screenOffer(sim, playerId); // PA3: a teammate who can set a real screen right now (null when none / no time)
   const spot = spotOffer(sim, playerId); // S2: a teammate he can ask to find him (null when no time)
   const feed = feedOffer(sim, playerId, twoDiscount(sim)); // PA3.1: a teammate who is clearly better placed asks for the ball (null when nobody is)
-  const values = optionValues(sim, playerId, instruction, offer, spot, feed);
+  // AS4 / AS5: the moves he has off cooldown (basic for everybody, his own skill's version where he has one) that make sense NOW. Not while a call is being made for him (the
+  // coach's, a teammate's ask, his own): a question is not a wall of buttons.
+  const crash = offenseMoves.find((m) => m.move === "crash");
+  const setscreen = offenseMoves.find((m) => m.move === "setscreen");
+  const crashAsk = crash && !instruction && crashOffer(sim, playerId) ? { boost: crash.boost, facts: offenseFacts(sim, playerId) } : null;
+  const screenSet = setscreen && !instruction ? setScreenOffer(sim, playerId) : null;
+  const values = optionValues(sim, playerId, instruction, offer, spot, feed, { crash: crashAsk, setscreen: screenSet });
   const own = autonomy >= AUDIBLE_AT ? bestSetup(sim, playerId, twoDiscount(sim)) : null;
   const audible = own && feed && own.targetId === feed.targetId ? null : own; // the same man twice would be two buttons for one play: his voice wins
   if (audible) values.setup = audible.value;
   // Skills M1b: the move he may fire on purpose (only while the game's shared budget has a use left).
   const signature = signatureLeft > 0 ? signatureOption(sim, playerId, signatureMoves, twoDiscount(sim)) : null;
   if (signature) values.signature = signature.value;
+  // The core of the question; the two moves below join it only if nobody is already asking him for something (a call, an ask for the ball, his own play) and only while the list stays short.
+  const core = [...(instruction ? ["follow"] : []), "drive", "pullup", ...(audible ? ["setup"] : []), ...(values.feed != null ? ["feed"] : []), ...(signature ? ["signature"] : []), ...(values.screen != null ? ["screen", "screenAlt"] : []), ...(values.spot != null ? ["spot"] : [])];
+  const extra = [];
+  if (!feed && !audible) {
+    for (const move of ["setscreen", "crash"]) {
+      if (values[move] != null && core.length + extra.length + 2 <= MAX_OPTIONS) extra.push(move);
+    }
+  }
+  for (const move of ["setscreen", "crash"]) if (!extra.includes(move)) delete values[move]; // not on the table: nothing to grade or to show
   const { you } = sides(sim);
   const target = instruction ? you.onCourt.find((p) => p.id === instruction.targetId) : null;
   return {
@@ -280,11 +301,21 @@ export function buildDecisionContext(sim, playerId, { coach = null, iq = 50, dec
     spotOffer: values.spot != null ? spot : null,
     feedOffer: values.feed != null ? feed : null,
     signature: signature ? { id: signature.id, name: signature.name, zone: signature.zone, left: signatureLeft } : null,
-    options: [...(instruction ? ["follow"] : []), "drive", "pullup", ...(audible ? ["setup"] : []), ...(values.feed != null ? ["feed"] : []), ...(signature ? ["signature"] : []), ...(values.screen != null ? ["screen", "screenAlt"] : []), ...(values.spot != null ? ["spot"] : []), "pass"],
+    options: tidy([...core, ...extra, "pass"], extra.length > 0),
+    ...(extra.length ? { moves: offenseMoves.filter((m) => extra.includes(m.move)).map((m) => ({ move: m.move, skill: m.skill ?? null, boost: m.boost })) } : {}),
+    screenSetOffer: extra.includes("setscreen") ? screenSet : null,
+    crashOffer: extra.includes("crash") ? crashAsk : null,
     values,
     playerState: { trust, autonomy, iq },
   };
 }
+
+/**
+ * Seven options is as many as a phone can show without the player scrolling for the one he wants. When the moves join a question that would be longer, the second way to use the SAME
+ * teammate's screen ("ask for another way") gives way: the first is still there, and the request for the other was a variant, not a different idea.
+ */
+const SOFT_OPTIONS = 7;
+const tidy = (options, withMoves) => (withMoves && options.length > SOFT_OPTIONS ? options.filter((o) => o !== "screenAlt") : options);
 
 /** Execution in [-1, 1] from what the sim did: a shot the clutch log settled, or the points of the possession. */
 export function executionQuality({ clutch = null, points = 0 } = {}) {
