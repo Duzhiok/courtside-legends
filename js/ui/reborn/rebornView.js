@@ -26,6 +26,7 @@ import { buildPlayerCard } from "../../reborn/identity.js";
 import { creationHtml, createRebornFromChoice, seedFromSearch, newCustomSpec, lookSnapshotFor } from "./creation.js";
 import { actionFromTarget, reduceBuilder, refreshBuilder } from "./customBuilder.js";
 import { createAvatarSlot, customProfileHtml } from "./customProfile.js";
+import { createAvatarChips } from "./avatarChip.js";
 import { REBORN_GAMES_PER_WEEK, buildSeason, playGame } from "../../reborn/season.js";
 import {
   fastForward,
@@ -278,6 +279,7 @@ export function createRebornView({ getLang, readRootSave, writeRootSave, show, g
   // player browses the lists.
   let creating = null;
   const avatarSlot = createAvatarSlot();
+  const avatarChips = createAvatarChips();   // his face on the report, the coach's questions, training: one portrait, drawn once
   // The last fast-forward run: { event, reports, trustBefore } — shown as a
   // summary until the next manual game. Null when nothing was simmed yet.
   let ffState = null;
@@ -474,6 +476,7 @@ export function createRebornView({ getLang, readRootSave, writeRootSave, show, g
     ].join("");
     body.innerHTML = html;
     avatarSlot.mountInto(body, reborn.identity?.look);   // his own frozen look, not the account's current one
+    avatarChips.decorate(body, reborn.identity?.look);
     watchBracketLinks(body); // the joins of the playoff bracket, once it is on the page
   }
 

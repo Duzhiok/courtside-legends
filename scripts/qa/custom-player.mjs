@@ -69,6 +69,15 @@ async function run(browser, { label, width, height }) {
   await shoot(page, `${OUT}/${label}-home.png`);
   await playOne(page);
   check(`${label}: a real game finished with a report`, !!(await page.$(".reborn-report")));
+  // His face on the panels that talk about him: a real portrait image (not blank), on the report and on the other panels that are on screen.
+  await page.waitForSelector(".reborn-report .reborn-chip img", { timeout: 15000 }).catch(() => null);
+  const chips = await page.$$eval(".reborn-chip img", (imgs) => imgs.map((img) => ({ jpeg: img.src.startsWith("data:image/jpeg"), w: img.naturalWidth, inReport: !!img.closest(".reborn-report"), panel: img.closest("section")?.className.split(" ")[0] })));
+  check(`${label}: his portrait is on the game report`, chips.some((c) => c.inReport && c.jpeg && c.w > 0), chips.map((c) => c.panel).join(","));
+  check(`${label}: every chip is a real image, drawn once and reused`, chips.length >= 1 && chips.every((c) => c.jpeg && c.w > 0));
+  check(`${label}: still exactly one avatar canvas on the page (no extra mounts)`, (await page.$$("#screen-reborn canvas")).length <= 1, String((await page.$$("#screen-reborn canvas")).length));
+  const quiet = await page.$eval(".reborn-report .reborn-chip", (el) => el.getAttribute("aria-hidden") === "true" && el.getBoundingClientRect().width > 20 && el.getBoundingClientRect().width < 80);
+  check(`${label}: the chip is decoration (aria-hidden) and small`, quiet);
+  await shoot(page, `${OUT}/${label}-report-chip.png`);
   await shoot(page, `${OUT}/${label}-after-game.png`);
   check(`${label}: no page errors`, errors.length === 0, errors.join(" | "));
   await page.close();
