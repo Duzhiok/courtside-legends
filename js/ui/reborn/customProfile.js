@@ -51,9 +51,9 @@ export function customProfileHtml({ reborn, card, lang = "zh" } = {}) {
     <div class="cp-body">
       <h4>${TL(lang, "我的球员", "My player")}</h4>
       <p class="cp-facts">${facts}</p>
-      <p class="cp-ovr">OVR <strong>${ovr}</strong>${cap == null ? "" : ` <span>${TL(lang, "潜力", "potential")} <strong>${cap}</strong></span>`}</p>
+      <p class="cp-ovr">OVR <strong>${ovr}</strong>${cap == null ? "" : ` <span>${TL(lang, "理论潜力上限", "theoretical cap")} <strong>${cap}</strong></span>`}</p>
       ${sandbox}
-      <p class="cp-note">${TL(lang, "金色是现在，蓝色是上限（只是上限，要靠训练和比赛争取）。", "Gold is now, blue is the cap (a cap only — it has to be earned through training and games).")}</p>
+      <p class="cp-note">${TL(lang, "金色是现在，蓝色是理论上限（不保证达到，要靠年龄、训练、比赛和出场机会争取）。", "Gold is now, blue is the theoretical cap (not a promise — it has to be earned through age, training, games and playing time).")}</p>
       <div class="cp-bars">${CUSTOM_ATTRIBUTES.map((key) => barHtml(card, key, lang)).join("")}</div>
     </div>
   </section>`;

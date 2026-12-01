@@ -78,7 +78,7 @@ export const ZONE_MOVES = Object.freeze({
     zone: "three", name: "后撤步大师", nameEn: "Stepback Specialist",
     on: "SelfAtt", minCount: 1, minPer36: 0, keyMakes: 1, keyAtt: 2,
     gate: (card) => (Number(card?.three) || 0) >= 56 && bestOf(card, "handle", "offDribble") >= 56,
-    gateLabel: (card) => `三分 ${card?.three ?? "?"} / 56，持球 ${bestOf(card, "handle", "offDribble")} / 56`, gateLabelEn: (card) => `Three ${card?.three ?? "?"} / 56, handle ${bestOf(card, "handle", "offDribble")} / 56`,
+    gateLabel: (card) => `三分 ${card?.three ?? "?"} / 56，控球或持球投篮 ${bestOf(card, "handle", "offDribble")} / 56`, gateLabelEn: (card) => `Three ${card?.three ?? "?"} / 56, ball handling or off-dribble shooting ${bestOf(card, "handle", "offDribble")} / 56`,
     evidence: "单场自己创造的三分出手（运球后自己投，不是接球就投）≥ 1，最近 5 场中 3 场 + 一场自创三分出手 2+ 且命中 1+",
     evidenceEn: "≥ 1 SELF-CREATED three attempt (off the dribble, not a catch-and-shoot), 3 of the last 5 games + one game with 2+ attempts and one that falls",
     unlocks: "解锁后撤步：持球拉开空间的三分", unlocksEn: "Unlocks Stepback: the off-the-dribble three that makes its own space",

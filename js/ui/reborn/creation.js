@@ -26,6 +26,8 @@ import {
   createRebornState,
   REBORN_TEAM_IDS,
 } from "../../reborn/identity.js";
+import { stableTeamId } from "../../reborn/teamCodes.js";
+import { ERAS } from "../../reborn/eras.js";
 import { seasonToCard, overall } from "../../data/players.js";
 import { hashSeed, seededStream } from "../../core/seededRandom.js";
 import { esc } from "../../core/html.js";
@@ -34,18 +36,6 @@ import { ORIGINS, buildCustomPlayer, identityForCustom, validateSpec } from "../
 import { customBuilderHtml, newSpec } from "./customBuilder.js";
 import { readLook, sanitizeLook } from "../../data/avatarLook.js";
 import { DEFAULT_BUILD } from "../../data/avatarBuild.js";
-
-/** One line of era background per offered start year. */
-const ERA_BACKGROUND = {
-  1995: {
-    zh: "1995–96 赛季：公牛 72 胜 10 负，乔丹归来后的第一个完整赛季，联盟的替补席上藏着下一个故事。",
-    en: "1995–96: the Bulls go 72–10 in Jordan's first full season back — and the next story is hiding on a bench somewhere.",
-  },
-  1996: {
-    zh: "1996–97 赛季：公牛卫冕，爵士双煞逼近总冠军，联盟的替补席上藏着下一个故事。",
-    en: "1996–97: the Bulls defend their title while Stockton and Malone close in — and the next story is hiding on a bench somewhere.",
-  },
-};
 
 /**
  * A fixed run seed from the URL (`?reborn-seed=...`), for QA scripts that
@@ -87,7 +77,7 @@ export function creationChoices(rows, seed, startYear) {
     bref: row.bref,
     name: row.name,
     nameEn: row.nameEn || row.name,
-    team: row.team,
+    team: stableTeamId(row.team, season),
     pos: row.pos,
     ovr: cardOvr(seasonToCard(row)),
   }));
@@ -242,12 +232,15 @@ export function creationHtml({
     destiny === "random"
       ? TL(lang, "抽取命运，进入训练营", "Draw your destiny, enter camp")
       : TL(lang, "以这个身份进入训练营", "Enter camp as this player");
-  const eraNote = ERA_BACKGROUND[startYear] ? ERA_BACKGROUND[startYear][zh ? "zh" : "en"] : "";
+  const era = ERAS[startYear];
+  const eraNote = era ? era.background[zh ? "zh" : "en"] : "";
+  const eraLimits = era?.limits ? `<p class="reborn-create-note">${esc(era.limits[zh ? "zh" : "en"])}</p>` : "";
   return `<section class="reborn-create">
     <h3>${TL(lang, "创建球员生涯", "Create your player career")}</h3>
     <section class="reborn-create-era"><h4>${TL(lang, "起始赛季", "Starting season")}</h4>
       <div class="reborn-create-years">${yearButtons}</div>
       <p>${eraNote}</p>
+      ${eraLimits}
       <p class="reborn-create-note">${TL(lang, "更多历史年代即将推出。", "More historical eras coming soon.")}</p>
     </section>
     <section class="reborn-create-destiny"><h4>${TL(lang, "命运", "Destiny")}</h4>

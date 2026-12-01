@@ -152,7 +152,7 @@ function dynamicHtml(spec, lang) {
   return `<div class="cb-summary" role="status">
       <span>${TL(lang, "当前能力预算", "Rating budget")} <strong>${rating} / ${fmt(origin.budget)}</strong></span>
       <span>${TL(lang, "潜力预算", "Potential budget")} <strong>${potential} / ${fmt(origin.potentialBudget)}</strong></span>
-      <span>OVR <strong>${overall(card)}</strong> → ${TL(lang, "潜力", "potential")} <strong>${overall(completeProspectCard({ ...card, ...spec.ceilings }))}</strong></span>
+      <span>OVR <strong>${overall(card)}</strong> → ${TL(lang, "理论潜力上限", "theoretical cap")} <strong>${overall(completeProspectCard({ ...card, ...spec.ceilings }))}</strong></span>
       ${fit == null ? "" : `<span>${TL(lang, "副位置适配度", "Second-position fit")} <strong>${fit}</strong></span>`}
     </div>
     <p class="cb-note">${TL(lang, "左边的条是现在的能力，右边的条是未来最多能成长到哪里（只是上限，成长要靠训练、比赛和年龄）。身高会影响各项能力能到多高。", "The first bar is what he is now; the second is how far he may grow (a cap only — growth is earned through training, minutes and age). Height changes how high each rating can go.")}</p>

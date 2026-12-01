@@ -23,18 +23,14 @@ import { seasonToCard } from "../data/players.js";
 import { isLearnableSkill, canRetainSkill, skillSlotsFull } from "../data/skills.js";
 import { snapshotIdentityPlaces } from "../career/careerIdentitySnapshot.js";
 import { TRUST_START, roleForTrust } from "./trust.js";
+import { REBORN_START_YEARS } from "./eras.js";
+import { stableTeamId } from "./teamCodes.js";
 
 const REBORN_START_YEAR = 1996;
 /** roster.json season = end year, so the 1996-97 season is season 1997. */
 export const REBORN_SEASON = 1997;
-/**
- * Start years the public creation flow offers. 1995 and 1996 share the
- * same 29-team alignment (verified: identical team sets, bench pools 88 /
- * 80), so the same schedule layout serves both. Later years are not offered
- * yet — each needs its team alignment + pool verified before it is sold
- * as playable (e.g. 1997-98 renames WSB to WAS).
- */
-export const REBORN_START_YEARS = [1995, 1996];
+/** Start years the public creation flow offers: the verified eras of reborn/eras.js (re-exported, so existing imports keep working). */
+export { REBORN_START_YEARS };
 /** A start year maps to the roster season that ends the following spring. */
 export function seasonForStartYear(startYear) {
   const year = Number(startYear);
@@ -56,12 +52,17 @@ export const REBORN_WEST_IDS = [
 ];
 export const REBORN_TEAM_IDS = [...REBORN_EAST_IDS, ...REBORN_WEST_IDS];
 
-/** The bench pool for one season, sorted by id so the draw never depends on file order. */
+/**
+ * The bench pool for one season, sorted by id so the draw never depends on file order. Only players of an actual club count: the roster
+ * data also holds a stray "NBA" bucket (50 rows in 2016, 70 in 2023) that is not a team, and a hero drawn from it would have nowhere to play.
+ * Clubs that joined after 1996-97 (the Charlotte expansion team) are not starting teams yet, so their players are not offered either.
+ */
 export function benchPool(players, season = REBORN_SEASON) {
   return (players || [])
     .filter(
       (r) =>
         r &&
+        REBORN_TEAM_IDS.includes(stableTeamId(r.team, season)) &&
         Number(r.season) === Number(season) &&
         Number(r.mpg) < 12 &&
         Number(r.gp) >= 10,
@@ -90,7 +91,7 @@ export function drawIdentity(seed, players, { season = REBORN_SEASON } = {}) {
       bref: row.bref,
       name: row.name,
       nameEn: row.nameEn || row.name,
-      team: row.team,
+      team: stableTeamId(row.team, seasonYear),   // the franchise's stable id, not the code that season's roster happens to use
       pos: row.pos,
       season: seasonYear,
       cardId: row.id,
@@ -149,7 +150,7 @@ export function identityForRow(row, season = REBORN_SEASON) {
     bref: row.bref,
     name: row.name,
     nameEn: row.nameEn || row.name,
-    team: row.team,
+    team: stableTeamId(row.team, season),
     pos: row.pos,
     season: Number(season),
     cardId: row.id,
@@ -221,14 +222,10 @@ export function buildPlayerCard(identity, players, { growth = {}, season = REBOR
   if (!identity) throw new TypeError("buildPlayerCard requires an identity");
   let card;
   if (identity.kind === "historical") {
-    // The requested season's real card; a later season falls back to the
-    // 1997 card (the player's last real card) so a rollover never strands
-    // a player whose real career had already ended.
-    const row = (players || []).find(
-      (r) => r?.bref === identity.bref && Number(r.season) === season,
-    ) || (season !== REBORN_SEASON
-      ? (players || []).find((r) => r?.bref === identity.bref && Number(r.season) === REBORN_SEASON)
-      : null);
+    // The requested season's real card; a later season falls back to the card of the season he started in (his last real card for a
+    // player whose career had already ended), so a rollover never strands him.
+    const rowFor = (year) => (players || []).find((r) => r?.bref === identity.bref && Number(r.season) === Number(year));
+    const row = rowFor(season) || (season !== identity.season ? rowFor(identity.season) : null);
     if (!row) throw new Error(`buildPlayerCard: no ${season} row for ${identity.bref}`);
     card = seasonToCard(row);
   } else {
