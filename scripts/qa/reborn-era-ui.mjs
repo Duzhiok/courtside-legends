@@ -6,11 +6,16 @@ import { chromium } from "playwright-core";
 import { mkdirSync } from "node:fs";
 import { homeActive, noOverflow, shoot } from "./lib/page.mjs";
 import { EXE, playOne } from "./lib/reborn.mjs";
+import { clubCode } from "../../js/reborn/clubLabel.js";
+import { leagueLayout } from "../../js/reborn/franchises.js";
 
 const YEAR = Number(process.argv[2]) || 2001;
 const OUT = process.argv[3] || `/tmp/cls-qa/reborn-era-${YEAR}`;
 const BASE = process.argv[4] || "http://127.0.0.1:5173/";
 mkdirSync(OUT, { recursive: true });
+// Stable ids that differ from that season's abbreviation (VAN in 2002, ...): the player must never read these.
+const HIDDEN_IDS = leagueLayout(YEAR + 1).teamIds.filter((id) => clubCode(id, YEAR + 1) !== id);
+const leaked = (text) => HIDDEN_IDS.filter((id) => new RegExp(`\\b${id}\\b`).test(text));
 let failed = 0;
 const check = (label, ok, detail = "") => {
   if (!ok) failed += 1;
@@ -45,6 +50,8 @@ async function run(browser, { label, width, height }) {
   await page.waitForSelector(".reborn-create-pick", { timeout: 10000 });
   const picks = await page.$$eval(".reborn-create-pick span", (els) => els.map((e) => e.textContent.split(" · ")[0]));
   check(`${label}: ${picks.length} bench players, every one on a real club`, picks.length >= 60 && picks.every((t) => /^[A-Z]{3}$/.test(t) && t !== "NBA"), [...new Set(picks)].length + " clubs");
+  const list = await page.$eval(".reborn-create-pick", (el) => el.parentElement.textContent);
+  check(`${label}: the bench list shows that season's abbreviations`, leaked(list).length === 0, leaked(list).join(",") || `${HIDDEN_IDS.length} renamed ids hidden`);
   check(`${label}: creation fits the viewport`, await noOverflow(page));
   await shoot(page, `${OUT}/${label}-creation.png`);
   await page.click(".reborn-create-pick");
@@ -55,6 +62,8 @@ async function run(browser, { label, width, height }) {
   await playOne(page);
   check(`${label}: a real game finished with a report`, !!(await page.$(".reborn-report")));
   await shoot(page, `${OUT}/${label}-after-game.png`);
+  const body = await page.$eval("#reborn-body", (el) => el.textContent);
+  check(`${label}: the season screen shows that season's abbreviations`, leaked(body).length === 0, leaked(body).map((id) => (body.match(new RegExp(`.{0,60}\\b${id}\\b.{0,40}`)) || [id])[0]).join(" | "));
   check(`${label}: no page errors`, errors.length === 0, errors.join(" | "));
   await page.close();
 }

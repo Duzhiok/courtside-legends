@@ -86,8 +86,9 @@ test("2005 has the 30-club league (Charlotte joins): every club plays 82, and th
 });
 
 test("no invented table: with no roster data for the season there is no league, and no results are written", () => {
-  const state = run("lg-none-1", 2030);
-  const out = advanceLeague(state, ROWS, { year: 2030, simulate: coin });
+  // "No roster data" is an empty roster file: a year past the data is no longer empty (it replays the last real season, see rosters.js).
+  const state = run("lg-none-1", 1999);
+  const out = advanceLeague(state, [], { year: 1999, simulate: coin });
   assert.equal(out.unavailable, true);
   assert.equal(state.league, undefined);
   const empty = run("lg-none-2", 1999);

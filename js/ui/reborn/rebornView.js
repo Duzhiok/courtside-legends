@@ -65,6 +65,7 @@ import { settleContract, rolloverSeason, describeContract, seasonSummary, contra
 import { overall } from "../../data/players.js";
 import { readIdentity } from "../../data/profile.js";
 import { createRootState } from "../../data/saveRoot.js";
+import { clubCode } from "../../reborn/clubLabel.js";
 import { setIdentity } from "../../career/careerIdentity.js";
 // Signature Awakening (workstream D): evidence-based skill awakening for the
 // Player career — no skill books, no purchases, no dice.
@@ -145,7 +146,7 @@ export function rebornIdentityHtml({ reborn, card, lang = "zh", mode = null, exp
   const ladder = describeNextTier(trust, lang);
   const ladderLine = ladder ? `<p class="reborn-ladder" data-testid="trust-ladder">${ladder}</p>` : "";
   return `<section class="reborn-identity"><h3>${esc(name)}</h3>`
-    + `<p>${reborn.player.teamId} · ${card?.pos || ""} · OVR ${card ? overall(card) : "—"}</p>`
+    + `<p>${clubCode(reborn.player.teamId, reborn.player.seasonYear ?? reborn.startYear + 1)} · ${card?.pos || ""} · OVR ${card ? overall(card) : "—"}</p>`
     + `<p>${L("教练信任", "Coach trust", lang)} ${trust} / 100 · ${roleLabel} · ${contractStatusLabel(status, lang)}</p>`
     + `<div class="reborn-trust-bar" role="progressbar" aria-valuenow="${trust}" aria-valuemin="0" aria-valuemax="100"><span style="width:${trust}%"></span></div>`
     + ladderLine
@@ -220,7 +221,7 @@ export function rebornReportHtml({ report, lang = "zh" } = {}) {
       )
     : null;
   const lines = [
-    report.po ? `<p>${playoffReportLine(report, lang)} · ${report.home ? L("主场", "Home", lang) : L("客场", "Away", lang)} vs ${report.opp} · ${ownScore(report)} ${report.won ? "W" : "L"}</p>` : `<p>${L("第", "Game ", lang)}${report.game} ${L("场", "", lang)}· ${report.home ? L("主场", "Home", lang) : L("客场", "Away", lang)} vs ${report.opp} · ${ownScore(report)} ${report.won ? L("胜", "W", lang) : L("负", "L", lang)}</p>`,
+    report.po ? `<p>${playoffReportLine(report, lang)} · ${report.home ? L("主场", "Home", lang) : L("客场", "Away", lang)} vs ${clubCode(report.opp, report.year)} · ${ownScore(report)} ${report.won ? "W" : "L"}</p>` : `<p>${L("第", "Game ", lang)}${report.game} ${L("场", "", lang)}· ${report.home ? L("主场", "Home", lang) : L("客场", "Away", lang)} vs ${clubCode(report.opp, report.year)} · ${ownScore(report)} ${report.won ? L("胜", "W", lang) : L("负", "L", lang)}</p>`,
     `<p>${L("你的数据：", "Your line: ", lang)}${report.line.min} ${L("分钟", "min", lang)} · ${report.line.pts} ${L("分", "pts", lang)} · ${report.line.reb} ${L("板", "reb", lang)} · ${report.line.ast} ${L("助", "ast", lang)}</p>`,
     `<p>${parts}</p>`,
     ...[...growth, ...fragmentsReportLines(report, lang)].map((g) => `<p>${g}</p>`),
@@ -448,7 +449,7 @@ export function createRebornView({ getLang, readRootSave, writeRootSave, show, g
         ? rivalryPregameHtml({ reborn, rows, nextGame, year: season.year, lang: lang() })
         : "",
       !done
-        ? `<button type="button" class="btn" data-play="1" ${busy ? "disabled" : ""}>${L("打下一场", "Play next game", lang)}${nextGame ? ` (${nextGame.homeId === reborn.player.teamId ? L("主场", "Home", lang) : L("客场", "Away", lang)} vs ${nextGame.homeId === reborn.player.teamId ? nextGame.awayId : nextGame.homeId})` : ""}</button>`
+        ? `<button type="button" class="btn" data-play="1" ${busy ? "disabled" : ""}>${L("打下一场", "Play next game", lang)}${nextGame ? ` (${nextGame.homeId === reborn.player.teamId ? L("主场", "Home", lang) : L("客场", "Away", lang)} vs ${clubCode(nextGame.homeId === reborn.player.teamId ? nextGame.awayId : nextGame.homeId, season.year)})` : ""}</button>`
         : "",
       !done && ffLabel
         ? `<button type="button" class="btn" data-ff="1" ${busy ? "disabled" : ""}>${ffLabel}</button>`

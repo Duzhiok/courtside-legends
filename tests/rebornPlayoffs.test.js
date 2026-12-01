@@ -237,8 +237,8 @@ test("real flow, the player outside the field: the whole bracket is real GameSim
 });
 
 test("no roster data for the season: there are no playoffs (nothing invented)", async () => {
-  const reborn = run("po-none-1", 2030);
-  const out = await enterPlayoffs(reborn, ROWS, { year: 2030 });
+  const reborn = run("po-none-1", 1999);
+  const out = await enterPlayoffs(reborn, [], { year: 1999 });   // an empty roster file: a year past the data replays the last real season instead
   assert.equal(out.playoffs.status, "unavailable");
   assert.equal(nextUserGame(out.playoffs), null);
 });

@@ -1,6 +1,7 @@
 // B160 C5c: the "seek a trade" card of the offseason (shown with the contract, before the next season starts). Three asks, three teams read from
 // the next season's real rosters, one request. The rules live in js/reborn/teamchange.js; this file only draws them and turns clicks into calls.
 import { esc } from "../../core/html.js";
+import { clubCode } from "../../reborn/clubLabel.js";
 import { TRADE_MOTIVES, interestLabel, requestTrade, tradeBlocker, tradeCandidates } from "../../reborn/teamchange.js";
 
 const L = (zh, en, lang) => (lang === "en" ? en : zh);
@@ -32,16 +33,16 @@ export function tradeHtml({ reborn, year, rows, card, ui, lang }) {
   if (tradeBlocker(reborn, { year }) === "used" && last) {
     const from = reborn.player.transfer?.from || reborn.player.teamId;
     return `${head}<p data-testid="trade-result">${esc(last.accepted
-      ? L(`${last.to} 同意了。下赛季开始时你会加入他们；你带着一部分地位过去，角色要重新争取，没有人保证你首发。`, `${last.to} said yes. You join them when the next season starts; you bring part of your standing and earn the role again, and nobody promises you a start.`, lang)
-      : L(`${last.to} 没有同意。你留在 ${from}，什么都没有损失；下个休赛期可以再申请。`, `${last.to} said no. You stay with ${from} and nothing is lost; you can ask again next offseason.`, lang))}</p></section>`;
+      ? L(`${clubCode(last.to, year + 1)} 同意了。下赛季开始时你会加入他们；你带着一部分地位过去，角色要重新争取，没有人保证你首发。`, `${clubCode(last.to, year + 1)} said yes. You join them when the next season starts; you bring part of your standing and earn the role again, and nobody promises you a start.`, lang)
+      : L(`${clubCode(last.to, year + 1)} 没有同意。你留在 ${clubCode(from, year)}，什么都没有损失；下个休赛期可以再申请。`, `${clubCode(last.to, year + 1)} said no. You stay with ${clubCode(from, year)} and nothing is lost; you can ask again next offseason.`, lang))}</p></section>`;
   }
   const buttons = TRADE_MOTIVES.map((m) => `<button type="button" class="btn${ui.motive === m ? " primary" : ""}" data-trade-motive="${m}" aria-pressed="${ui.motive === m}">${esc(L(MOTIVE[m].zh[0], MOTIVE[m].en[0], lang))}</button>`).join("");
   let teams = "";
   if (ui.motive) {
     const list = tradeCandidates(reborn, { players: rows, year, card, motive: ui.motive });
     teams = list.length
-      ? `<p><small>${esc(L(MOTIVE[ui.motive].zh[1], MOTIVE[ui.motive].en[1], lang))}</small></p><div class="reborn-ask-buttons" data-testid="trade-teams">${list.map((t) => `<button type="button" class="btn${ui.pick === t.teamId ? " primary" : ""}" data-trade-pick="${esc(t.teamId)}" aria-pressed="${ui.pick === t.teamId}"><b>${esc(t.teamId)}</b> · ${esc(L(CHANCE[interestLabel(t.p)][0], CHANCE[interestLabel(t.p)][1], lang))}<br><small>${esc(factLine(ui.motive, t, lang))}</small></button>`).join("")}</div>`
-        + `<button type="button" class="btn" data-trade-ask="1" ${ui.pick ? "" : "disabled"}>${esc(ui.pick ? L(`向 ${ui.pick} 提出交易申请`, `Ask ${ui.pick} for a trade`, lang) : L("先选一支球队", "Pick a team first", lang))}</button>`
+      ? `<p><small>${esc(L(MOTIVE[ui.motive].zh[1], MOTIVE[ui.motive].en[1], lang))}</small></p><div class="reborn-ask-buttons" data-testid="trade-teams">${list.map((t) => `<button type="button" class="btn${ui.pick === t.teamId ? " primary" : ""}" data-trade-pick="${esc(t.teamId)}" aria-pressed="${ui.pick === t.teamId}"><b>${esc(clubCode(t.teamId, year + 1))}</b> · ${esc(L(CHANCE[interestLabel(t.p)][0], CHANCE[interestLabel(t.p)][1], lang))}<br><small>${esc(factLine(ui.motive, t, lang))}</small></button>`).join("")}</div>`
+        + `<button type="button" class="btn" data-trade-ask="1" ${ui.pick ? "" : "disabled"}>${esc(ui.pick ? L(`向 ${clubCode(ui.pick, year + 1)} 提出交易申请`, `Ask ${clubCode(ui.pick, year + 1)} for a trade`, lang) : L("先选一支球队", "Pick a team first", lang))}</button>`
       : `<p><small>${esc(L("下赛季的名册数据里找不到合适的球队。", "No team can be read from the next season's rosters.", lang))}</small></p>`;
   }
   return `${head}<p><small>${esc(L("申请不代表球队一定同意。新球队也不会保证你的首发位置：你带着一部分地位过去，要重新争取角色。每个休赛期只能申请一次。", "Asking is not a promise. A new team does not promise you a start either: you arrive with part of your standing and earn the role again. One request an offseason.", lang))}</small></p>`

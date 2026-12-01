@@ -24,7 +24,8 @@ import { isLearnableSkill, canRetainSkill, skillSlotsFull } from "../data/skills
 import { snapshotIdentityPlaces } from "../career/careerIdentitySnapshot.js";
 import { TRUST_START, roleForTrust } from "./trust.js";
 import { REBORN_START_YEARS } from "./eras.js";
-import { stableTeamId } from "./teamCodes.js";
+import { REBORN_EAST_IDS, REBORN_WEST_IDS, REBORN_TEAM_IDS, stableTeamId } from "./teamCodes.js";
+import { leagueLayout } from "./franchises.js";
 
 const REBORN_START_YEAR = 1996;
 /** roster.json season = end year, so the 1996-97 season is season 1997. */
@@ -43,26 +44,20 @@ const HISTORICAL_SHARE = 0.7;
 /** Trust at which a historical identity's real name is revealed. */
 export const REVEAL_TRUST = 40;
 
-/** 1996-97 alignment, using the roster.json season=1997 team codes. */
-export const REBORN_EAST_IDS = [
-  "ATL", "BOS", "CHH", "CHI", "CLE", "DET", "IND", "MIA", "MIL", "NJN", "NYK", "ORL", "PHI", "TOR", "WSB",
-];
-export const REBORN_WEST_IDS = [
-  "DAL", "DEN", "GSW", "HOU", "LAC", "LAL", "MIN", "PHO", "POR", "SAC", "SAS", "SEA", "UTA", "VAN",
-];
-export const REBORN_TEAM_IDS = [...REBORN_EAST_IDS, ...REBORN_WEST_IDS];
+// The 1996-97 franchise ids live in teamCodes.js (franchises.js needs them too and must not import this file); re-exported for existing callers.
+export { REBORN_EAST_IDS, REBORN_WEST_IDS, REBORN_TEAM_IDS };
 
 /**
  * The bench pool for one season, sorted by id so the draw never depends on file order. Only players of an actual club count: the roster
  * data also holds a stray "NBA" bucket (50 rows in 2016, 70 in 2023) that is not a team, and a hero drawn from it would have nowhere to play.
- * Clubs that joined after 1996-97 (the Charlotte expansion team) are not starting teams yet, so their players are not offered either.
+ * "An actual club" is the league of THAT season (franchises.js leagueLayout), so the Charlotte expansion club's players are offered from 2005 on.
  */
 export function benchPool(players, season = REBORN_SEASON) {
   return (players || [])
     .filter(
       (r) =>
         r &&
-        REBORN_TEAM_IDS.includes(stableTeamId(r.team, season)) &&
+        leagueLayout(season).teamIds.includes(stableTeamId(r.team, season)) &&
         Number(r.season) === Number(season) &&
         Number(r.mpg) < 12 &&
         Number(r.gp) >= 10,
@@ -106,7 +101,8 @@ export function drawIdentity(seed, players, { season = REBORN_SEASON } = {}) {
   // A generated prospect is a wrapper ({ prospectId, bref, player, ... });
   // the playable card is the nested player object.
   const pick = generated[Math.floor(rng() * generated.length)].player;
-  const team = REBORN_TEAM_IDS[Math.floor(rng() * REBORN_TEAM_IDS.length)];
+  const clubs = leagueLayout(seasonYear).teamIds;   // the first 29 are the 1996-97 franchises, in the same order, so earlier seeds draw the same club
+  const team = clubs[Math.floor(rng() * clubs.length)];
   return {
     kind,
     bref: pick.bref,
@@ -165,7 +161,7 @@ export function identityForGenerated(player, team, season = REBORN_SEASON) {
   if (!player || !String(player.bref || "").startsWith("generated-")) {
     throw new TypeError("identityForGenerated: not a generated prospect");
   }
-  if (!REBORN_TEAM_IDS.includes(team)) {
+  if (!leagueLayout(season).teamIds.includes(team)) {
     throw new RangeError(`identityForGenerated: not a league team: ${team}`);
   }
   return {

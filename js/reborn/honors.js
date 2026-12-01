@@ -7,6 +7,7 @@
  *    sat on the bench, and the record says so instead of pretending he won it.
  *  - Nothing here changes a rating, trust or a game: honours and history only.
  */
+import { clubCode } from "./clubLabel.js";
 import { appendLegacyEvent, legacyOf } from "../career/careerRelationships.js";
 import { userRun } from "./playoffs.js";
 
@@ -99,12 +100,13 @@ export function mirrorHonorsToAccount(account, reborn) {
   for (const h of reborn.honors || []) {
     const title = h.type === "champion";
     const before = legacyOf(account).length;
+    const opp = clubCode(h.finals.oppId, h.year);   // what a fan called the club that year, not its stable id
     appendLegacyEvent(account, {
       id: `${h.type}:${reborn.seed}:${h.year}`,
       type: title ? "championship" : "finals",
       season: h.year,
-      summary: title ? `${h.year} 总冠军（总决赛 ${h.finals.wins}–${h.finals.losses} ${h.finals.oppId}）` : `${h.year} 总决赛落败（${h.finals.wins}–${h.finals.losses} ${h.finals.oppId}）`,
-      summaryEn: title ? `${h.year} champions (Finals ${h.finals.wins}–${h.finals.losses} vs ${h.finals.oppId})` : `${h.year} Finals loss (${h.finals.wins}–${h.finals.losses} vs ${h.finals.oppId})`,
+      summary: title ? `${h.year} 总冠军（总决赛 ${h.finals.wins}–${h.finals.losses} ${opp}）` : `${h.year} 总决赛落败（${h.finals.wins}–${h.finals.losses} ${opp}）`,
+      summaryEn: title ? `${h.year} champions (Finals ${h.finals.wins}–${h.finals.losses} vs ${opp})` : `${h.year} Finals loss (${h.finals.wins}–${h.finals.losses} vs ${opp})`,
       data: { year: h.year, teamId: h.teamId, oppId: h.finals.oppId, finalsMinutes: h.contribution.finals.min },
     });
     if (legacyOf(account).length > before) added += 1;

@@ -7,9 +7,14 @@
 //   D. the playoffs start with the era's own series lengths (first round bo5 through 2002, bo7 after) and the run ends cleanly
 //   E. the rollover moves the year by one, the hero still has a card, and a fictional/custom hero is one year older
 //   F. game ids are unique across the two seasons
+//   G. what the player reads uses that season's club abbreviations (standings, bracket), never a stable id that differs (VAN in 2002, ...)
+//   Charlotte/New Orleans heroes (a historical bench player of those clubs, when the era has them) are created and played for a few games.
 // Usage: node scripts/qa/reborn-era.mjs <startYear> [seeds=1] [secondSeasonGames=20]
 import { readFileSync } from "node:fs";
-import { REBORN_TEAM_IDS, buildPlayerCard } from "../../js/reborn/identity.js";
+import { buildPlayerCard } from "../../js/reborn/identity.js";
+import { historicalSeason } from "../../js/data/historicalSeasons.js";
+import { clubCode } from "../../js/reborn/clubLabel.js";
+import { standingsHtml, playoffsPanelHtml } from "../../js/ui/reborn/playoffsView.js";
 import { ERAS } from "../../js/reborn/eras.js";
 import { leagueLayout } from "../../js/reborn/franchises.js";
 import { buildSeason, playGame } from "../../js/reborn/season.js";
@@ -45,9 +50,20 @@ async function playGames(reborn, season, count, problems, ids) {
   return state;
 }
 
+/** A historical bench player of one franchise (by its abbreviation that season), or null when the era has none on the bench. */
+function benchOf(pool, stableId) {
+  const code = clubCode(stableId, START + 1);
+  return pool.historical.find((c) => c.team === code) || null;
+}
+const CLUB_KINDS = { "historical-CHA": "CHA", "historical-CHH": "CHH" };   // the Charlotte expansion club, and the club that was Charlotte's first and later New Orleans'
+
 function create(kind, seed) {
   const base = { seed, rows: ROWS };
   const pool = creationChoices(ROWS, seed, START);
+  if (CLUB_KINDS[kind]) {
+    const pick = benchOf(pool, CLUB_KINDS[kind]);
+    return pick ? createRebornFromChoice({ ...base, choice: { startYear: START, destiny: "historical", bref: pick.bref } }) : null;
+  }
   if (kind === "historical") return createRebornFromChoice({ ...base, choice: { startYear: START, destiny: "historical", bref: pool.historical[3].bref } });
   if (kind === "fictional") return createRebornFromChoice({ ...base, choice: { startYear: START, destiny: "fictional", bref: pool.fictional[0].bref } });
   return createRebornFromChoice({ ...base, choice: { startYear: START, destiny: "custom", spec: { ...newSpec({ origin: "rookie", archetype: "playmaker" }), name: "Era Tester" } } });
@@ -56,7 +72,7 @@ function create(kind, seed) {
 check(`era ${START} is a row of reborn/eras.js (or being verified before it is added)`, true, ERAS[START] ? "listed" : "NOT LISTED YET - add it when this run passes");
 const firstYear = START + 1;
 for (let s = 1; s <= SEEDS; s += 1) {
-  for (const kind of ["historical", "fictional", "custom"]) {
+  for (const kind of ["historical", "historical-CHA", "historical-CHH", "fictional", "custom"]) {
     const seed = `era-${START}-${kind}-${s}`;
     const problems = [];
     const ids = [];
@@ -68,22 +84,36 @@ for (let s = 1; s <= SEEDS; s += 1) {
       check(`[${kind}] create`, false, e.message);
       continue;
     }
+    if (!reborn) {
+      console.log(`SKIP [${kind}] no such bench player in ${firstYear}`);
+      continue;
+    }
     reborn.player.coachTrust = 80;
     const id = reborn.identity;
-    check(`[${kind}] A. a stable franchise id of that league, season ${firstYear}`, REBORN_TEAM_IDS.includes(id.team) && id.season === firstYear, `${id.name} @ ${id.team}`);
+    check(`[${kind}] A. a franchise of that league, season ${firstYear}`, leagueLayout(firstYear).teamIds.includes(id.team) && id.season === firstYear, `${id.name} @ ${clubCode(id.team, firstYear)} (id ${id.team})`);
     const startCard = buildPlayerCard(id, ROWS, { growth: {}, season: firstYear });
 
     const opening = buildSeason(reborn, ROWS);
     const league = leagueLayout(firstYear);
     const clubs = new Set(opening.games.flatMap((g) => [g.homeId, g.awayId]));
+    check(`[${kind}] B. the league has as many clubs as the history says (${historicalSeason(firstYear)?.teamCount})`, league.teamIds.length === historicalSeason(firstYear)?.teamCount, `${league.teamIds.length} clubs`);
     check(`[${kind}] B. schedule uses only that year's ${league.teamIds.length} clubs`, [...clubs].every((c) => league.teamIds.includes(c)), `${opening.games.length} games`);
     check(`[${kind}] B. a full 82-game schedule for his club`, opening.games.length === 82, `${opening.games.length}`);
 
+    if (CLUB_KINDS[kind]) {
+      // A club-specific hero is proven by being created onto a real club and playing real games; the full season is covered by the other kinds.
+      reborn = await playGames(reborn, opening, 12, problems, ids);
+      check(`[${kind}] C. twelve real games with a card on his club's real roster`, problems.length === 0 && ids.length === 12, problems.slice(0, 2).join(" | "));
+      continue;
+    }
     reborn = await playGames(reborn, opening, opening.games.length, problems, ids);
     reborn = await enterPlayoffs(reborn, ROWS, { year: firstYear });
     const format = playoffFormat(firstYear).bestOf;
     const firstRound = reborn.playoffs.series.find((x) => x.round === 1);
     check(`[${kind}] D. playoffs: ${reborn.playoffs.status}, first round best-of-${firstRound?.bestOf} as the era's rules say`, ["active", "missed"].includes(reborn.playoffs.status) && firstRound?.bestOf === format[0]);
+    const shown = standingsHtml({ reborn, year: firstYear, lang: "en" }) + playoffsPanelHtml({ reborn, year: firstYear, lang: "en" });
+    const leaks = league.teamIds.filter((tid) => clubCode(tid, firstYear) !== tid && new RegExp(`\\b${tid}\\b`).test(shown));
+    check(`[${kind}] G. standings and bracket show that season's abbreviations`, shown.length > 200 && leaks.length === 0 && shown.includes(clubCode(reborn.player.teamId, firstYear)), leaks.length ? `leaked ${leaks.join(",")}` : `${clubCode(reborn.player.teamId, firstYear)} shown`);
     for (let guard = 0; guard < 28 && reborn.playoffs.status === "active"; guard += 1) {
       const out = await playPlayoffGame(reborn, ROWS, { onTakeover: takeover });
       if (!out) break;

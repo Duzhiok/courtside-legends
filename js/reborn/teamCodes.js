@@ -10,6 +10,15 @@
  * Deliberately not js/data/franchises.js: that table is a year-less set of every code a modern club ever used (Legend Mode).
  */
 
+/** 1996-97 alignment, the stable ids of the 29 franchises (roster.json season=1997 team codes). Clubs that joined later are in franchises.js. */
+export const REBORN_EAST_IDS = [
+  "ATL", "BOS", "CHH", "CHI", "CLE", "DET", "IND", "MIA", "MIL", "NJN", "NYK", "ORL", "PHI", "TOR", "WSB",
+];
+export const REBORN_WEST_IDS = [
+  "DAL", "DEN", "GSW", "HOU", "LAC", "LAL", "MIN", "PHO", "POR", "SAC", "SAS", "SEA", "UTA", "VAN",
+];
+export const REBORN_TEAM_IDS = [...REBORN_EAST_IDS, ...REBORN_WEST_IDS];
+
 /** stable id -> [[first season (roster.json season = end year) of the code, code], ...] in order. */
 export const FRANCHISE_CODES = Object.freeze({
   WSB: [[1998, "WAS"]],

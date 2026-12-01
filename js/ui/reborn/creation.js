@@ -24,9 +24,11 @@ import {
   identityForRow,
   identityForGenerated,
   createRebornState,
-  REBORN_TEAM_IDS,
+  REBORN_SEASON,
 } from "../../reborn/identity.js";
 import { stableTeamId } from "../../reborn/teamCodes.js";
+import { clubCode } from "../../reborn/clubLabel.js";
+import { leagueLayout } from "../../reborn/franchises.js";
 import { ERAS } from "../../reborn/eras.js";
 import { seasonToCard, overall } from "../../data/players.js";
 import { hashSeed, seededStream } from "../../core/seededRandom.js";
@@ -52,10 +54,11 @@ export function seedFromSearch(search) {
   }
 }
 
-/** The camp team for a chosen fictional prospect — deterministic per seed + bref. */
-export function campTeamFor(seed, bref) {
+/** The camp team for a chosen fictional prospect — deterministic per seed + bref, from the clubs of that season's league (the 1996-97 order comes first). */
+export function campTeamFor(seed, bref, season = REBORN_SEASON) {
   const rng = seededStream(hashSeed(`${String(seed)}|${String(bref)}`));
-  return REBORN_TEAM_IDS[Math.floor(rng() * REBORN_TEAM_IDS.length)];
+  const clubs = leagueLayout(season).teamIds;
+  return clubs[Math.floor(rng() * clubs.length)];
 }
 
 function cardOvr(card) {
@@ -77,7 +80,7 @@ export function creationChoices(rows, seed, startYear) {
     bref: row.bref,
     name: row.name,
     nameEn: row.nameEn || row.name,
-    team: stableTeamId(row.team, season),
+    team: clubCode(stableTeamId(row.team, season), season),
     pos: row.pos,
     ovr: cardOvr(seasonToCard(row)),
   }));
@@ -87,7 +90,7 @@ export function creationChoices(rows, seed, startYear) {
       bref: player.bref,
       name: player.name,
       nameEn: player.nameEn || player.name,
-      team: campTeamFor(seed, player.bref),
+      team: clubCode(campTeamFor(seed, player.bref, season), season),
       pos: player.pos,
       ovr: cardOvr(player),
     };
@@ -124,7 +127,7 @@ export function createRebornFromChoice({ seed, rows, choice, identityPlaces } = 
       (w) => w.player?.bref === choice.bref,
     );
     if (!found) throw new Error(`creation: no generated prospect ${choice.bref}`);
-    const team = campTeamFor(seed, found.player.bref);
+    const team = campTeamFor(seed, found.player.bref, season);
     return createRebornState(seed, rows, {
       startYear,
       identity: identityForGenerated(found.player, team, season),
@@ -144,7 +147,7 @@ function createCustomReborn({ seed, startYear, season, rows, spec, look, identit
   const check = validateSpec(spec);
   if (!check.ok) throw new RangeError(`creation: custom player invalid (${check.errors.join(", ")})`);
   const player = buildCustomPlayer(spec, { seed, startYear });
-  const identity = identityForCustom(player, campTeamFor(seed, player.bref), season);
+  const identity = identityForCustom(player, campTeamFor(seed, player.bref, season), season);
   if (look) identity.look = structuredClone(look);
   return {
     ...createRebornState(seed, rows, {

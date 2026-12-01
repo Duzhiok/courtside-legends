@@ -26,6 +26,7 @@
  * role). Tests inject a stub playOne — nothing here asserts on random game
  * results.
  */
+import { clubCode } from "./clubLabel.js";
 import { isWeekBoundary, GAMES_PER_WEEK } from "../career/calendar.js";
 import { ROLE_LABEL } from "./trust.js";
 import { playGame, rosterCards } from "./season.js";
@@ -58,7 +59,7 @@ export function isKeyGame(players, game, myTeamId, season) {
 function keyGameDetail(players, game, myTeamId, season) {
   const oppId = game.homeId === myTeamId ? game.awayId : game.homeId;
   const star = opponentStar(players, oppId, season);
-  return { opp: oppId, star: star?.name || null, starOvr: star ? overall(star) : null };
+  return { opp: oppId, oppLabel: clubCode(oppId, season), star: star?.name || null, starOvr: star ? overall(star) : null };
 }
 
 /**
@@ -70,7 +71,7 @@ export function gameStop(reborn, players, game, season) {
   const teamId = reborn.player.teamId;
   const oppId = game.homeId === teamId ? game.awayId : game.homeId;
   const rivals = rivalsOnRoster(rivalryLedger(reborn), rosterCards(players, oppId, season.year));
-  if (rivals.length) return { type: "rivalry", detail: { opp: oppId, rival: rivals[0].name, rivalEn: rivals[0].nameEn } };
+  if (rivals.length) return { type: "rivalry", detail: { opp: oppId, oppLabel: clubCode(oppId, season.year), rival: rivals[0].name, rivalEn: rivals[0].nameEn } };
   if (isKeyGame(players, game, teamId, season.year)) return { type: "key-game", detail: keyGameDetail(players, game, teamId, season.year) };
   return null;
 }
@@ -117,8 +118,8 @@ export function describeFastForwardTarget(target, lang = "zh") {
   }
   if (target.type === "key-game") {
     return zh
-      ? `模拟到硬仗（vs ${target.detail.opp}）`
-      : `Sim to the key game (vs ${target.detail.opp})`;
+      ? `模拟到硬仗（vs ${target.detail.oppLabel ?? target.detail.opp}）`
+      : `Sim to the key game (vs ${target.detail.oppLabel ?? target.detail.opp})`;
   }
   return zh ? "模拟到赛季结束" : "Sim to season end";
 }
@@ -135,16 +136,16 @@ export function describeFastForwardEvent(event, lang = "zh") {
         : `Week ${d.week} training is here — pick a focus to continue.`;
     case "rivalry":
       return zh
-        ? `下一场对阵 ${d.opp}，你的宿敌 ${esc(d.rival)} 在对面——亲自打这场吧。`
-        : `Next up: ${d.opp}, and your rival ${esc(d.rivalEn || d.rival)} is on the other side — play this one yourself.`;
+        ? `下一场对阵 ${d.oppLabel ?? d.opp}，你的宿敌 ${esc(d.rival)} 在对面——亲自打这场吧。`
+        : `Next up: ${d.oppLabel ?? d.opp}, and your rival ${esc(d.rivalEn || d.rival)} is on the other side — play this one yourself.`;
     case "rivalry-formed":
       return zh
         ? `一段宿敌关系诞生了：${esc(d.rival)}。`
         : `A rivalry is born: ${esc(d.rivalEn || d.rival)}.`;
     case "key-game":
       return zh
-        ? `下一场是硬仗，对阵 ${d.opp}${d.star ? `（${esc(d.star)} 在对面）` : ""}——亲自打这场吧。`
-        : `Next up is a key game vs ${d.opp}${d.star ? ` (${esc(d.star)} on the other side)` : ""} — play this one yourself.`;
+        ? `下一场是硬仗，对阵 ${d.oppLabel ?? d.opp}${d.star ? `（${esc(d.star)} 在对面）` : ""}——亲自打这场吧。`
+        : `Next up is a key game vs ${d.oppLabel ?? d.opp}${d.star ? ` (${esc(d.star)} on the other side)` : ""} — play this one yourself.`;
     case "takeover":
       return zh ? "关键回合你接管了比赛，看看结果。" : "You took over the clutch moment — see how it went.";
     case "reveal":

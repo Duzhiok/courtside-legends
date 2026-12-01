@@ -205,13 +205,14 @@ test("validateReborn rejects malformed reborn state", () => {
   assert.throws(() => writeRootSave(root, storage), /invalid root save/);
 });
 
-test("start years: the verified eras are offered (1995, 1996, 2001), pools measured, defaults unchanged", () => {
-  assert.deepEqual(REBORN_START_YEARS, [1995, 1996, 2001]);
+test("start years: the verified eras are offered (1986, 1995, 1996, 2001, 2008, 2016, 2023), pools measured, defaults unchanged", () => {
+  assert.deepEqual(REBORN_START_YEARS, [1986, 1995, 1996, 2001, 2008, 2016, 2023]);
   assert.equal(seasonForStartYear(1995), 1996);
   assert.equal(seasonForStartYear(1996), 1997);
   assert.equal(seasonForStartYear(2001), 2002);
   assert.throws(() => seasonForStartYear(1997), /not offered/);
-  assert.throws(() => seasonForStartYear(2008), /not offered/, "an era is offered only after scripts/qa/reborn-era.mjs passes for it");
+  assert.equal(seasonForStartYear(2023), 2024);
+  assert.throws(() => seasonForStartYear(1985), /not offered/, "an era is offered only after scripts/qa/reborn-era.mjs passes for it");
   assert.throws(() => seasonForStartYear(1976), /not offered/);
   // 1995-96 bench pool: 88 players, all season 1996 rows.
   const pool96 = benchPool(ROWS, 1996);

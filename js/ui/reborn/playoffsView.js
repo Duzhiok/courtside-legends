@@ -4,6 +4,7 @@
  */
 import { esc } from "../../core/html.js";
 import { bracketTreeHtml, pathHtml } from "../bracketTree.js";
+import { clubCode } from "../../reborn/clubLabel.js";
 import { leagueStandings } from "../../reborn/league.js";
 import { ROUND_NAMES, involves, nextUserGame, userRun } from "../../reborn/playoffs.js";
 
@@ -21,7 +22,7 @@ export function standingsHtml({ reborn, year, lang = "zh" } = {}) {
     if (ids.indexOf(me) >= 8) shown.push(me);
     const rows = shown.map((id) => {
       const r = st.rows[id];
-      return `<tr class="${id === me ? "reborn-standing-me" : ""}${r.confRank === 8 ? " reborn-standing-cut" : ""}"><td>${r.confRank}</td><td>${esc(id)}</td><td>${r.w}-${r.l}</td></tr>`;
+      return `<tr class="${id === me ? "reborn-standing-me" : ""}${r.confRank === 8 ? " reborn-standing-cut" : ""}"><td>${r.confRank}</td><td>${esc(clubCode(id, year))}</td><td>${r.w}-${r.l}</td></tr>`;
     });
     return `<div class="reborn-standing-conf"><h4>${label}</h4><table class="reborn-standing-table"><tbody>${rows.join("")}</tbody></table></div>`;
   };
@@ -29,7 +30,7 @@ export function standingsHtml({ reborn, year, lang = "zh" } = {}) {
   return `<details class="reborn-standings"><summary>${L("联盟积分榜", "League standings", lang)}${pace}</summary>${conf("east", L("东部", "East", lang))}${conf("west", L("西部", "West", lang))}<p class="tiny">${L("每个分区前 8 名进入季后赛（无附加赛）。", "The top 8 of each conference make the playoffs (no Play-In).", lang)}</p></details>`;
 }
 
-const seedText = (po, id) => `${po.seedOf[id] ? `(${po.seedOf[id]}) ` : ""}${id}`;
+const seedText = (po, id) => `${po.seedOf[id] ? `(${po.seedOf[id]}) ` : ""}${clubCode(id, po.year)}`;
 const seedLabel = (po, id) => esc(seedText(po, id));
 
 /**
@@ -79,7 +80,7 @@ export function playoffsPanelHtml({ reborn, year, lang = "zh", busy = false, pro
   const data = playoffsBracketData(po, lang);
   const bracket = bracketTreeHtml({ rounds: data.rounds, youId: po.userId, label: (id) => seedText(po, id), lang });
   const road = pathHtml({ steps: data.steps, lang });
-  const champ = po.championId ? `<p>${L("本季总冠军", "Champions", lang)}：<strong>${esc(po.championId)}</strong></p>` : "";
+  const champ = po.championId ? `<p>${L("本季总冠军", "Champions", lang)}：<strong>${esc(clubCode(po.championId, po.year))}</strong></p>` : "";
   if (po.status === "missed") {
     return `<section class="reborn-playoffs"><h3>${L("季后赛", "Playoffs", lang)}</h3><p>${L("你的球队没有进入季后赛，赛季到此结束。", "Your team missed the playoffs. The season ends here.", lang)}</p>${champ}${road}<details><summary>${L("季后赛对阵", "Bracket", lang)}</summary>${bracket}</details></section>`;
   }
@@ -92,8 +93,8 @@ export function playoffsPanelHtml({ reborn, year, lang = "zh", busy = false, pro
     const f = h?.contribution.finals;
     const you = f
       ? (f.min > 0
-        ? L(`总决赛 ${h.finals.wins}–${h.finals.losses} ${esc(h.finals.oppId)} · 你出场 ${f.played} 场，共 ${f.min} 分钟，${f.pts} 分`, `Finals ${h.finals.wins}–${h.finals.losses} vs ${esc(h.finals.oppId)} · you played ${f.played} games, ${f.min} minutes, ${f.pts} points`, lang)
-        : L(`总决赛 ${h.finals.wins}–${h.finals.losses} ${esc(h.finals.oppId)} · 你一分钟都没打上：球队的冠军，不是你打出来的。`, `Finals ${h.finals.wins}–${h.finals.losses} vs ${esc(h.finals.oppId)} · you did not play a minute: the team's title, not one you played for.`, lang))
+        ? L(`总决赛 ${h.finals.wins}–${h.finals.losses} ${esc(clubCode(h.finals.oppId, h.year))} · 你出场 ${f.played} 场，共 ${f.min} 分钟，${f.pts} 分`, `Finals ${h.finals.wins}–${h.finals.losses} vs ${esc(clubCode(h.finals.oppId, h.year))} · you played ${f.played} games, ${f.min} minutes, ${f.pts} points`, lang)
+        : L(`总决赛 ${h.finals.wins}–${h.finals.losses} ${esc(clubCode(h.finals.oppId, h.year))} · 你一分钟都没打上：球队的冠军，不是你打出来的。`, `Finals ${h.finals.wins}–${h.finals.losses} vs ${esc(clubCode(h.finals.oppId, h.year))} · you did not play a minute: the team's title, not one you played for.`, lang))
       : "";
     return `<section class="reborn-playoffs reborn-champion"><h3>${L("总冠军！", "NBA champions!", lang)}</h3><p>${L("你的球队拿下了总冠军。", "Your team won the title.", lang)}</p>${you ? `<p>${you}</p>` : ""}${road}<details open><summary>${L("季后赛对阵", "Bracket", lang)}</summary>${bracket}</details></section>`;
   }

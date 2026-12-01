@@ -6,6 +6,14 @@ import { seasonToCard, overall } from "../data/players.js";
 import { rosterCode } from "./franchises.js";
 
 /**
+ * The last season the roster data covers (roster.json season = end year; tests/rebornEras.test.js fails when the data goes beyond it).
+ * A run that plays past it keeps meeting that season's league: without it every later game is against empty teams (0-0) and the playoffs
+ * are "unavailable". A career that starts in 2023 reaches it in its third season.
+ */
+export const ROSTER_DATA_LAST_SEASON = 2025;
+export const rosterSeason = (season) => Math.min(Number(season), ROSTER_DATA_LAST_SEASON);
+
+/**
  * All cards of one team in one season, best first. `team` is a stable Reborn team id; the roster data may call that franchise
  * something else that year (WSB is WAS from 1998), see franchises.js: without it the later seasons play against empty teams.
  */
@@ -15,8 +23,9 @@ export function rosterCards(players, team, season) {
 
 /** The raw season rows behind rosterCards (they carry the real games played, which a card does not). */
 export function rosterRows(players, team, season) {
-  const code = rosterCode(team, season);
-  return (players || []).filter((r) => r && r.team === code && Number(r.season) === season);
+  const year = rosterSeason(season);
+  const code = rosterCode(team, year);
+  return (players || []).filter((r) => r && r.team === code && Number(r.season) === year);
 }
 
 /** The five who start for a team nobody coaches: the best five by overall. */
