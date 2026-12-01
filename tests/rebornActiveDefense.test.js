@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { GameSim } from "../js/engine/sim.js";
 import { createRebornState } from "../js/reborn/identity.js";
-import { AWAKENING_RULES, normalizeAwakeningState } from "../js/career/player/signatureAwakening.js";
+import { AWAKENING_RULES, evidenceFromReport, normalizeAwakeningState } from "../js/career/player/signatureAwakening.js";
 import { buildSeason, playGame } from "../js/reborn/season.js";
 import { ACTIVE_DEFENSE, APPLIES, DEFENSE_MOVES, createCooldowns, defenseMovesOf, fatigueAfter, moveValue, requestFor } from "../js/reborn/activeSkills.js";
 import { buildDefenseContext, defenseExecution, defenseStakes, playMovePossession } from "../js/reborn/defense.js";
@@ -298,4 +298,25 @@ test("13. the steal skill can be earned: elite steals over a stretch awaken it, 
   assert.equal(rule.abilityMet({ steal: 50, speed: 80, athleticism: 80, skills: [] }), false, "the rating gate");
   assert.match(rule.evidenceLabelEn, /steals per 36/);
   assert.doesNotMatch(rule.evidenceLabelEn + rule.unlocksEn + rule.abilityLabelEn({ steal: 70 }), CJK);
+});
+
+test("14. Skill Opportunities: lockdown and block artist can be earned too (sticky wrap is a historical trait and stays innate)", () => {
+  const lock = AWAKENING_RULES.find((r) => r.skillId === "lockdown");
+  const art = AWAKENING_RULES.find((r) => r.skillId === "block_artist");
+  assert.ok(lock && art);
+  assert.equal(AWAKENING_RULES.some((r) => r.skillId === "sticky_wrap"), false);
+  assert.equal(lock.qualifies({ stl: 1, min: 24, pf: 2 }), true, "1 in 24 min is 1.5 per 36");
+  assert.equal(lock.qualifies({ stl: 1, min: 30, pf: 2 }), false);
+  assert.equal(lock.qualifies({ stl: 3, min: 30, pf: 5 }), false, "pressure that fouls out is not lockdown");
+  assert.equal(lock.keyGame({ stl: 3, pf: 2 }), true);
+  assert.equal(lock.keyGame({ stl: 3, pf: 3 }), false);
+  assert.equal(lock.abilityMet({ defense: 70, skills: [] }), true);
+  assert.equal(lock.abilityMet({ defense: 60, skills: [] }), false);
+  assert.equal(art.qualifies({ blk: 3, min: 30 }), true, "3 in 30 min is 3.6 per 36");
+  assert.equal(art.qualifies({ blk: 2, min: 30 }), false, "a rim protector's night, not a block artist's");
+  assert.equal(art.keyGame({ blk: 5 }), true);
+  assert.equal(art.abilityMet({ block: 60, speed: 80, athleticism: 80, age: 25, skills: [] }), false, "the skill's own block 80 gate");
+  const ev = evidenceFromReport({ game: 1, year: 1997, line: { min: 30, stl: 2, blk: 1, pf: 4 } });
+  assert.equal(ev.pf, 4, "the evidence carries fouls");
+  for (const r of [lock, art]) assert.doesNotMatch(r.evidenceLabelEn + r.unlocksEn + r.abilityLabelEn({ defense: 60, block: 60 }), CJK);
 });
