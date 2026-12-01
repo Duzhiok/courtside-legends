@@ -201,6 +201,8 @@ export class GameSim {
     this.callLeadId = null; // a critical-moment call named this player to lead the possession: the late-game script must not retake it
     /** PA3: set by a player's request for ONE possession only (see step()); transient, never saved. */
     this.requestedBallHandlerId = null;
+    this.requestedOrganize = null; // AS5: the player's id when he is running the offence this possession (one step, see the kick-out below)
+    this.organizeUsed = null;
     /** Skills M1b: `{ playerId, id, fired }` fires one of the player's signature moves in ONE possession (default null = nothing changes). */
     this.requestedSignature = null;
     // AS3: a defensive move the player asked for, { playerId, id, stealBoost?, blockBoost? } (the numbers come from the caller, like sim.surge). Consumed by the one
@@ -1017,11 +1019,16 @@ export class GameSim {
         schemeKick = true;
       }
     }
-    if (schemeKick && !wantsSig && !surgeHold && rnd() < kickChance) {
+    // AS5: "I run the offence this possession" (sim.requestedOrganize = the player's id, set by js/reborn/offenseMoves.js). If he is the one with the ball the kick-out happens - the pass-first
+    // path the engine already has, with everything it carries (the receiver's open look, the organizer's skills). With no request this is the old condition word for word, so the default path
+    // draws the same random numbers. `organizeUsed` says it reached him (he had the ball and did not use his own signature move).
+    const organizeAsk = !!baller && this.requestedOrganize === baller.id;
+    if ((schemeKick || organizeAsk) && !wantsSig && !surgeHold && (organizeAsk || rnd() < kickChance)) {
       const organizer = baller;
       const kicked = kickToTeammate(off, baller, offenseFocusId, pnrPlay?.ghost ? null : initAction, pnrPlay);
       if (kicked) {
         organizerId = organizer.id;
+        if (organizeAsk) this.organizeUsed = { playerId: organizer.id, receiverId: kicked.id };
         if (ballAgg <= 0.35) {
           this.emit("coach", this.S(`${organizer.name} 攻击欲低，先传导给 ${kicked.name}`, `${organizer.name} has low shot appetite — swings it to ${kicked.name}`));
         }

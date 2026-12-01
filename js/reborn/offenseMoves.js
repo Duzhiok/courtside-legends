@@ -10,6 +10,12 @@
  *              (engine/pnrPlan.js screenQuality: his strength and IQ, the handler's speed and handle, the man fighting over it) goes straight onto the shooter's make probability, up to 6
  *              points; counted against not counted it is +0.010 +/-0.014 (+0.031 +/-0.024 for the best third): the right sign, under what that sample can show.
  *              Judged like the screen he would otherwise take (the possession's points, a turnover), and it moves the chemistry with the man he screened for, once per game.
+ *  - organize  (run the offence): asked of a real passer (or the best passer on the floor: a rookie point guard of 40 among bad passers IS the organizer); the ball is his and the kick-out happens
+ *              (`sim.requestedOrganize`, the engine's own pass-first path). Measured (scripts/measure/organize.mjs, same game, alternating possessions, both groups with the ball in his hands, two
+ *              independent samples of ~11000 possessions): the kick-out reaches a teammate 85% of the time; the team's points are the same (+0.011 / +0.006, +/-0.016), he takes no shot (0.23 -> 0)
+ *              and his assists rise (+0.025). With dime_dropper or pnr_master it is still the same (-0.013 / -0.001, +0.006 / 0.000): the +0.05 open look the engine gives is real but too small for
+ *              the points to show. So it is a STYLE choice, priced at nothing, and it says so: it lets a man with no scoring game help the team without a shot of his own.
+ *              Judged on whether the pass went out clean (no turnover), not on whether the teammate made it: a good look that is missed is still a good decision.
  * Neither is offered while the coach is calling a play, a teammate is asking for the ball or he has his own play to call: the question must not become a wall of buttons.
  */
 import { fatigueAfter, requestFor } from "./activeSkills.js";
@@ -29,6 +35,12 @@ export const SET_SCREEN_DELTA = 0.05;
 /** The words for how good his screen is, from engine/pnrPlan.js screenQuality: solid from here up, weak from here down. */
 export const SOLID_SCREEN = 0.3;
 export const WEAK_SCREEN = -0.15;
+/** What organizing is worth against the possession as the engine plays it: nothing the points can see (see above), so it is priced at the flow itself. */
+export const ORGANIZE_DELTA = 0;
+/** A man is a passer (so running the offence is a real question for him) from here on - or when he is one of the two best passers on the floor, whatever his number. */
+export const ORGANIZE_MIN_PASS = 60;
+const PASSER_RANK = 2;
+const passOf = (p) => Number(p?.pass) || 0;
 const isBig = (p) => ["C", "PF"].includes(p?.playPos || p?.pos);
 
 const glassOf = (p) => Number(p?.offReb ?? p?.rebound) || 0;
@@ -109,3 +121,43 @@ export const settleSetScreen = (args) => {
   const item = settleScreen(args);
   return { ...item, id: item.id.replace("|screen|", "|setscreen|"), kind: "setscreen" };
 };
+
+/**
+ * Running the offence as a question for `playerId`, or null (not his possession, he is off the floor, no time, nobody to pass to, or he is no passer). Like the glass, a rookie of 40 among
+ * poor passers is the passer of that floor: the road of a playmaker has to start there, not at 60.
+ */
+export function organizeOffer(sim, playerId) {
+  if (!sim || sim.possession !== sim.youSide || !(sim.clock >= MIN_CLOCK_FOR_SCREEN)) return null;
+  const { you } = sideOf(sim);
+  const me = you.onCourt?.find((p) => p.id === playerId);
+  if (!me || you.onCourt.length < 2) return null;
+  const better = you.onCourt.filter((p) => p.id !== me.id && passOf(p) > passOf(me)).length;
+  return passOf(me) >= ORGANIZE_MIN_PASS || better < PASSER_RANK ? { kind: "organize", rating: passOf(me) } : null;
+}
+
+/**
+ * Play ONE of his possessions with HIM running it: he has the ball and the engine's kick-out happens (`sim.requestedOrganize`, consumed by the possession; `organizeUsed` says it reached him -
+ * not when he used his own signature move instead). Only a used request is charged (stamina, cooldown). The evidence is the possession itself.
+ */
+export function playOrganizePossession(sim, { playerId, cooldowns }) {
+  const { you } = sideOf(sim);
+  const me = you.roster.find((p) => p.id === playerId);
+  const turnovers = () => you.roster.reduce((t, p) => t + (p.stats?.tov || 0), 0);
+  const before = { pts: sim.score[sim.youSide], tov: turnovers(), ast: me?.stats?.ast || 0 };
+  sim.requestedBallHandlerId = playerId;
+  sim.requestedOrganize = playerId;
+  sim.organizeUsed = null;
+  sim.step();
+  const used = !!sim.organizeUsed;
+  sim.requestedBallHandlerId = null;
+  sim.requestedOrganize = null;
+  sim.organizeUsed = null;
+  if (used && me) {
+    me.fatigue = fatigueAfter(me.fatigue, "organize");
+    cooldowns?.start("organize");
+  }
+  return { move: "organize", skill: null, used, points: sim.score[sim.youSide] - before.pts, turnover: turnovers() > before.tov, assisted: (me?.stats?.ast || 0) > before.ast };
+}
+
+/** Judged on the pass going out clean: a good look that is missed is still a good decision, and a request that never reached him (his own signature move took it) is nothing. */
+export const organizeExecution = (run) => (run.used && !run.turnover ? 1 : 0);

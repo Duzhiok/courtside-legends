@@ -16,7 +16,8 @@ export function hashSeed(str) {
 
 /** mulberry32: returns a () => [0, 1) stream for the given seed. */
 export function seededStream(seed) {
-  let a = seed >>> 0;
+  // A string seed used to become `"..." >>> 0` === 0: every game "seeded" with a label was the SAME game (found in AS5, when two measurements gave identical numbers). Hash it instead.
+  let a = (typeof seed === "string" ? hashSeed(seed) : seed) >>> 0;
   return () => {
     a = (a + 0x6d2b79f5) >>> 0;
     let t = a;

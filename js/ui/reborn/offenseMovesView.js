@@ -31,6 +31,9 @@ export function offenseOptionLabel(id, context, lang) {
   if (id === "crash") {
     return [T("冲抢进攻篮板", "Crash the glass", lang), T(`${tag}。这回合投丢时，球队更可能抢到前场板（队友抢到也算你的）。${priceOf(id, lang)}`, `${tag}. If this one is missed, your side is likelier to get the offensive board (a teammate's counts for you). ${priceOf(id, lang)}`, lang)];
   }
+  if (id === "organize") {
+    return [T("组织进攻", "Run the offence", lang), T(`${tag}。这回合球在你手上，先把球分给队友，自己不出手。球队得分基本不变，你的助攻会多一些。${priceOf(id, lang)}`, `${tag}. The ball is yours and it goes to a teammate; you take no shot. The team scores about the same and you add assists. ${priceOf(id, lang)}`, lang)];
+  }
   const o = context.screenSetOffer;
   const who = nameOf(o, lang);
   const after = o.afterScreen === "pop" ? T("你外弹", "you pop", lang) : T("你顺下", "you roll", lang);
@@ -45,7 +48,7 @@ const byWhat = (skill, lang) => (skill ? T(`「${skillNameL(SKILL_PACKS[skill]?.
  * After the game: what the glass did. A request that never met a miss spent nothing and says so; a board the team got is his even when a teammate took it. The screen he set is told by
  * the teamplay feedback (it carries the chemistry too), not here.
  */
-export function describeOffenseFeedback(offense, lang = "zh") {
+function crashFeedback(offense, lang) {
   const crashes = (offense || []).filter((d) => d.move === "crash");
   if (!crashes.length) return [];
   const by = byWhat(crashes[0].skill, lang);
@@ -65,6 +68,21 @@ export function describeOffenseFeedback(offense, lang = "zh") {
     `You crashed the glass with ${by} ${used.length} times and your side got ${mine} of the boards (you took ${own} yourself) (stamina −5 each).${idle ? ` (${idle} more never met a miss and cost nothing)` : ""}`,
     lang,
   )];
+}
+
+/** After the game: what running the offence did. A request that never became a kick-out spent nothing and says so; the pass is judged clean or not, never on the teammate's shot. */
+function organizeFeedback(offense, lang) {
+  return (offense || []).filter((d) => d.move === "organize").map((d) => {
+    if (!d.used) return T("你想组织进攻，但这回合没有走成传导：没有消耗体力，也没有进入冷却。", "You tried to run the offence, but the possession never became a kick-out: no stamina spent, no cooldown.", lang);
+    if (d.turnover) return T("你组织进攻，这个传球出现了失误（体力 −5，冷却中）。", "You ran the offence and the pass was turned over (stamina −5, cooling down).", lang);
+    if (d.assisted) return T("你组织进攻，传出了一次助攻（体力 −5，冷却中）。", "You ran the offence and set up a basket (stamina −5, cooling down).", lang);
+    if (d.points > 0) return T(`你组织进攻，球分了出去，球队拿到 ${d.points} 分（体力 −5，冷却中）。`, `You ran the offence and the team got ${d.points} (stamina −5, cooling down).`, lang);
+    return T("你组织进攻，球传了出去，这个回合没有得分（体力 −5，冷却中）。", "You ran the offence and moved the ball; it did not fall (stamina −5, cooling down).", lang);
+  });
+}
+
+export function describeOffenseFeedback(offense, lang = "zh") {
+  return [...crashFeedback(offense, lang), ...organizeFeedback(offense, lang)];
 }
 
 /** The teammate-feedback line for a screen he set (the possession's points, a turnover). */

@@ -2,6 +2,7 @@
 // a starter CENTER (Robert Parish), Full control, games played by clicking until the question offers "Crash the glass" and "Set a screen". Both are looked at (what they are, what they
 // cost, 44px, fits the screen, 4.5:1), TAKEN by click, and the post-game report must tell what they did. A guard must not be asked about either (the rules are pinned in tests).
 // Usage: node scripts/qa/reborn-offense-moves.mjs [outDir] [baseUrl] [zh|en]     QA_ONLY=mobile: just the phone
+// A point guard and the third move (run the offence): QA_PICK=Stockton QA_MOVES=organize node scripts/qa/reborn-offense-moves.mjs ...   (defaults: Parish, crash + setscreen)
 import { chromium } from "playwright-core";
 import { mkdirSync } from "node:fs";
 import { homeActive, lowContrast, noOverflow, shoot } from "./lib/page.mjs";
@@ -11,6 +12,8 @@ const OUT = process.argv[2] || "/tmp/cls-qa/reborn-offense-moves";
 const BASE = process.argv[3] || "http://127.0.0.1:5191/";
 const LANG = process.argv[4] === "en" ? "en" : "zh";
 const MAX_GAMES = 12;
+const PICK = new RegExp(process.env.QA_PICK || "Parish");
+const MOVES = (process.env.QA_MOVES || "crash,setscreen").split(",");
 mkdirSync(OUT, { recursive: true });
 let failed = 0;
 const check = (label, ok, detail = "") => {
@@ -67,7 +70,7 @@ async function game(page, { prefer, tag }) {
   while (Date.now() - started < 60000) {
     const info = await look(page);
     if (info.ids) {
-      const moves = info.ids.filter((i) => i === "crash" || i === "setscreen");
+      const moves = info.ids.filter((i) => MOVES.includes(i));
       if (moves.length) {
         const form = info.kind;
         if (!seen.asks.some((a) => a.kind === form)) {
@@ -92,7 +95,7 @@ async function game(page, { prefer, tag }) {
 }
 
 async function run(tag, width, height) {
-  const { page, errors } = await startReborn(browser, { base: `${BASE}?exp=askills`, lang: LANG, width, height, seedName: "of-qa", accountId: `qa-of-${tag}`, pick: /Parish/ });
+  const { page, errors } = await startReborn(browser, { base: `${BASE}?exp=askills`, lang: LANG, width, height, seedName: process.env.QA_SEED || "of-qa", accountId: `qa-of-${tag}`, pick: PICK });
   await makeStarter(page);
   const asks = [];
   const used = new Set();
@@ -106,8 +109,8 @@ async function run(tag, width, height) {
     crashLine ||= seen.crashLines[0];
     screenLine ||= seen.screenLines.find((l) => (LANG === "en" ? /screen for|screened for/i : /掩护/).test(l));
   }
-  check(`[${tag}] a starting center is offered the glass and the screen within ${MAX_GAMES} games`, used.has("crash") || asks.some((a) => a.ids.includes("crash")), `${n} games, ${asks.length} looks`);
-  check(`[${tag}] and the screen too`, asks.some((a) => a.ids.includes("setscreen")));
+  check(`[${tag}] he is offered ${MOVES.join(" and ")} within ${MAX_GAMES} games`, MOVES.some((m) => used.has(m) || asks.some((a) => a.ids.includes(m))), `${n} games, ${asks.length} looks`);
+  if (MOVES.includes("setscreen")) check(`[${tag}] and the screen too`, asks.some((a) => a.ids.includes("setscreen")));
   if (!asks.length) { await page.close(); return; }
   for (const a of asks) {
     const where = `${tag}/${a.kind}`;
@@ -117,10 +120,10 @@ async function run(tag, width, height) {
       if (a.scrolls) console.log(`NOTE [${where}] scrolls inside: ${a.geometry}`);
       check(`[${where}] every option is at least 44px`, a.heights.every((h) => h >= 44), a.heights.join());
       check(`[${where}] the moves say what they are and what they cost`, LANG === "en"
-        ? /Crash the glass[\s\S]*Basic move · anyone[\s\S]*−5 stamina · 8-possession cooldown/.test(a.text) || /Set a screen[\s\S]*Basic move · anyone[\s\S]*−5 stamina · 8-possession cooldown/.test(a.text)
-        : /(冲抢进攻篮板|主动掩护)[\s\S]*基础操作 · 所有球员可用[\s\S]*体力 −5 · 冷却 8 个回合/.test(a.text), a.text.slice(0, 200));
+        ? /Crash the glass[\s\S]*Basic move · anyone[\s\S]*−5 stamina · 8-possession cooldown/.test(a.text) || /Run the offence[\s\S]*Basic move · anyone[\s\S]*−5 stamina · 8-possession cooldown/.test(a.text) || /Set a screen[\s\S]*Basic move · anyone[\s\S]*−5 stamina · 8-possession cooldown/.test(a.text)
+        : /(冲抢进攻篮板|主动掩护|组织进攻)[\s\S]*基础操作 · 所有球员可用[\s\S]*体力 −5 · 冷却 8 个回合/.test(a.text), a.text.slice(0, 200));
     } else {
-      check(`[${where}] every chip is a real label (no raw ids), 44px, and the bubble fits`, a.chips.every((c) => !/(^|\s)(crash|setscreen|press|rim|box)$/.test(c)) && a.heights.every((h) => h >= 44) && a.fitsW, a.chips.join(" | "));
+      check(`[${where}] every chip is a real label (no raw ids), 44px, and the bubble fits`, a.chips.every((c) => !/(^|\s)(crash|setscreen|organize|press|rim|box)$/.test(c)) && a.heights.every((h) => h >= 44) && a.fitsW, a.chips.join(" | "));
       check(`[${where}] the tooltips say it is a basic move`, LANG === "en" ? /Basic move · anyone/.test(a.titles) : /基础操作 · 所有球员可用/.test(a.titles), a.titles.slice(0, 120));
     }
     check(`[${where}] every line of text reads (4.5:1)`, (a.low || []).length === 0, (a.low || []).join(" | "));
@@ -130,6 +133,10 @@ async function run(tag, width, height) {
   check(`[${tag}] he took the moves by clicking`, used.size >= 1, [...used].join());
   if (used.has("crash")) {
     check(`[${tag}] after the game the glass is reported`, !!crashLine, crashLine || "(no line)");
+    if (LANG === "en" && crashLine) check(`[${tag}] and the line has no Chinese`, !CJK.test(crashLine), crashLine);
+  }
+  if (used.has("organize")) {
+    check(`[${tag}] after the game running the offence is reported`, !!crashLine, crashLine || "(no line)");
     if (LANG === "en" && crashLine) check(`[${tag}] and the line has no Chinese`, !CJK.test(crashLine), crashLine);
   }
   if (used.has("setscreen")) {

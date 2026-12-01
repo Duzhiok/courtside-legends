@@ -15,7 +15,7 @@
 import { COACHES } from "../data/coaches.js";
 import { clamp, hashSeed, seededStream } from "../core/seededRandom.js";
 import { APPLIES, moveValue } from "./activeSkills.js";
-import { MAX_OPTIONS, SET_SCREEN_DELTA, crashOffer, offenseFacts, setScreenOffer } from "./offenseMoves.js";
+import { MAX_OPTIONS, ORGANIZE_DELTA, SET_SCREEN_DELTA, crashOffer, offenseFacts, organizeOffer, setScreenOffer } from "./offenseMoves.js";
 import { screenOffer, spotOffer, withoutTeamOptions } from "./teamplay.js";
 import { SKILL_PACKS } from "../data/skills.js";
 
@@ -232,8 +232,10 @@ export function optionValues(sim, playerId, instruction, offer = null, spot = nu
   if (spot) values.spot = 0.8 * values.pass + 0.2 * mine.three;
   // PA3.1: the ball goes to the man who asked: his own look (what the engine's own matchup says it is worth).
   if (feed) values.feed = feed.value;
-  // AS5: he sets the screen. Measured, not modelled: it hands the finish to a teammate and adds nothing (offenseMoves.js), so it is the normal flow less a hair.
+  // AS5: he sets the screen. Measured, not modelled: the ball goes to the best scorer, worth about +0.06 a possession (offenseMoves.js), so it is the normal flow plus that.
   if (extra?.setscreen) values.setscreen = values.pass + SET_SCREEN_DELTA;
+  // AS5: he runs the offence. Measured: the team scores the same, he gives up his shot (offenseMoves.js), so it is the normal flow and says so.
+  if (extra?.organize) values.organize = values.pass + ORGANIZE_DELTA;
   // AS4: the glass. It is the normal flow of the possession plus what the proven team lever is worth with HIS rebounding behind it, less the price of being tired.
   if (extra?.crash) values.crash = values.pass + moveValue("crash", extra.crash.facts, { boost: extra.crash.boost, applies: APPLIES.crash });
   return values;
@@ -270,9 +272,11 @@ export function buildDecisionContext(sim, playerId, { coach = null, iq = 50, dec
   // coach's, a teammate's ask, his own): a question is not a wall of buttons.
   const crash = offenseMoves.find((m) => m.move === "crash");
   const setscreen = offenseMoves.find((m) => m.move === "setscreen");
+  const organize = offenseMoves.find((m) => m.move === "organize");
   const crashAsk = crash && !instruction && crashOffer(sim, playerId) ? { boost: crash.boost, facts: offenseFacts(sim, playerId) } : null;
   const screenSet = setscreen && !instruction ? setScreenOffer(sim, playerId) : null;
-  const values = optionValues(sim, playerId, instruction, offer, spot, feed, { crash: crashAsk, setscreen: screenSet });
+  const organizeAsk = organize && !instruction ? organizeOffer(sim, playerId) : null;
+  const values = optionValues(sim, playerId, instruction, offer, spot, feed, { crash: crashAsk, setscreen: screenSet, organize: organizeAsk });
   const own = autonomy >= AUDIBLE_AT ? bestSetup(sim, playerId, twoDiscount(sim)) : null;
   const audible = own && feed && own.targetId === feed.targetId ? null : own; // the same man twice would be two buttons for one play: his voice wins
   if (audible) values.setup = audible.value;
@@ -283,11 +287,11 @@ export function buildDecisionContext(sim, playerId, { coach = null, iq = 50, dec
   const core = [...(instruction ? ["follow"] : []), "drive", "pullup", ...(audible ? ["setup"] : []), ...(values.feed != null ? ["feed"] : []), ...(signature ? ["signature"] : []), ...(values.screen != null ? ["screen", "screenAlt"] : []), ...(values.spot != null ? ["spot"] : [])];
   const extra = [];
   if (!feed && !audible) {
-    for (const move of ["setscreen", "crash"]) {
+    for (const move of ["setscreen", "organize", "crash"]) {
       if (values[move] != null && core.length + extra.length + 2 <= MAX_OPTIONS) extra.push(move);
     }
   }
-  for (const move of ["setscreen", "crash"]) if (!extra.includes(move)) delete values[move]; // not on the table: nothing to grade or to show
+  for (const move of ["setscreen", "organize", "crash"]) if (!extra.includes(move)) delete values[move]; // not on the table: nothing to grade or to show
   const { you } = sides(sim);
   const target = instruction ? you.onCourt.find((p) => p.id === instruction.targetId) : null;
   return {
@@ -304,6 +308,7 @@ export function buildDecisionContext(sim, playerId, { coach = null, iq = 50, dec
     options: tidy([...core, ...extra, "pass"], extra.length > 0),
     ...(extra.length ? { moves: offenseMoves.filter((m) => extra.includes(m.move)).map((m) => ({ move: m.move, skill: m.skill ?? null, boost: m.boost })) } : {}),
     screenSetOffer: extra.includes("setscreen") ? screenSet : null,
+    organizeOffer: extra.includes("organize") ? organizeAsk : null,
     crashOffer: extra.includes("crash") ? crashAsk : null,
     values,
     playerState: { trust, autonomy, iq },

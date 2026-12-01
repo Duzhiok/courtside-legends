@@ -25,14 +25,17 @@ export const DEFENSE_MOVES = Object.freeze({
  *
  *   crash      (rebound_maniac, crash_board, board_man) - go for the offensive glass: the SAME team lever as the box-out, on the other side (`requestedBoard`, kind "crash": his side's
  *                                                         offensive-rebound chance goes up, and he is likelier to be the one who gets it). Measured 22.2% -> 28.4% at +0.05.
+ *   organize   - no skill version yet (measured: dime_dropper / pnr_master change nothing the points can see) - he has the ball and the kick-out happens: the engine's own pass-first path
+ *                (`requestedOrganize`, the one small seam). A style choice: the team scores the same, he gives up his shot.
  *   setscreen  - no skill yet                           - he is the screener and a teammate (the best ball handler on the floor) runs the pick and roll with him: the engine's own
  *                                                         `team.gameplan.pnr`, the handler and the roll / pop the engine's own planner would use. No new engine lever.
  */
 export const OFFENSE_MOVES = Object.freeze({
   crash: Object.freeze({ id: "crash", field: "teamDelta", engine: "requestedBoard", fatigue: 5, cooldown: 8 }),
   setscreen: Object.freeze({ id: "setscreen", field: null, engine: "gameplan", fatigue: 5, cooldown: 8 }),
+  organize: Object.freeze({ id: "organize", field: null, engine: "requestedOrganize", fatigue: 5, cooldown: 8 }),
 });
-export const OFFENSE_ORDER = Object.freeze(["setscreen", "crash"]);
+export const OFFENSE_ORDER = Object.freeze(["setscreen", "organize", "crash"]);
 /** The offence's own skill versions (the glass skills the engine already reads on a rebound): bigger than the basic 0.03, the same order of size as the proven +0.05. */
 export const ACTIVE_OFFENSE = Object.freeze({
   rebound_maniac: Object.freeze({ move: "crash", boost: 0.08 }),
