@@ -131,6 +131,10 @@ export async function loadPlayerTemplate(T, opts = {}) {
       celebrate: findClip(gltf.animations, "Man_Clapping"),
       pass: findClip(gltf.animations, "Man_Punch"), // a quick one-arm push: the closest the pack has to a pass
       dunk: findClip(gltf.animations, "Man_RunningJump"), // take-off on the run, arms up
+      // Off-court activities (Academy rooms): held loops, never chosen by speed.
+      sit: findClip(gltf.animations, "Man_Sitting"),
+      walk: findClip(gltf.animations, "Man_Walk"),
+      stand: findClip(gltf.animations, "Man_Standing"),
     };
     if (!clips.idle || !clips.run) return null;
     return { scene, clips, clone: lib.clone, scale: k };
@@ -211,7 +215,7 @@ export function makeGlbFigure(T, tpl, { color = 0x888888, playerId = "", scale =
   actions.idle.play();
   actions.idle.time = (h % 1000) / 1000 * (tpl.clips.idle.duration || 1);
 
-  const st = { lastX: null, lastZ: null, speed: 0, oneShotLeft: 0, yaw: 0, stance: 0 };
+  const st = { lastX: null, lastZ: null, speed: 0, oneShotLeft: 0, yaw: 0, stance: 0, hold: null };
 
   const play = (name, { timeScale = 1 } = {}) => {
     const next = actions[name];
@@ -242,6 +246,20 @@ export function makeGlbFigure(T, tpl, { color = 0x888888, playerId = "", scale =
       return true;
     },
     /**
+     * Hold a looping clip ("sit" / "walk" / "stand" / "idle") instead of choosing by speed; null hands control back to speed.
+     * A one-shot still plays over it and returns to the held clip. Returns false if the rig lacks the clip.
+     */
+    hold(name, { timeScale = 1 } = {}) {
+      if (name && !actions[name]) return false;
+      st.hold = name || null;
+      if (name && st.oneShotLeft <= 0) play(name, { timeScale });
+      else if (name) actions[name].timeScale = timeScale;
+      return true;
+    },
+    get held() {
+      return st.hold;
+    },
+    /**
      * Per frame, AFTER CourtView3D set group.position / rotation.y. `baseYaw` is the facing the timeline wants; while the
      * figure actually travels it turns toward its velocity instead (so a run looks like a run, not a moonwalk).
      */
@@ -259,12 +277,12 @@ export function makeGlbFigure(T, tpl, { color = 0x888888, playerId = "", scale =
       st.lastZ = z;
       st.speed += (speed - st.speed) * (1 - Math.exp(-d * 10));
       st.oneShotLeft = Math.max(0, st.oneShotLeft - d);
-      const want = chooseClip(current, st.speed, st.oneShotLeft);
-      if (want !== current) play(want);
+      const want = st.hold && !(ONE_SHOTS.has(current) && st.oneShotLeft > 0) ? st.hold : chooseClip(current, st.speed, st.oneShotLeft);
+      if (want !== current) play(want, { timeScale: want === st.hold ? actions[want].timeScale || 1 : 1 });
       if (current === "run") actions.run.timeScale = Math.max(0.6, Math.min(1.5, st.speed / RUN_REF_MPS));
       // Turn toward travel while running (local yaw relative to the group), else settle back to the timeline's facing.
       let target = 0;
-      if (current === "run" && st.speed > RUN_ON_MPS) {
+      if ((current === "run" && st.speed > RUN_ON_MPS) || (current === "walk" && st.speed > 0.2)) {
         target = Math.atan2(vx, vz) - baseYaw;
         target = Math.atan2(Math.sin(target), Math.cos(target)); // wrap to ±π
       }
