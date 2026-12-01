@@ -15,7 +15,7 @@ import {
   rolloverSeason,
   describeContract,
 } from "../js/reborn/contract.js";
-import { createRebornState, buildPlayerCard, REBORN_TEAM_IDS } from "../js/reborn/identity.js";
+import { createRebornState, buildPlayerCard, benchPool, identityForRow, REBORN_TEAM_IDS } from "../js/reborn/identity.js";
 import { buildSeason, playGame } from "../js/reborn/season.js";
 
 const ROWS = JSON.parse(
@@ -76,8 +76,13 @@ test("being cut is not a Game Over — it is a tryout", () => {
   assert.equal(describeContract(outcome, "en").includes("not the end"), true);
 });
 
-test("the rollover carries half the growth and keeps the timeline going", () => {
-  const reborn = withTrust("reborn-c-10", 62, LOG_1997);
+test("the rollover carries half the growth (a hero with a real next card) and keeps the timeline going", () => {
+  // A historical hero whose real 1998 card exists: that card brings its own growth, so half of his in-run gains carry. (A hero with no next real
+  // card keeps all of it: tests/rebornAging.test.js.)
+  const row = benchPool(ROWS, 1997).find((r) => ROWS.some((x) => x.bref === r.bref && x.season === 1998));
+  const reborn = createRebornState("reborn-c-10", ROWS, { identity: identityForRow(row, 1997) });
+  reborn.player.coachTrust = 62;
+  reborn.player.seasonLog = LOG_1997;
   reborn.player.growth = {
     [reborn.identity.bref]: { year: 1997, xp: 40, levels: 1, deltas: { three: 3, mid: 2 } },
   };

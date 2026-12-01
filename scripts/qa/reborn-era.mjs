@@ -13,6 +13,7 @@
 import { readFileSync } from "node:fs";
 import { buildPlayerCard } from "../../js/reborn/identity.js";
 import { historicalSeason } from "../../js/data/historicalSeasons.js";
+import { buildCareerSpanIndex } from "../../js/data/careerArc.js";
 import { clubCode } from "../../js/reborn/clubLabel.js";
 import { standingsHtml, playoffsPanelHtml } from "../../js/ui/reborn/playoffsView.js";
 import { ERAS } from "../../js/reborn/eras.js";
@@ -25,6 +26,7 @@ import { creationChoices, createRebornFromChoice } from "../../js/ui/reborn/crea
 import { newSpec } from "../../js/ui/reborn/customBuilder.js";
 
 const ROWS = JSON.parse(readFileSync(new URL("../../js/data/roster.json", import.meta.url), "utf8")).players;
+buildCareerSpanIndex(ROWS);   // the app builds it when the roster loads: without it every historical hero is "26 years old"
 const START = Number(process.argv[2]);
 const SEEDS = Number(process.argv[3]) || 1;
 const SECOND = Number(process.argv[4]) || 20;

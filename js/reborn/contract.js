@@ -14,6 +14,7 @@
  */
 import { applyTransfer } from "./teamchange.js";
 import { carriedDeltas } from "../engine/developmentRules.js";
+import { GROWTH_CARRYOVER } from "../core/tuning.js";
 import { seasonResetFragments } from "./fragments.js";
 import { awakenedSkillIds } from "../career/player/signatureAwakening.js";
 import { buildPlayerCard, REBORN_SEASON } from "./identity.js";
@@ -94,13 +95,25 @@ export function settleContract(reborn, { year } = {}) {
 }
 
 /**
+ * Share of a season's growth that survives the rollover. A hero with a real card next season keeps half (that card brings its own growth);
+ * one WITHOUT (a fictional or custom hero, or a historical one past the end of his real career) keeps all of it: his card is rebuilt from the
+ * same base every season, so with half he would never get further than one season's gains from where he started.
+ */
+export function growthCarryShare(reborn, nextYear, players) {
+  const { identity } = reborn;
+  if (identity.kind !== "historical") return 1;
+  const real = (players || []).some((r) => r?.bref === identity.bref && Number(r.season) === Number(nextYear));
+  return real || !players ? GROWTH_CARRYOVER : 1;
+}
+
+/**
  * The player's card for the next season: the new year's real card when it
  * exists (else the last real card), with the carried growth on top.
  */
 export function nextSeasonCard(reborn, { year, players } = {}) {
   const nextYear = year ?? (reborn?.player?.seasonYear ?? REBORN_SEASON) + 1;
   const oldYear = nextYear - 1;
-  const carried = carriedDeltas(reborn?.player?.growth?.[reborn.identity.bref], oldYear);
+  const carried = carriedDeltas(reborn?.player?.growth?.[reborn.identity.bref], oldYear, growthCarryShare(reborn, nextYear, players));
   const growth = {
     [reborn.identity.bref]: { year: nextYear, xp: 0, levels: 0, deltas: carried },
   };
@@ -127,7 +140,7 @@ export function rolloverSeason(reborn, { year, players } = {}) {
   // the old year's entry.
   const card = players ? nextSeasonCard(reborn, { year: nextYear, players }) : null;
   const next = archivePlayoffSeason(reborn, seasonYear);   // a clone: the year's bracket and league results become a one-line history
-  const carried = carriedDeltas(next.player.growth?.[next.identity.bref], seasonYear);
+  const carried = carriedDeltas(next.player.growth?.[next.identity.bref], seasonYear, growthCarryShare(next, nextYear, players));
   next.player.growth = {
     [next.identity.bref]: { year: nextYear, xp: 0, levels: 0, deltas: carried },
   };

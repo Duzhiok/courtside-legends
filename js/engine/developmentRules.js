@@ -152,12 +152,13 @@ export function developmentModifier(player, plan, context = {}) {
 /**
  * What survives the rollover into next year's real card: GROWTH_CARRYOVER of each attribute gain
  * (rounded half up). Entries from any other year carry nothing -- they are stale.
+ * `share` is for a player with NO next real card (a generated or custom player): nothing else carries his development, so Reborn passes 1.
  */
-export function carriedDeltas(entry, year) {
+export function carriedDeltas(entry, year, share = GROWTH_CARRYOVER) {
   if (!entry || entry.year !== year) return {};
   const kept = {};
   for (const [attribute, delta] of Object.entries(entry.deltas || {})) {
-    const amount = Math.round(delta * GROWTH_CARRYOVER);
+    const amount = Math.round(delta * share);
     if (amount > 0) kept[attribute] = amount;
   }
   return kept;

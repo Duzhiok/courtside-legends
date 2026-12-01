@@ -25,6 +25,8 @@ import { snapshotIdentityPlaces } from "../career/careerIdentitySnapshot.js";
 import { TRUST_START, roleForTrust } from "./trust.js";
 import { REBORN_START_YEARS } from "./eras.js";
 import { REBORN_EAST_IDS, REBORN_WEST_IDS, REBORN_TEAM_IDS, stableTeamId } from "./teamCodes.js";
+import { ageCard } from "./aging.js";
+import { resolvedAge } from "../data/playerAge.js";
 import { leagueLayout } from "./franchises.js";
 
 const REBORN_START_YEAR = 1996;
@@ -218,20 +220,25 @@ export function buildPlayerCard(identity, players, { growth = {}, season = REBOR
   if (!identity) throw new TypeError("buildPlayerCard requires an identity");
   let card;
   if (identity.kind === "historical") {
-    // The requested season's real card; a later season falls back to the card of the season he started in (his last real card for a
-    // player whose career had already ended), so a rollover never strands him.
-    const rowFor = (year) => (players || []).find((r) => r?.bref === identity.bref && Number(r.season) === Number(year));
-    const row = rowFor(season) || (season !== identity.season ? rowFor(identity.season) : null);
+    // The requested season's real card. A season beyond his real career (or a gap year) is his LAST real card at or before it, aged by the
+    // years since: he does not slip back to the card of the season he started in, and he is not forty years old at twenty-eight ratings.
+    const mine = (players || []).filter((r) => r?.bref === identity.bref && Number(r.season) <= Number(season));
+    const row = mine.find((r) => Number(r.season) === Number(season)) || mine.reduce((a, b) => (!a || Number(b.season) > Number(a.season) ? b : a), null);
     if (!row) throw new Error(`buildPlayerCard: no ${season} row for ${identity.bref}`);
     card = seasonToCard(row);
+    const yearsPast = Number(season) - Number(row.season);
+    if (yearsPast > 0) {
+      const age = resolvedAge(card);
+      ageCard(card, age, age + yearsPast);
+    }
   } else {
     const generated = identity.generated;
     if (!generated) throw new Error("buildPlayerCard: fictional identity has no generated prospect");
     // A generated prospect is rating-only; the engine needs shooting percentages (see prospectCard.js).
     card = completeProspectCard({ ...generated, team: identity.team });
   }
-  // Every fictional identity ages with the seasons (growth speed and the 33+ cutoff follow it); a historical card brings its own real age.
-  if (identity.kind === "fictional" && Number.isFinite(card.age)) card.age += Math.max(0, season - identity.season);
+  // Every fictional identity ages with the seasons: older, and from 27 on weaker attribute by attribute (aging.js). A historical card brings its own real ratings.
+  if (identity.kind === "fictional" && Number.isFinite(card.age)) ageCard(card, card.age, card.age + Math.max(0, season - identity.season));
   const deltas = growth?.[identity.bref]?.deltas || {};
   for (const [attribute, delta] of Object.entries(deltas)) {
     if (Number.isFinite(card[attribute]) && Number.isFinite(delta)) {
