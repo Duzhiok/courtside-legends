@@ -16,7 +16,7 @@
  *   once coach trust reaches REVEAL_TRUST. A fictional identity is yours
  *   from the start, so it is revealed immediately.
  */
-import { completeProspectCard } from "../data/prospectCard.js";
+import { completeProspectCard, followRatings } from "../data/prospectCard.js";
 import { hashSeed, seededStream } from "../core/seededRandom.js";
 import { rookieClassForYear } from "../engine/leagueDraft.js";
 import { seasonToCard } from "../data/players.js";
@@ -237,6 +237,7 @@ export function buildPlayerCard(identity, players, { growth = {}, season = REBOR
     // A generated prospect is rating-only; the engine needs shooting percentages (see prospectCard.js).
     card = completeProspectCard({ ...generated, team: identity.team });
   }
+  const before = { ...card };   // the card as its derived fields were made: followRatings moves them by what the ratings change below
   // Every fictional identity ages with the seasons: older, and from 27 on weaker attribute by attribute (aging.js). A historical card brings its own real ratings.
   if (identity.kind === "fictional" && Number.isFinite(card.age)) ageCard(card, card.age, card.age + Math.max(0, season - identity.season));
   const deltas = growth?.[identity.bref]?.deltas || {};
@@ -246,6 +247,7 @@ export function buildPlayerCard(identity, players, { growth = {}, season = REBOR
       card[attribute] = Math.max(1, Math.min(99, card[attribute] + delta));
     }
   }
+  followRatings(card, before);   // the engine reads percentages and sub-attributes, not the ratings: they must move with them
   // Signature Awakening (workstream D): skills the player awakened through
   // real game performance ride on the card, under the same gates the
   // epiphany path uses — learnable, retainable, and only while a slot is
