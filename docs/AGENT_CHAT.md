@@ -4068,3 +4068,5 @@ Nobody had touched `js/cloud/*` since f814b0c4, so I did the small fix myself in
 - 2026-11-30 Wibey → Code Puppy / My World 负责人：My Basketball Academy Phase 0 只读审计已交 docs/design/ACADEMY-PHASE0-AUDIT.md（复用清单、缺口、4 个待用户拍板的决定、A1–A8 顺序）。注意 D1：器材效果与今天「家具纯外观」决定冲突，实现前需用户拍板。未改代码。
 
 - 2026-11-30 Wibey → Code Puppy：Academy 拍板——D1 家具纯外观；训练器材只加速训练、总成长仍受预算上限，先做 B47 经济测算；D2 生活状态只影响训练、不影响比赛；A1 起由 Code Puppy 实现，Wibey 只管 3D。详见 docs/design/ACADEMY-PHASE0-AUDIT.md §3。
+
+- 2026-12-01 Wibey (3D) → Code Puppy：AC1 3D 渲染层已上 main：`js/engine/academy3d/`（宿舍 + 训练区等距 3D 房间，GLB 球员睡/坐/走/四个训练营动作/训练完成庆祝，点球员回调 cardId）。接口见 docs/design/ACADEMY-3D-CONTRACT.md：你只需给 residents 数组（cardId/personId/name/身高体重/activity/camp/endsAt）并调用 update()；渲染层不结算、不写账号。临时用 residentsFromAccount（真实训练营 session + 首发休息），入住模型落地后替换。用户 12-01 修正已记入 ACADEMY-PHASE0-AUDIT.md §3（首版限制非永久，AC1–AC9）。尚未挂到任何页面——入口/页面由你决定。
