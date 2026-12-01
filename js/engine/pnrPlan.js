@@ -25,6 +25,10 @@ export const PNR_TUNING = Object.freeze({
   popShooterKick: 1.3, // on top of the shooter tier he already has
   rollFinish: 1.35,
   slipFinish: 1.5,
+  qualityGain: 2.2, // raw quality of a real big is 0.1 - 0.3 (strength 68 / iq 62 is 0.2): stretched so that a good screener is clearly good and a poor one clearly poor
+  // The most a real screen's QUALITY can add to (or take from) the shooter's make probability. It goes straight onto the make probability like the plan's other pick-and-roll bonuses (a shooter's
+  // kick-out +0.045, a mid handler's pocket +0.05, a roll +0.03), so a clearly good screen is worth about what the plan's own bonuses are. The openness route is worth ~0.04 of it (see calcMakeProb).
+  screenMakeMax: 0.06,
   slipOpen: 0.06, // the defender went with the screen: the man who slipped it catches the ball more open (a 'roll window' is +0.04)
   cutFinish: 1.3,
   cutThree: 0.85,
@@ -55,6 +59,8 @@ export function cleanPnrPlan(raw) {
     afterScreen: oneOf(PNR_AFTER, raw.afterScreen),
     offBall,
     finish: oneOf(PNR_FINISH, raw.finish),
+    // opt-in, and absent otherwise (so a plan without it is exactly what it was): only a caller that asks (Reborn's set-a-screen) gets the screen's quality counted; a coach's board plan never sets it
+    ...(raw.quality === true ? { quality: true } : {}),
   };
   const empty = !plan.screenerId && !plan.afterScreen && !plan.finish && !Object.keys(offBall).length;
   return empty ? null : plan;
@@ -82,7 +88,31 @@ export function resolvePnrPlay(rawPlan, onCourt, handler) {
     // slip (he leaves before the screen is set) and ghost (no screen at all) are not a screen: no screen credit, no screen bonus.
     realScreen: afterScreen !== "slip" && afterScreen !== "ghost",
     ghost: afterScreen === "ghost",
+    ...(plan.quality ? { quality: true } : {}),
   };
+}
+
+const edge = (v, mid = 50) => Math.max(-1, Math.min(1, ((Number(v) || mid) - mid) / 50));
+
+/**
+ * How good the screen is, in [-1, 1] (0 = an average screener against an average defender), from what a screen is: the screener's strength (the contact) and basketball IQ (the angle and
+ * the timing), the handler's speed and handle (how hard he uses it), and the man who has to fight over it (his perimeter defence). Pure, no randomness.
+ */
+export function screenQuality(screener, handler, defender) {
+  if (!screener) return 0;
+  const screen = 0.6 * edge(screener.strength) + 0.4 * edge(screener.iq);
+  const use = 0.5 * edge(handler?.speed) + 0.5 * edge(handler?.handle);
+  const fight = edge(defender?.perimDef);
+  return Math.tanh(PNR_TUNING.qualityGain * (0.6 * screen + 0.25 * use - 0.15 * fight));
+}
+
+/**
+ * Extra (or lost) make probability for the man who shoots after a REAL screen whose quality is counted. 0 unless the play asks for it - so every game that does not (the default, every coach's plan)
+ * is bit-identical. A kick-out to the roller / popper gets 70% of it: the screen made the space, the pass carried it.
+ */
+export function pnrScreenMake(play, handler, defender, { kickedOut = false } = {}) {
+  if (!play?.quality || !play.realScreen || !play.screener) return 0;
+  return PNR_TUNING.screenMakeMax * screenQuality(play.screener, handler, defender) * (kickedOut ? 0.7 : 1);
 }
 
 /** The named screener is a screener unless he ghosts (then he is just another man off the ball). */

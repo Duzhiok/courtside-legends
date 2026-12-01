@@ -130,7 +130,7 @@ const teamTotals = (team) => (team.roster || team.onCourt || []).reduce((t, p) =
  * his action - it rebuilds his `orders` itself, so orders set by hand BEFORE it are thrown away and the engine never
  * sees "pnr". It also recomputes the lineup's chemistry around him, so the way back is the same public call.
  */
-export function playScreenPossession(sim, { playerId, screenerId, afterScreen, finish = null }) {
+export function playScreenPossession(sim, { playerId, screenerId, afterScreen, finish = null, quality = false }) {
   const key = sim.youSide;
   const team = key === "home" ? sim.home : sim.away;
   const me = team.onCourt.find((p) => p.id === playerId);
@@ -145,7 +145,7 @@ export function playScreenPossession(sim, { playerId, screenerId, afterScreen, f
   const turnoversBefore = teamTotals(team);
   sim.autoOffense = false;
   // A COPY of the gameplan carries the plan, so the original (and its own offenseFocusId) comes back untouched.
-  team.gameplan = { ...(team.gameplan || {}), pnr: { screenerId, afterScreen, ...(finish ? { finish } : {}), offBall: {} } };
+  team.gameplan = { ...(team.gameplan || {}), pnr: { screenerId, afterScreen, ...(finish ? { finish } : {}), ...(quality ? { quality: true } : {}), offBall: {} } };
   sim.setOffenseFocus(playerId, { action: "pnr" });
   sim.requestedBallHandlerId = playerId; // "the ball is mine": pickBallHandler is a weighted draw, a focus only tilts it
   sim.step();

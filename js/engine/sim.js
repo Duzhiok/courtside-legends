@@ -3,7 +3,7 @@ import { shotAppetite } from "./shotAppetite.js";
 import { isFloorShooter, isMidHandler } from "./shooterType.js";
 import { runningFit, scaleTempoCosts, chasePaceMult } from "./paceFit.js";
 import { coverageOf, coverageCtx, screenKeep, coverageOpen, coverageMake, bigMismatchMult, blockMult } from "./defenseCoverage.js";
-import { resolvePnrPlay, pnrKickMult, pnrShotMult, pnrKickChanceBonus, pnrOpenBonus } from "./pnrPlan.js";
+import { resolvePnrPlay, pnrKickMult, pnrShotMult, pnrKickChanceBonus, pnrOpenBonus, pnrScreenMake } from "./pnrPlan.js";
 import { rand as rnd, withRng } from "../core/rng.js";
 import { getLang, skillNameL } from "../i18n.js";
 import { overall } from "../data/players.js";
@@ -1417,6 +1417,8 @@ export class GameSim {
       surgeBoost: surgeHold ? this.surge?.makeBoost || 0 : 0,
       scheme: sideCtx.scheme,
       kickedOut: sideCtx.kickedOut,
+      // a screen whose quality is counted (opt-in, Reborn's set-a-screen): the handler is who the screen was for, whoever shoots gets the space it made. 0 for every other game.
+      screenBoost: sideCtx.pnr?.quality ? pnrScreenMake(sideCtx.pnr, (off.onCourt || []).find((x) => x.id === sideCtx.pnr.handlerId) || baller, defender, { kickedOut: !!sideCtx.kickedOut }) : 0,
       cov: coverageCtx(sideCtx),
       onCourt: off.onCourt,
       tempoMakeBonus: tempoDef?.makeBonus || 0,
@@ -5005,6 +5007,8 @@ export function calcMakeProb(baller, shot, open, off, def, defender, plan, momen
   if (gameCtx.sigMakeBoost) base += gameCtx.sigMakeBoost;
   // Star Surge: a small lift on his own shots, and unlike a signature proc it does NOT raise the caps below, so a star on fire is still capped like anyone.
   if (gameCtx.surgeBoost) base += gameCtx.surgeBoost;
+  // The quality of a real screen he set (opt-in; see engine/pnrPlan.js): signed, so a poor screener costs.
+  if (gameCtx.screenBoost) base += gameCtx.screenBoost;
   // 挡拆/突破分球制造的优质出手
   const scheme = gameCtx.scheme;
   if (scheme === "pnr" || scheme === "drive_kick") {

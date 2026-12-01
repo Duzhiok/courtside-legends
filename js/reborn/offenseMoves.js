@@ -5,13 +5,15 @@
  *  - crash     (offensive glass): asked only of a real rebounder, and never when there is no time. It is the team lever the measurement proved (his side's chance of a second chance goes up),
  *              so it is judged on the TEAM's board: a teammate's offensive rebound is his doing, a miss that nobody got is nothing (no blame: it is the common case).
  *  - setscreen (screen for a teammate): asked only of a big, with time on the clock; the man he screens for is the best SCORER on the floor and the roll / pop is what suits the screener.
- *              It is a STYLE choice, not an efficiency lever (scripts/measure/set-screen.mjs, same game, alternating possessions): with the best BALL HANDLER forced to have the ball the possession
- *              was worth 0.15 points less (0.84 against 0.99, +/-0.034: it took the big's own good shot away), with the best scorer -0.035 +/-0.034 (level; the scoring moves from the big to the scorer,
- *              +0.20 / -0.14), with nobody forced -0.036 (almost nothing changes). So the scorer is the one, and the value says plainly that it adds nothing: it hands the finish to him.
+ *              Measured (scripts/measure/set-screen.mjs, same game, alternating possessions, 14,400 a group, six real teams): the possession is worth +0.060 +/-0.014 points over the one the
+ *              engine would have played - the pick and roll's own bonuses go to a scorer - and the scoring moves from the big (-0.11) to the scorer (+0.22). How good the screen is
+ *              (engine/pnrPlan.js screenQuality: his strength and IQ, the handler's speed and handle, the man fighting over it) goes straight onto the shooter's make probability, up to 6
+ *              points; counted against not counted it is +0.010 +/-0.014 (+0.031 +/-0.024 for the best third): the right sign, under what that sample can show.
  *              Judged like the screen he would otherwise take (the possession's points, a turnover), and it moves the chemistry with the man he screened for, once per game.
  * Neither is offered while the coach is calling a play, a teammate is asking for the ball or he has his own play to call: the question must not become a wall of buttons.
  */
 import { fatigueAfter, requestFor } from "./activeSkills.js";
+import { screenQuality } from "../engine/pnrPlan.js";
 import { MIN_CLOCK_FOR_SCREEN, playScreenPossession, settleScreen } from "./teamplay.js";
 
 /** A man is a rebounder (so the glass is a real question for him) from here on - or, if he is a big, when he is one of the two best on the floor's glass whatever his number. */
@@ -22,8 +24,11 @@ export const MAX_OPTIONS = 8;
 
 const sideOf = (sim) => (sim.youSide === "home" ? { you: sim.home, opp: sim.away } : { you: sim.away, opp: sim.home });
 const scorerScore = (p) => Math.max(Number(p.three) || 0, Number(p.paint) || 0);
-/** What a screen he sets is worth against the possession as the engine plays it (points per possession): level within the noise of the measurement, so it is priced as a hair below it, never as a boost. */
-export const SET_SCREEN_DELTA = -0.035;
+/** What a screen he sets is worth against the possession as the engine plays it (points per possession): measured +0.060 +/-0.014, priced a little under it. */
+export const SET_SCREEN_DELTA = 0.05;
+/** The words for how good his screen is, from engine/pnrPlan.js screenQuality: solid from here up, weak from here down. */
+export const SOLID_SCREEN = 0.3;
+export const WEAK_SCREEN = -0.15;
 const isBig = (p) => ["C", "PF"].includes(p?.playPos || p?.pos);
 
 const glassOf = (p) => Number(p?.offReb ?? p?.rebound) || 0;
@@ -51,7 +56,7 @@ export function setScreenOffer(sim, playerId) {
   const mate = [...you.onCourt].filter((p) => p.id !== playerId).sort((a, b) => scorerScore(b) - scorerScore(a))[0];
   if (!mate) return null;
   const pop = (Number(me.three) || 0) >= 60 && (Number(me.three) || 0) >= (Number(me.paint) || 0);
-  return { kind: "setscreen", teammateId: mate.id, personId: mate.bref || mate.id, name: mate.name, nameEn: mate.nameEn || mate.name, pos: mate.pos, iq: Number(mate.iq) || 50, afterScreen: pop ? "pop" : "roll", alt: pop ? "roll" : "pop", finish: null };
+  return { kind: "setscreen", teammateId: mate.id, personId: mate.bref || mate.id, name: mate.name, nameEn: mate.nameEn || mate.name, pos: mate.pos, iq: Number(mate.iq) || 50, afterScreen: pop ? "pop" : "roll", alt: pop ? "roll" : "pop", finish: null, quality: screenQuality(me, mate, null) };
 }
 
 /** The facts a move's value is priced from (all real fields). */
@@ -90,10 +95,10 @@ export const crashExecution = (run) => (run.used && run.boardMine ? 1 : 0);
  * Play ONE possession as a pick and roll with HIM as the screener (the engine's own plan; the teammate has the ball and the finish). The possession started, so the price is paid: it is his action,
  * not a request someone may turn down. The evidence is the possession's points and a turnover, as for the screen he would take himself.
  */
-export function playSetScreenPossession(sim, { playerId, offer, cooldowns }) {
+export function playSetScreenPossession(sim, { playerId, offer, cooldowns, quality = true }) {
   const { you } = sideOf(sim);
   const me = you.roster.find((p) => p.id === playerId);
-  const run = playScreenPossession(sim, { playerId: offer.teammateId, screenerId: playerId, afterScreen: offer.afterScreen, finish: offer.finish });
+  const run = playScreenPossession(sim, { playerId: offer.teammateId, screenerId: playerId, afterScreen: offer.afterScreen, finish: offer.finish, quality });
   if (me) me.fatigue = fatigueAfter(me.fatigue, "setscreen");
   cooldowns?.start("setscreen");
   return { move: "setscreen", used: true, points: run.points, turnover: run.turnover };

@@ -6,6 +6,7 @@ import { esc } from "../../core/html.js";
 import { SKILL_PACKS } from "../../data/skills.js";
 import { skillNameL } from "../../i18n.js";
 import { OFFENSE_MOVES } from "../../reborn/activeSkills.js";
+import { SOLID_SCREEN, WEAK_SCREEN } from "../../reborn/offenseMoves.js";
 
 const T = (zh, en, lang) => (lang === "en" ? en : zh);
 const nameOf = (x, lang) => esc(lang === "en" ? x.nameEn || x.name : x.name);
@@ -33,7 +34,9 @@ export function offenseOptionLabel(id, context, lang) {
   const o = context.screenSetOffer;
   const who = nameOf(o, lang);
   const after = o.afterScreen === "pop" ? T("你外弹", "you pop", lang) : T("你顺下", "you roll", lang);
-  return [T("主动掩护", "Set a screen", lang), T(`${tag}。给 ${who} 掩护，让他持球打挡拆并终结（${after}）。球队得分不会因此变多，只是换他来终结。${priceOf(id, lang)}`, `${tag}. Screen for ${who}: he runs the pick and roll and takes the finish, ${after}. It does not add points; it hands the finish to him. ${priceOf(id, lang)}`, lang)];
+  const q = Number(o.quality) || 0;
+  const how = q >= SOLID_SCREEN ? T("扎实", "solid", lang) : q <= WEAK_SCREEN ? T("偏弱", "weak", lang) : T("一般", "ordinary", lang);
+  return [T("主动掩护", "Set a screen", lang), T(`${tag}。给 ${who} 掩护，让他持球打挡拆并终结（${after}）。你的掩护${how}：越扎实，他的出手越好；不保证进球。${priceOf(id, lang)}`, `${tag}. Screen for ${who}: he runs the pick and roll and takes the finish, ${after}. Your screen is ${how}: the better it is, the better his shot; no promise. ${priceOf(id, lang)}`, lang)];
 }
 
 const byWhat = (skill, lang) => (skill ? T(`「${skillNameL(SKILL_PACKS[skill]?.name || skill, "zh")}」`, `"${skillNameL(SKILL_PACKS[skill]?.name || skill, "en")}"`, lang) : T("基本功", "the basics", lang));

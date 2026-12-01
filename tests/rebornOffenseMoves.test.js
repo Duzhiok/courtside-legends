@@ -6,7 +6,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { GameSim } from "../js/engine/sim.js";
+import { GameSim, calcMakeProb } from "../js/engine/sim.js";
+import { PNR_TUNING, cleanPnrPlan, pnrScreenMake, resolvePnrPlay, screenQuality } from "../js/engine/pnrPlan.js";
 import { seededStream } from "../js/core/seededRandom.js";
 import { realTeam } from "./helpers/realGame.js";
 import { ACTIVE_OFFENSE, APPLIES, BASE_BOOST, OFFENSE_MOVES, createCooldowns, fatigueAfter, moveValue, offenseMovesFor, requestFor } from "../js/reborn/activeSkills.js";
@@ -63,8 +64,9 @@ test("1. the glass is a question for a rebounder, the screen for a big with a ba
   const handler = sim.home.onCourt.find((p) => p.id === offer.teammateId);
   assert.ok(handler && handler.id !== big.id, "an on-court teammate, never himself");
   const score = (p) => Math.max(Number(p.three) || 0, Number(p.paint) || 0);
-  assert.equal(score(handler), Math.max(...sim.home.onCourt.filter((p) => p.id !== big.id).map(score)), "the best SCORER on the floor (the best ball handler was measured 0.15 points worse)");
+  assert.equal(score(handler), Math.max(...sim.home.onCourt.filter((p) => p.id !== big.id).map(score)), "the best SCORER on the floor (the scorer's possession measured +0.06 over the flow)");
   assert.ok(["roll", "pop"].includes(offer.afterScreen) && offer.alt !== offer.afterScreen);
+  assert.ok(offer.quality >= -1 && offer.quality <= 1 && offer.quality === screenQuality(big, handler, null), "the offer says how good his screen is (the engine counts the same number)");
   const shooterBig = { ...big, three: 70, paint: 50 };
   const rollBig = { ...big, three: 30, paint: 80 };
   const swap = (b) => ({ ...sim, home: { ...sim.home, onCourt: sim.home.onCourt.map((p) => (p.id === big.id ? b : p)) } });
@@ -203,7 +205,7 @@ test("5. the question: the two moves join it only for a man they fit, never as a
   assert.deepEqual(withMoves.observation, without.observation, "and the read he is shown (and the auto pilot's pick) is the same");
   // honest values: the glass is the flow of the possession plus a little; the screen is priced like a screen taken
   assert.ok(withMoves.values.crash > withMoves.values.pass && withMoves.values.crash < withMoves.values.pass + 0.1);
-  assert.ok(withMoves.values.setscreen < withMoves.values.pass && withMoves.values.setscreen > withMoves.values.pass - 0.1, "priced as measured: level with the flow, a hair below, never a boost");
+  assert.ok(withMoves.values.setscreen > withMoves.values.pass && withMoves.values.setscreen < withMoves.values.pass + 0.1, "priced as measured (+0.06 +/-0.014 over the flow): a little over it, never a windfall");
 
   const guardCtx = buildDecisionContext(sim, guard.id, { ...base, offenseMoves: offenseMovesFor([]) });
   assert.ok(!guardCtx.options.includes("setscreen"), "a guard is not asked to set a screen");
@@ -263,17 +265,19 @@ test("6. a real game: with the experiment off nothing is offered; on, a big is o
 
 test("7. the words: every option says what it is and what it costs, in both languages, nothing raw and nothing Chinese in English; the screen he set is told as HIS screen", () => {
   const sim = { youSide: "home", clock: 300, quarter: 3, score: { home: 50, away: 50 } };
-  const mate = { teammateId: "m", personId: "m", name: "皮蓬", nameEn: "Pippen", pos: "SF", afterScreen: "roll", alt: "pop" };
+  const mate = { teammateId: "m", personId: "m", name: "皮蓬", nameEn: "Pippen", pos: "SF", afterScreen: "roll", alt: "pop", quality: 0.1 };
   const base = { decisionId: "d", options: ["drive", "pullup", "setscreen", "crash", "pass"], values: { drive: 1, pullup: 1, pass: 1, setscreen: 1, crash: 1 }, coach: null, coachInstruction: null, observation: { pick: "drive", clarity: "fair" }, playerState: { trust: 50, autonomy: 30, iq: 60 }, screenSetOffer: mate, tier: "L2" };
   const plainCtx = { ...base, moves: [{ move: "setscreen", skill: null, boost: 0 }, { move: "crash", skill: null, boost: 0.03 }] };
   const skillCtx = { ...base, moves: [{ move: "setscreen", skill: null, boost: 0 }, { move: "crash", skill: "rebound_maniac", boost: 0.08 }] };
   const en = agencyDialogHtml({ sim, playerId: "h", lang: "en", context: plainCtx });
-  assert.match(en, /Set a screen[\s\S]*Basic move · anyone\. Screen for Pippen: he runs the pick and roll and takes the finish, you roll\. It does not add points; it hands the finish to him\. −5 stamina · 8-possession cooldown/);
+  assert.match(en, /Set a screen[\s\S]*Basic move · anyone\. Screen for Pippen: he runs the pick and roll and takes the finish, you roll\. Your screen is ordinary: the better it is, the better his shot; no promise\. −5 stamina · 8-possession cooldown/);
   assert.match(en, /Crash the glass[\s\S]*Basic move · anyone\. If this one is missed, your side is likelier to get the offensive board \(a teammate's counts for you\)\. −5 stamina · 8-possession cooldown/);
   assert.match(agencyDialogHtml({ sim, playerId: "h", lang: "en", context: skillCtx }), /Skill · (&quot;|")[^<]*Maniac/i, "his glass skill is named");
   assert.doesNotMatch(en, CJK);
+  assert.match(agencyDialogHtml({ sim, playerId: "h", lang: "en", context: { ...plainCtx, screenSetOffer: { ...mate, quality: 0.5 } } }), /Your screen is solid/);
+  assert.match(agencyDialogHtml({ sim, playerId: "h", lang: "zh", context: { ...plainCtx, screenSetOffer: { ...mate, quality: -0.4 } } }), /你的掩护偏弱/);
   const zh = agencyDialogHtml({ sim, playerId: "h", lang: "zh", context: plainCtx });
-  assert.match(zh, /主动掩护[\s\S]*基础操作 · 所有球员可用。给 皮蓬 掩护，让他持球打挡拆并终结（你顺下）。球队得分不会因此变多，只是换他来终结。体力 −5 · 冷却 8 个回合/);
+  assert.match(zh, /主动掩护[\s\S]*基础操作 · 所有球员可用。给 皮蓬 掩护，让他持球打挡拆并终结（你顺下）。你的掩护一般：越扎实，他的出手越好；不保证进球。体力 −5 · 冷却 8 个回合/);
   assert.match(zh, /冲抢进攻篮板[\s\S]*队友抢到也算你的/);
   const bubble = agencyBubbleHtml({ lang: "en", context: skillCtx });
   assert.match(bubble, /data-option="crash"[^>]*><kbd>4<\/kbd> Crash · /, "the bubble's chip has a real label");
@@ -312,4 +316,44 @@ test("8. English is English: the teammate's line, the coach's call and the feed 
   assert.doesNotMatch(en, CJK);
   assert.match(agencyDialogHtml({ sim, playerId: "h", lang: "zh", context: ctx }), /<p>「/, "and Chinese keeps its own brackets");
   assert.doesNotMatch(agencyBubbleHtml({ lang: "en", context: ctx }), CJK);
+});
+
+test("9. the quality of a screen: strength and IQ of the screener, the handler's speed and handle, the man who fights over it; it is counted only when asked, and it lands on the make probability", () => {
+  const avg = { strength: 50, iq: 50, speed: 50, handle: 50, perimDef: 50 };
+  assert.equal(screenQuality(avg, avg, avg), 0, "an average screener, an average handler, an average defender: nothing");
+  assert.equal(screenQuality(null, avg, avg), 0);
+  const strong = { ...avg, strength: 85, iq: 80 };
+  const weak = { ...avg, strength: 25, iq: 30 };
+  assert.ok(screenQuality(strong, avg, avg) > 0.5 && screenQuality(weak, avg, avg) < -0.5, "a strong, smart screener is clearly good and a weak, careless one clearly poor");
+  assert.ok(screenQuality(strong, { ...avg, speed: 90, handle: 90 }, avg) > screenQuality(strong, avg, avg), "a quicker handler uses it better");
+  assert.ok(screenQuality(strong, avg, { ...avg, perimDef: 90 }) < screenQuality(strong, avg, avg), "a better defender fights over it");
+  assert.ok(screenQuality(strong, avg, avg) > screenQuality({ ...avg, strength: 85 }, avg, avg), "IQ counts as well as strength (the angle, the timing)");
+  for (const q of [screenQuality({ strength: 100, iq: 100 }, { speed: 100, handle: 100 }, { perimDef: 0 }), screenQuality({ strength: 0, iq: 0 }, { speed: 0, handle: 0 }, { perimDef: 100 })]) assert.ok(q >= -1 && q <= 1);
+
+  const on = (extra = {}) => resolvePnrPlay({ screenerId: "s", afterScreen: "roll", quality: true, ...extra }, [{ id: "s", ...strong }, { id: "h", ...avg }], { id: "h", ...avg });
+  const play = on();
+  assert.equal(play.quality, true);
+  assert.ok(pnrScreenMake(play, avg, avg) > 0 && pnrScreenMake(play, avg, avg) <= PNR_TUNING.screenMakeMax, "a good screen adds to the make probability, never more than the cap");
+  assert.ok(Math.abs(pnrScreenMake(play, avg, avg, { kickedOut: true }) / pnrScreenMake(play, avg, avg) - 0.7) < 1e-9, "a kick-out to the roller gets 70% of it");
+  const poor = resolvePnrPlay({ screenerId: "s", afterScreen: "roll", quality: true }, [{ id: "s", ...weak }, { id: "h", ...avg }], { id: "h", ...avg });
+  assert.ok(pnrScreenMake(poor, avg, avg) < 0, "a poor screen costs");
+  assert.equal(pnrScreenMake(on({ afterScreen: "slip" }), avg, avg), 0, "a slip is no screen");
+  assert.equal(pnrScreenMake(on({ afterScreen: "ghost" }), avg, avg), 0, "and neither is a ghost");
+  const plain = resolvePnrPlay({ screenerId: "s", afterScreen: "roll" }, [{ id: "s", ...strong }, { id: "h", ...avg }], { id: "h", ...avg });
+  assert.equal(pnrScreenMake(plain, avg, avg), 0, "a plan that does not ask for it (every coach's board) is exactly what it was");
+  assert.equal(pnrScreenMake(null, avg, avg), 0);
+  assert.deepEqual(cleanPnrPlan({ screenerId: "s", afterScreen: "roll" }), { screenerId: "s", afterScreen: "roll", finish: null, offBall: {} }, "no quality key appears unless it was asked for");
+  assert.equal(cleanPnrPlan({ screenerId: "s", quality: "yes" }).quality, undefined, "only a real `true` counts");
+  assert.equal(cleanPnrPlan({ screenerId: "s", quality: true }).quality, true);
+
+  // the engine reads it: the same shot, the same everything, is likelier with a good screen behind it and less likely with a poor one
+  const sim = toOurPossession(liveSim(21));
+  // a shooter well under the zone's make cap (the engine caps every zone, so a man already at it gains nothing from a better screen - the plan's own pick-and-roll bonuses are the same)
+  const shooter = { ...sim.home.onCourt[0], mid: 45, midFg: 0.36, offDribble: 45, catchShoot: 45 };
+  const defender = sim.away.onCourt[0];
+  const shot = { zone: "mid", pts: 2 };
+  const make = (screenBoost) => calcMakeProb(shooter, shot, 0.3, sim.home, sim.away, defender, {}, null, { scheme: "pnr", kickedOut: false, screenBoost });
+  assert.ok(make(0.02) > make(0) && make(-0.02) < make(0), "the make probability moves with the screen's quality");
+  assert.equal(make(undefined), make(0), "and with none asked for it is the old number");
+  assert.ok(make(0.02) - make(0) > 0.015, "by about what was handed in (it is added to the base, not shaved by the openness route)");
 });
