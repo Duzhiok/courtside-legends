@@ -13,6 +13,7 @@ room.dispose();           // when the screen is left (frees the GPU; nothing run
 ```
 
 `hostEl` needs a height (the scene fills it). Players are the GLB figures, scaled from each card's real height / weight.
+The loop stops drawing while the tab is hidden or the host is scrolled out of view, and resumes on its own; phones (host < 600 px wide) render at ≤ 1.5× pixel ratio.
 
 ## Resident (input, one per card in the base)
 
@@ -26,7 +27,7 @@ room.dispose();           // when the screen is left (frees the GPU; nothing run
 | `camp` | `"shooting" \| "playmaking" \| "defense" \| "inside"` | only for `train` / `ready` (= Training Camp `campId`) |
 | `endsAt` | ms epoch | for `train`: the label shows the real time left |
 
-How each is drawn (`ACTIVITY_LOOK` in `academyActivities.js`): sleep = lying on a bed · rest = sitting on the sofa · free = walking a loop on the dorm rug · shooting = jump shots at the hoop · playmaking = dribbling along the cones · defense = defensive slides on the mat · inside = power drill at the post pad · ready = celebrating (a real event: the session is done). Overlapping labels: the more important one shows (ready > train > free > rest > sleep); everyone stays clickable.
+How each is drawn (`ACTIVITY_LOOK` in `academyActivities.js`): sleep = tucked into a bed, head on the pillow · rest = sitting on the sofa · free = walking a loop on the dorm rug · shooting = jump shots at the hoop · playmaking = dribbling along the cones · defense = defensive slides on the mat · inside = power drill at the post pad · ready = celebrating (a real event: the session is done). Overlapping labels: the more important one shows (ready > train > free > rest > sleep); everyone stays clickable.
 
 ## Interim adapter
 

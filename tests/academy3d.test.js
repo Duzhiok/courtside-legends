@@ -8,7 +8,7 @@ const { installRealCards, realCards } = await import("./helpers/realGame.js");
 const { overall } = await import("../js/data/players.js");
 const { bestAttr, startTraining } = await import("../js/data/trainingCamp.js");
 const A = await import("../js/engine/academy3d/academyActivities.js");
-const { visibleLabels } = await import("../js/engine/academy3d/academyScene.js");
+const { visibleLabels, pixelRatioFor, shouldRender } = await import("../js/engine/academy3d/academyScene.js");
 
 const STARS = ["curryst01", "jordami01", "jamesle01", "duncati01", "onealsh01", "bryanko01", "johnsma02", "birdla01", "olajuha01", "garneke01"];
 installRealCards(...STARS);
@@ -80,4 +80,14 @@ test("visibleLabels: the more important label wins an overlap; separate labels a
     { id: "far", x: 400, y: 100, w: 80, h: 24, priority: 0 },
   ];
   assert.deepEqual([...visibleLabels(items)].sort(), ["far", "train"]);
+});
+
+test("pixelRatioFor / shouldRender: phones cap at 1.5x, desktops at 2x; no drawing while hidden or scrolled away", () => {
+  assert.equal(pixelRatioFor(390, 3), 1.5);
+  assert.equal(pixelRatioFor(1280, 3), 2);
+  assert.equal(pixelRatioFor(1280, 1), 1);
+  assert.equal(pixelRatioFor(390, undefined), 1);
+  assert.equal(shouldRender(), true);
+  assert.equal(shouldRender({ hidden: true }), false);
+  assert.equal(shouldRender({ inView: false }), false);
 });

@@ -20,6 +20,8 @@ const ROOM = { x0: -8, x1: 8, z0: -4.5, z1: 4.5, wallH: 3.6 * K };
 const RIM = { x: 4.6, y: 3.05 * K, z: -3.7 }; // on the back wall, facing the camera (a side-wall hoop hid its rim behind the board)
 const TEAM_COLOR = 0x1d4ed8;
 const BALL_R = 0.14 * K;
+// Sleeper's duvet (spot-relative): the figure lies feet at spot.z + 1.15, head on the pillow; the duvet covers feet to chest.
+const COVER = { w: 1.22, h: 0.3, d: 1.6, y: 0.8, dz: 0.4 };
 
 function webglOk(doc) {
   try {
@@ -132,6 +134,16 @@ export function visibleLabels(items, gap = 4) {
   return show;
 }
 
+/** Pure: device pixels per CSS pixel. Phones (narrow hosts) cap at 1.5 — the rooms are a small view, 3x would triple the fill cost. */
+export function pixelRatioFor(width, dpr) {
+  return Math.min(dpr || 1, width < 600 ? 1.5 : 2);
+}
+
+/** Pure: should the loop draw this frame? Not when the tab is hidden or the rooms are scrolled out of view. */
+export function shouldRender({ hidden = false, inView = true } = {}) {
+  return !hidden && inView;
+}
+
 const ACCENT = { train: "#38bdf8", ready: "#f6c870", sleep: "#a78bfa", rest: "#94a3b8", free: "#94a3b8" };
 
 function pathPoint(path, t) {
@@ -183,7 +195,7 @@ export async function mountAcademy3D(host, opts = {}) {
   } catch {
     return null;
   }
-  renderer.setPixelRatio(Math.min(globalThis.devicePixelRatio || 1, 2));
+  renderer.setPixelRatio(pixelRatioFor(host.clientWidth || globalThis.innerWidth || 640, globalThis.devicePixelRatio || 1));
   if (T.SRGBColorSpace) renderer.outputColorSpace = T.SRGBColorSpace;
   renderer.domElement.style.display = "block";
   renderer.domElement.style.width = "100%";
@@ -213,6 +225,7 @@ export async function mountAcademy3D(host, opts = {}) {
     cam.position.set(11, 12, 15);
     cam.lookAt(0.3, 0.6, 0);
     cam.updateProjectionMatrix();
+    renderer.setPixelRatio(pixelRatioFor(w, globalThis.devicePixelRatio || 1));
     renderer.setSize(w, h, false);
   };
   fit();
@@ -256,6 +269,14 @@ export async function mountAcademy3D(host, opts = {}) {
     return m;
   };
 
+  // A sleeper is tucked in: a duvet from the feet to the chest, the head stays on the pillow.
+  const coverMesh = () => {
+    const m = box(T, COVER.w, COVER.h, COVER.d, 0x4a6fa5, 0, 0, 0);
+    m.userData.cover = true;
+    scene.add(m);
+    return m;
+  };
+
   let residents = [];
   const update = (next) => {
     residents = Array.isArray(next) ? next : [];
@@ -267,6 +288,7 @@ export async function mountAcademy3D(host, opts = {}) {
       f.fig.glb?.dispose();
       f.label.dispose();
       if (f.ball) scene.remove(f.ball);
+      if (f.cover) scene.remove(f.cover);
       figs.delete(id);
     }
     for (const p of placed) {
@@ -286,7 +308,13 @@ export async function mountAcademy3D(host, opts = {}) {
           scene.remove(f.ball);
           f.ball = null;
         }
+        if (p.look.lying && !f.cover) f.cover = coverMesh();
+        if (!p.look.lying && f.cover) {
+          scene.remove(f.cover);
+          f.cover = null;
+        }
       }
+      if (f.cover) f.cover.position.set(p.spot.x, COVER.y, p.spot.z + COVER.dz);
     }
   };
 
@@ -314,7 +342,34 @@ export async function mountAcademy3D(host, opts = {}) {
   let last = null;
   let raf = 0;
   let gone = false;
+  // Hidden tab / scrolled away: stop drawing (rAF already throttles hidden tabs; the observer covers a page scrolled past us).
+  let inView = true;
+  let io = null;
+  if (typeof IntersectionObserver === "function") {
+    io = new IntersectionObserver((es) => {
+      const was = inView;
+      inView = es.some((e) => e.isIntersecting);
+      if (inView && !was && !gone && !reduced) {
+        last = null;
+        globalThis.cancelAnimationFrame?.(raf);
+        raf = globalThis.requestAnimationFrame(tick);
+      }
+    });
+    io.observe(host);
+  }
+  const onVis = () => {
+    if (!doc.hidden && inView && !gone && !reduced) {
+      last = null;
+      globalThis.cancelAnimationFrame?.(raf);
+      raf = globalThis.requestAnimationFrame(tick);
+    }
+  };
+  doc.addEventListener?.("visibilitychange", onVis);
   const tick = (tMs) => {
+    if (!reduced && !shouldRender({ hidden: !!doc.hidden, inView })) {
+      raf = 0; // resumed by the observer / visibilitychange
+      return;
+    }
     const dt = last == null ? 1 / 60 : Math.min(0.1, (tMs - last) / 1000);
     last = tMs;
     const t = tMs / 1000;
@@ -406,6 +461,8 @@ export async function mountAcademy3D(host, opts = {}) {
       globalThis.cancelAnimationFrame?.(raf);
       if (host.__academyTimer) globalThis.clearInterval(host.__academyTimer);
       ro?.disconnect();
+      io?.disconnect();
+      doc.removeEventListener?.("visibilitychange", onVis);
       renderer.domElement.removeEventListener("pointerdown", onPointer);
       for (const f of figs.values()) {
         f.fig.glb?.dispose();
