@@ -8,10 +8,10 @@ import { readFileSync } from "node:fs";
 import { GameSim } from "../js/engine/sim.js";
 import { createRebornState } from "../js/reborn/identity.js";
 import { AWAKENING_RULES, evidenceFromReport, normalizeAwakeningState } from "../js/career/player/signatureAwakening.js";
-import { buildSeason, playGame } from "../js/reborn/season.js";
-import { ACTIVE_DEFENSE, APPLIES, DEFENSE_MOVES, createCooldowns, defenseMovesOf, fatigueAfter, moveValue, requestFor } from "../js/reborn/activeSkills.js";
+import { CHOICE_IDS, buildSeason, playGame } from "../js/reborn/season.js";
+import { ACTIVE_DEFENSE, APPLIES, BASE_BOOST, DEFENSE_MOVES, boxFactor, createCooldowns, defenseMovesFor, defenseMovesOf, fatigueAfter, moveValue, requestFor } from "../js/reborn/activeSkills.js";
 import { buildDefenseContext, defenseExecution, defenseStakes, playMovePossession } from "../js/reborn/defense.js";
-import { describeDefenseFeedback } from "../js/ui/reborn/agencyView.js";
+import { agencyBubbleHtml, describeDefenseFeedback } from "../js/ui/reborn/agencyView.js";
 import { takeoverDialogHtml as dialogHtml } from "../js/ui/reborn/takeover.js";
 
 const ROWS = JSON.parse(readFileSync(new URL("../js/data/roster.json", import.meta.url), "utf8")).players;
@@ -174,10 +174,10 @@ test("9. the dialog offers the move with its price in his own words, and the rep
   assert.match(en, /data-option="press"/);
   assert.match(en, /data-option="rim"/);
   assert.match(en, /Press the ball/);
-  assert.match(en, /Costs 5 stamina, then 8 of their possessions before you can again/);
+  assert.match(en, /−5 stamina · 8-possession cooldown/);
   assert.doesNotMatch(en, CJK);
   const zh = dialogHtml({ sim, playerId: "h", lang: "zh", context });
-  assert.match(zh, /持球压迫[\s\S]*体力 −5，之后 8 个对手回合内不能再用/);
+  assert.match(zh, /持球压迫[\s\S]*体力 −5 · 冷却 8 个对手回合/);
   assert.doesNotMatch(dialogHtml({ sim, playerId: "h", lang: "en", context: ctxFor([]) }), /data-option="press"/);
 
   const line = (d, lang) => describeDefenseFeedback([d], lang)[0];
@@ -229,7 +229,6 @@ test("10. a real game: off, no skill option is ever offered; on, a lockdown defe
 
   const on = await game("ad-t10", { skills: ["lockdown"], activeSkills: true, answer: (c) => (c.options.includes("press") ? "press" : "stay") });
   assert.ok(on.asked.some((o) => o.includes("press")), "a lockdown defender is offered the press");
-  assert.ok(on.asked.every((o) => !o.includes("rim")), "and no rim help: he does not own one");
   const runs = (on.out.report.defense || []).filter((d) => d.move === "press");
   assert.ok(runs.length >= 1 && runs.every((d) => d.skill === "lockdown"), "the report says which skill he used");
   assert.ok(runs.filter((d) => d.used).length >= 1, "at least one press really reached him");
@@ -238,9 +237,57 @@ test("10. a real game: off, no skill option is ever offered; on, a lockdown defe
   if (firstPress >= 0 && on.asked.length > firstPress + 1) assert.ok(!on.asked[firstPress + 1].includes("press"), "cooling down");
 });
 
-test("11. nobody else is touched: a player with no defensive skill is never offered a skill option, even with the experiment on (the shape is also pinned in 7)", async () => {
-  const none = await game("ad-t11", { skills: [], activeSkills: true, answer: () => "stay" });
-  assert.ok(none.asked.every((o) => o.join() === "gamble,stay"));
+test("11. nobody needs a skill: a player with none is offered the BASIC moves, with the basic boost, and the skill is the better version of the same option", async () => {
+  let none = null;
+  for (const seed of ["ad-t11", "ad-t11b", "ad-t11c", "ad-t11d", "ad-t11e", "ad-t11f"]) {
+    none = await game(seed, { skills: [], activeSkills: true, answer: (c) => (c.options.includes("press") ? "press" : "stay") });
+    if (none.asked.length) break; // an ordinary hero is only asked when it matters (a late chase, a strong stealer): not every game
+  }
+  assert.ok(none.asked.length > 0, "a hero with no skill is asked about the defense now");
+  assert.ok(none.asked.some((o) => o.includes("press") || o.includes("rim")), "and the basic moves are on offer");
+  const runs = (none.out.report.defense || []).filter((d) => d.move);
+  assert.ok(runs.every((d) => d.skill === null), "reported as basic, not as a skill he does not have");
+  // off: not a trace of any of it
+  const off = await game("ad-t11", { skills: [], activeSkills: false, answer: () => "stay" });
+  assert.ok(off.asked.every((o) => o.join() === "gamble,stay"));
+});
+
+test("11b. defenseMovesFor: both moves for everyone, his skill's version where he has one, the basic one otherwise; a man's own rating moves what the move is worth", () => {
+  const plain = defenseMovesFor([]);
+  assert.deepEqual(plain.map((m) => [m.move, m.skill, m.boost, m.base]), [["press", null, BASE_BOOST.press, true], ["rim", null, BASE_BOOST.rim, true], ["box", null, BASE_BOOST.box, true]]);
+  assert.ok(BASE_BOOST.press < ACTIVE_DEFENSE.lockdown.boost && BASE_BOOST.rim < ACTIVE_DEFENSE.rim_protector.boost, "a skill is the stronger version");
+  const mixed = defenseMovesFor(["thief"]);
+  assert.deepEqual(mixed.map((m) => [m.move, m.skill, !!m.base]), [["press", "thief", false], ["rim", null, true], ["box", null, true]]);
+  assert.equal(defenseMovesFor(["glass_cleaner"])[2].skill, "glass_cleaner", "the rebounding skill is the better box-out");
+  assert.ok(ACTIVE_DEFENSE.glass_cleaner.boost > BASE_BOOST.box);
+  assert.equal(defenseMovesFor(["thief"])[0].boost, ACTIVE_DEFENSE.thief.boost);
+  const facts = { fatigue: 20, fouls: 1, state: "even" };
+  const press = (steal, boost) => moveValue("press", { ...facts, stealRating: steal }, { boost, applies: APPLIES.press });
+  assert.ok(press(80, BASE_BOOST.press) > press(30, BASE_BOOST.press), "a strong stealer gets more out of the basic move than a weak one");
+  assert.ok(press(50, ACTIVE_DEFENSE.thief.boost) > press(50, BASE_BOOST.press), "and the skill adds to the same man");
+  assert.ok(press(80, BASE_BOOST.press) > press(30, ACTIVE_DEFENSE.thief.boost), "a strong stealer's basic move beats a weak stealer's skill: the rating is what the possession is played with");
+  const rim = (block) => moveValue("rim", { ...facts, blockRating: block }, { boost: BASE_BOOST.rim, applies: APPLIES.rim });
+  assert.ok(rim(85) > rim(30), "the same for a block");
+});
+
+test("11c. the dialog says which is basic and which is a skill, in both languages, and the feedback names his basics when no skill was used", () => {
+  const sim = { youSide: "home", clock: 300, quarter: 3, score: { home: 50, away: 50 } };
+  const context = { ...ctxFor(defenseMovesFor(["lockdown"])), tier: "L2" };
+  const en = dialogHtml({ sim, playerId: "h", lang: "en", context });
+  assert.match(en, /Skill · &quot;Lockdown&quot;|Skill · "Lockdown"/);
+  assert.match(en, /Basic move · anyone/, "the rim help is his basic move");
+  assert.doesNotMatch(en, CJK);
+  const zh = dialogHtml({ sim, playerId: "h", lang: "zh", context });
+  assert.match(zh, /专业主动技能 · 「铁壁盯防」/);
+  assert.match(zh, /基础操作 · 所有球员可用/);
+  // the three basic moves ask for a steal, a block and a box-out: the facts line shows all three ratings, and each price is one short tag (not a sentence three times over)
+  assert.match(en, /steal skill \w+ · block \w+ · rebounding \w+/);
+  assert.match(zh, /抢断能力.{2} · 盖帽.{2} · 卡位.{2}/);
+  assert.equal((en.match(/−5 stamina · 8-possession cooldown/g) || []).length, 3);
+  const line = (d, lang) => describeDefenseFeedback([d], lang)[0];
+  assert.match(line({ move: "press", skill: null, used: true, steal: true }, "en"), /You put basic defense on the ball handler and took it\./);
+  assert.match(line({ move: "rim", skill: null, used: true, blocked: true }, "zh"), /你用基本功补防篮下，盖掉了这次出手/);
+  assert.doesNotMatch(line({ move: "press", skill: null, used: false }, "en"), CJK);
 });
 
 /** Ask for a rim help (with this boost) on every possession of theirs he is on the floor for, over a few games; what came of it. */
@@ -319,4 +366,115 @@ test("14. Skill Opportunities: lockdown and block artist can be earned too (stic
   const ev = evidenceFromReport({ game: 1, year: 1997, line: { min: 30, stl: 2, blk: 1, pf: 4 } });
   assert.equal(ev.pf, 4, "the evidence carries fouls");
   for (const r of [lock, art]) assert.doesNotMatch(r.evidenceLabelEn + r.unlocksEn + r.abilityLabelEn({ defense: 60, block: 60 }), CJK);
+});
+
+// ---- AS4: the box-out acts on the TEAM's board, before anyone is picked ----
+/** Ask for `kind` on every possession of the right side he is on the floor for; what came of it. */
+async function boardRun(kind, delta) {
+  const orig = GameSim.prototype.step;
+  const seen = [];
+  GameSim.prototype.step = function tapped(...a) {
+    const mine = this._hero && (this.youSide === "home" ? this.home : this.away);
+    const ours = this.possession === this.youSide;
+    if (this._hero && (kind === "crash" ? ours : !ours) && mine.onCourt.some((p) => p.id === this._hero)) {
+      this.requestedBoard = { playerId: this._hero, kind, teamDelta: delta };
+      this.boardUsed = null;
+      const r = orig.apply(this, a);
+      seen.push(this.boardUsed ? { used: true, mine: this.boardUsed.mine, kind: this.boardUsed.id } : { used: false });
+      this.requestedBoard = null;
+      this.boardUsed = null;
+      return r;
+    }
+    return orig.apply(this, a);
+  };
+  try {
+    for (const seed of Array.from({ length: 10 }, (_, i) => `ad-t15-${i}`)) {
+      const reborn = createRebornState(seed, ROWS);
+      reborn.player.coachTrust = 85;
+      const season = buildSeason(reborn, ROWS, { league: false });
+      await playGame(reborn, season, ROWS, { surge: { startLevel: 1e9, onSurge: async ({ sim, playerId }) => { sim._hero = playerId; return "hold"; } } });
+    }
+  } finally {
+    GameSim.prototype.step = orig;
+  }
+  const used = seen.filter((x) => x.used);
+  return { requests: seen.length, used: used.length, mine: used.filter((x) => x.mine).length, kinds: new Set(used.map((x) => x.kind)) };
+}
+
+test("15. the box-out moves the TEAM toss: his side secures the board more often, `boardUsed` only when a board was really taken, and the same for a crash on the other side", async () => {
+  const big = await boardRun("box", -5); // clamps their offensive-rebound chance to the engine's floor (0.10)
+  const none = await boardRun("box", -1e-9); // a request with no effect: same game, same dice
+  assert.ok(big.used >= 40, `a board is taken on a good share of their possessions (${big.used} of ${big.requests})`);
+  assert.ok(big.used < big.requests, "and not on every one: a made shot has no rebound, and then the request costs nothing");
+  assert.deepEqual([...big.kinds], ["box"]);
+  const bigShare = big.mine / big.used;
+  const noneShare = none.mine / none.used;
+  assert.ok(bigShare > noneShare + 0.04, `his side secures more (${(100 * bigShare).toFixed(0)}% against ${(100 * noneShare).toFixed(0)}% with a request that does nothing)`);
+  assert.ok(bigShare <= 0.95, `the engine's own floor still rules (${(100 * bigShare).toFixed(0)}%)`);
+  const crash = await boardRun("crash", 5); // clamps our offensive-rebound chance to the engine's ceiling (0.42)
+  const crashNone = await boardRun("crash", 1e-9);
+  assert.ok(crash.mine / crash.used > crashNone.mine / crashNone.used + 0.05, "a crash makes OUR side's second chance likelier, on our possession");
+  assert.deepEqual([...crash.kinds], ["crash"]);
+});
+
+test("16. the box-out is graded on the team's board, not on whose hands it landed in; its delta scales with his rebounding; its value is small and honest", () => {
+  assert.equal(defenseExecution({ move: "box", used: true, boardMine: true, rebounded: false }), 1, "a teammate got it: the credit is his");
+  assert.equal(defenseExecution({ move: "box", used: true, boardMine: true, rebounded: true }), 1);
+  assert.equal(defenseExecution({ move: "box", used: true, boardMine: false }), 0, "they got it anyway: no credit, no blame");
+  assert.equal(defenseExecution({ move: "box", used: true, boardMine: true, foul: true, fouls: 2 }), -0.6, "a foul is still its price");
+  const [box] = defenseMovesFor([]).filter((m) => m.move === "box");
+  const weak = requestFor("h", box, { rebound: 30 });
+  const strong = requestFor("h", box, { rebound: 90 });
+  assert.equal(weak.kind, "box");
+  assert.ok(weak.teamDelta < 0 && strong.teamDelta < weak.teamDelta, "the delta is on THEIR chance (negative), and a better rebounder delivers more of it");
+  assert.ok(Math.abs(boxFactor(30) - 0.6) < 1e-9 && Math.abs(boxFactor(90) - 1.4) < 1e-9 && Math.abs(boxFactor(undefined) - boxFactor(50)) < 1e-9 && boxFactor(50) > 0.8 && boxFactor(50) < 0.9, "an unknown rating is an average one");
+  const facts = { fatigue: 20, fouls: 1, state: "even" };
+  const v = (r, b = BASE_BOOST.box) => moveValue("box", { ...facts, reboundRating: r }, { boost: b, applies: APPLIES.box });
+  assert.ok(v(90) > v(30), "a big man's box-out is worth more than a guard's");
+  assert.ok(v(50, ACTIVE_DEFENSE.glass_cleaner.boost) > v(50), "and the skill adds");
+  assert.ok(v(90, ACTIVE_DEFENSE.glass_cleaner.boost) < 0.05, "small: a box-out is never the reason the question is asked");
+});
+
+test("17. the box-out in the dialog and the report, both languages", () => {
+  const sim = { youSide: "home", clock: 300, quarter: 3, score: { home: 50, away: 50 } };
+  const context = { ...ctxFor(defenseMovesFor(["glass_cleaner"])), tier: "L2" };
+  const en = dialogHtml({ sim, playerId: "h", lang: "en", context });
+  assert.match(en, /data-option="box"/);
+  assert.match(en, /Box out[\s\S]*Skill · (&quot;|")Glass Cleaner/);
+  assert.match(en, /a teammate's board counts for you\)/);
+  assert.doesNotMatch(en, CJK);
+  assert.match(dialogHtml({ sim, playerId: "h", lang: "zh", context }), /卡位抢板[\s\S]*队友抢到也算你的）/);
+  const line = (d, lang) => describeDefenseFeedback([{ move: "box", skill: null, ...d }], lang)[0];
+  assert.match(line({ used: false }, "en"), /no rebound to fight for: no stamina spent, no cooldown/);
+  assert.match(line({ used: false }, "zh"), /没有篮板可争——没有消耗体力/);
+  assert.match(line({ used: true, rebounded: true, boardMine: true }, "en"), /got the rebound yourself/);
+  assert.match(line({ used: true, rebounded: false, boardMine: true }, "en"), /a teammate took it; part of it is yours/);
+  assert.match(line({ used: true, rebounded: false, boardMine: true }, "zh"), /队友抢到，功劳有你的一份/);
+  assert.match(line({ used: true, rebounded: false, boardMine: false }, "en"), /still got the rebound \(stamina −5, cooling down\)/);
+  const many = [{ used: true, rebounded: true, boardMine: true }, { used: true, boardMine: true }, { used: true, boardMine: false }, { used: false }].map((d) => ({ move: "box", skill: null, ...d }));
+  const lines = describeDefenseFeedback(many, "en");
+  assert.equal(lines.length, 1);
+  assert.match(lines[0], /boxed out with basic defense 3 times and your side got 2 of the boards \(you took 1 yourself\) \(stamina −5 each\)\. \(1 more never reached you and cost nothing\)/);
+  assert.doesNotMatch(lines.join(" "), CJK);
+});
+
+test("18. the L1 bubble (what an ordinary hero actually sees): every option has a real label, a tooltip, and a skill's name on its chip; nothing raw, nothing Chinese in English", () => {
+  const context = ctxFor(defenseMovesFor(["lockdown"]));
+  const en = agencyBubbleHtml({ lang: "en", context });
+  assert.deepEqual([...en.matchAll(/data-option="(\w+)"/g)].map((m) => m[1]), ["press", "rim", "box", "gamble", "stay"]);
+  assert.match(en, /data-option="box"[^>]*><kbd>3<\/kbd> Box out</);
+  assert.match(en, /data-option="press"[^>]*><kbd>1<\/kbd> Press · Lockdown</, "his skill is on the chip: a phone has no hover");
+  assert.doesNotMatch(en, /> (press|rim|box)</, "no raw ids");
+  assert.match(en, /data-option="box" data-key="3" title="Basic move · anyone/, "the tooltip says what it is");
+  assert.doesNotMatch(en, CJK);
+  const zh = agencyBubbleHtml({ lang: "zh", context });
+  assert.match(zh, /卡位</);
+  assert.match(zh, /持球压迫 · 铁壁盯防</);
+});
+
+test("19. every option the defence question can show is a legal answer (the view throws on an unknown one: `box` once was not)", () => {
+  const ids = ctxFor(defenseMovesFor([])).options;
+  assert.deepEqual(ids, ["press", "rim", "box", "gamble", "stay"]);
+  for (const id of ids) assert.ok(CHOICE_IDS.includes(id), `${id} is a legal answer`);
+  for (const id of Object.keys(DEFENSE_MOVES)) assert.ok(CHOICE_IDS.includes(id), `${id}: a new basic move is a legal answer the moment it exists`);
 });

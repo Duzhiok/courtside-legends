@@ -3843,6 +3843,13 @@ export function takePushMissBonus(def) {
 }
 
 function resolveRebound(off, def, sim, afterBlock) {
+  // AS4: a request from the player (sim.requestedBoard = { playerId, kind: "box" | "crash", teamDelta, weight? }, set by js/reborn/activeSkills.js; the number is the caller's,
+  // like sim.requestedDefense). It acts on the TEAM toss below - which side gets the board - before anyone is picked: "crash" is his side's offensive chance, "box" the other
+  // side's offensive chance (so a negative delta). Only "crash" also makes him likelier to be the one who gets it. `boardUsed` says it reached him: he was on the floor on the
+  // right side for a rebound that really happened, and whether his side secured it.
+  const req = sim.requestedBoard;
+  const asked = req ? (req.kind === "crash" ? off : def).onCourt.find((p) => p.id === req.playerId) : null;
+  const askDelta = asked ? Number(req.teamDelta) || 0 : 0;
   // Team ORB rate: bigger frontcourts crash more; 冲板指令再抬一档
   const offSize = avg(off.onCourt.map((p) => p.rebound || 50));
   const defSize = avg(def.onCourt.map((p) => p.rebound || 50));
@@ -3853,12 +3860,15 @@ function resolveRebound(off, def, sim, afterBlock) {
     (offSize - defSize) * 0.0022 +
     avg(off.onCourt.map((p) => (["C", "PF"].includes(p.playPos || p.pos) ? 0.025 : 0))) +
     crashers * 0.032 +
-    tacticOrb; // B23: the crash tactics' extra 0.025 now lives in their orbBoost (js/data/coaches.js)
-  if (rnd() < clamp(offReb, 0.1, 0.42)) {
+    tacticOrb + // B23: the crash tactics' extra 0.025 now lives in their orbBoost (js/data/coaches.js)
+    askDelta;
+  const offensive = rnd() < clamp(offReb, 0.1, 0.42);
+  if (asked) sim.boardUsed = { id: req.kind, playerId: asked.id, mine: req.kind === "crash" ? offensive : !offensive };
+  if (offensive) {
     // Pace three-tier (G3): a grinding team crashes harder — offensive rebound
     // contest weight +10% (player side only; CPU has no tempo).
     const grindCrash = off === sim.you() && getTempoDef(off.gameplan?.tempo)?.id === "grind" ? 1.1 : 1;
-    const reb = weighted(off.onCourt, (p) => reboundContestWeight(p, { offensive: true }) * grindCrash);
+    const reb = weighted(off.onCourt, (p) => reboundContestWeight(p, { offensive: true }) * grindCrash * (asked && req.kind === "crash" && p === asked ? Number(req.weight) || 1 : 1));
     reb.stats.reb += 1;
     reb.stats.oreb += 1;
     gradeOreb(reb);

@@ -120,19 +120,31 @@ export function participationBarHtml(mode, lang = "zh") {
 }
 
 const STEAL_WORD = { high: ["出色", "strong"], mid: ["一般", "average"], low: ["偏弱", "weak"] };
+const band = (rating) => STEAL_WORD[rating >= 70 ? "high" : rating < 45 ? "low" : "mid"];
 
 /** Real fields only: fouls, stamina, steal skill. */
 function defenseFactsLine(f, lang) {
-  const [zhWord, enWord] = STEAL_WORD[f.stealRating >= 70 ? "high" : f.stealRating < 45 ? "low" : "mid"];
-  return T(`你已犯规 ${f.fouls} 次 · 体力 ${Math.max(0, 100 - f.fatigue)}% · 抢断能力${zhWord}`, `Fouls ${f.fouls} · stamina ${Math.max(0, 100 - f.fatigue)}% · steal skill ${enWord}`, lang);
+  const [zhWord, enWord] = band(f.stealRating);
+  const [bz, be] = band(f.blockRating);
+  const [rz, re] = band(f.reboundRating);
+  // The basic moves ask for a block and for a box-out too, so the line shows those ratings as well (a hero with a 23 block should see it before choosing a rim help).
+  const more = f.blockRating != null ? T(` · 盖帽${bz} · 卡位${rz}`, ` · block ${be} · rebounding ${re}`, lang) : "";
+  return T(`你已犯规 ${f.fouls} 次 · 体力 ${Math.max(0, 100 - f.fatigue)}% · 抢断能力${zhWord}${more}`, `Fouls ${f.fouls} · stamina ${Math.max(0, 100 - f.fatigue)}% · steal skill ${enWord}${more}`, lang);
 }
-/** AS3: the ordinary skills he owns, as options in front of the gamble. The price (stamina and a cooldown) is said in the option itself. */
+/** What he does it with: his skill ("Lockdown"), or nothing but his basics. */
+function byWhat(skill, lang) {
+  return skill ? T(`「${skillNameL(SKILL_PACKS[skill]?.name || skill, "zh")}」`, `"${skillNameL(SKILL_PACKS[skill]?.name || skill, "en")}"`, lang) : T("基本功", "basic defense", lang);
+}
+/** AS3: the basic moves (his skill's version where he has one), as options in front of the gamble. The price (stamina and a cooldown) is said in the option itself. */
 function moveRow(m, lang) {
-  const name = skillNameL(SKILL_PACKS[m.skill]?.name || m.skill, lang === "en" ? "en" : "zh");
-  const cost = T(`体力 −${DEFENSE_MOVES[m.move].fatigue}，之后 ${DEFENSE_MOVES[m.move].cooldown} 个对手回合内不能再用`, `Costs ${DEFENSE_MOVES[m.move].fatigue} stamina, then ${DEFENSE_MOVES[m.move].cooldown} of their possessions before you can again`, lang);
-  return m.move === "press"
-    ? ["press", T("持球压迫", "Press the ball", lang), T(`用「${name}」盯上持球人：这一回合抢断概率大增。${cost}`, `Use "${name}" on the ball handler: a much better chance to take it this possession. ${cost}`, lang)]
-    : ["rim", T("补防篮下", "Rim help", lang), T(`用「${name}」补防篮下：如果这回合对手在篮下出手，由你来封盖。${cost}`, `Use "${name}" to cover the rim: if they shoot in the paint this possession, you are the one who meets it. ${cost}`, lang)];
+  const by = byWhat(m.skill, lang);
+  const tag = m.skill ? T(`专业主动技能 · ${by}`, `Skill · ${by}`, lang) : T("基础操作 · 所有球员可用", "Basic move · anyone", lang);
+  const f = DEFENSE_MOVES[m.move];
+  // One short price tag per option (it used to be a whole sentence, three times over: five options did not fit a phone).
+  const cost = T(`体力 −${f.fatigue} · 冷却 ${f.cooldown} 个对手回合`, `−${f.fatigue} stamina · ${f.cooldown}-possession cooldown`, lang);
+  if (m.move === "press") return ["press", T("持球压迫", "Press the ball", lang), T(`${tag}。盯上持球人：抢断概率${m.skill ? "大增" : "上升，看你的抢断能力"}。${cost}`, `${tag}. Pick up the ball handler: ${m.skill ? "much " : ""}better odds to take it${m.skill ? "" : ", as far as your steal skill goes"}. ${cost}`, lang)];
+  if (m.move === "box") return ["box", T("卡位抢板", "Box out", lang), T(`${tag}。出现篮板时球队更可能拿到（队友抢到也算你的）。${cost}`, `${tag}. On a rebound your side is likelier to get it (a teammate's board counts for you). ${cost}`, lang)];
+  return ["rim", T("补防篮下", "Rim help", lang), T(`${tag}。对手在篮下出手时，由你来封盖。${cost}`, `${tag}. If they shoot in the paint, you are the one who meets it. ${cost}`, lang)];
 }
 const defenseOptionList = (lang, moves = []) => [
   ...moves.map((m) => moveRow(m, lang)),
@@ -192,7 +204,7 @@ export function agencyDialogHtml({ sim, lang = "zh", context, mode = null, compa
 const BUBBLE_SHORT = {
   follow: ["执行战术", "Run the call"], drive: ["突破", "Drive"], pullup: ["跳投", "Pull-up"], pass: ["传球", "Pass"],
   setup: ["自己布置", "Set one up"], feed: ["给他球", "Feed him"], signature: ["发动招牌", "Signature"], screen: ["接受挡拆", "Take the screen"], screenAlt: ["换种打法", "Another way"], spot: ["要球", "Ask for it"],
-  gamble: ["赌抢断", "Gamble"], stay: ["稳守", "Stay home"], press: ["持球压迫", "Press"], rim: ["补防篮下", "Rim help"],
+  gamble: ["赌抢断", "Gamble"], stay: ["稳守", "Stay home"], press: ["持球压迫", "Press"], rim: ["补防篮下", "Rim help"], box: ["卡位", "Box out"],
 };
 
 /**
@@ -204,10 +216,12 @@ export function agencyBubbleHtml({ lang = "zh", context }) {
   const line = defense ? defenseFactsLine(context.facts, lang) : context.feedOffer ? `「${feedLine(context.feedOffer, lang)}」` : context.offer ? `「${mateLine(context.offer, lang)}」` : observationLine(context.observation, lang);
   const chips = context.options.map((id, i) => {
     const [zh, en] = BUBBLE_SHORT[id] || [id, id];
-    const label = defense ? defenseOptionList(lang).find(([k]) => k === id)?.[2] : optionLabel(id, context, lang)[1];
+    const label = defense ? defenseOptionList(lang, context.moves || []).find(([k]) => k === id)?.[2] : optionLabel(id, context, lang)[1];
     // A bubble has no hover on a phone, so the signature chip itself must say WHICH move and how many uses are left.
     const sig = id === "signature" ? context.signature : null;
-    const text = sig ? `${T("招牌", "Signature", lang)} ${esc(skillNameL(sig.name, lang))} ${sig.left}/${SIGNATURE_BUDGET}` : T(zh, en, lang);
+    // the same for a basic move that his own skill upgrades: the skill's name is on the chip
+    const skilled = (context.moves || []).find((m) => m.move === id)?.skill;
+    const text = sig ? `${T("招牌", "Signature", lang)} ${esc(skillNameL(sig.name, lang))} ${sig.left}/${SIGNATURE_BUDGET}` : `${T(zh, en, lang)}${skilled ? ` · ${esc(skillNameL(SKILL_PACKS[skilled]?.name || skilled, lang === "en" ? "en" : "zh"))}` : ""}`;
     return `<button type="button" class="reborn-bubble-option" data-option="${id}" data-key="${i + 1}" title="${label || ""}"><kbd>${i + 1}</kbd> ${text}</button>`;
   }).join("");
   return `<div class="reborn-bubble" role="status" aria-live="polite" data-tier="L1">`
@@ -297,40 +311,53 @@ export function describeSignatureFeedback(signature, lang = "zh") {
   return lines;
 }
 
-/** AS3: what an ordinary skill did, said plainly. A rim request with no paint shot to meet spent nothing, and says so. */
+/** AS3: what an ordinary move did, said plainly. A request the engine never reached (no paint shot to meet, no rebound to fight for) spent nothing, and says so. */
 function moveFeedback(d, lang) {
-  const name = skillNameL(SKILL_PACKS[d.skill]?.name || d.skill || "", lang === "en" ? "en" : "zh");
+  const by = byWhat(d.skill, lang);
+  const f = DEFENSE_MOVES[d.move];
+  const spent = T(`体力 −${f.fatigue}，冷却中`, `stamina −${f.fatigue}, cooling down`, lang);
   if (d.move === "press") {
-    if (!d.used) return T(`你想用「${name}」压迫持球人，但没轮到你上场防守。`, `You went for "${name}" on the ball, but you were not on the floor for it.`, lang);
+    if (!d.used) return T(`你想用${by}压迫持球人，但没轮到你上场防守。`, `You went for ${by} on the ball, but you were not on the floor for it.`, lang);
     return d.steal
-      ? T(`你用「${name}」盯上持球人，断下了球。`, `You put "${name}" on the ball handler and took it.`, lang)
-      : T(`你用「${name}」压迫了持球人，这次没断下（体力 −${DEFENSE_MOVES.press.fatigue}，冷却中）。`, `You put "${name}" on the ball handler; it did not come off (stamina −${DEFENSE_MOVES.press.fatigue}, cooling down).`, lang);
+      ? T(`你用${by}盯上持球人，断下了球。`, `You put ${by} on the ball handler and took it.`, lang)
+      : T(`你用${by}压迫了持球人，这次没断下（${spent}）。`, `You put ${by} on the ball handler; it did not come off (${spent}).`, lang);
   }
-  if (!d.used) return T(`你用「${name}」补防篮下，但这回合对手没在篮下出手——没有消耗体力，也没有进入冷却。`, `You covered the rim with "${name}", but they did not shoot in the paint: no stamina spent, no cooldown.`, lang);
+  if (d.move === "box") {
+    if (!d.used) return T(`你想用${by}卡位，但这回合没有篮板可争——没有消耗体力，也没有进入冷却。`, `You boxed out with ${by}, but there was no rebound to fight for: no stamina spent, no cooldown.`, lang);
+    if (d.rebounded) return T(`你用${by}卡住位置，自己抢到了篮板。`, `You took up your position with ${by} and got the rebound yourself.`, lang);
+    return d.boardMine
+      ? T(`你用${by}卡住位置，球队拿到了篮板（队友抢到，功劳有你的一份）。`, `You took up your position with ${by} and your side got the rebound (a teammate took it; part of it is yours).`, lang)
+      : T(`你用${by}卡了位，但对手还是抢到了板（${spent}）。`, `You boxed out with ${by}, but they still got the rebound (${spent}).`, lang);
+  }
+  if (!d.used) return T(`你用${by}补防篮下，但这回合对手没在篮下出手——没有消耗体力，也没有进入冷却。`, `You covered the rim with ${by}, but they did not shoot in the paint: no stamina spent, no cooldown.`, lang);
   return d.blocked
-    ? T(`你用「${name}」补防篮下，盖掉了这次出手。`, `You covered the rim with "${name}" and blocked the shot.`, lang)
-    : T(`你用「${name}」补防篮下，对手还是把球投了出去（体力 −${DEFENSE_MOVES.rim.fatigue}，冷却中）。`, `You covered the rim with "${name}"; they still got the shot off (stamina −${DEFENSE_MOVES.rim.fatigue}, cooling down).`, lang);
+    ? T(`你用${by}补防篮下，盖掉了这次出手。`, `You covered the rim with ${by} and blocked the shot.`, lang)
+    : T(`你用${by}补防篮下，对手还是把球投了出去（${spent}）。`, `You covered the rim with ${by}; they still got the shot off (${spent}).`, lang);
 }
 
-/** AS3: several uses of one skill in a game, in one line (a rim help that had no paint shot to meet spent nothing, and is counted apart). */
+/** AS3: several uses of one move in a game, in one line (a request that never reached him is counted apart, and cost nothing). */
 function movesFeedback(list, lang) {
+  const by = byWhat(list[0].skill, lang);
   const used = list.filter((d) => d.used);
   const idle = list.length - used.length;
-  const name = skillNameL(SKILL_PACKS[list[0].skill]?.name || list[0].skill || "", lang === "en" ? "en" : "zh");
-  const press = list[0].move === "press";
-  const hits = used.filter((d) => (press ? d.steal : d.blocked)).length;
-  const fatigue = DEFENSE_MOVES[list[0].move].fatigue;
+  const move = list[0].move;
+  const fatigue = DEFENSE_MOVES[move].fatigue;
   const tail = idle ? T(`（另有 ${idle} 次没轮到你，没有消耗）`, ` (${idle} more never reached you and cost nothing)`, lang) : "";
   if (!used.length) return moveFeedback(list[0], lang);
-  const what = press
-    ? T(`你用「${name}」压迫了持球人 ${used.length} 次，断下 ${hits} 次`, `You put "${name}" on the ball handler ${used.length} times and took it ${hits} ${hits === 1 ? "time" : "times"}`, lang)
-    : T(`你用「${name}」补防篮下 ${used.length} 次，盖掉 ${hits} 次`, `You covered the rim with "${name}" ${used.length} times and blocked ${hits}`, lang);
+  const n = used.length;
+  const hits = used.filter((d) => (move === "press" ? d.steal : move === "box" ? d.boardMine : d.blocked)).length;
+  const mine = used.filter((d) => d.rebounded).length;
+  const what = move === "press"
+    ? T(`你用${by}压迫了持球人 ${n} 次，断下 ${hits} 次`, `You put ${by} on the ball handler ${n} times and took it ${hits} ${hits === 1 ? "time" : "times"}`, lang)
+    : move === "box"
+      ? T(`你用${by}卡位 ${n} 次，球队拿到 ${hits} 个板（你自己抢到 ${mine} 个）`, `You boxed out with ${by} ${n} times and your side got ${hits} of the boards (you took ${mine} yourself)`, lang)
+      : T(`你用${by}补防篮下 ${n} 次，盖掉 ${hits} 次`, `You covered the rim with ${by} ${n} times and blocked ${hits}`, lang);
   return `${what}${T(`（每次体力 −${fatigue}）。`, ` (stamina −${fatigue} each).`, lang)}${tail}`;
 }
 
 /** After the game: what each defensive gamble did, from his own steal / foul and the team's forced turnover. Plain, never a promise. */
 export function describeDefenseFeedback(defense, lang = "zh") {
-  const isMove = (d) => d.move === "press" || d.move === "rim";
+  const isMove = (d) => !!DEFENSE_MOVES[d.move];
   const gambles = (defense || []).filter((d) => !isMove(d)).map((d) => {
     if (d.steal && d.foul) return T("你赌抢断断下了球，但也犯了一次规。", "Your gamble took the ball, and cost a foul.", lang);
     if (d.steal) return T("你赌抢断成功，断下了球。", "Your gamble paid off: you took the ball.", lang);

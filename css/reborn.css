@@ -97,3 +97,12 @@
 .reborn-surge .reborn-takeover-situation, .reborn-surge .reborn-takeover-hint { color: inherit; opacity: .85; } /* the shell's grey measured 4.21:1 on the card */
 /* The defensive panel (PA3 + AS3): the shell's grey measured 4.21:1 (situation, hint) and 4.31:1 (the small option titles) on the card; the card's own ink at a touch less is enough. */
 .reborn-agency-defense .reborn-takeover-situation, .reborn-agency-defense .reborn-takeover-hint, .reborn-agency-defense .reborn-takeover-desc { color: inherit; opacity: .85; }
+/* The defence panel now carries up to five options (three basic moves, the gamble, staying home). On a phone it was 853px tall in an 844px viewport: tighter cards, and the mode switch keeps its chips but drops its explanatory line (the chips say what they are; the line is on the Reborn screen). */
+@media (max-width: 480px) {
+  .screen-shell-modal[data-tier="L2"] .reborn-agency-defense .reborn-takeover-option { padding: 7px 10px; }
+  .screen-shell-modal[data-tier="L2"] .reborn-agency-defense .reborn-takeover-label { font-size: .9rem; line-height: 1.28; }
+  .screen-shell-modal[data-tier="L2"] .reborn-agency-defense .reborn-mode-desc { display: none; }
+}
+/* The L1 bubble's hint measured 4.21:1 in grey on the paper; the card's own ink at a touch less is enough. */
+.reborn-bubble-hint { color: inherit; opacity: .85; }
+

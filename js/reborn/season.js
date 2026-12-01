@@ -40,7 +40,7 @@ import { levelOf, levelsMap } from "./proficiency.js";
 import { activeStudy } from "./study.js";
 import { askTier, createDecisionGate, importanceOf, opportunityOf } from "./participation.js";
 import { DEFENSE_COOLDOWN, MIN_DEFENSE_STAKES, buildDefenseContext, defenseExecution, defenseStakes, playGamblePossession, playMovePossession } from "./defense.js";
-import { createCooldowns, defenseMovesOf } from "./activeSkills.js";
+import { DEFENSE_MOVES, createCooldowns, defenseMovesFor } from "./activeSkills.js";
 import { REL_START, acceptanceChance, playScreenPossession, playSpotPossession, recordTeammateEvidence, requestOpportunity, respondToRequest, roleInfluence, settleFeed, settleScreen, settleSpot, teamplayOf } from "./teamplay.js";
 import { rosterCode } from "./franchises.js";
 import { applyGameGrowth } from "./training.js";
@@ -117,7 +117,7 @@ export function takeoverEligible(sim, playerId, window = DEFAULT_TAKEOVER_WINDOW
 }
 
 /** Which kind of possession each non-shot agency choice plays (anything else is "keep reading"). */
-const CHOICE_KIND = { follow: "plan", setup: "audible", screen: "screen", screenAlt: "screen", spot: "spot", feed: "feed", signature: "signature", gamble: "defense", stay: "defense", press: "defense", rim: "defense" };
+const CHOICE_KIND = { follow: "plan", setup: "audible", screen: "screen", screenAlt: "screen", spot: "spot", feed: "feed", signature: "signature", gamble: "defense", stay: "defense", ...Object.fromEntries(Object.keys(DEFENSE_MOVES).map((id) => [id, "defense"])) }; // every basic move is a defensive possession: one source (activeSkills.js)
 /** Every choice a decision can be answered with besides the two personal moves. The UI's answer check reads THIS list (one source). */
 export const CHOICE_IDS = Object.freeze(["pass", ...Object.keys(CHOICE_KIND)]);
 const PLAYED_KINDS = ["plan", "audible", "pass", "screen", "spot", "feed", "signature", "defense"];
@@ -276,7 +276,7 @@ function playDefenseChoice(sim, t, playerId, cooldowns = null) {
   if (t.choiceId === "gamble") {
     t.run = playGamblePossession(sim, { playerId });
     t.execution = defenseExecution(t.run);
-  } else if (t.choiceId === "press" || t.choiceId === "rim") {
+  } else if (DEFENSE_MOVES[t.choiceId]) {
     // AS3: an ordinary skill he owns. Fatigue and cooldown are charged inside only if the engine says the move was really his to make.
     const move = t.context.moves.find((m) => m.move === t.choiceId);
     t.run = playMovePossession(sim, { playerId, move, cooldowns });
@@ -316,7 +316,7 @@ export async function driveGame(sim, playerId, { onTakeover = null, window = DEF
   let eggIncident = null;
   let defenseCooldown = 0; // opposing possessions left before the defense may be asked again
   const cooldowns = createCooldowns(); // AS3: the ordinary skills' own cooldowns, in his opponent's possessions
-  const ownedMoves = activeSkills ? defenseMovesOf(activeSkills.skills) : [];
+  const ownedMoves = activeSkills ? defenseMovesFor(activeSkills.skills) : []; // everyone has the basic moves; a skill is the better version
   const watcher = egg ? createEggWatcher({ sim, rivalBrefs: egg.rivalBrefs, rng: egg.rng }) : null;
   const autoSignatures = []; // moves the autopilot fired when he was not asked
   const decided = createDecidedTracker(sim, playerId); // the part of his line that came once the game was decided
@@ -631,7 +631,7 @@ export async function playGame(
   const mates = recordTeammateEvidence(reborn, gameId, mateEvidence);
   next.teamplay = mates.teamplay;
   const gambles = [takeover, ...extras].filter((t) => t?.kind === "defense" && t.choiceId !== "stay" && t.run);
-  const defense = gambles.length ? gambles.map((t) => ({ move: t.choiceId, skill: t.run.skill, used: t.run.used, steal: t.run.steal, blocked: !!t.run.blocked, foul: t.run.foul, fouls: t.run.fouls, forcedTurnover: t.run.forcedTurnover })) : null;
+  const defense = gambles.length ? gambles.map((t) => ({ move: t.choiceId, skill: t.run.skill, used: t.run.used, steal: t.run.steal, blocked: !!t.run.blocked, rebounded: !!t.run.rebounded, boardMine: !!t.run.boardMine, foul: t.run.foul, fouls: t.run.fouls, forcedTurnover: t.run.forcedTurnover })) : null;
   // Skills M1b: every move fired this game (his own choices and the autopilot's), for the post-game line. A refused attempt is
   // listed as such and spent nothing.
   const signatureRuns = [...[takeover, ...extras].filter((t) => t?.kind === "signature" && t.run).map((t) => ({ ...t.run, auto: false })), ...autoSignatures];
