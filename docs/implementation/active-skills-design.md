@@ -126,7 +126,21 @@
 - 已有：`sim.surge`（`playerId`、`left`、`fatigue`、`makeBoost`）、回合开始替换持球人、两处"先传球"反射在他持球时不抢球、爆发中不被换下、`exportState` 存档、`surgeBoost` 走独立参数（受正常上限约束）、`?exp=surge` 开关。
 - 缺口：**只有一种形态——把球权集中给英雄**（`surgeHold`）。对 Rodman/Wallace/Payton/Mutombo 这类球员这就是错的。分类型爆发要把 `sim.surge` 扩成带 `type` 的结构（得分/组织/外线防守/护框/篮板/低位），每种只改自己的杠杆：得分=现状；防守=抢断/封盖 proc 与压迫（**不强制增加他自己的出手**）；篮板=该球员的篮板权重；组织=队友的空位质量（`openBoost` 量级）。这是 AS7，放在 AS3–5 之后，因为它要复用这些杠杆。
 
-## 10. 下一步（AS2 的具体切口）
-1. 新增 `js/reborn/activeSkills.js`（纯规则：冷却、体力、可用性、自动驾驶阈值）+ `skillCooldowns` 进存档（旧档=冷却完毕）。
-2. 首个**可玩切片**同时验证 AS2+AS3：把"防守赌断"从单一的 `gamble` 扩成按球员技能出现的选项——有 `thief`/`lockdown`/`sticky_wrap` 的出"持球压迫"，有 `rim_protector`/`block_artist` 的出"追身封盖"；共用现有 `DEFENSE_COOLDOWN` 与 `defense.js` 的定价/评分，**不新增第二套防守决策**。
-3. 测量先行：固定种子下"请求 vs 不请求"成对跑，报告抢断/封盖/犯规/体力/对手得分；没有可测量的杠杆就不上线（沿用 PA3 的纪律）。
+## 10. 状态（2026-11-30 晚更新，取代原"下一步"）
+
+| 阶段 | 状态 | 提交 / 结论 |
+|---|---|---|
+| AS1 审计 98 个技能 | 完成 | `fc25d35a`（本文第 9 节） |
+| AS2 冷却 + 体力 | 完成（实验开关 `?exp=askills`） | `e7284697`：`js/reborn/activeSkills.js`，冷却按"他在场的对手回合"计，引擎没接这次请求则退还 |
+| AS3 主动防守 | 完成（同上） | `e7284697`：持球压迫 / 追身封盖，`sim.requestedDefense`（一步内有效、不存档）；**测量纠正了第一版**：只加概率时请求只有 13%/5% 真正轮到他，改成请求直接点名防守人后压迫 79%、护框 33% |
+| AS4 主动篮板 | **测过，不上线** | `23188304`：篮板是低方差的"量"，一次请求感觉不到（他的进攻篮板 +0.011/回合，球队 +0.007±0.012，等于零）；卡位权重只改"谁拿"，不改"哪队拿"，等于偷队友的数据。**篮板的玩法放在被动技能和"篮板型爆发"里**（B163） |
+| AS5 组织 / 无球 | **未开始；先审计** | `agency` 里已有 `screen` / `spot` / `feed` 决策（PA3.1 起），不是空白；缺口要先对照这三个和 `dime_dropper` 等 6 个候选再定 |
+| AS6 Skill Opportunities | 未开始 | |
+| AS7 分类型爆发 | 未开始（Surge 已在 `445d8453`，只有"集中球权"一种） | 防守型/篮板型爆发是现在最大的体验缺口 |
+| AS8/AS9/AS10 | 未开始 | |
+
+> 对本文第 4、5、6 节的修正：AS4 的结论（上表）说明"在引擎里加杠杆"并不总是能通过测量；本文要求的纪律是**测不出来就不上线**，AS4 正是这样处理的。
+
+### 已知的重复风险（给后来的人）
+- 同一个 Agent ID 在不同会话里并行推进这条线：我这个会话做了 AS1（文档），另一个会话做了 AS2–AS4（代码）。开工前先 `git fetch` 并读 `GAMEPLAY-EXPLORATION-PLAN.md` 与看板，不要信本文件的"下一步"。
+- `~/Myproject/cls-t5` 的工作区里目前有**未提交**的 AS2/AS3 副本（`js/engine/activeSkills.js`、`js/engine/activeDefense.js`、`scripts/measure/active-defense.mjs`、`tests/activeDefense.test.js`，以及对 `sim.js`/`defense.js`/`season.js`/`agencyView.js` 的修改）。它和已上线的 `e7284697`（实现位于 `js/reborn/activeSkills.js`）是**两条不同的实现**，文件名和位置都不同。合并前需要原作者确认保留哪一条；**不要直接 commit 这个工作区**。
