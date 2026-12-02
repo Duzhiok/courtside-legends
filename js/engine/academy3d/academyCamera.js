@@ -24,7 +24,7 @@ export const TOUR_ORDER = Object.freeze(["dorm", "shooting", "playmaking", "defe
 /** Pure: which area a resident is drawn in. */
 export function areaOf(r) {
   const k = lookKey(r);
-  return k === "sleep" || k === "rest" || k === "free" ? "dorm" : k;
+  return k === "idle" || k === "sleep" || k === "rest" || k === "free" ? "dorm" : k;
 }
 
 /** Pure: the camera half-height that fits the area on a host of this aspect (w / h). Unknown area -> overview. */
@@ -63,4 +63,25 @@ export function easeView(cur, goal, dt, rate = 5) {
     if (Math.abs(next[key] - g) >= 1e-3) close = false;
   }
   return close ? { ...goal } : next;
+}
+
+/**
+ * Tap targets on the floor (room metres, x0..x1 / z0..z1): tapping a facility tells the page which management panel to open.
+ * Only what exists: the dorm, the four Training Camp camps, and the claim spot. First match wins (small zones first).
+ */
+export const FACILITY_ZONES = Object.freeze([
+  { area: "defense", x0: 0.6, x1: 3.3, z0: 0.0, z1: 2.2 },
+  { area: "inside", x0: 5.9, x1: 8.0, z0: -0.2, z1: 2.4 },
+  { area: "ready", x0: 5.5, x1: 8.0, z0: 2.6, z1: 4.5 },
+  { area: "playmaking", x0: 0.0, x1: 5.5, z0: 2.2, z1: 4.5 },
+  { area: "shooting", x0: 0.0, x1: 8.0, z0: -4.5, z1: 0.0 },
+  { area: "inside", x0: 3.3, x1: 8.0, z0: 0.0, z1: 2.6 },
+  { area: "defense", x0: 0.0, x1: 0.6, z0: 0.0, z1: 2.2 },
+  { area: "dorm", x0: -8.0, x1: 0.0, z0: -4.5, z1: 4.5 },
+]);
+
+/** Pure: the facility under a floor point, or null off the floor. */
+export function facilityAt(x, z) {
+  for (const f of FACILITY_ZONES) if (x >= f.x0 && x <= f.x1 && z >= f.z0 && z <= f.z1) return f.area;
+  return null;
 }

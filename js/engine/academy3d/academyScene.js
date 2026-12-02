@@ -13,7 +13,7 @@
  */
 import { PLAYER_HEIGHT_M, figureScale, loadPlayerTemplate, makeGlbFigure } from "../court3dPlayers.js";
 import { activityLine, labelName, layoutResidents } from "./academyActivities.js";
-import { AREAS, easeView, labelScale, tourStops, viewFor } from "./academyCamera.js";
+import { AREAS, easeView, facilityAt, labelScale, tourStops, viewFor } from "./academyCamera.js";
 
 const THREE_URL = new URL("../../vendor/three.module.js", import.meta.url).href;
 const K = PLAYER_HEIGHT_M / 2.0; // the figures are drawn 15 % tall for readability; the furniture follows them
@@ -120,7 +120,7 @@ function makeLabel(T, doc) {
 }
 
 /** Which label wins when two would overlap on screen: the ones that carry news first. */
-const LABEL_PRIORITY = { ready: 4, train: 3, free: 2, rest: 1, sleep: 0 };
+const LABEL_PRIORITY = { ready: 4, train: 3, idle: 2, free: 2, rest: 1, sleep: 0 };
 
 /**
  * Pure: greedy declutter. items [{ id, x, y, w, h, priority }] in screen px -> Set of ids to show. Higher priority places first;
@@ -148,7 +148,7 @@ export function shouldRender({ hidden = false, inView = true } = {}) {
   return !hidden && inView;
 }
 
-const ACCENT = { train: "#38bdf8", ready: "#f6c870", sleep: "#a78bfa", rest: "#94a3b8", free: "#94a3b8" };
+const ACCENT = { idle: "#4ade80", train: "#38bdf8", ready: "#f6c870", sleep: "#a78bfa", rest: "#94a3b8", free: "#94a3b8" };
 
 function pathPoint(path, t) {
   // Walk a closed (or back-and-forth, 2-point) path at ~1 m/s; t in seconds.
@@ -311,10 +311,10 @@ export async function mountAcademy3D(host, opts = {}) {
         f = makeFig(p.resident);
         figs.set(p.resident.cardId, f);
       }
-      const changed = f.entry?.key !== p.key;
+      const changed = f.entry?.key !== p.key || f.entry?.spot?.hold !== p.spot.hold;
       f.entry = p;
       if (changed) {
-        f.fig.glb?.hold(p.look.hold, { timeScale: p.look.timeScale || 1 });
+        f.fig.glb?.hold(p.spot.hold || p.look.hold, { timeScale: p.look.timeScale || 1 });
         f.nextRepeat = 0;
         const wantBall = !!p.look.ball;
         if (wantBall && !f.ball) f.ball = ballMesh();
@@ -336,7 +336,7 @@ export async function mountAcademy3D(host, opts = {}) {
   const ray = new T.Raycaster();
   const ndc = new T.Vector2();
   const onPointer = (e) => {
-    if (typeof opts.onSelect !== "function") return;
+    if (typeof opts.onSelect !== "function" && typeof opts.onFacility !== "function") return;
     const rect = renderer.domElement.getBoundingClientRect();
     ndc.set(((e.clientX - rect.left) / rect.width) * 2 - 1, -((e.clientY - rect.top) / rect.height) * 2 + 1);
     ray.setFromCamera(ndc, cam);
@@ -349,10 +349,15 @@ export async function mountAcademy3D(host, opts = {}) {
       while (o && !o.userData?.cardId) o = o.parent;
       const r = o && residents.find((x) => x.cardId === o.userData.cardId);
       if (r) {
-        opts.onSelect(r);
+        opts.onSelect?.(r);
         return;
       }
     }
+    // No player under the tap: the facility under it (floor point -> zone) opens its management panel.
+    if (typeof opts.onFacility !== "function") return;
+    const ground = ray.intersectObjects(rooms.children, false)[0];
+    const at = ground && facilityAt(ground.point.x, ground.point.z);
+    if (at) opts.onFacility(at);
   };
   renderer.domElement.addEventListener("pointerdown", onPointer);
 
@@ -441,7 +446,12 @@ export async function mountAcademy3D(host, opts = {}) {
           }
         } else f.ball.position.copy(hand);
       }
-      f.label.draw(labelName(resident.name), activityLine(resident, wall, lang()), ACCENT[resident.activity] || ACCENT.rest);
+      f.label.draw(labelName(resident.name), activityLine(resident, wall, lang()), ACCENT[resident.activity] || ACCENT.idle);
+      // A session that ends while the page is open: tell the page once, so it re-reads the account and calls update().
+      if (resident.activity === "train" && Number.isFinite(resident.endsAt) && wall >= resident.endsAt && f.dueFor !== resident.endsAt) {
+        f.dueFor = resident.endsAt;
+        if (typeof opts.onDue === "function") globalThis.setTimeout(() => !gone && opts.onDue(resident), 0);
+      }
       f.label.sprite.scale.set(LABEL_W * ls, LABEL_H * ls, 1);
       if (look.lying) f.label.sprite.position.set(0, 0.2, 0.9); // the group is rotated: lift the label off the pillow
       else f.label.sprite.position.set(0, PLAYER_HEIGHT_M * f.hScale + (0.55 + (f.entry.lift || 0)) * ls, 0);

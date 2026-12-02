@@ -8,17 +8,19 @@
  *
  * Resident (input):
  *   { cardId, personId?, name, heightCm?, weightKg?, pos?, activity, camp?, startedAt?, endsAt? }
- *   activity: "sleep" | "rest" | "free" | "train" | "ready"   (ready = a finished session waiting to be claimed)
+ *   activity: "idle" | "train" | "ready"                       (AC1: the real states — not in a session / in one / finished, unclaimed)
+ *           | "sleep" | "rest" | "free"                       (later life states: drawn, but nothing records them yet)
  *   camp:     "shooting" | "playmaking" | "defense" | "inside" (only for train / ready)
  */
 import { resolveSavedLineup, ownedCards } from "../../myteam/lineup.js";
-import { trainingState, sessionStatus } from "../../data/trainingCamp.js";
+import { trainingState, sessionStatus, slotCount } from "../../data/trainingCamp.js";
 
-export const ACTIVITIES = Object.freeze(["sleep", "rest", "free", "train", "ready"]);
+export const ACTIVITIES = Object.freeze(["idle", "sleep", "rest", "free", "train", "ready"]);
 export const CAMPS = Object.freeze(["shooting", "playmaking", "defense", "inside"]);
 
 /** How each activity is drawn: which held clip, which one-shot repeats (and how often), and which room it happens in. */
 export const ACTIVITY_LOOK = Object.freeze({
+  idle: { room: "dorm", hold: "sit" }, // free to be scheduled: on the sofa, then standing about the rug (a spot may override the clip)
   sleep: { room: "dorm", hold: "idle", lying: true, timeScale: 0.25 },
   rest: { room: "dorm", hold: "sit" },
   free: { room: "dorm", hold: "walk", path: true },
@@ -32,7 +34,7 @@ export const ACTIVITY_LOOK = Object.freeze({
 /** Pure: the look key for a resident ("shooting" … for a training session, else the activity itself). */
 export function lookKey(r) {
   if (r?.activity === "train") return CAMPS.includes(r.camp) ? r.camp : "shooting";
-  return ACTIVITIES.includes(r?.activity) ? r.activity : "rest";
+  return ACTIVITIES.includes(r?.activity) ? r.activity : "idle";
 }
 
 /**
@@ -40,6 +42,11 @@ export function lookKey(r) {
  * A look with more residents than spots keeps placing them on a small offset grid next to the last spot.
  */
 export const SPOTS = Object.freeze({
+  idle: [
+    { x: -6.9, z: 0.4, yaw: Math.PI / 2 }, { x: -6.9, z: 1.5, yaw: Math.PI / 2 }, { x: -6.9, z: 2.6, yaw: Math.PI / 2 },
+    { x: -4.8, z: 1.0, yaw: 0.5, hold: "idle" }, { x: -3.4, z: 1.3, yaw: -0.4, hold: "idle" }, { x: -2.1, z: 0.9, yaw: -0.8, hold: "idle" },
+    { x: -4.1, z: 2.5, yaw: 0.3, hold: "idle" }, { x: -2.7, z: 2.6, yaw: -0.3, hold: "idle" },
+  ],
   sleep: [{ x: -6.4, z: -2.9, yaw: 0 }, { x: -4.6, z: -2.9, yaw: 0 }, { x: -2.8, z: -2.9, yaw: 0 }],
   rest: [{ x: -6.9, z: 0.4, yaw: Math.PI / 2 }, { x: -6.9, z: 1.5, yaw: Math.PI / 2 }, { x: -6.9, z: 2.6, yaw: Math.PI / 2 }],
   free: [{ x: -4.2, z: 1.2, yaw: 0, path: [[-4.6, 0.4], [-2.2, 0.4], [-2.2, 2.8], [-4.6, 2.8]] }, { x: -3.0, z: 2.0, yaw: 0, path: [[-2.0, 2.6], [-4.2, 2.6], [-4.2, 0.8], [-2.0, 0.8]] }],
@@ -55,7 +62,7 @@ export function layoutResidents(residents) {
   const used = {};
   return (residents || []).map((r) => {
     const key = lookKey(r);
-    const list = SPOTS[key] || SPOTS.rest;
+    const list = SPOTS[key] || SPOTS.idle;
     const i = (used[key] = (used[key] ?? -1) + 1);
     const base = list[Math.min(i, list.length - 1)];
     const extra = Math.max(0, i - (list.length - 1)); // overflow: step aside on a small grid
@@ -81,7 +88,7 @@ export function timeLeft(endsAt, now) {
 }
 
 const CAMP_TEXT = { shooting: ["投篮训练", "Shooting"], playmaking: ["组织训练", "Playmaking"], defense: ["防守训练", "Defense"], inside: ["内线训练", "Post work"] };
-const ACT_TEXT = { sleep: ["睡觉", "Sleeping"], rest: ["休息", "Resting"], free: ["自由活动", "Free time"], ready: ["训练完成 · 待领取", "Done · claim it"] };
+const ACT_TEXT = { idle: ["空闲 · 可安排训练", "Free · can train"], sleep: ["睡觉", "Sleeping"], rest: ["休息", "Resting"], free: ["自由活动", "Free time"], ready: ["训练完成 · 待领取", "Done · claim it"] };
 
 /** Pure: the line under a resident's name. Only real facts: the camp and its real time left, or the plain activity. */
 export function activityLine(r, now, lang = "zh") {
@@ -91,37 +98,63 @@ export function activityLine(r, now, lang = "zh") {
     const camp = (CAMP_TEXT[r.camp] || CAMP_TEXT.shooting)[k];
     return left ? `${camp} · ${k ? "" : "剩 "}${left}${k ? " left" : ""}` : camp;
   }
-  return (ACT_TEXT[r?.activity] || ACT_TEXT.rest)[k];
+  return (ACT_TEXT[r?.activity] || ACT_TEXT.idle)[k];
+}
+
+/** Pure: the session for a card, if any (one session per card in Training Camp). */
+function sessionsByCard(account) {
+  const m = new Map();
+  for (const s of trainingState(account).sessions) m.set(s.playerId, s);
+  return m;
+}
+
+function lineupOrder(account) {
+  try {
+    const { draft } = resolveSavedLineup(account);
+    return [...draft.starterIds, ...draft.rosterIds.filter((id) => !draft.starterIds.includes(id))];
+  } catch {
+    return [];
+  }
 }
 
 /**
- * Interim adapter (until the Academy logic owns residency): residents = the cards in Training Camp sessions (training / ready,
- * with their real camp and end time) + the rest of the My Team starting five, resting. Read-only.
+ * AC1 adapter (read-only): who the base shows and what each is really doing, from the account as it is.
+ *   train / ready = the card's Training Camp session (real camp, real end time; ready = done, not claimed)
+ *   idle          = an owned card with no session (free to be scheduled)
+ * Order: training, ready, then the My Team starters, the rest of the roster, the other owned cards; one card per person; at most
+ * `max` drawn (the page lists everyone in 2D). Residency / life states are not recorded yet, so nobody sleeps or rests here.
  */
 export function residentsFromAccount(account, now = Date.now(), { max = 8 } = {}) {
   if (!account) return [];
-  const owned = new Map(ownedCards(account).map((c) => [c.id, c]));
+  const cards = ownedCards(account);
+  const owned = new Map(cards.map((c) => [c.id, c]));
+  const sessions = sessionsByCard(account);
   const out = [];
-  const seen = new Set();
   const people = new Set();
-  const add = (card, extra) => {
-    if (!card || seen.has(card.id) || out.length >= max) return;
+  const add = (card) => {
+    if (!card || out.length >= max) return;
     const person = card.bref || card.id;
     if (people.has(person)) return; // one card per person in the base (user rule 2026-12-01)
-    seen.add(card.id);
     people.add(person);
-    out.push({ cardId: card.id, personId: person, name: card.name, heightCm: card.heightCm, weightKg: card.weightKg, pos: card.pos, ...extra });
+    const s = sessions.get(card.id);
+    const state = s ? { activity: sessionStatus(s, now) === "ready" ? "ready" : "train", camp: s.campId, startedAt: s.startedAt, endsAt: s.completesAt, sessionId: s.id } : { activity: "idle" };
+    out.push({ cardId: card.id, personId: person, name: card.name, heightCm: card.heightCm, weightKg: card.weightKg, pos: card.pos, ...state });
   };
-  for (const s of trainingState(account).sessions) {
-    const ready = sessionStatus(s, now) === "ready";
-    add(owned.get(s.playerId), { activity: ready ? "ready" : "train", camp: s.campId, startedAt: s.startedAt, endsAt: s.completesAt });
-  }
-  let starters = [];
-  try {
-    starters = resolveSavedLineup(account).draft.starterIds;
-  } catch {
-    starters = [];
-  }
-  for (const id of starters) add(owned.get(id), { activity: "rest" });
+  for (const s of sessions.values()) add(owned.get(s.playerId));
+  for (const id of lineupOrder(account)) add(owned.get(id));
+  for (const c of cards) add(c);
   return out;
+}
+
+/**
+ * AC1 header numbers (read-only, real): sessions running, sessions done and unclaimed, owned cards with no session, and the
+ * Training Camp slots (total / free). Counts cards, not people (the page's own list decides how to group).
+ */
+export function academyCounts(account, now = Date.now()) {
+  if (!account) return { training: 0, ready: 0, idle: 0, slots: 0, freeSlots: 0 };
+  const sessions = trainingState(account).sessions;
+  const ready = sessions.filter((s) => sessionStatus(s, now) === "ready").length;
+  const busy = new Set(sessions.map((s) => s.playerId));
+  const slots = slotCount();
+  return { training: sessions.length - ready, ready, idle: ownedCards(account).filter((c) => !busy.has(c.id)).length, slots, freeSlots: Math.max(0, slots - sessions.length) };
 }

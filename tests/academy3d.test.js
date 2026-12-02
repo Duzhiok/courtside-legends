@@ -6,7 +6,7 @@ globalThis.localStorage = createMemoryStorage();
 
 const { installRealCards, realCards } = await import("./helpers/realGame.js");
 const { overall } = await import("../js/data/players.js");
-const { bestAttr, startTraining } = await import("../js/data/trainingCamp.js");
+const { bestAttr, startTraining, trainingState, slotCount } = await import("../js/data/trainingCamp.js");
 const A = await import("../js/engine/academy3d/academyActivities.js");
 const { visibleLabels, pixelRatioFor, shouldRender } = await import("../js/engine/academy3d/academyScene.js");
 
@@ -16,11 +16,11 @@ const peak = (bref) => realCards(bref).sort((a, b) => overall(b) - overall(a))[0
 const acct = (extra = {}) => ({ id: "acc-a3d", playerIds: STARS.map((b) => peak(b).id), cardMods: {}, gold: 5000, ...extra });
 const noSave = { save: () => {} };
 
-test("lookKey: a training session is drawn as its camp; unknown activities fall back to resting", () => {
+test("lookKey: a training session is drawn as its camp; unknown activities fall back to idle", () => {
   assert.equal(A.lookKey({ activity: "train", camp: "defense" }), "defense");
   assert.equal(A.lookKey({ activity: "train", camp: "nope" }), "shooting");
   assert.equal(A.lookKey({ activity: "sleep" }), "sleep");
-  assert.equal(A.lookKey({ activity: "party" }), "rest");
+  assert.equal(A.lookKey({ activity: "party" }), "idle");
   for (const k of [...A.ACTIVITIES.filter((a) => a !== "train"), ...A.CAMPS]) assert.ok(A.ACTIVITY_LOOK[k] && A.SPOTS[k], k);
 });
 
@@ -54,7 +54,7 @@ test("labelName: short names whole, long ones by surname", () => {
   assert.equal(A.labelName("Gary Payton II Long"), "Long");
 });
 
-test("residentsFromAccount: real sessions drive train / ready with the real camp and end time; the rest of the five rest", () => {
+test("residentsFromAccount: real sessions drive train / ready with the real camp and end time; everyone else is idle (free to schedule)", () => {
   const a = acct();
   const now = Date.now();
   const go = (i, campId, durationId, at) => startTraining(a, { playerId: a.playerIds[i], campId, attr: bestAttr(a, a.playerIds[i], campId), durationId }, { now: at, ...noSave });
@@ -67,7 +67,13 @@ test("residentsFromAccount: real sessions drive train / ready with the real camp
   assert.equal(t.camp, "shooting");
   assert.equal(t.endsAt, now + 8 * 3600e3);
   assert.equal(d.activity, "ready");
-  assert.ok(rs.filter((r) => r.activity === "rest").length >= 3);
+  assert.equal(rs.length, 8, "at most 8 drawn");
+  assert.equal(rs.filter((r) => r.activity === "idle").length, 6);
+  assert.ok(rs.every((r) => ["train", "ready", "idle"].includes(r.activity)), "only real states: nobody sleeps or rests without a record");
+  assert.equal(t.sessionId, trainingState(a).sessions.find((s) => s.playerId === t.cardId).id);
+  const c = A.academyCounts(a, now);
+  assert.deepEqual(c, { training: 1, ready: 1, idle: STARS.length - 2, slots: slotCount(), freeSlots: slotCount() - 2 });
+  assert.deepEqual(A.academyCounts(null), { training: 0, ready: 0, idle: 0, slots: 0, freeSlots: 0 });
   assert.equal(new Set(rs.map((r) => r.personId)).size, rs.length, "one card per person");
   assert.ok(rs.every((r) => r.heightCm > 150), "real heights for the figures");
   assert.deepEqual(A.residentsFromAccount(null), []);
@@ -90,4 +96,14 @@ test("pixelRatioFor / shouldRender: phones cap at 1.5x, desktops at 2x; no drawi
   assert.equal(shouldRender(), true);
   assert.equal(shouldRender({ hidden: true }), false);
   assert.equal(shouldRender({ inView: false }), false);
+});
+
+test("idle spots: three on the sofa sitting, the rest standing about the rug, all distinct, all in the dorm", () => {
+  const rs = Array.from({ length: 8 }, (_, i) => ({ cardId: `i${i}`, activity: "idle" }));
+  const placed = A.layoutResidents(rs);
+  assert.equal(placed.filter((p) => !p.spot.hold).length, 3);
+  assert.ok(placed.slice(3).every((p) => p.spot.hold === "idle"));
+  assert.equal(new Set(placed.map((p) => `${p.spot.x},${p.spot.z}`)).size, 8);
+  assert.ok(placed.every((p) => p.spot.x < 0));
+  assert.equal(A.activityLine({ activity: "idle" }, 0), "空闲 · 可安排训练");
 });

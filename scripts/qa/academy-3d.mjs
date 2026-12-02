@@ -54,16 +54,18 @@ for (const [tag, viewport] of [["desktop", { width: 1280, height: 800 }], ["mobi
     document.body.appendChild(host);
     const residents = residentsFromAccount(getAccount());
     window.__picked = null;
-    window.__room = await mountAcademy3D(host, { residents, onSelect: (x) => (window.__picked = x.cardId), preserveDrawingBuffer: true });
+    window.__facility = null;
+    window.__due = null;
+    window.__room = await mountAcademy3D(host, { residents, onSelect: (x) => (window.__picked = x.cardId), onFacility: (a) => (window.__facility = a), onDue: (x) => (window.__due = x.cardId), preserveDrawingBuffer: true });
     return { n: residents.length, acts: residents.map((x) => `${x.activity}:${x.camp || ""}`), people: new Set(residents.map((x) => x.personId)).size, mode: host.dataset.academy3d, ok: !!window.__room };
   });
   check(`[${tag}] rooms mounted with GLB residents`, r.ok && r.mode === "glb", JSON.stringify(r));
-  check(`[${tag}] residents: the training card, the finished card, the rest of the five resting`, r.acts.includes("train:shooting") && r.acts.includes("ready:defense") && r.acts.filter((a) => a.startsWith("rest")).length >= 3, r.acts.join(","));
+  check(`[${tag}] residents: the training card, the finished card, everyone else idle (only real states)`, r.acts.includes("train:shooting") && r.acts.includes("ready:defense") && r.acts.filter((a) => a.startsWith("idle")).length === r.n - 2, r.acts.join(","));
   check(`[${tag}] one card per person`, r.people === r.n);
   await page.waitForTimeout(3500);
   const st = await page.evaluate(() => [...window.__room.figures.values()].map((f) => ({ key: f.entry.key, clip: f.fig.glb?.clip, held: f.fig.glb?.held, y: +f.fig.group.position.y.toFixed(2), ball: !!f.ball })));
   const by = (k) => st.filter((s) => s.key === k);
-  check(`[${tag}] resting residents sit`, by("rest").every((s) => s.clip === "sit"), JSON.stringify(by("rest")));
+  check(`[${tag}] idle residents: three on the sofa, the others standing`, by("idle").filter((s) => s.clip === "sit").length === 3 && by("idle").filter((s) => s.clip === "idle").length === by("idle").length - 3, JSON.stringify(by("idle")));
   check(`[${tag}] the shooter holds a ball and is in his drill`, by("shooting").length === 1 && by("shooting")[0].ball && ["idle", "jump"].includes(by("shooting")[0].clip), JSON.stringify(by("shooting")));
   check(`[${tag}] the finished session celebrates (a real event: it is ready to claim)`, by("ready").length === 1, JSON.stringify(by("ready")));
   await page.screenshot({ path: `${OUT}/${tag}-rooms.png` });
@@ -78,7 +80,7 @@ for (const [tag, viewport] of [["desktop", { width: 1280, height: 800 }], ["mobi
     const scene = f.fig.group.parent; void scene;
     return { cardId: f.entry.resident.cardId, w: c.clientWidth, h: c.clientHeight, world: [v.x, v.y, v.z] };
   });
-  const screen = await page.evaluate(async ({ world }) => {
+  const project = async (world) => page.evaluate(async ({ world }) => {
     // Reproduce the scene camera (academyScene.js fit()) to find the shooter on screen.
     const T = await import("/js/vendor/three.module.js");
     const c = document.querySelector("#qa-academy canvas");
@@ -89,10 +91,27 @@ for (const [tag, viewport] of [["desktop", { width: 1280, height: 800 }], ["mobi
     const p = new T.Vector3(...world).project(cam);
     const r = c.getBoundingClientRect();
     return { x: r.left + (p.x * 0.5 + 0.5) * w, y: r.top + (-p.y * 0.5 + 0.5) * h };
-  }, at);
+  }, { world });
+  const screen = await project(at.world);
   await page.mouse.click(screen.x, screen.y);
   const picked = await page.evaluate(() => window.__picked);
   check(`[${tag}] clicking a resident picks his card`, picked === at.cardId, `${picked} vs ${at.cardId}`);
+  // Tap the empty defence mat and the post pad: the page is told which facility to open.
+  const mat = await project([2.0, 0.02, 1.1]);
+  await page.mouse.click(mat.x, mat.y);
+  const f1 = await page.evaluate(() => window.__facility);
+  const pad = await project([7.4, 1.4, 1.1]);
+  await page.mouse.click(pad.x, pad.y);
+  const f2 = await page.evaluate(() => window.__facility);
+  check(`[${tag}] tapping a facility names it (defense mat, post pad)`, f1 === "defense" && f2 === "inside", `${f1}, ${f2}`);
+  // A session that ends while the page is open: the page is told once, so it can re-read the account.
+  const due = await page.evaluate(async () => {
+    const rs = window.__room.residents.map((x) => (x.activity === "train" ? { ...x, endsAt: Date.now() + 400 } : x));
+    window.__room.update(rs);
+    await new Promise((r) => setTimeout(r, 1200));
+    return { due: window.__due, want: rs.find((x) => x.activity === "train")?.cardId };
+  });
+  check(`[${tag}] a session ending on screen fires onDue for that card`, due.due && due.due === due.want, JSON.stringify(due));
   // Facility close-up: the same view refocuses on the shooting camp (no second WebGL scene).
   const before = await page.evaluate(() => document.querySelector("#qa-academy canvas").toDataURL("image/jpeg", 0.5));
   await page.evaluate(() => window.__room.focus("shooting"));

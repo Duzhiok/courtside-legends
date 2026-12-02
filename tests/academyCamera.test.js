@@ -1,12 +1,13 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { AREAS, TOUR_ORDER, areaOf, easeView, labelScale, tourStops, viewFor } from "../js/engine/academy3d/academyCamera.js";
+import { AREAS, FACILITY_ZONES, TOUR_ORDER, areaOf, easeView, facilityAt, labelScale, tourStops, viewFor } from "../js/engine/academy3d/academyCamera.js";
 import { SPOTS } from "../js/engine/academy3d/academyActivities.js";
 
 test("areaOf: dorm life in the dorm, a session in its camp, a finished one at the claim spot", () => {
   assert.equal(areaOf({ activity: "sleep" }), "dorm");
   assert.equal(areaOf({ activity: "rest" }), "dorm");
   assert.equal(areaOf({ activity: "free" }), "dorm");
+  assert.equal(areaOf({ activity: "idle" }), "dorm");
   assert.equal(areaOf({ activity: "train", camp: "defense" }), "defense");
   assert.equal(areaOf({ activity: "ready", camp: "inside" }), "ready");
   for (const k of TOUR_ORDER) assert.ok(AREAS[k], k);
@@ -50,4 +51,18 @@ test("labelScale: labels read like the overview, clamped to 26-44 px on screen",
   assert.ok(Math.abs(px(800, 5.875, labelScale(800, 5.875, 5.875, 0.66)) - 44) < 1e-9); // big desktop overview: capped
   assert.ok(Math.abs(px(210, 3.6, labelScale(210, 3.6, 5.6, 0.66)) - 26) < 1e-9); // a phone card close-up: floor
   assert.ok(Math.abs(labelScale(600, 5.6, 5.6, 0.66) - 1) < 1e-9); // 35 px overview: unchanged
+});
+
+test("facilityAt: each facility's own spots and props map to it; off the floor is nothing", () => {
+  for (const k of ["shooting", "playmaking", "defense", "inside", "ready"]) for (const sp of SPOTS[k]) assert.equal(facilityAt(sp.x, sp.z), k, `${k} ${sp.x},${sp.z}`);
+  for (const k of ["idle", "sleep", "rest", "free"]) for (const sp of SPOTS[k]) assert.equal(facilityAt(sp.x, sp.z), "dorm");
+  assert.equal(facilityAt(2.0, 1.1), "defense"); // the mat
+  assert.equal(facilityAt(7.4, 1.1), "inside"); // the post pad
+  assert.equal(facilityAt(4.6, -3.0), "shooting"); // under the hoop
+  assert.equal(facilityAt(3.6, 3.8), "playmaking"); // the cones
+  assert.equal(facilityAt(9, 0), null);
+  assert.equal(facilityAt(0, -5), null);
+  // the whole floor is covered: every 0.25 m point lands somewhere
+  for (let x = -8; x <= 8; x += 0.25) for (let z = -4.5; z <= 4.5; z += 0.25) assert.ok(facilityAt(x, z), `${x},${z}`);
+  assert.ok(FACILITY_ZONES.every((f) => AREAS[f.area]));
 });
