@@ -580,7 +580,7 @@ body.has-tabbar .account-gate { bottom: calc(var(--tabbar-pad, 96px) + env(safe-
 #screen-reborn.arena .reborn-timeline p::before { content: ""; position: absolute; left: 4px; top: .6em; width: 7px; height: 7px; border-radius: 50%; background: var(--gold); box-shadow: 0 0 0 3px rgba(246, 200, 112, .18); }
 #screen-reborn.arena details > summary { color: var(--text-mid); cursor: pointer; }
 #screen-reborn.arena .reborn-fragments { background: linear-gradient(180deg, rgba(255, 255, 255, .055), rgba(255, 255, 255, .02)); border-color: var(--surface-line); }
-#screen-reborn.arena :is(.reborn-honours small, .reborn-fragments small) { color: var(--text-low); }
+#screen-reborn.arena :is(.reborn-honours small, .reborn-fragments small, .reborn-mode-desc) { color: var(--text-low); }
 #screen-reborn.arena .reborn-fragments-on { color: #86efac; }
 
 @media (max-width: 640px) {

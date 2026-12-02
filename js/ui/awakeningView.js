@@ -58,7 +58,7 @@ export function awakeningProgressHtml({ awakening, card, lang = "zh", study = nu
       const tag = sources.awakened.includes(id)
         ? L("觉醒", "awakened", lang)
         : L("天生", "innate", lang);
-      return `<li>${skillName(id, lang)}（${tag}）</li>`;
+      return `<li>${skillName(id, lang)}${L("（", " (", lang)}${tag}${L("）", ")", lang)}</li>`;
     })
     .join("");
   return `<section class="reborn-awakening"><h3>${L("招牌技能觉醒", "Signature Awakening", lang)}</h3><p>${L(
@@ -67,7 +67,7 @@ export function awakeningProgressHtml({ awakening, card, lang = "zh", study = nu
     lang,
   )}</p><ul>${rows}${missing}</ul>${
     owned
-      ? `<p>${L("已有技能", "Skills held", lang)}：</p><ul>${owned}</ul>`
+      ? `<p>${L("已有技能：", "Skills held: ", lang)}</p><ul>${owned}</ul>`
       : ""
   }</section>`;
 }
@@ -87,11 +87,11 @@ export function awakeningBannerHtml({ awakened = [], lang = "zh" } = {}) {
         ev.keyGame != null
           ? L(`第 ${ev.keyGame} 场的关键表现`, `the key performance in game ${ev.keyGame}`, lang)
           : L("持续的比赛表现", "sustained game performance", lang);
-      return `<p>✦ ${L("领悟", "Awakened", lang)}：${L(esc(rule?.name || a.skillId), esc(rule?.nameEn || a.skillId), lang)} — ${L(
+      return `<p>✦ ${L("领悟：", "Awakened: ", lang)}${L(esc(rule?.name || a.skillId), esc(rule?.nameEn || a.skillId), lang)} — ${L(
         rule?.unlocks || "",
         rule?.unlocksEn || "",
         lang,
-      )}（${L("证据", "Evidence", lang)}：${ev.qualifying ?? "?"} ${L("场达标", "qualifying games", lang)} + ${proof}）</p>`;
+      )}${L("（证据：", " (Evidence: ", lang)}${ev.qualifying ?? "?"} ${L("场达标", "qualifying games", lang)} + ${proof}${L("）", ")", lang)}</p>`;
     })
     .join("");
   return `<section class="reborn-awakening-banner"><h3>${L("招牌技能觉醒", "Signature Awakening", lang)}</h3>${lines}</section>`;
@@ -101,9 +101,5 @@ export function awakeningBannerHtml({ awakened = [], lang = "zh" } = {}) {
 export function awakeningTimelineLine({ event, lang = "zh" } = {}) {
   if (!event || event.event !== "awakening") return "";
   const ev = event.evidence || {};
-  return `<p>${event.year} ${L("赛季", "season", lang)}：${L("领悟", "Awakened", lang)} ${skillName(event.skillId, lang)}（${L(
-    "第",
-    "game ",
-    lang,
-  )}${event.game ?? "?"} ${L("场", "", lang)}，${ev.qualifying ?? "?"} ${L("场达标", "qualifying games", lang)}）</p>`;
+  return `<p>${event.year} ${L("赛季：", "season: ", lang)}${L("领悟", "Awakened", lang)} ${skillName(event.skillId, lang)}${L("（第", " (game ", lang)}${event.game ?? "?"}${L("场，", ", ", lang)}${ev.qualifying ?? "?"} ${L("场达标", "qualifying games", lang)}${L("）", ")", lang)}</p>`;
 }

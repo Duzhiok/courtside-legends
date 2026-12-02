@@ -98,10 +98,12 @@ function legacyHtml(reborn, year, lang) {
 function honoursHtml(reborn, lang) {
   const rows = LEGACY_UNLOCKS.map((u) => {
     const blocker = unlockBlocker(reborn, u.id);
-    const name = `${u.kind === "title" ? L("称号", "Title", lang) : L("头像框", "Frame", lang)}「${unlockLabel(u, lang)}」`;
+    const name = u.kind === "title"
+      ? L(`称号「${unlockLabel(u, lang)}」`, `Title "${unlockLabel(u, lang)}"`, lang)
+      : L(`头像框「${unlockLabel(u, lang)}」`, `Frame "${unlockLabel(u, lang)}"`, lang);
     if (blocker === "already") return `<li data-unlock-owned="${esc(u.id)}">${esc(name)} · ${L("已兑换，可在「我的篮球人生」使用", "redeemed: use it in My World", lang)}</li>`;
     const why = blocker === "not-earned" ? L(`需要先${u.needs.zh}`, `Needs: ${u.needs.en}`, lang) : blocker === "short" ? L(`需要 ${u.cost} 个碎片`, `Needs ${u.cost} fragments`, lang) : "";
-    return `<li><button type="button" class="btn small" data-buy-unlock="${esc(u.id)}" ${blocker ? "disabled" : ""}>${esc(name)}（−${u.cost}）</button>${why ? `<small> ${esc(why)}</small>` : ""}</li>`;
+    return `<li><button type="button" class="btn small" data-buy-unlock="${esc(u.id)}" ${blocker ? "disabled" : ""}>${esc(name)}${L(`（−${u.cost}）`, ` (−${u.cost})`, lang)}</button>${why ? `<small> ${esc(why)}</small>` : ""}</li>`;
   }).join("");
   return `<h4>${L("职业荣誉", "Career honours", lang)}</h4><p class="tiny">${L("称号要先在比赛里真的做到，碎片只负责兑换。纯外观，商城不卖。", "A title needs the real thing first; fragments only redeem it. Cosmetic, never sold in the Shop.", lang)}</p><ul class="reborn-honours">${rows}</ul>`;
 }
