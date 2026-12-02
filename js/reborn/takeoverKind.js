@@ -4,6 +4,7 @@
 // nothing here is a new number in the engine. GameSim still decides everything; `sim.js` is not touched. The stretch is a driver: before each step it
 // arms the requests the single moves arm (`requestFor`), after the step it clears them. Scoring is the Surge itself, unchanged.
 import { BASE_BOOST, requestFor } from "./activeSkills.js";
+import { offBallQuality, recommendedOffBall } from "../engine/pnrPlan.js";
 
 export const KINDS = Object.freeze(["scoring", "playmaking", "perimeter", "rim", "glass"]);
 
@@ -12,6 +13,12 @@ export const KINDS = Object.freeze(["scoring", "playmaking", "perimeter", "rim",
  *   perimeter  steals +1.55 +/-0.30 a game, opponent points -5.7 +/-3.1            -> ships
  *   glass      team boards +1.61 +/-1.19, margin +6.6 +/-2.7                         -> ships (a rim protector who rebounds takes this one)
  *   playmaking assists -0.56 +/-0.49, opponent points +4.5 +/-2.7: running the offence for five possessions costs fatigue and gives nothing the single move did not -> NOT yet
+ *   playmaking, second cut (AS7b): organize PLUS the two best off-ball men's quality (AS5e's seam, `gameplan.pnr = { quality: true, offBall }`,
+ *     armed next to the organize request): 160 paired games, two independent 80-game samples, Nash PHO 2005 - assists -0.24 +/-0.39, team points
+ *     -1.51 +/-1.38, opponent points -2.10 +/-1.96, margin +0.60 +/-1.83. The lever is armed and works (the probe shows the plan on the floor
+ *     for all five possessions, Johnson and Richardson spotting), but the game does not get better for it: the two samples disagree on the
+ *     sign of the assists (+0.42, then -0.90) and team scoring is negative in both. The arming stays in the code, measurable and QA-drivable
+ *     like rim's, but the kind stays unshipped -> NOT yet
  *   rim        blocks +0.10 +/-0.22, opponent points -0.24 +/-2.8: the engine has one lever (block chance), none that lowers paint scoring -> NOT yet
  * A player whose strongest case is a kind that has not shipped is a scorer, which is the Star Surge as it has always been (nothing regresses for him).
  */
@@ -84,6 +91,21 @@ export const takeoverKindOf = (card) => strongestKind(card, SHIPPED);
 const sideOf = (sim) => (sim.youSide === "home" ? sim.home : sim.away);
 
 /**
+ * The two best off-ball men on the floor for a playmaking stretch (AS7b): each with the job the engine already recommends for him
+ * (`recommendedOffBall`: a floor shooter spots, anybody else cuts) and how good he is at it (`offBallQuality`, engine/pnrPlan.js).
+ * The stretch gives them the plan's opt-in quality seam (AS5e's), so the ball finds the men who move best and their looks are as open
+ * as their movement earns. Sorted best first; the caller takes the top two.
+ */
+export function offBallMates(sim, playerId) {
+  const floor = sideOf(sim).onCourt || [];
+  return floor
+    .filter((p) => p && p.id !== playerId)
+    .map((p) => ({ id: p.id, act: recommendedOffBall(p), quality: offBallQuality(p, recommendedOffBall(p)) }))
+    .sort((a, b) => b.quality - a.quality)
+    .slice(0, 2);
+}
+
+/**
  * Before a step: arm the requests of the live stretch, if this possession is one of its. Returns true when it armed (so `settleStretch` after the step
  * counts it). He off the floor ends the stretch (the meter hands it back, see surge.js). The fatigue is paid per armed possession, like the Surge.
  */
@@ -95,10 +117,22 @@ export function armStretch(sim, playerId) {
   const ours = sim.possession === sim.youSide;
   const rule = STRETCH[s.kind]?.side;
   if ((rule === "ours" && !ours) || (rule === "theirs" && ours)) return false;
+  if (s.armed) return true; // already armed for this step: arming again would charge fatigue twice and overwrite the saved state below
   hero.fatigue = Math.min(100, (Number(hero.fatigue) || 0) + (Number(s.fatigue) || 0));
   if (s.kind === "playmaking") {
     sim.requestedBallHandlerId = playerId;
     sim.requestedOrganize = playerId;
+    // AS7b: the organize alone measured nothing (assists -0.56, opponent points +4.5), so the stretch also gives the two best off-ball
+    // men the plan's opt-in quality seam (AS5e): a copy of the gameplan carries `pnr: { quality: true, offBall }` with no screener, and
+    // the hero runs it as a pick and roll (the engine's own focus call, like playScreenPossession) so the plan resolves. Nothing else
+    // moves: no screener means no roll weight is taken from anybody, and the kick is already guaranteed by the organize request.
+    const mates = offBallMates(sim, playerId);
+    if (mates.length) {
+      const team = sideOf(sim);
+      s.saved = { hero, gameplan: team.gameplan, focusPlay: sim.focusPlay ? { ...sim.focusPlay } : null, offenseFocusId: sim.offenseFocusId, orders: hero.orders ? { ...hero.orders } : null };
+      team.gameplan = { ...(team.gameplan || {}), pnr: { quality: true, offBall: Object.fromEntries(mates.map((m) => [m.id, m.act])) } };
+      sim.setOffenseFocus(playerId, { action: "pnr" });
+    }
   } else if (s.kind === "perimeter") sim.requestedDefense = requestFor(playerId, { move: "press", skill: null, boost: BASE_BOOST.press * STRETCH.perimeter.mult }, hero);
   else if (s.kind === "rim") sim.requestedDefense = requestFor(playerId, { move: "rim", skill: null, boost: BASE_BOOST.rim * STRETCH.rim.mult }, hero);
   else if (s.kind === "glass") {
@@ -116,6 +150,16 @@ export function settleStretch(sim) {
   sim.requestedOrganize = null;
   sim.requestedDefense = null;
   sim.requestedBoard = null;
+  if (s.saved) {
+    // AS7b: the playmaking stretch borrowed the gameplan and the focus (see armStretch): put every lever back exactly as it was,
+    // in the same order as playScreenPossession (the plan, then the orders, then the focus that rebuilds the chemistry around him).
+    const team = sideOf(sim);
+    team.gameplan = s.saved.gameplan;
+    sim.focusPlay = s.saved.focusPlay;
+    if (s.saved.hero) s.saved.hero.orders = s.saved.orders || undefined;
+    sim.setOffenseFocus(s.saved.offenseFocusId || null);
+    s.saved = null;
+  }
   s.armed = false;
   s.left -= 1;
 }
