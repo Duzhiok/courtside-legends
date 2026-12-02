@@ -4,6 +4,8 @@
  * card brings his growth (no summer for him).
  */
 import { ATTRIBUTE_LABEL } from "./customBuilder.js";
+import { CUSTOM_ATTRIBUTES } from "../../reborn/customPlayer.js";
+import { DIRECTIONS } from "../../reborn/development.js";
 import { esc } from "../../core/html.js";
 import { TL } from "../../i18n.js";
 
@@ -14,8 +16,35 @@ const listOf = (spent, lang) => Object.entries(spent)
   .map(([attribute, n]) => `${TL(lang, ...(ATTRIBUTE_LABEL[attribute] || [attribute, attribute]))} +${n}`)
   .join(" · ");
 
-/** @param {{ summer?: object|null, last?: object|null, lang?: string }} args  `summer` = the preview, `last` = the stored record of the summer just gone */
-export function developmentHtml({ summer = null, last = null, lang = "zh" } = {}) {
+const DIRECTION_TEXT = {
+  auto: ["均衡发展（自动）", "Balanced (automatic)", "点数跟着你这个赛季的比赛行为和你的强项走。", "Points follow what you did this season and what you are good at."],
+  skill: ["专项技术", "Skill work", "把约 60% 的点数锁定在你选的 1–3 项能力上。", "About 60% of the points are locked on the 1–3 abilities you pick."],
+  body: ["身体强化", "Body work", "约 60% 的点数用在速度、力量和体能上。", "About 60% of the points go to speed, strength and stamina."],
+  maintain: ["老将维护", "Maintenance", "约 80% 的点数用来买回正在下滑的身体能力。", "About 80% of the points buy back what is slipping."],
+  transition: ["转型（技术型）", "Change your game", "约 70% 的点数用在投篮、传球和判断上：身体慢下来，仍然靠技术赢球。", "About 70% go to shooting, passing and judgement: keep winning as the body slows."],
+};
+
+/** The summer plan: the directions that apply at his age, the abilities to pick for skill work, and what is saved for next summer. */
+function planHtml({ plan, dev, lang }) {
+  const chosen = DIRECTIONS[plan?.direction] ? plan.direction : "auto";
+  const options = Object.keys(DIRECTION_TEXT).filter((id) => !DIRECTIONS[id].minAge || dev.age >= DIRECTIONS[id].minAge);
+  const button = (id) => `<button type="button" class="reborn-mode-chip" data-offseason="${id}" aria-pressed="${id === chosen}">${esc(TL(lang, DIRECTION_TEXT[id][0], DIRECTION_TEXT[id][1]))}</button>`;
+  const picked = chosen === "skill" ? plan.attributes || [] : [];
+  const attributes = chosen === "skill"
+    ? `<div class="reborn-mode reborn-plan-attributes" role="group">${CUSTOM_ATTRIBUTES.map((a) => `<button type="button" class="reborn-mode-chip" data-offseason-attr="${a}" aria-pressed="${picked.includes(a)}"${!picked.includes(a) && picked.length >= DIRECTIONS.skill.pick[1] ? " disabled" : ""}>${esc(TL(lang, ...(ATTRIBUTE_LABEL[a] || [a, a])))}</button>`).join("")}</div>`
+      + (picked.length ? "" : `<p class="muted">${esc(TL(lang, "至少选 1 项（最多 3 项），否则按均衡发展处理。", "Pick at least one (three at most), or it is handled as balanced."))}</p>`)
+    : "";
+  const saved = Object.keys(dev.bank || {}).filter((a) => dev.bank[a] >= 0.5).map((a) => TL(lang, ...(ATTRIBUTE_LABEL[a] || [a, a])));
+  return `<div class="reborn-plan" role="group" aria-label="${esc(TL(lang, "你的休赛期计划", "Your summer plan"))}">`
+    + `<h4>${esc(TL(lang, "你的休赛期计划", "Your summer plan"))}</h4>`
+    + `<div class="reborn-mode reborn-plan-options">${options.map(button).join("")}</div>`
+    + `<p class="muted">${esc(TL(lang, DIRECTION_TEXT[chosen][2], DIRECTION_TEXT[chosen][3]))}</p>${attributes}`
+    + (saved.length ? `<p class="muted">${esc(TL(lang, `还买不起一整步的点数会留到下个夏天：${saved.join("、")}。`, `Points that cannot buy a whole step yet are kept for next summer: ${saved.join(", ")}.`))}</p>` : "")
+    + `</div>`;
+}
+
+/** @param {{ summer?: object|null, last?: object|null, lang?: string, plan?: object|null, choose?: boolean }} args  `summer` = the preview, `last` = the stored record of the summer just gone; `choose` shows the summer plan (the preview only) */
+export function developmentHtml({ summer = null, last = null, lang = "zh", plan = null, choose = false } = {}) {
   const dev = summer || last;
   if (!dev) return "";
   const past = !summer;
@@ -26,8 +55,13 @@ export function developmentHtml({ summer = null, last = null, lang = "zh" } = {}
   const lead = nothing
     ? TL(lang, "你已经到了当前的潜力上限，这个夏天没有更多可买的。", "You are at your potential: there was nothing more to buy this summer.")
     : past
-      ? TL(lang, `这个夏天你练出了 ${dev.points} 点：${listOf(bought, lang)}。`, `This summer's work bought ${dev.points} points: ${listOf(bought, lang)}.`)
-      : TL(lang, `换季时你将得到 ${dev.points} 点成长：${listOf(bought, lang)}。`, `The rollover will give you ${dev.points} points of development: ${listOf(bought, lang)}.`);
+      ? TL(lang, `这个夏天的 ${dev.points} 点成长点数买到了：${listOf(bought, lang)}。`, `This summer's ${dev.points} growth points bought: ${listOf(bought, lang)}.`)
+      : TL(lang, `换季时，你的 ${dev.points} 点成长点数会买到：${listOf(bought, lang)}。`, `At the rollover your ${dev.points} growth points will buy: ${listOf(bought, lang)}.`);
+  // Points are not steps: a higher rating costs more points a step, and what cannot buy a whole step yet is kept for next summer.
+  const steps = Object.values(bought).reduce((sum, n) => sum + n, 0);
+  const priced = !nothing && steps < dev.points
+    ? `<p class="muted">${esc(TL(lang, "属性越高，每提升 1 点要花更多成长点数；暂时买不起的点数会留到下个夏天。", "The higher a rating, the more points a step costs; points that cannot buy a step yet are kept for next summer."))}</p>`
+    : "";
   const basis = TL(
     lang,
     `依据：场均 ${f.mpg} 分钟、出场 ${f.games} 场、完成了 ${Math.round((f.trained || 0) * 100)}% 的训练周。`,
@@ -36,11 +70,15 @@ export function developmentHtml({ summer = null, last = null, lang = "zh" } = {}
   const hint = (f.trained || 0) < 0.5 && !past
     ? `<p>${esc(TL(lang, "训练周能多给约 35% 的成长点，并让你决定往哪里长；不训练也会按你的比赛行为自动成长。", "Finished training weeks add up to 35% more points and let you steer where they go; without them you still grow from what you do in games."))}</p>`
     : "";
+  const planned = past && dev.direction && dev.direction !== "auto" && DIRECTION_TEXT[dev.direction]
+    ? `<p>${esc(TL(lang, `你的计划：${DIRECTION_TEXT[dev.direction][0]}。`, `Your plan: ${DIRECTION_TEXT[dev.direction][1]}.`))}</p>`
+    : "";
   const veteran = dev.age >= VETERAN_AGE
     ? `<p>${esc(TL(lang, `你 ${dev.age} 岁了：这些点主要用来延缓身体的下滑，而不是学新东西。`, `At ${dev.age} these points mostly slow the decline of the body rather than build something new.`))}</p>`
     : "";
   return `<section class="reborn-development" data-testid="development">`
-    + `<h3>${esc(title)}</h3><p>${esc(lead)}</p><p class="muted">${esc(basis)}</p>${hint}${veteran}`
+    + `<h3>${esc(title)}</h3><p>${esc(lead)}</p><p class="muted">${esc(basis)}</p>${priced}${planned}${hint}${veteran}`
+    + (summer && choose ? planHtml({ plan, dev, lang }) : "")
     + `<p class="muted">${esc(TL(lang, "潜力是上限，不是承诺：出场、表现和训练决定你能走多远。", "Potential is a ceiling, not a promise: playing time, performance and training decide how far you get."))}</p>`
     + `</section>`;
 }

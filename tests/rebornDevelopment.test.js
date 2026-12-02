@@ -5,7 +5,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { DEV_BUDGET, developmentBudget, developOffseason, ceilingsFromPotential, seasonEvidence, DEFAULT_POTENTIAL_GAP } from "../js/reborn/development.js";
+import { DEV_BUDGET, developmentBudget, developOffseason, ceilingsFromPotential, seasonEvidence, spendWeights, DEFAULT_POTENTIAL_GAP } from "../js/reborn/development.js";
 import { buildPlayerCard, createRebornState, benchPool, identityForRow } from "../js/reborn/identity.js";
 import { rolloverSeason, seasonDevelopment } from "../js/reborn/contract.js";
 import { stepCost, CUSTOM_ATTRIBUTES } from "../js/reborn/customPlayer.js";
@@ -76,15 +76,16 @@ test("the training focus steers the points he chose", () => {
   assert.ok((focused.block || 0) > (unfocused.block || 0), "a trained week of block buys block; no training buys none of it on purpose");
 });
 
-test("a veteran's points buy back what is ageing (his legs): the same man buys a bigger share of engine at 33 than at 26", () => {
-  const prime = { ...cardOf(custom()), season: 2002, age: 26, ...Object.fromEntries(CUSTOM_ATTRIBUTES.map((a) => [a, 70])), ceilings: Object.fromEntries(CUSTOM_ATTRIBUTES.map((a) => [a, 95])) };
-  const veteran = { ...prime, age: 33 };
-  const engineShare = (card) => {
-    const bought = develop(card, { per: { ast: 0.3, reb: 0.05, stl: 0.01 } }, { focus: [], multiplier: 4 }).deltas;   // a passer's season: craft is what he practised
-    const total = Object.values(bought).reduce((a, b) => a + b, 0);
-    return ["stamina", "rebound", "speed", "steal"].reduce((n, a) => n + (bought[a] || 0), 0) / total;
+test("a veteran's points are pulled toward what is ageing (his legs): the same man weights engine more at 33 than at 26", () => {
+  // The weights are the lever (a price that rises with the rating would blur a count of steps bought).
+  const card = { ...cardOf(custom()), season: 2002, ...Object.fromEntries(CUSTOM_ATTRIBUTES.map((a) => [a, 62])) };
+  const evidence = seasonEvidence(logOf(2002, { per: { ast: 0.3, reb: 0.05, stl: 0.01 } }), 2002);
+  const engineShare = (age) => {
+    const weights = spendWeights(card, evidence, age);
+    const total = Object.values(weights).reduce((a, b) => a + b, 0);
+    return ["stamina", "rebound", "speed", "steal"].reduce((n, a) => n + weights[a], 0) / total;
   };
-  assert.ok(engineShare(veteran) > engineShare(prime) + 0.1, `engine share ${engineShare(veteran).toFixed(2)} at 33 vs ${engineShare(prime).toFixed(2)} at 26`);
+  assert.ok(engineShare(33) > engineShare(26) + 0.08, `engine weight ${engineShare(33).toFixed(2)} at 33 vs ${engineShare(26).toFixed(2)} at 26`);
 });
 
 test("minutes matter on their own: the same games, performance and training at 8 minutes earn clearly less than at 30", () => {

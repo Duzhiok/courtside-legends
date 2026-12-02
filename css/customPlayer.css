@@ -67,3 +67,9 @@
 /* Offseason development panel (ui/reborn/developmentView.js). */
 #screen-reborn .reborn-development h3 { margin: 0 0 6px; font-size: 1rem; }
 #screen-reborn .reborn-development p { margin: 4px 0; }
+#screen-reborn .reborn-plan { margin: 10px 0 6px; padding-top: 8px; border-top: 1px solid var(--line); }
+#screen-reborn .reborn-plan h4 { margin: 0 0 2px; font-size: .95rem; }
+#screen-reborn .reborn-plan .reborn-mode { margin: 6px 0 2px; }
+#screen-reborn .reborn-plan .reborn-mode-chip { background: transparent; color: inherit; border-color: var(--surface-line-strong, var(--line)); }
+#screen-reborn .reborn-plan .reborn-mode-chip[aria-pressed="true"] { background: var(--gold, #f6c870); color: var(--ink); border-color: var(--gold, #f6c870); font-weight: 700; }
+#screen-reborn .reborn-plan .reborn-mode-chip:disabled { opacity: .45; cursor: not-allowed; }

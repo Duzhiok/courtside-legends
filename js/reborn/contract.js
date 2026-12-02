@@ -117,7 +117,10 @@ export function seasonDevelopment(reborn, { year, players } = {}) {
   if (growthCarryShare(reborn, seasonYear + 1, players) !== 1) return null;
   const card = buildPlayerCard(reborn.identity, players || [], { growth: reborn.player.growth || {}, season: seasonYear });
   const focus = reborn.player.training?.focus ? focusAttributes(reborn.player.training.focus) : [];
-  return { year: seasonYear, ...developOffseason({ card, log: reborn.player.seasonLog, year: seasonYear, focus }) };
+  return {
+    year: seasonYear,
+    ...developOffseason({ card, log: reborn.player.seasonLog, year: seasonYear, focus, plan: reborn.player.offseasonPlan, bank: reborn.player.development?.bank }),
+  };
 }
 
 /** The ledger entry for the new year: last season's growth carried, plus what the summer bought. */
@@ -162,7 +165,8 @@ export function rolloverSeason(reborn, { year, players } = {}) {
   const next = archivePlayoffSeason(reborn, seasonYear);   // a clone: the year's bracket and league results become a one-line history
   const { entry, summer } = rolloverEntry(next, seasonYear, nextYear, players);
   next.player.growth = { [next.identity.bref]: entry };
-  if (summer) next.player.development = { year: nextYear, age: summer.age, points: summer.points, spent: summer.spent, factors: summer.factors };   // last summer, for the report
+  if (summer) next.player.development = { year: nextYear, age: summer.age, points: summer.points, spent: summer.spent, bank: summer.bank, direction: summer.direction, factors: summer.factors };   // last summer, for the report; `bank` is what the next summer starts with
+  delete next.player.offseasonPlan;   // a new summer, a new choice (the default is to let the season decide)
   next.player.seasonYear = nextYear;
   delete next.player.training;
   if (next.player.fragments) next.player.fragments = seasonResetFragments(next);   // balance carries, last season's weekly buys don't

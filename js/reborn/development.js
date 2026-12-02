@@ -39,6 +39,8 @@ export const TRAINING_BONUS = 0.35;
 export const TRAINING_SHARE = 0.45;
 /** Minutes per game that count as a full role, the floor a hero who never plays still develops at, and how a good or bad season moves it. */
 export const FULL_ROLE_MINUTES = 28;
+/** How hard what is ageing pulls a veteran's own points in the automatic split (shares are proportional, so this has to be strong to be felt). */
+export const AGEING_PULL = 2;
 export const PRACTICE_FLOOR = 0.3;
 const EXPECTED_GAME_SCORE = 8;
 
@@ -103,62 +105,153 @@ export function spendWeights(card, evidence, age) {
   const [b, s, w] = [normalise(behaviour), normalise(strength), normalise(breadth)];
   return Object.fromEntries(CUSTOM_ATTRIBUTES.map((a) => {
     let weight = MIX.behaviour * b[a] + MIX.strength * s[a] + MIX.breadth * w[a];
-    if (age >= 28) weight *= 1 + Math.abs(Math.min(0, agingStep(a, age + 1)));   // a veteran's points buy back what is going
+    if (age >= 28) weight *= 1 + AGEING_PULL * Math.abs(Math.min(0, agingStep(a, age + 1)));   // a veteran's points buy back what is going
     return [a, weight];
   }));
 }
 
 /**
+ * The summer plan a player may choose (default `auto`: let the season's basketball decide). A direction LOCKS a share of the points to what it names, so
+ * a specialist can stay one: the price curve is unchanged, but expensive attributes are no longer outbid by cheap weak ones.
+ *   skill       the 1-3 attributes the player picks
+ *   body        speed, strength, stamina
+ *   maintain    what is ageing (the attributes aging.js says are going), from 27
+ *   transition  craft: the shooting, passing and judgement a body that is slowing can still keep, from 27 (an athlete becoming a technician)
+ */
+export const DIRECTIONS = Object.freeze({
+  auto: { id: "auto" },
+  skill: { id: "skill", commit: 0.6, pick: [1, 3] },
+  body: { id: "body", commit: 0.6, attributes: ["speed", "strength", "stamina"] },
+  maintain: { id: "maintain", commit: 0.8, ageing: true, minAge: 27 },
+  transition: { id: "transition", commit: 0.7, attributes: ["three", "mid", "pass", "iq", "clutch"], minAge: 27 },
+});
+export const DIRECTION_IDS = Object.freeze(Object.keys(DIRECTIONS));
+
+/** Where a plan's locked share goes: { attribute: share } summing to 1, or null when the plan does not apply (wrong age, nothing chosen): then it is `auto`. */
+export function directionTargets(plan, age) {
+  const spec = DIRECTIONS[plan?.direction];
+  if (!spec || spec.id === "auto" || (spec.minAge && age < spec.minAge)) return null;
+  let names = spec.attributes;
+  if (spec.pick) {
+    names = [...new Set((plan.attributes || []).filter((a) => CUSTOM_ATTRIBUTES.includes(a)))].slice(0, spec.pick[1]);
+    if (names.length < spec.pick[0]) return null;
+  }
+  if (spec.ageing) {
+    const going = Object.fromEntries(CUSTOM_ATTRIBUTES.map((a) => [a, Math.abs(Math.min(0, agingStep(a, age + 1)))]));
+    return Object.values(going).some((v) => v > 0) ? normalise(going) : null;
+  }
+  return Object.fromEntries(names.map((a) => [a, 1 / names.length]));
+}
+
+/** Choose (or clear) the summer's direction. Returns a new state; an invalid plan clears it. `attributes` is only read by `skill`. */
+export function chooseOffseason(reborn, direction, attributes = []) {
+  const next = structuredClone(reborn);
+  if (!DIRECTIONS[direction] || direction === "auto") {
+    delete next.player.offseasonPlan;
+    return next;
+  }
+  const picked = [...new Set((attributes || []).filter((a) => CUSTOM_ATTRIBUTES.includes(a)))].slice(0, 3);
+  next.player.offseasonPlan = direction === "skill" ? { direction, attributes: picked } : { direction };
+  return next;
+}
+
+/** Add or remove one attribute from a `skill` plan (at most three). A fourth is ignored; picking the first switches the plan to `skill`. */
+export function toggleOffseasonAttribute(reborn, attribute) {
+  const chosen = reborn.player.offseasonPlan?.direction === "skill" ? reborn.player.offseasonPlan.attributes || [] : [];
+  if (!CUSTOM_ATTRIBUTES.includes(attribute)) return reborn;
+  const next = chosen.includes(attribute) ? chosen.filter((a) => a !== attribute) : [...chosen, attribute];
+  return next.length > DIRECTIONS.skill.pick[1] ? reborn : chooseOffseason(reborn, "skill", next);
+}
+
+/**
+ * Growth boosts from outside the player's own season (Academy facilities, a mentor, the coach, rehab) combine here and nowhere else, so no source can
+ * stack without bound and none can touch a ceiling. Each source adds a bonus to the budget (capped per source), the total multiplier is capped, and
+ * a source this function does not know is ignored. Potential is never an input: a boost buys points faster, never past what he can become.
+ */
+export const BOOST_SOURCE_CAP = Object.freeze({ academy: 0.2, mentor: 0.15, coach: 0.2, rehab: 0.1 });
+export const MULTIPLIER_CAP = 1.4;
+export function combineGrowthBoosts(boosts = {}) {
+  let bonus = 0;
+  for (const [source, cap] of Object.entries(BOOST_SOURCE_CAP)) bonus += clamp(Number(boosts[source]) || 0, 0, cap);
+  return Math.min(MULTIPLIER_CAP, 1 + bonus);
+}
+
+/** Share `total` whole points by `shares` (largest remainder, ties to the larger share then the attribute order): exact, whole and deterministic. A veteran's 4 points go to the 4 attributes that matter most, not into 14 crumbs. */
+function apportion(total, shares) {
+  const out = Object.fromEntries(CUSTOM_ATTRIBUTES.map((a) => [a, 0]));
+  const sum = CUSTOM_ATTRIBUTES.reduce((x, a) => x + (shares[a] || 0), 0);
+  if (!(total > 0) || !(sum > 0)) return out;
+  const exact = CUSTOM_ATTRIBUTES.map((a) => ({ a, x: (total * (shares[a] || 0)) / sum, share: shares[a] || 0 }));
+  let left = total;
+  for (const { a, x } of exact) { out[a] = Math.floor(x); left -= out[a]; }
+  const order = [...exact].sort((p, q) => (q.x - Math.floor(q.x)) - (p.x - Math.floor(p.x)) || q.share - p.share || CUSTOM_ATTRIBUTES.indexOf(p.a) - CUSTOM_ATTRIBUTES.indexOf(q.a));
+  for (let i = 0; left > 0 && i < order.length; i += 1, left -= 1) out[order[i].a] += 1;
+  return out;
+}
+
+/**
  * What one offseason buys.
+ *
+ * The points are SHARED out, not auctioned: the training focus, the plan's direction and the season's weights each get a share of the points, and an
+ * attribute spends its own share at its own price (stepCost). A step it cannot yet afford is banked and carried to the next summer, so an elite
+ * attribute is slower but never outbid by a cheap weak one (that auction is what flattened builds). A share that has nowhere to go (the attribute is
+ * at its ceiling) moves to the open attributes by the weights.
+ *
  * @param {object} args
  * @param {object} args.card      his card at the end of the season (ratings, age, ceilings)
  * @param {Array}  args.log       player.seasonLog
  * @param {number} args.year      the season just played
  * @param {string[]} [args.focus] the attributes of his training focus (trainedAttributes(plan))
- * @param {number} [args.multiplier] Academy / mentor / coach: scales the budget, never the ceilings
- * @returns {{ points: number, spent: Object<string, number>, deltas: Object<string, number>, age: number, factors: object }}
+ * @param {{direction?: string, attributes?: string[]}} [args.plan] the summer plan (player.offseasonPlan)
+ * @param {Object<string, number>} [args.bank] points banked toward an unaffordable step, from earlier summers
+ * @param {number} [args.multiplier] combineGrowthBoosts(...): scales the budget, never the ceilings
+ * @returns {{ points: number, spent: Object<string, number>, deltas: Object<string, number>, bank: Object<string, number>, unspent: number, age: number, direction: string, factors: object }}
  */
-export function developOffseason({ card, log, year, focus = [], multiplier = 1 }) {
+export function developOffseason({ card, log, year, focus = [], plan = null, bank = {}, multiplier = 1 }) {
   const age = Number.isFinite(card?.age) ? card.age : 26;
   const evidence = seasonEvidence(log, year);
   const trained = trainedShare(evidence);
   const earned = effort(evidence);
   const boost = Number.isFinite(multiplier) && multiplier > 0 ? multiplier : 1;
   const points = Math.round(developmentBudget(age) * earned * (1 + TRAINING_BONUS * trained) * boost);
-  const weights = spendWeights(card, evidence, age);
+  const weights = normalise(spendWeights(card, evidence, age));
   const value = Object.fromEntries(CUSTOM_ATTRIBUTES.map((a) => [a, Number(card[a])]));
   const ceiling = (a) => Math.min(99, Math.max(value[a], Number(card.ceilings?.[a] ?? 99)));
-  const bought = Object.fromEntries(CUSTOM_ATTRIBUTES.map((a) => [a, 0]));
-  let left = points;
-  // The training focus first: the points he chose to work on, one at a time round the list (a focus never overspends a ceiling or a price).
-  let focusPoints = Math.round(points * TRAINING_SHARE * trained);
   const open = (a) => Number.isFinite(value[a]) && value[a] < ceiling(a);
-  for (let i = 0; focusPoints > 0 && left > 0 && focus.some(open); i += 1) {
-    const a = focus[i % focus.length];
-    if (!open(a)) continue;
-    const price = stepCost(value[a] + 1);
-    if (price > left) break;
-    value[a] += 1; bought[a] += 1; left -= price; focusPoints -= price;
-  }
-  // The rest follows the weights, dearer the more he has already bought of one thing this summer (breadth, not one ninety).
-  while (left > 0) {
-    const pick = CUSTOM_ATTRIBUTES.filter(open)
-      .map((a) => ({ a, score: weights[a] / (stepCost(value[a] + 1) * (1 + 0.25 * bought[a])) }))
-      .sort((x, y) => y.score - x.score)[0];
-    if (!pick) break;
-    const price = stepCost(value[pick.a] + 1);
-    if (price > left) {
-      // Too dear for what is left: the cheapest open attribute may still be affordable; otherwise the summer is over.
-      const cheap = CUSTOM_ATTRIBUTES.filter((a) => open(a) && stepCost(value[a] + 1) <= left).sort((x, y) => weights[y] - weights[x])[0];
-      if (!cheap) break;
-      value[cheap] += 1; bought[cheap] += 1; left -= stepCost(value[cheap]);
-      continue;
+  const targets = directionTargets(plan, age);
+
+  // Shares of the points: training first, then the direction's lock on what is left, then the weights.
+  const training = focus.filter((a) => CUSTOM_ATTRIBUTES.includes(a));
+  const trainingShare = training.length ? Math.min(1, TRAINING_SHARE * trained) : 0;
+  const lock = targets ? DIRECTIONS[plan.direction].commit * (1 - trainingShare) : 0;
+  const mix = Object.fromEntries(CUSTOM_ATTRIBUTES.map((a) => [a, (training.includes(a) ? trainingShare / training.length : 0) + (targets?.[a] ? lock * targets[a] : 0) + (1 - trainingShare - lock) * weights[a]]));
+  const given = apportion(points, mix);
+  const pool = Object.fromEntries(CUSTOM_ATTRIBUTES.map((a) => [a, (Number(bank?.[a]) > 0 ? Math.floor(Number(bank[a])) : 0) + given[a]]));
+
+  const bought = Object.fromEntries(CUSTOM_ATTRIBUTES.map((a) => [a, 0]));
+  let unspent = 0;
+  for (let round = 0; round < 5; round += 1) {
+    for (const a of CUSTOM_ATTRIBUTES) {
+      while (open(a) && pool[a] >= stepCost(value[a] + 1)) {
+        pool[a] -= stepCost(value[a] + 1);
+        value[a] += 1;
+        bought[a] += 1;
+      }
     }
-    value[pick.a] += 1; bought[pick.a] += 1; left -= price;
+    // A share with nowhere to go (a ceiling) moves to the open attributes by the weights; with none open it is simply not spent.
+    const stranded = CUSTOM_ATTRIBUTES.filter((a) => !open(a) && pool[a] > 0);
+    const loose = stranded.reduce((sum, a) => sum + pool[a], 0);
+    if (!loose) break;
+    for (const a of stranded) pool[a] = 0;
+    const openOnes = CUSTOM_ATTRIBUTES.filter(open);
+    if (!openOnes.length) { unspent += loose; break; }
+    const moved = apportion(loose, Object.fromEntries(openOnes.map((a) => [a, weights[a]])));
+    for (const a of openOnes) pool[a] += moved[a];
   }
   const deltas = Object.fromEntries(Object.entries(bought).filter(([, n]) => n > 0));
+  const banked = Object.fromEntries(CUSTOM_ATTRIBUTES.filter((a) => open(a) && pool[a] > 0).map((a) => [a, pool[a]]));
   return {
-    points, unspent: left, spent: deltas, deltas, age,
+    points, unspent, spent: deltas, deltas, bank: banked, age, direction: targets ? plan.direction : "auto",
     factors: { mpg: Math.round(evidence.mpg * 10) / 10, games: evidence.games, trained: Math.round(trained * 100) / 100, effort: Math.round(earned * 100) / 100 },
   };
 }

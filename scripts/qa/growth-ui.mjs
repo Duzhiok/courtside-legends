@@ -48,14 +48,26 @@ async function run(browser, { label, width, height, lang }) {
   check(`${label}/${lang}: the preview is in the contract card, directly above the button that applies it`, !!geometry && geometry.above && geometry.sameCard && geometry.gap < 400, JSON.stringify(geometry));
   check(`${label}/${lang}: no horizontal overflow`, await noOverflow(page));
   await shoot(page, `${OUT}/${label}-${lang}-preview.png`);
-  const ratingsBefore = await page.evaluate(() => JSON.parse(localStorage.getItem(Object.keys(localStorage).find((k) => /root|save/i.test(k) && localStorage.getItem(k)?.includes("reborn")) || "") || "{}")?.reborn?.player?.growth ?? null).catch(() => null);
+  // The plan: balanced is the default; skill work asks for abilities, changes the preview, and survives the re-render.
+  check(`${label}/${lang}: balanced (automatic) is the default plan`, !!(await page.$('.reborn-plan [data-offseason="auto"][aria-pressed="true"]')));
+  check(`${label}/${lang}: a fictional rookie is offered balanced, skill work and body work, not the veteran plans`, (await page.$$("[data-offseason]")).length === 3);
+  await page.click('[data-offseason="skill"]');
+  check(`${label}/${lang}: skill work lists every ability to pick`, (await page.$$("[data-offseason-attr]")).length === 14);
+  await page.click('[data-offseason-attr="pass"]');
+  await page.click('[data-offseason-attr="iq"]');
+  await page.click('[data-offseason-attr="clutch"]');
+  const closed = await page.$$eval("[data-offseason-attr]:not([aria-pressed=\"true\"])", (els) => els.every((el) => el.disabled));
+  check(`${label}/${lang}: three picked closes the rest`, closed && (await page.$$('[data-offseason-attr][aria-pressed="true"]')).length === 3);
+  const planned = await page.$eval(".reborn-development", (el) => el.innerText);
+  check(`${label}/${lang}: the preview changed with the plan and buys the abilities he picked`, planned !== preview && /(Passing|传球)/.test(planned.split("Your summer plan")[0].split("你的休赛期计划")[0]) , planned.replace(/\s+/g, " ").slice(0, 150));
+  check(`${label}/${lang}: the plan stays inside the contract card, above the button, without overflow`, await page.evaluate(() => { const plan = document.querySelector(".reborn-plan"), button = document.querySelector("[data-rollover]"); return !!plan && plan.closest(".reborn-contract") === button.closest(".reborn-contract") && plan.getBoundingClientRect().bottom <= button.getBoundingClientRect().top + 1; }) && (await noOverflow(page)));
+  await shoot(page, `${OUT}/${label}-${lang}-plan.png`);
   await page.click("[data-rollover]");
   await page.waitForSelector("[data-play]", { timeout: 15000 });
   const last = await page.$eval(".reborn-development", (el) => el.innerText).catch(() => "");
-  check(`${label}/${lang}: the new season opens with what the summer bought`, /summer|夏天/.test(last) && /\+\d|潜力/.test(last), last.replace(/\s+/g, " ").slice(0, 160));
+  check(`${label}/${lang}: the new season opens with what the summer bought, and the plan he chose`, /summer|夏天/.test(last) && /\+\d|潜力/.test(last) && /(Your plan: Skill work|你的计划：专项技术)/.test(last), last.replace(/\s+/g, " ").slice(0, 200));
   check(`${label}/${lang}: no page errors`, errors.length === 0, errors.join(" | "));
   await shoot(page, `${OUT}/${label}-${lang}-newseason.png`);
-  void ratingsBefore;
   await page.close();
 }
 
