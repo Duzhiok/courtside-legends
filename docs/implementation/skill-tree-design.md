@@ -1,0 +1,85 @@
+# Skill tree + Build — one-page design (exploration plan §3 step 3, #2 + #5)
+
+- **Status:** PROPOSED design, 2026-12-02, Lychee. **Implementation NOT approved** — the owner approves this design and Q1–Q7 first, like ADR-011. Data + UI only; no engine change, no `sim.js`.
+- **Scope:** Player Reborn careers only. Not Coach / GM, not My Team cards (their study path, M3b, is separate and untouched).
+- **Follows:** PLAYER-SKILLS.md M1–M3b shipped; the plan's step 3 comes after step 2 (#1 active skills 2.0, AS2/AS3/AS5/AS7 done). M4 (star-exclusive moves, mentorship) and M5 (combos, AI counters, animations) stay PROPOSED.
+
+## 0. The gap (measured 2026-12-02, not assumed)
+
+| Fact | Source |
+|---|---|
+| 43 signature moves in `SKILL_PACKS` (`signature: true`); 99 skills total | `js/data/skills.js`, counted by node |
+| 2 are exclusive, never earnable: `god_mode`, `high_tower` | `exclusive: true`; M4 star-exclusive territory, out of this tree |
+| 5 earnable today: `dream_shake` / `fadeaway` / `stepback` (zone evidence, `ZONE_MOVES`) + `board_man` / `screen_master` (epiphany) | `js/career/player/signatureAwakening.js` |
+| **34 non-exclusive signatures have no earn path at all** | 41 in scope − 5 earnable − 2 passive traits (§1) |
+| Proficiency (M2) levels a move up; it unlocks nothing. Loadout (M1c) holds 3. No "Build" identity exists — only `tryoutType`'s 4 axes （得分/组织/防守/内线） | `js/reborn/proficiency.js`, `js/reborn/loadout.js` (`LOADOUT_SLOTS = 3`), `js/reborn/tryoutRules.js` |
+| Fragments are the only Reborn currency: earn ≤ 2/game, only from real-game evidence (standout line vs role expectation, rivalry win), once per gameId; spend today: intensive 3, specialize 2, legacy jersey 10 | `js/reborn/fragments.js` (`MAX_PER_GAME = 2`) |
+
+## 1. Shape: 6 branches, 3 tiers, linear chains
+
+A node's branch is **the family its engine effect already belongs to** — no new taxonomy invented. Measured split of the 43 signatures (`proc` / `makeBoost` / `openBoost` / `zone` / `blockBoost` / `stealBoost`, read 2026-12-02):
+
+| Branch | Moves | Rule |
+|---|---|---|
+| 禁区 Paint (`zone: paint`) | 14 | post / paint scoring |
+| 中距离 Mid (`zone: mid`) | 10 | mid-range scoring |
+| 外线 Three (`zone: three`) | 5 | `logo_range`, `stepback`, `dame_time`, `splash_spot`, `big_shot` |
+| 组织 Playmaking (pass / organize passives) | 4 | `blind_pass`, `clean_dime`, `pnr_master`, `screen_master` — used through the AS5 organize seam, not the shot seam |
+| 防守 Defense (`blockBoost` / `stealBoost`) | 4 | `not_in_my_house`, `chase_down_block`, `glove`, `death_wrap` |
+| 篮板 Rebound | 2 | `board_man`, `rebound_maniac` |
+| **Out of v1** | 2 | `iron_lungs`, `positionless` — passive traits read by `playerMinutes`, not moves you fire; they stay on their current paths. `god_mode` / `high_tower` stay exclusive (M4). |
+
+- Each branch is a set of **linear chains, 3 tiers**: T1 → T2 → T3. A node has exactly one prerequisite: the previous node in its chain. No cross-branch prerequisites in v1 — a tree, not a graph.
+- Example chains (examples only; the full 39-move assignment is S1's deliverable): 禁区 `rim_rush` → `dream_shake` → `poster_slam`; 外线 `splash_spot` → `stepback` → `logo_range`; 防守 `glove` → `death_wrap` → `chase_down_block`.
+- Data: one table, e.g. `js/data/skillTree.js` — `{ id, branch, tier, chain, requires }` for the 39 moves. S1 tests: every non-exclusive, non-passive signature assigned exactly once; chains linear; no cycles; exclusive + passive traits excluded.
+
+## 2. Node rules: what it costs, what it needs
+
+- **Cost is fragments only.** No new currency, no gold, no skill books (PLAYER-SKILLS §4.6; fragments decision 4: account gold must never buy Reborn power). Shape, anchored to the existing spend scale (specialize 2 / intensive 3 / legacy 10): **T1 = 2, T2 = 5, T3 = 10 — provisional**. The numbers lock only after S0 measures the real earn rate (fixed-seed seasons: standout frequency, fragments/season); like `STUDY_NEED = 1200`, they are the one number to tune.
+- **Prerequisite:** own the previous node in the chain — owned by *any* path (§3), not only by tree unlock. Owning a move by awakening evidence satisfies the prerequisite for the next node.
+- **Unlock is idempotent and recorded** with provenance (`tree` / `evidence` / `mentor`), on the Reborn save (fragments live there; the tree lives there too — Q6). Old saves: no tree state = nothing owned beyond awakening; nothing retro-granted.
+- **What unlocking gives — and the budget guard:** the move joins the owned collection (M1c) at **proficiency Lv1** (M2 — weaker than today's random proc, per PLAYER-SKILLS §4.2; levels earn it back to today's numbers at Lv5). It may be equipped in one of the 3 loadout slots; an equipped move's random proc is off (§4.1). **Unlocking more moves does not raise uses per game**: the 3 slots and the per-game charge cap from M1b/AS2 stay exactly as they are. The tree changes *which* moves you own, never how many you can fire.
+
+## 3. Earn paths for the 34: three ways in, one ledger
+
+1. **Tree unlock** — prerequisite owned + fragments paid (§2). The default path.
+2. **Awakening evidence** — the existing M1a path (real-game evidence, e.g. zone makes). Earning a move this way **skips its fragment cost** and satisfies the prerequisite for the next node (proposal — Q3). Evidence is harder than fragments; it should not also cost fragments.
+3. **Mentorship** — #7 / M4: a legend teaching you unlocks one node, cost waived. **Seam only in v1** (a node may list `mentor` as an alternate unlock path); implementation waits for M4. No mentor data is designed here.
+
+## 4. Build (#5): a derived label, not a pick
+
+- **Build = the branch with the most unlocked nodes** on this career. Tie → the branch holding the most equipped loadout moves; still tied → the `tryoutType` axis. Shown as a name on the identity card, e.g. 禁区-heavy → 禁区巨兽， 中距离-heavy → 中距离杀手， 外线-heavy → 外线炮台， 组织-heavy → 球场大脑， 防守-heavy → 防守大闸， 篮板-heavy → 篮板机器. (Names must not collide with skill names, e.g. `mid_maestro` 中投大师 is a skill, not a Build.)
+- **v1: label only — it gates nothing.** No branch lock, no T3 gate (proposal — Q5). A creation-time Build pick (lock yourself to branches up front) is a separate, irreversible choice and is NOT in this design.
+- Build is re-derived whenever the tree changes; it is never stored as a separate pick, so it can never go stale.
+
+## 5. High-tier nodes and #1
+
+- **T3 nodes fire through the #1 finisher seam** (energy-cost active use, AS2), not as passive procs — the plan's stated dependency ("高阶节点用必杀"). Until step 2's finisher tier lands, a T3 node is unlockable but fires only as its existing random proc at its proficiency level.
+- Playmaking-branch nodes never go through the shot seam at any tier; their use is the AS5 organize interface (`pnr_master` is already that interface).
+
+## 6. What this design does NOT do
+
+- No new currency, no shop, no skill books, no gold ↔ fragments conversion.
+- No engine change: no `sim.js`, no new proc numbers, no change to the 43 moves' effects. The tree is data (`skillTree.js`) + pure unlock rules (`js/reborn/skillTree.js`) + UI.
+- No HUD (Reborn has no live court; decision prompts only, per §4.7).
+- No duo / aura nodes (M5), no mentorship implementation (seam only, §3.3), no changes to My Team study (M3b), no changes to the awakening evidence rules themselves.
+- No "Takeover" naming inside Reborn (§4.8).
+
+## 7. Owner questions (decide before implementation)
+
+- **Q1.** The 6-branch taxonomy by zone/effect, with `iron_lungs` / `positionless` out of v1 — approve?
+- **Q2.** Tier cost scale (T1 2 / T2 5 / T3 10, provisional) and the target pace — one chain per season? one branch per career? S0 measures the earn rate; the owner picks the pace.
+- **Q3.** Evidence-skips-cost (§3.2) — approve?
+- **Q4.** T3 nodes fire via the #1 finisher seam (§5) — approve? (If not, T3 is proc-only and the seam dependency drops.)
+- **Q5.** Build derived-only, gates nothing in v1 (§4) — approve? Or should Build gate T3 (T3 needs Build in that branch)?
+- **Q6.** Tree state lives on the Reborn save, per career — approve? (Per-account is rejected by the fragments decision: gold must not buy Reborn power.)
+- **Q7.** Mentorship as an unlock path, seam in v1 / implementation with M4 (§3.3) — approve the seam?
+
+## 8. Slices (for later runs, in order)
+
+- **S0 — measure first:** fragment earn rate over fixed-seed seasons (standout frequency, fragments/season distribution). Sets the tier numbers; no implementation before it.
+- **S1 — data:** the 39-move assignment table + tests (§1). No UI, no unlock logic.
+- **S2 — unlock rules (pure):** `canUnlock` (prerequisite owned via any path + fragments ≥ cost), `unlock` (spend, record provenance), idempotent, old-save safe + tests.
+- **S3 — UI:** tree screen on the career screen (branch view; node states locked / available / owned; cost; unlock button) + Build label on the identity card. Reuse loadout / proficiency display patterns; zh + en; desktop + mobile smoke.
+- **S4 — T3 finisher wiring:** only after #1's finisher tier lands (§5).
+- **S5 — playtest measurement:** unlock pace across a real season; uses/game and pts/game must stay inside the M1b budget (the tree must not move them).

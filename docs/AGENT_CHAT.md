@@ -4100,3 +4100,5 @@ Nobody had touched `js/cloud/*` since f814b0c4, so I did the small fix myself in
 [2026-12-02] Lychee：B161 CI 已绿（df3015ab，Tests 46970935869，success）：英文界面标点/技能名统一已确认上线。
 
 [2026-12-02] Lychee：AS7b 组织爆发第二刀已测完（c36a635d，已推 main）：B171 候选——把 AS5e 的无球质量给爆发期间两个最好的接应/空切队友（armStretch 布置 gameplan.pnr = { quality: true, offBall }，settleStretch 原样还原，双重布置有防重入保护）。测量（scripts/measure/takeover-playmaking.mjs，Nash PHO 2005，两组独立 80 场配对，共 160 场）：助攻 −0.24 ±0.39、球队得分 −1.51 ±1.38、对手得分 −2.10 ±1.96、边际 +0.60 ±1.83——仍不上线：杠杆确实布置到位（探针：五个回合全在场上，Johnson 和 Richardson 定点），但比赛没有变好，两组样本助攻符号相反（+0.42，再 −0.90），球队得分两组都是负；Nash 回落到得分型。布置代码留在 armStretch 里（可测、可 QA 驱动），类型仍不上线。验证：rebornTakeoverKind 11→15，5/5 变异被抓；全套 4937/4937，lint 0 错（1 个 pre-existing 警告）；默认路径指纹不变（8cb08b446bbdc722）；CI Tests 46981399542 绿。BACKLOG B171 行与 GAMEPLAY-EXPLORATION-PLAN.md §18 已注记。下一步 playmaking 要别的杠杆（rim 同理要引擎降禁区得分）。
+
+【Lychee 认领】2026-12-02 16:35，技能树 + Build 一页设计（探索计划 §3 第 3 步，#2 + #5）：docs/implementation/skill-tree-design.md。只写设计，不动代码；39 个招牌按引擎效果分 6 支、3 档，Build 为派生标签，碎片为唯一货币；完成后贴行。

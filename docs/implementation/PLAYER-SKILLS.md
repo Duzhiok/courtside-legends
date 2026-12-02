@@ -260,5 +260,5 @@ Under the camp chips, a "Study a move" row: "Train an attribute" or one chip per
 - On a phone the target chips stack one per line (about 260 px), and the Regular duration card is a line taller than its neighbours.
 
 ## 12. Next (owner order)
-M2 proficiency (five levels, per-game cap, idempotent, no big hit-rate gain, budget stays 2), M3 specialised training on the existing Offline Training Camp (stable learning progress + rare insight, existing coins, no new currency), then Career playing time (B160). Legendary mentor, 3D animation, defensive / playmaking active moves stay later.
+M2, M3a/M3b and B160 are shipped (§9–§11, B160). Next: skill tree + Build — design in `skill-tree-design.md` (2026-12-02, Lychee; exploration plan §3 step 3, #2 + #5); implementation awaits owner approval of its Q1–Q7. M4 (legendary mentor, star-exclusive moves) and M5 (combos, AI counters, animations) stay PROPOSED.
 
