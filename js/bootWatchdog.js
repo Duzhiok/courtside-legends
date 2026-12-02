@@ -56,14 +56,14 @@
       done = true;
       try {
         location.reload();
-      } catch (e) {}
+      } catch {}
     };
     try {
       localStorage.removeItem("courtside-roster-cache-key");
-    } catch (e) {}
+    } catch {}
     try {
       if (typeof caches !== "undefined") caches.delete("courtside-roster-raw").catch(function () {});
-    } catch (e) {}
+    } catch {}
     var cleared = false;
     try {
       if (typeof indexedDB === "undefined") {
@@ -82,7 +82,7 @@
             tx.onerror = function () {
               go();
             };
-          } catch (e) {
+          } catch {
             go();
           }
         };
@@ -93,7 +93,7 @@
           go();
         };
       }
-    } catch (e) {
+    } catch {
       go();
     }
     if (cleared) {
