@@ -8,7 +8,7 @@ import { GameSim } from "../js/engine/sim.js";
 import { hashSeed, seededStream } from "../js/core/seededRandom.js";
 import { realTeam } from "./helpers/realGame.js";
 import { createCooldowns, offenseMovesFor } from "../js/reborn/activeSkills.js";
-import { ORGANIZE_DELTA, ORGANIZE_MIN_PASS, organizeExecution, organizeOffer, playOrganizePossession } from "../js/reborn/offenseMoves.js";
+import { ORGANIZE_MIN_PASS, organizeValue, organizeExecution, organizeOffer, playOrganizePossession } from "../js/reborn/offenseMoves.js";
 import { buildDecisionContext } from "../js/reborn/agency.js";
 import { agencyDialogHtml } from "../js/ui/reborn/agencyView.js";
 import { describeOffenseFeedback } from "../js/ui/reborn/offenseMovesView.js";
@@ -124,9 +124,8 @@ test("5. graded on the pass going out clean, never on the teammate's shot; a req
 });
 
 test("6. the table: it is priced as the flow itself (a style choice), joins the question for a passer, and the words say what it is and what it costs", () => {
-  assert.equal(ORGANIZE_DELTA, 0, "measured: nothing the points can see");
   const moves = offenseMovesFor([]);
-  assert.ok(moves.some((m) => m.move === "organize" && !m.skill), "a basic move for everybody, no skill version yet");
+  assert.ok(moves.some((m) => m.move === "organize" && !m.skill), "a basic move for everybody; the skill version is dime_dropper (below)");
   // The question stays one question: while a teammate is asking for the ball (or he has his own play) nothing is added. Walk the game to a possession where nobody is asking.
   const sim = toOurPossession(liveSim("oz-ask"));
   let ctx = null;
@@ -140,7 +139,7 @@ test("6. the table: it is priced as the flow itself (a style choice), joins the 
   assert.ok(ctx, "a possession where nobody is asking for the ball exists");
   assert.ok(ctx.organizeOffer && ctx.options.includes("organize"), "the question carries the offer");
   assert.ok(ctx.options.length <= 8 && ctx.options.at(-1) === "pass", "never a wall of buttons; 'keep reading' stays last");
-  assert.ok(Math.abs(ctx.values.organize - ctx.values.pass) < 1e-9, "priced at the flow, not as a boost");
+  assert.ok(Math.abs(ctx.values.organize - ctx.values.pass - organizeValue(ctx.organizeOffer.quality)) < 1e-9, "priced from the quality of his setup (AS5d), nothing else");
   for (const lang of ["zh", "en"]) {
     const html = agencyDialogHtml({ sim, playerId: bestPasser(sim).id, lang, context: ctx });
     assert.ok(html.includes(lang === "en" ? "Run the offence" : "组织进攻"), `${lang}: the option is on the table`);

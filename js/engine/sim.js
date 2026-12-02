@@ -3,6 +3,7 @@ import { shotAppetite } from "./shotAppetite.js";
 import { isFloorShooter, isMidHandler } from "./shooterType.js";
 import { runningFit, scaleTempoCosts, chasePaceMult } from "./paceFit.js";
 import { coverageOf, coverageCtx, screenKeep, coverageOpen, coverageMake, bigMismatchMult, blockMult } from "./defenseCoverage.js";
+import { organizeSetupMake } from "./organizePlan.js";
 import { resolvePnrPlay, pnrKickMult, pnrShotMult, pnrKickChanceBonus, pnrOffBallMake, pnrOpenBonus, pnrScreenMake } from "./pnrPlan.js";
 import { rand as rnd, withRng } from "../core/rng.js";
 import { getLang, skillNameL } from "../i18n.js";
@@ -203,6 +204,7 @@ export class GameSim {
     this.requestedBallHandlerId = null;
     this.requestedOrganize = null; // AS5: the player's id when he is running the offence this possession (one step, see the kick-out below)
     this.organizeUsed = null;
+    this.organizeCounted = false; // AS5d: his setup counts for how good it is (organizePlan.js); set with requestedOrganize by the Reborn move, never saved
     /** Skills M1b: `{ playerId, id, fired }` fires one of the player's signature moves in ONE possession (default null = nothing changes). */
     this.requestedSignature = null;
     // AS3: a defensive move the player asked for, { playerId, id, stealBoost?, blockBoost? } (the numbers come from the caller, like sim.surge). Consumed by the one
@@ -950,6 +952,7 @@ export class GameSim {
     const wantsSig = !!(chosenSig && off === this.you() && baller && chosenSig.playerId === baller.id && (baller.skills || []).includes(chosenSig.id));
     let kickedOut = false;
     let organizerId = null;
+    let setupBy = null; // AS5d: the man whose counted setup the kick-out is
     // 终场需要三分：高概率直接把球给最稳射手
     if (!putbackId && forced && chase?.shooterId) {
       const sh = off.onCourt.find((p) => p.id === chase.shooterId);
@@ -1029,6 +1032,7 @@ export class GameSim {
       if (kicked) {
         organizerId = organizer.id;
         if (organizeAsk) this.organizeUsed = { playerId: organizer.id, receiverId: kicked.id };
+        if (organizeAsk && this.organizeCounted) setupBy = organizer;
         if (ballAgg <= 0.35) {
           this.emit("coach", this.S(`${organizer.name} 攻击欲低，先传导给 ${kicked.name}`, `${organizer.name} has low shot appetite — swings it to ${kicked.name}`));
         }
@@ -1056,6 +1060,7 @@ export class GameSim {
       scheme,
       pnr: pnrPlay,
       organizerId,
+      setupBy,
       putback: !!putbackId,
       lateChase: !!script,
       lateChaseNeedThree: !!chase?.needThree,
@@ -1425,6 +1430,7 @@ export class GameSim {
       scheme: sideCtx.scheme,
       kickedOut: sideCtx.kickedOut,
       offBallBoost: sideCtx.pnr?.quality ? pnrOffBallMake(sideCtx.pnr, baller, defender, { kickedOut: !!sideCtx.kickedOut }) : 0, // opt-in, an off-ball man's quality (engine/pnrPlan.js)
+      setupBoost: this._setupMake(sideCtx, baller, defender), // AS5d: the quality of a setup he ran on purpose (organizePlan.js); 0 for every other shot
       // a screen whose quality is counted (opt-in, Reborn's set-a-screen): the handler is who the screen was for, whoever shoots gets the space it made. 0 for every other game.
       screenBoost: sideCtx.pnr?.quality ? pnrScreenMake(sideCtx.pnr, (off.onCourt || []).find((x) => x.id === sideCtx.pnr.handlerId) || baller, defender, { kickedOut: !!sideCtx.kickedOut }) : 0,
       cov: coverageCtx(sideCtx),
@@ -2443,6 +2449,14 @@ export class GameSim {
    * those seconds never reached elapsedSec or anyone's minutes and team minutes summed to less than 5 x the game length.
    */
   /** Who guards this ball handler. A "press" request (AS3) names the man: he picks the ball handler up. Otherwise the usual weighted pick, with the same dice as before. */
+  /** AS5d: the make probability a counted setup adds to the shot it made; written on `organizeUsed.boost` so the move (and its tests) can see it really reached the shot. */
+  _setupMake(sideCtx, baller, defender) {
+    if (!sideCtx.setupBy) return 0;
+    const boost = organizeSetupMake(sideCtx.setupBy, baller, defender);
+    if (this.organizeUsed) this.organizeUsed.boost = boost;
+    return boost;
+  }
+
   _defenderFor(def, baller, plan) {
     const ask = this.requestedDefense;
     const asked = ask?.id === "press" ? def.onCourt.find((p) => p.id === ask.playerId) : null;
@@ -5017,6 +5031,7 @@ export function calcMakeProb(baller, shot, open, off, def, defender, plan, momen
   if (gameCtx.surgeBoost) base += gameCtx.surgeBoost;
   // The quality of a real screen he set (opt-in; see engine/pnrPlan.js): signed, so a poor screener costs.
   if (gameCtx.screenBoost) base += gameCtx.screenBoost;
+  if (gameCtx.setupBoost) base += gameCtx.setupBoost;
   if (gameCtx.offBallBoost) base += gameCtx.offBallBoost;
   // 挡拆/突破分球制造的优质出手
   const scheme = gameCtx.scheme;

@@ -25,7 +25,7 @@ export const DEFENSE_MOVES = Object.freeze({
  *
  *   crash      (rebound_maniac, crash_board, board_man) - go for the offensive glass: the SAME team lever as the box-out, on the other side (`requestedBoard`, kind "crash": his side's
  *                                                         offensive-rebound chance goes up, and he is likelier to be the one who gets it). Measured 22.2% -> 28.4% at +0.05.
- *   organize   - no skill version yet (measured: dime_dropper / pnr_master change nothing the points can see) - he has the ball and the kick-out happens: the engine's own pass-first path
+ *   organize   - dime_dropper (pnr_master is the pick and roll's handler, not this) - he has the ball and the kick-out happens: the engine's own pass-first path
  *                (`requestedOrganize`, the one small seam). A style choice: the team scores the same, he gives up his shot.
  *   cut        - no skill yet - he runs to the rim off the ball while a teammate runs a pick and roll: the plan's own `offBall: cut`, plus (only when HE asks) a likelier kick-out to him
  *                (`cutKick`, the one small seam in engine/pnrPlan.js). Measured: his shots +0.017 over the same pick and roll, the team level with the flow: a role, not a lever.
@@ -42,6 +42,7 @@ export const OFFENSE_MOVES = Object.freeze({
 export const OFFENSE_ORDER = Object.freeze(["setscreen", "organize", "crash", "cut", "space"]);
 /** The offence's own skill versions (the glass skills the engine already reads on a rebound): bigger than the basic 0.03, the same order of size as the proven +0.05. */
 export const ACTIVE_OFFENSE = Object.freeze({
+  dime_dropper: Object.freeze({ move: "organize", boost: 0.4 }), // not a make-probability boost: where his setup starts on the quality scale (organizePlan.dimeShift)
   screen_master: Object.freeze({ move: "setscreen", boost: 0.5 }), // not a make-probability boost: how far up the screen-quality scale he starts (pnrPlan.screenMasterShift)
   rebound_maniac: Object.freeze({ move: "crash", boost: 0.08 }),
   crash_board: Object.freeze({ move: "crash", boost: 0.06 }),

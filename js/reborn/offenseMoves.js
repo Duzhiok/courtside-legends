@@ -13,12 +13,14 @@
  *  - organize  (run the offence): asked of a real passer (or the best passer on the floor: a rookie point guard of 40 among bad passers IS the organizer); the ball is his and the kick-out happens
  *              (`sim.requestedOrganize`, the engine's own pass-first path). Measured (scripts/measure/organize.mjs, same game, alternating possessions, both groups with the ball in his hands, two
  *              independent samples of ~11000 possessions): the kick-out reaches a teammate 85% of the time; the team's points are the same (+0.011 / +0.006, +/-0.016), he takes no shot (0.23 -> 0)
- *              and his assists rise (+0.025). With dime_dropper or pnr_master it is still the same (-0.013 / -0.001, +0.006 / 0.000): the +0.05 open look the engine gives is real but too small for
- *              the points to show. So it is a STYLE choice, priced at nothing, and it says so: it lets a man with no scoring game help the team without a shot of his own.
+ *              and his assists rise (+0.025): organizing with nothing counted is a STYLE choice. Since AS5d the setup is COUNTED (engine/organizePlan.js: his passing, IQ and handle, what the receiver can do
+ *              with it, the man closing out; dime_dropper starts him higher): the man who shoots off it gets up to +0.05 on his make probability, or LESS than the engine's average when the passer is poor.
+ *              Counted against not counted +0.039 +/-0.014 (poor passers +0.001, average +0.028, good +0.085 +/-0.024): a good passer's organizing pays, a poor one's costs, and the price follows (organizeValue).
  *              Judged on whether the pass went out clean (no turnover), not on whether the teammate made it: a good look that is missed is still a good decision.
  * Neither is offered while the coach is calling a play, a teammate is asking for the ball or he has his own play to call: the question must not become a wall of buttons.
  */
 import { fatigueAfter, requestFor } from "./activeSkills.js";
+import { organizeQuality } from "../engine/organizePlan.js";
 import { offBallQuality, recommendedOffBall, screenQuality } from "../engine/pnrPlan.js";
 import { MIN_CLOCK_FOR_SCREEN, playScreenPossession, settleScreen } from "./teamplay.js";
 
@@ -42,8 +44,11 @@ const handleOf = (p) => Number(p?.handle) || 0;
 /** The words for how good his screen is, from engine/pnrPlan.js screenQuality: solid from here up, weak from here down. */
 export const SOLID_SCREEN = 0.3;
 export const WEAK_SCREEN = -0.15;
-/** What organizing is worth against the possession as the engine plays it: nothing the points can see (see above), so it is priced at the flow itself. */
-export const ORGANIZE_DELTA = 0;
+/**
+ * What organizing is worth against the possession as the engine plays it, from the quality of HIS setup (engine/organizePlan.js; scripts/measure/organize-quality.mjs, 14,600 possessions a group, every man
+ * of six real teams in turn): a poor passer loses -0.036, an average one -0.009, a good one gains +0.048 (counted against not counted: +0.001 / +0.028 / +0.085 +/-0.024). A line through them.
+ */
+export const organizeValue = (quality) => -0.015 + 0.12 * (Number(quality) || 0);
 /** A man is a passer (so running the offence is a real question for him) from here on - or when he is one of the two best passers on the floor, whatever his number. */
 export const ORGANIZE_MIN_PASS = 60;
 const PASSER_RANK = 2;
@@ -235,25 +240,27 @@ export function organizeOffer(sim, playerId) {
   const me = you.onCourt?.find((p) => p.id === playerId);
   if (!me || you.onCourt.length < 2) return null;
   const better = you.onCourt.filter((p) => p.id !== me.id && passOf(p) > passOf(me)).length;
-  return passOf(me) >= ORGANIZE_MIN_PASS || better < PASSER_RANK ? { kind: "organize", rating: passOf(me) } : null;
+  return passOf(me) >= ORGANIZE_MIN_PASS || better < PASSER_RANK ? { kind: "organize", rating: passOf(me), quality: organizeQuality(me, null, null) } : null;
 }
 
 /**
  * Play ONE of his possessions with HIM running it: he has the ball and the engine's kick-out happens (`sim.requestedOrganize`, consumed by the possession; `organizeUsed` says it reached him -
  * not when he used his own signature move instead). Only a used request is charged (stamina, cooldown). The evidence is the possession itself.
  */
-export function playOrganizePossession(sim, { playerId, cooldowns }) {
+export function playOrganizePossession(sim, { playerId, cooldowns, quality = true }) {
   const { you } = sideOf(sim);
   const me = you.roster.find((p) => p.id === playerId);
   const turnovers = () => you.roster.reduce((t, p) => t + (p.stats?.tov || 0), 0);
   const before = { pts: sim.score[sim.youSide], tov: turnovers(), ast: me?.stats?.ast || 0 };
   sim.requestedBallHandlerId = playerId;
   sim.requestedOrganize = playerId;
+  sim.organizeCounted = quality; // the setup counts for how good it is (engine/organizePlan.js)
   sim.organizeUsed = null;
   sim.step();
   const used = !!sim.organizeUsed;
   sim.requestedBallHandlerId = null;
   sim.requestedOrganize = null;
+  sim.organizeCounted = false;
   sim.organizeUsed = null;
   if (used && me) {
     me.fatigue = fatigueAfter(me.fatigue, "organize");

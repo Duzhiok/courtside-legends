@@ -43,7 +43,9 @@ export function offenseOptionLabel(id, context, lang) {
     return [T("拉开接应", "Space the floor", lang), T(`${tag}。你不持球，拉到外线找位置等接球（${how}）：越擅长，球越容易找到你、你接球时越空；不保证传给你，也不保证进球。${priceOf(id, lang)}`, `${tag}. You stay off the ball and relocate for the catch (${how}): the better you are at it, the likelier the ball finds you and the more open you are when it does; no promise of a pass or a make. ${priceOf(id, lang)}`, lang)];
   }
   if (id === "organize") {
-    return [T("组织进攻", "Run the offence", lang), T(`${tag}。这回合球在你手上，先把球分给队友，自己不出手。球队得分基本不变，你的助攻会多一些。${priceOf(id, lang)}`, `${tag}. The ball is yours and it goes to a teammate; you take no shot. The team scores about the same and you add assists. ${priceOf(id, lang)}`, lang)];
+    const q = Number(context.organizeOffer?.quality) || 0; // the passer's own part of the setup (engine/organizePlan.js); same words as the screen's
+    const how = q >= SOLID_SCREEN ? T("出色", "sharp", lang) : q <= WEAK_SCREEN ? T("偏弱", "weak", lang) : T("一般", "ordinary", lang);
+    return [T("组织进攻", "Run the offence", lang), T(`${tag}。这回合球在你手上，先把球分给队友，自己不出手。你的传球视野${how}：越好，接球队友的出手越好；视野偏弱时，球队反而不如自然打。不保证进球，助攻也不保证。${priceOf(id, lang)}`, `${tag}. The ball is yours and it goes to a teammate; you take no shot. Your passing eye is ${how}: the better it is, the better the shot the man you find gets; with a weak one the team does worse than playing it naturally. No guarantee of a basket or an assist. ${priceOf(id, lang)}`, lang)];
   }
   const o = context.screenSetOffer;
   const who = nameOf(o, lang);
@@ -88,7 +90,7 @@ function organizeFeedback(offense, lang) {
     if (d.turnover) return T("你组织进攻，这个传球出现了失误（体力 −5，冷却中）。", "You ran the offence and the pass was turned over (stamina −5, cooling down).", lang);
     if (d.assisted) return T("你组织进攻，传出了一次助攻（体力 −5，冷却中）。", "You ran the offence and set up a basket (stamina −5, cooling down).", lang);
     if (d.points > 0) return T(`你组织进攻，球分了出去，球队拿到 ${d.points} 分（体力 −5，冷却中）。`, `You ran the offence and the team got ${d.points} (stamina −5, cooling down).`, lang);
-    return T("你组织进攻，球传了出去，这个回合没有得分（体力 −5，冷却中）。", "You ran the offence and moved the ball; it did not fall (stamina −5, cooling down).", lang);
+    return T("你组织进攻，球传了出去，这个回合没有得分——传球本身没有问题（体力 −5，冷却中）。", "You ran the offence and moved the ball; it did not fall - the pass was fine (stamina −5, cooling down).", lang);
   });
 }
 

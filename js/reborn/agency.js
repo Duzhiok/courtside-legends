@@ -15,7 +15,7 @@
 import { COACHES } from "../data/coaches.js";
 import { clamp, hashSeed, seededStream } from "../core/seededRandom.js";
 import { APPLIES, moveValue } from "./activeSkills.js";
-import { CUT_DELTA, MAX_OPTIONS, ORGANIZE_DELTA, SET_SCREEN_DELTA, SPACE_DELTA, crashOffer, cutOffer, offenseFacts, organizeOffer, setScreenOffer, spaceOffer } from "./offenseMoves.js";
+import { CUT_DELTA, MAX_OPTIONS, SET_SCREEN_DELTA, organizeValue, SPACE_DELTA, crashOffer, cutOffer, offenseFacts, organizeOffer, setScreenOffer, spaceOffer } from "./offenseMoves.js";
 import { screenOffer, spotOffer, withoutTeamOptions } from "./teamplay.js";
 import { SKILL_PACKS } from "../data/skills.js";
 
@@ -234,8 +234,8 @@ export function optionValues(sim, playerId, instruction, offer = null, spot = nu
   if (feed) values.feed = feed.value;
   // AS5: he sets the screen. Measured, not modelled: the ball goes to the best scorer, worth about +0.06 a possession (offenseMoves.js), so it is the normal flow plus that.
   if (extra?.setscreen) values.setscreen = values.pass + SET_SCREEN_DELTA;
-  // AS5: he runs the offence. Measured: the team scores the same, he gives up his shot (offenseMoves.js), so it is the normal flow and says so.
-  if (extra?.organize) values.organize = values.pass + ORGANIZE_DELTA;
+  // AS5d: he runs the offence. Measured, and it follows HIS passing: a poor passer costs the team, a good one pays (offenseMoves.js organizeValue).
+  if (extra?.organize) values.organize = values.pass + organizeValue(extra.organize.quality);
   // AS5: he cuts to the rim. Measured: the team scores the same, the ball goes to him more often than the same pick and roll without him (offenseMoves.js): the normal flow, and says so.
   if (extra?.cut) values.cut = values.pass + CUT_DELTA;
   // AS5e: a good spacer is measured +0.07 a possession for the team; a poor one loses nothing but the stamina (offenseMoves.js).
