@@ -32,6 +32,7 @@ import {
   starUpWithSouls,
 } from "./data/accountGacha.js";
 import { bannerStats, currentBanners, daysUntilRotation } from "./data/gacha.js";
+import { applyRatingChanges } from "./data/prospectCard.js";
 import { readIdentity } from "./data/profile.js";
 import { searchPeople } from "./data/cardSearch.js";
 import { playerLegacyBadge } from "./data/playerLegacy.js";
@@ -10501,7 +10502,7 @@ function awardGameGrowth(report, xpBoost = 1) {
     xpMultiplier: developmentXpMultiplier(state.longCareerRoot?.coach) * xpBoost,
   });
   for (const [id, attributes] of Object.entries(result.changes)) {
-    Object.assign(players.find((player) => player.id === id), attributes);
+    applyRatingChanges(players.find((player) => player.id === id), attributes);   // ratings AND the percentages / sub-attributes the engine reads
   }
   state.leagueCareer = { ...career, management: { ...career.management, growth: result.growth } };
   report.rewards.playerXp = result.entries;

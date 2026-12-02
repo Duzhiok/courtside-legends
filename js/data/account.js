@@ -10,6 +10,7 @@ import { applyHiddenRoll, legacyRollSeed } from "./cardRoll.js";
 import { MAX_STARS } from "./gacha.js";
 import { applyGrowth } from "./growthPaths.js";
 import { applyTrainingBonus } from "./trainingRules.js";
+import { followRatings } from "./prospectCard.js";
 import { ACCOUNTS_KEY, ACTIVE_ACCOUNT_KEY as ACTIVE_KEY, CORRUPT_ACCOUNTS_KEY } from "./accountKeys.js";
 import { rand } from "../core/rng.js";
 
@@ -255,6 +256,7 @@ export function deleteAccount(id) {
 export function applyCardMods(player, mod, fallbackSeed = null) {
   if (!player) return null;
   const p = clonePlayer(player);
+  const asDrawn = { ...p };   // the card as its derived fields were made: stars, growth and camps move ratings, followRatings moves what the engine reads
   const merges = Math.min(MAX_STARS, Math.max(0, mod?.merges || 0));
   p.mergeLevel = merges;
   if (merges > 0) {
@@ -265,6 +267,7 @@ export function applyCardMods(player, mod, fallbackSeed = null) {
   }
   applyGrowth(p, mod?.growth);
   applyTrainingBonus(p, mod?.training);
+  followRatings(p, asDrawn);
   const extra = (mod?.skills || []).filter((id) => SKILL_PACKS[id]);
   if (extra.length) {
     const have = new Set(p.skills || []);

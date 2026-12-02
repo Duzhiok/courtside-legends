@@ -6,6 +6,7 @@ import { careerPhase, estimateAge, PHASE_LABEL } from "../data/careerArc.js";
 import { clonePlayer, overall, PLAYERS } from "../data/players.js";
 import { playerPrice } from "../data/intangibles.js";
 import { MAX_SKILL_SLOTS, pruneAgedSkills } from "../data/skills.js";
+import { followRatings } from "../data/prospectCard.js";
 import { carriedDeltas, developmentModifier } from "./developmentRules.js";
 
 const ATTR_KEYS = [
@@ -222,6 +223,7 @@ function preserveSeasonFlags(target, source) {
 
 function declineWithoutHistory(player, rng) {
   const p = clonePlayer(player);
+  const asDrawn = { ...p };
   const age0 = Number(p.age) || estimateAge(p) || 28;
   const age = age0 + 1;
   p.age = age;
@@ -246,6 +248,7 @@ function declineWithoutHistory(player, rng) {
     }
     p[k] = Math.max(10, Math.min(99, Math.round(Number(p[k]) + d)));
   }
+  followRatings(p, asDrawn);   // the engine reads the percentages and sub-attributes: they age with the ratings
   p._developedFrom = player.season;
   p._developNote = "无后续史实赛季 · 按年龄曲线调整";
   preserveSeasonFlags(p, player);
@@ -377,6 +380,7 @@ export function developLeagueRosters(
       delete evolved._developmentEffects;
       // C2: part of this season's in-game growth survives into the new year's real card. Applies to
       // any team's player (a traded-away player keeps what he earned), only for this season's entries.
+      const realCard = { ...evolved };   // as drawn: the carried growth and the plan below move ratings, followRatings moves what the engine reads
       for (const [attribute, amount] of Object.entries(carriedDeltas(growth[p.bref], st.year))) {
         evolved[attribute] = Math.min(99, Number(evolved[attribute] ?? 10) + amount);
       }
@@ -440,6 +444,7 @@ export function developLeagueRosters(
         );
         evolved._developNote = `${evolved._developNote || ""} · 训练 +${developmentEffects.totalPoints}`;
       }
+      followRatings(evolved, realCard);
       const after = overall(evolved);
       if (evolved._developAfterOvr !== undefined) {
         evolved._developAfterOvr = after;

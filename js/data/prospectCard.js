@@ -70,3 +70,10 @@ export function followRatings(card, before) {
   }
   return card;
 }
+
+/** Set ratings on a live card (a growth level, a training bonus) and make the engine's fields follow. `changes` is { attribute: newValue }. Returns the card. */
+export function applyRatingChanges(card, changes) {
+  const before = { ...card };
+  Object.assign(card, changes);
+  return followRatings(card, before);
+}

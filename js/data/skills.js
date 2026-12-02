@@ -9,6 +9,7 @@ import { shuffle } from "../core/seededRandom.js";
 import { rand } from "../core/rng.js";
 import { memoize } from "../core/memo.js";
 import { skillNameL } from "../i18n.js";
+import { followRatings } from "./prospectCard.js";
 
 export const SKILL_PACKS = {
   clutch_killer: {
@@ -3229,6 +3230,7 @@ export function skillKickOpenBonus(organizer, { doubled = false } = {}) {
  */
 export function applySkillAttributeBoosts(player) {
   if (!player || player._attrBoosted) return player;
+  const asDrawn = { ...player };
   for (const id of player.skills || []) {
     const boost = SKILL_PACKS[id]?.attributeBoost;
     if (!boost) continue;
@@ -3236,6 +3238,7 @@ export function applySkillAttributeBoosts(player) {
       if (typeof player[key] === "number") player[key] = Math.min(99, Math.round(player[key] * boost.mult));
     }
   }
+  followRatings(player, asDrawn);   // a +10% rebound that never reached offReb/defReb did nothing (measured: stale-derived.mjs)
   player._attrBoosted = true;
   return player;
 }
