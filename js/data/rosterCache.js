@@ -35,20 +35,62 @@ const META_URL = "./js/data/roster.meta.json";
 const LS_KEY = "courtside-roster-cache-key";
 const CHUNK = 1500;
 
-function openDb() {
-  return new Promise((resolve, reject) => {
-    if (typeof indexedDB === "undefined") {
-      reject(new Error("no indexedDB"));
-      return;
-    }
-    const req = indexedDB.open(DB_NAME, DB_VERSION);
-    req.onupgradeneeded = () => {
-      const db = req.result;
-      if (!db.objectStoreNames.contains(STORE)) db.createObjectStore(STORE);
-    };
-    req.onsuccess = () => resolve(req.result);
-    req.onerror = () => reject(req.error || new Error("idb open failed"));
+/**
+ * Fail-fast timeouts for the roster load chain (B77 follow-up, 2026-12-02).
+ * A hung IndexedDB open (e.g. a versionchange blocked by another tab) or a
+ * stalled fetch used to stall boot forever: nothing in the chain had a
+ * timeout, so the 15 s watchdog was the only thing that noticed — and its
+ * remedy (location.reload(true)) re-downloaded everything. Every step below
+ * now fails into the next fallback instead of hanging. The values are
+ * generous on purpose: a healthy load legitimately takes 9–28 s on a slow
+ * link (B77 measurements), so these only fire when a step is genuinely
+ * wedged, never on a healthy slow load.
+ */
+export const ROSTER_CACHE_TIMEOUTS = {
+  openDbMs: 5000,
+  metaMs: 5000,
+  cacheMatchMs: 5000,
+  rosterFetchMs: 60000,
+  loadChunksMs: 10000,
+};
+
+// Test hook (cf. firstRunTip.resetTipSession): tests shrink the timeouts so a
+// hung fake fails fast. Production never calls this.
+export function setRosterCacheTimeouts(partial) {
+  Object.assign(ROSTER_CACHE_TIMEOUTS, partial || {});
+}
+
+/** Race a promise against a timer; a late rejection is swallowed so it never surfaces as unhandled. */
+export function withTimeout(promise, ms, label) {
+  let timer = null;
+  const timeout = new Promise((_, reject) => {
+    timer = setTimeout(() => reject(new Error(`${label || "operation"} timed out after ${ms}ms`)), ms);
   });
+  promise.then(undefined, () => {});
+  return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
+}
+
+function openDb() {
+  return withTimeout(
+    new Promise((resolve, reject) => {
+      if (typeof indexedDB === "undefined") {
+        reject(new Error("no indexedDB"));
+        return;
+      }
+      const req = indexedDB.open(DB_NAME, DB_VERSION);
+      req.onupgradeneeded = () => {
+        const db = req.result;
+        if (!db.objectStoreNames.contains(STORE)) db.createObjectStore(STORE);
+      };
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => reject(req.error || new Error("idb open failed"));
+      // A versionchange blocked by another tab never settles onsuccess —
+      // fail into the next fallback instead of hanging boot forever.
+      req.onblocked = () => reject(new Error("idb open blocked by another tab"));
+    }),
+    ROSTER_CACHE_TIMEOUTS.openDbMs,
+    "indexedDB open",
+  );
 }
 
 function idbGet(key) {
@@ -167,7 +209,7 @@ async function rawCopyIsCurrent(data) {
 
 /** Tiny metadata fetch (~100 bytes). */
 async function fetchRosterMeta() {
-  const res = await fetch(META_URL, { cache: "no-cache" });
+  const res = await withTimeout(fetch(META_URL, { cache: "no-cache" }), ROSTER_CACHE_TIMEOUTS.metaMs, "roster.meta.json fetch");
   if (!res.ok) throw new Error(`roster.meta.json HTTP ${res.status}`);
   return res.json();
 }
@@ -207,7 +249,7 @@ export async function loadCachedPlayersFast(onProgress) {
       if (!key) return null;
       onProgress?.(0.08, "cache");
       await yieldPaint();
-      return loadChunks(key, onProgress);
+      return withTimeout(loadChunks(key, onProgress), ROSTER_CACHE_TIMEOUTS.loadChunksMs, "IndexedDB chunk read");
     };
 
     const remembered = rememberedKey();
@@ -253,7 +295,7 @@ function revalidateMetaInBackground(cachedKey) {
 export async function loadCachedPlayers(meta) {
   try {
     const key = rosterCacheKey(meta);
-    const players = await loadChunks(key, null);
+    const players = await withTimeout(loadChunks(key, null), ROSTER_CACHE_TIMEOUTS.loadChunksMs, "IndexedDB chunk read");
     if (players?.length && players.length === (meta.count || players.length)) {
       rememberKey(meta, key);
       return players;
@@ -313,7 +355,7 @@ export async function fetchRosterJson(url = "./js/data/roster.json", onProgress)
   if (typeof caches !== "undefined") {
     try {
       const cache = await caches.open(CACHE_NAME);
-      const hit = await cache.match(url);
+      const hit = await withTimeout(cache.match(url), ROSTER_CACHE_TIMEOUTS.cacheMatchMs, "Cache Storage match");
       if (hit) {
         onProgress?.(0.1, "cache");
         await yieldPaint();
@@ -332,12 +374,16 @@ export async function fetchRosterJson(url = "./js/data/roster.json", onProgress)
   }
 
   onProgress?.(0.08, "download");
-  const res = await fetch(url);
+  const res = await withTimeout(fetch(url), ROSTER_CACHE_TIMEOUTS.rosterFetchMs, "roster.json fetch");
   if (!res.ok) throw new Error(`roster.json HTTP ${res.status}`);
   if (typeof caches !== "undefined") {
+    // Fire-and-forget: the data is parsed from `res` below, so a hung put
+    // must not stall the load. A put that never lands just means the next
+    // load downloads again (Cache Storage puts are atomic, so no partial
+    // entry is ever served).
     try {
       const cache = await caches.open(CACHE_NAME);
-      await cache.put(url, res.clone());
+      cache.put(url, res.clone()).catch(() => {});
     } catch (e) {
       console.warn("[rosterCache] cache write", e);
     }

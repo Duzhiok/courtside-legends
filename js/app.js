@@ -12294,7 +12294,17 @@ async function boot() {
           location.reload();
         });
       } else {
-        tip.textContent = L("可尝试强制刷新（Cmd+Shift+R），或点主页「清除名册本地缓存」后再开。", "Try a hard refresh (Cmd+Shift+R), or use Clear local roster cache on the home screen and open the game again.");
+        // B77 follow-up (2026-12-02): the player is stranded on the loading
+        // screen here, so "use the home clear-cache button" is unactionable
+        // and a hard refresh re-downloads everything. Offer the same
+        // clear-and-restart button as the quota branch (clearRosterCache +
+        // a normal reload, so the JS/CSS stay in the HTTP cache).
+        tip.innerHTML = `${L("名册加载失败，可清理缓存后重启：", "The roster failed to load. Clear the cache and restart: ")}<button type="button" class="btn small" id="btn-recover-storage">${L("清理缓存并重启", "Clear cache and restart")}</button>`;
+        $("#btn-recover-storage")?.addEventListener("click", async () => {
+          await clearRosterCache();
+          try { localStorage.removeItem("cls_root_v3_tmp"); } catch (_) { /* best effort */ }
+          location.reload();
+        });
       }
     }
   }
