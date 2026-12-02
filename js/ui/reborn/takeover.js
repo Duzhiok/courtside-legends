@@ -103,6 +103,27 @@ export function createTakeoverHook({ onAsk, root, getLang = () => "zh", getMode 
 }
 
 /** The Star Surge question (experimental): the meter is full. Two choices, in the dialog's own markup so the 1 / 2 keys and the click handling are shared. */
+/** AS7: what a hot stretch of a non-scoring kind is for, in the dialog (a scorer's is the Star Surge text below, as it always was). null for a scorer. */
+function kindDialog(context, zh) {
+  const f = context.fatigueCost;
+  const n = context.possessions;
+  if (context.takeover === "perimeter") {
+    return {
+      title: zh ? "外线防守爆发已就绪" : "Perimeter Defense Surge is ready",
+      label: zh ? "全力扑防" : "Lock down the ball",
+      desc: zh ? `接下来 ${n} 个对手回合，你都顶住持球人，抢断明显更容易；代价：每回合 +${f} 疲劳` : `For the next ${n} opposing possessions you pick up the ball handler and steals come far easier; the price: +${f} fatigue a possession`,
+    };
+  }
+  if (context.takeover === "glass") {
+    return {
+      title: zh ? "篮板爆发已就绪" : "Glass Surge is ready",
+      label: zh ? "统治篮板" : "Own the glass",
+      desc: zh ? `接下来 ${n} 个回合，进攻端拼抢二次机会、防守端卡位挡人，球队更容易拿下篮板；代价：每回合 +${f} 疲劳` : `For the next ${n} possessions you crash on offence and box out on defence, so your team wins more of the boards; the price: +${f} fatigue a possession`,
+    };
+  }
+  return null;
+}
+
 export function surgeDialogHtml({ context, lang = "zh" }) {
   const zh = lang !== "en";
   const q = context.quarter <= 4 ? `Q${context.quarter}` : `OT${context.quarter - 4}`;
@@ -112,9 +133,11 @@ export function surgeDialogHtml({ context, lang = "zh" }) {
     { id: "surge", label: zh ? "接管比赛" : "Take over", desc: zh ? `接下来 ${context.possessions} 个回合球都在你手里，你的出手稍微更容易进；代价：每回合 +${context.fatigueCost} 疲劳，队友会少碰球` : `For the next ${context.possessions} possessions the ball is yours and your shots get a little easier. The price: +${context.fatigueCost} fatigue each, and your teammates touch it less` },
     { id: "hold", label: zh ? "再等等" : "Not yet", desc: zh ? "能量槽保持充满，几个回合后再问你" : "The meter stays full; you are asked again in a few possessions" },
   ];
+  const kd = kindDialog(context, zh);
+  if (kd) rows[0] = { ...rows[0], label: kd.label, desc: kd.desc };
   const buttons = rows.map((o, i) => `<button type="button" class="reborn-takeover-option" data-option="${o.id}" data-key="${i + 1}"><span class="reborn-takeover-key">${i + 1}</span> <span class="reborn-takeover-label">${o.label}</span> <span class="reborn-takeover-desc">${o.desc}</span></button>`).join("");
-  return `<div class="reborn-takeover-dialog reborn-surge" role="dialog" aria-modal="true" aria-label="${zh ? "球星爆发" : "Star Surge"}">`
-    + `<h2>${zh ? "球星爆发已就绪" : "Star Surge is ready"}</h2>`
+  return `<div class="reborn-takeover-dialog reborn-surge" role="dialog" aria-modal="true" aria-label="${kd ? kd.title : zh ? "球星爆发" : "Star Surge"}">`
+    + `<h2>${kd ? kd.title : zh ? "球星爆发已就绪" : "Star Surge is ready"}</h2>`
     + `<p class="reborn-takeover-situation">${q} ${mmss} · ${lead} · ${zh ? "体能消耗" : "fatigue"} ${context.fatigue}</p>`
     + `<div class="reborn-takeover-options">${buttons}</div>`
     + `<p class="reborn-takeover-hint">${zh ? "按 1 / 2 选择" : "Press 1 / 2 to choose"}</p></div>`;

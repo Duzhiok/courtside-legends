@@ -11,6 +11,8 @@ const OUT = process.argv[2] || "/tmp/cls-qa/reborn-surge";
 const BASE = process.argv[3] || "http://127.0.0.1:5191/";
 const LANG = process.argv[4] === "en" ? "en" : "zh";
 const MAX_GAMES = 14;
+const KIND = process.env.QA_KIND || ""; // glass / perimeter: force the kind of the takeover (?surge-kind=) and expect ITS words
+const KIND_RE = { glass: [/Glass Surge is ready.*Own the glass.*\+4 fatigue/, /篮板爆发已就绪.*统治篮板.*\+4 疲劳/, /^Glass Surge: (Q\d|OT\d), \d+ possessions of it — \d+ rebounds/, /^篮板爆发：(Q\d|OT\d)，持续 \d+ 个回合——\d+ 个篮板/], perimeter: [/Perimeter Defense Surge is ready.*Lock down the ball.*\+4 fatigue/, /外线防守爆发已就绪.*全力扑防.*\+4 疲劳/, /^Perimeter Defense Surge: (Q\d|OT\d), \d+ possessions of it — \d+ steals/, /^外线防守爆发：(Q\d|OT\d)，持续 \d+ 个回合——\d+ 次抢断/] }[KIND];
 mkdirSync(OUT, { recursive: true });
 let failed = 0;
 const check = (label, ok, detail = "") => {
@@ -77,7 +79,7 @@ async function game(page, { answer, tag, shot }) {
 }
 
 async function on(tag, width, height) {
-  const { page, errors } = await startReborn(browser, { base: `${BASE}?exp=surge&surge-start=12`, lang: LANG, width, height, seedName: "surge-qa", accountId: `qa-surge-${tag}` });
+  const { page, errors } = await startReborn(browser, { base: `${BASE}?exp=surge&surge-start=12${KIND ? `&surge-kind=${KIND}` : ""}`, lang: LANG, width, height, seedName: "surge-qa", accountId: `qa-surge-${tag}` });
   await makeStarter(page);
   check(`[${tag}] the home says the experiment is on`, await visible(page, '[data-testid="exp-surge"]'), (await page.$eval('[data-testid="exp-surge"]', (e) => e.textContent).catch(() => "")).slice(0, 80));
   let got = null;
@@ -91,14 +93,14 @@ async function on(tag, width, height) {
   const q = got.surge;
   console.log(`   [${tag}] the question came in game ${n}`);
   check(`[${tag}] two choices, "take over" first`, q.ids.join() === "surge,hold", q.ids.join());
-  check(`[${tag}] it says what the surge is and what it costs`, LANG === "en" ? /Star Surge is ready.*the ball is yours.*\+4 fatigue each.*teammates touch it less/.test(q.text) : /球星爆发已就绪.*球都在你手里.*\+4 疲劳.*队友会少碰球/.test(q.text), q.text.slice(0, 200));
+  check(`[${tag}] it says what the surge is and what it costs`, KIND_RE ? KIND_RE[LANG === "en" ? 0 : 1].test(q.text) : LANG === "en" ? /Star Surge is ready.*the ball is yours.*\+4 fatigue each.*teammates touch it less/.test(q.text) : /球星爆发已就绪.*球都在你手里.*\+4 疲劳.*队友会少碰球/.test(q.text), q.text.slice(0, 200));
   check(`[${tag}] it is a docked L2 panel and fits the screen`, q.tier === "L2" && q.fits, `tier ${q.tier} fits ${q.fits}`);
   check(`[${tag}] every option is at least 44px tall`, q.heights.every((h) => h >= 44), q.heights.join());
   check(`[${tag}] nothing overflows sideways with it open`, got.noOverflow === true);
   check(`[${tag}] each option's label stays on ONE line ("Take over" / "Not yet" are not broken in two)`, q.lines.every((n) => n === 1), q.lines.join());
   check(`[${tag}] every line of text in the question reads (4.5:1)`, (got.low || []).length === 0, (got.low || []).join(" | "));
   if (LANG === "en") check(`[${tag}] no Chinese in the English question`, !CJK.test(q.text), q.text.slice(0, 80));
-  check(`[${tag}] after taking it over the report says what he did with it`, LANG === "en" ? /^Star Surge: you took the game over in (Q\d|OT\d) — \d possessions?, \d+ points on \d+\/\d+ shooting/.test(got.line || "") : /^球星爆发：(Q\d|OT\d)你接管了比赛——\d 个回合，\d+\/\d+ 命中拿下 \d+ 分/.test(got.line || ""), got.line || "(no line)");
+  check(`[${tag}] after taking it over the report says what he did with it`, KIND_RE ? KIND_RE[LANG === "en" ? 2 : 3].test(got.line || "") : LANG === "en" ? /^Star Surge: you took the game over in (Q\d|OT\d) — \d possessions?, \d+ points on \d+\/\d+ shooting/.test(got.line || "") : /^球星爆发：(Q\d|OT\d)你接管了比赛——\d 个回合，\d+\/\d+ 命中拿下 \d+ 分/.test(got.line || ""), got.line || "(no line)");
   if (LANG === "en") check(`[${tag}] and the line has no Chinese`, !CJK.test(got.line || ""));
   await shoot(page, `${OUT}/${tag}-after.png`);
   // "Not yet": Esc is a plain no. The game still finishes, and the meter stays usable (it may be asked again).

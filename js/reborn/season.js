@@ -29,6 +29,7 @@ import { roleForTrust, updateTrust, ROLE_MINUTES, TRUST_START } from "./trust.js
 import { absentTonight, openingEnded, vacancyFor } from "./availability.js";
 import { createDecidedTracker, isDecided, weighDecided } from "./decided.js";
 import { createSurgeMeter, wantsSurge } from "./surge.js";
+import { armStretch, settleStretch, takeoverKindOf } from "./takeoverKind.js";
 import { defaultTargetOf, reallocateMinutes, seatStarter } from "./minutes.js";
 import { tryoutBoostLeft } from "./tryoutRules.js";
 import { askBoostLeft } from "./ask.js";
@@ -366,7 +367,7 @@ export async function driveGame(sim, playerId, { onTakeover = null, window = DEF
   const autoSignatures = []; // moves the autopilot fired when he was not asked
   const decided = createDecidedTracker(sim, playerId); // the part of his line that came once the game was decided
   // Star Surge (experimental): `surge` = { onSurge, startLevel } switches the meter on; null (the default) means none of it exists in this game.
-  const meter = surge ? createSurgeMeter(sim, playerId, { startLevel: surge.startLevel, tuning: surge.tuning }) : null;
+  const meter = surge ? createSurgeMeter(sim, playerId, { startLevel: surge.startLevel, tuning: surge.tuning, kind: surge.kind }) : null;
   let guard = 0;
   while (sim.running && guard++ < 8000) {
     // Skills M1b: a possession nobody asked him about (Auto mode, a skipped question, an unanswered bubble): his move still gets
@@ -379,7 +380,9 @@ export async function driveGame(sim, playerId, { onTakeover = null, window = DEF
     }
     decided.before();
     meter?.before();
+    if (meter && meter.kind !== "scoring") armStretch(sim, playerId); // AS7: a hot stretch that is not a scorer's is driven from here, with the moves' own levers
     sim.step();
+    if (meter && meter.kind !== "scoring") settleStretch(sim);
     meter?.after();
     decided.after();
     const auto = !!autoGate && gate.mode() === "auto";
@@ -441,7 +444,7 @@ export async function driveGame(sim, playerId, { onTakeover = null, window = DEF
     // decides by the same rule every time; otherwise the player is asked. "Not yet" keeps the meter full and asks again a few possessions later.
     if (meter && sim.running && !sim.clutchDecision && sim.possession === sim.youSide && meter.ready()) {
       const byRule = auto || !surge.onSurge;
-      const context = { kind: "surge", options: ["surge", "hold"], tier: "L2", level: meter.level(), possessions: meter.tuning.possessions, fatigueCost: meter.tuning.fatigue, quarter: sim.quarter, clock: Math.round(Number(sim.clock) || 0), fatigue: Math.round(Number(youSide().onCourt.find((p) => p.id === playerId)?.fatigue) || 0), margin: (sim.score?.[sim.youSide] || 0) - (sim.score?.[sim.youSide === "home" ? "away" : "home"] || 0) };
+      const context = { kind: "surge", takeover: meter.kind, options: ["surge", "hold"], tier: "L2", level: meter.level(), possessions: meter.tuning.possessions, fatigueCost: meter.tuning.fatigue, quarter: sim.quarter, clock: Math.round(Number(sim.clock) || 0), fatigue: Math.round(Number(youSide().onCourt.find((p) => p.id === playerId)?.fatigue) || 0), margin: (sim.score?.[sim.youSide] || 0) - (sim.score?.[sim.youSide === "home" ? "away" : "home"] || 0) };
       const answer = byRule ? (wantsSurge(sim) ? "surge" : "hold") : await surge.onSurge({ sim, playerId, context });
       if (answer === "surge") meter.activate();
       else meter.declined();
@@ -584,7 +587,7 @@ export async function playGame(
     mateStrength: Object.fromEntries(Object.entries(teamplayOf(reborn).mates).map(([id, m]) => [id, m.strength])),
     signatureMoves, // Skills M1b: the offensive signature moves he owns (plain ids)
   };
-  const { takeover, extras, egg: eggIncident, autoSignatures, decided, surge: surgeResult } = await driveGame(sim, playerCard.id, { onTakeover, window: takeoverWindowFor(rivalryLedger(reborn), oppCards), egg: eggCtx, agency: agencyCtx, participation, surge, activeSkills: activeSkills ? { skills: playerCard.skills || [] } : null });
+  const { takeover, extras, egg: eggIncident, autoSignatures, decided, surge: surgeResult } = await driveGame(sim, playerCard.id, { onTakeover, window: takeoverWindowFor(rivalryLedger(reborn), oppCards), egg: eggCtx, agency: agencyCtx, participation, surge: surge ? { ...surge, kind: surge.kind || takeoverKindOf(playerCard) } : null, activeSkills: activeSkills ? { skills: playerCard.skills || [] } : null });
 
   const youSide = sim.youSide === "home" ? sim.home : sim.away;
   const stats = youSide.roster.find((p) => p.id === playerCard.id)?.stats || {};

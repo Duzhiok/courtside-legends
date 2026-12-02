@@ -8,6 +8,7 @@
 // Pure rules + a per-step tracker in the pattern of decided.js (`before()`, the step, `after()`).
 import { clamp } from "../core/seededRandom.js";
 import { isDecided } from "./decided.js";
+import { CHARGE_BY_KIND, KIND_WORDS, STRETCH } from "./takeoverKind.js";
 
 /** Full is 12 because the heroes this game makes are quiet (a starter's median night charges 11): measured, 38% / 30% (starter / rotation) of games fill it at 10, 25% / 28% at 14, 15% / 18% at 20. */
 export const SURGE_FULL = 12;
@@ -20,25 +21,31 @@ export const SURGE_FATIGUE = 4;
 /** Steps (a step is one possession of either side) after a "not yet" before he is asked again. */
 export const SURGE_REASK_STEPS = 12;
 /** What the hero's own line charges (per counting stat). Misses and turnovers drain, so chucking does not fill it. */
-export const CHARGE = Object.freeze({ pts: 1, ast: 2, stl: 3, blk: 3, tov: -3, miss: -0.5 });
+export const CHARGE = CHARGE_BY_KIND.scoring; // AS7: the other kinds charge from their own evidence (takeoverKind.js); a scorer's is this, unchanged
 
-const COUNTS = ["pts", "fgm", "fga", "ast", "stl", "blk", "tov"];
+const COUNTS = ["pts", "fgm", "fga", "ast", "stl", "blk", "tov", "reb"];
 const round1 = (n) => Math.round(n * 10) / 10;
 
 /** The charge a stretch of his line is worth (can be negative). `d` holds the counting-stat differences. */
-export const chargeOf = (d) => d.pts * CHARGE.pts + d.ast * CHARGE.ast + d.stl * CHARGE.stl + d.blk * CHARGE.blk + d.tov * CHARGE.tov + Math.max(0, d.fga - d.fgm) * CHARGE.miss;
+export function chargeOf(d, kind = "scoring") {
+  const w = CHARGE_BY_KIND[kind] || CHARGE;
+  return d.pts * w.pts + d.ast * w.ast + d.stl * w.stl + d.blk * w.blk + (d.reb || 0) * w.reb + d.tov * w.tov + Math.max(0, d.fga - d.fgm) * w.miss;
+}
 
 /** Automatic mode: he uses it once it is full, unless the game is already decided, and not before the game has had a chance to matter. */
 export const wantsSurge = (sim) => !isDecided(sim) && (sim.quarter >= 3 || Math.abs((sim.score?.home || 0) - (sim.score?.away || 0)) <= 12);
 
 /** `tuning` overrides the constants above for ONE meter: for measurement sweeps and tests, never set by the game. */
-export function createSurgeMeter(sim, playerId, { startLevel = 0, tuning = {} } = {}) {
-  const T = { full: SURGE_FULL, makeBoost: SURGE_MAKE_BOOST, fatigue: SURGE_FATIGUE, possessions: SURGE_POSSESSIONS, ...tuning };
+export function createSurgeMeter(sim, playerId, { startLevel = 0, tuning = {}, kind = "scoring" } = {}) {
+  if (!STRETCH[kind] && kind !== "scoring") kind = "scoring"; // an unknown kind is the Surge as it has always been
+  const T = { full: SURGE_FULL, makeBoost: SURGE_MAKE_BOOST, fatigue: SURGE_FATIGUE, possessions: STRETCH[kind]?.possessions ?? SURGE_POSSESSIONS, ...tuning };
+  // AS7: a scorer's stretch is `sim.surge` (the engine gives him the ball); every other kind is `sim.stretch`, driven from the outside (takeoverKind.js).
+  const live_ = () => (kind === "scoring" ? sim.surge : sim.stretch);
   const side = () => (sim.youSide === "home" ? sim.home : sim.away);
   const me = () => side().roster?.find((p) => p.id === playerId);
   const snapshot = () => Object.fromEntries(COUNTS.map((k) => [k, Number(me()?.stats?.[k]) || 0]));
   const diff = (a, b) => Object.fromEntries(COUNTS.map((k) => [k, a[k] - b[k]]));
-  const surging = () => !!sim.surge && sim.surge.left > 0;
+  const surging = () => !!live_() && live_().left > 0;
   let level = clamp(startLevel, 0, T.full);
   let charged = 0; // what the game paid in, before the cap (a measurement of the pace, not a rule)
   let before = null;
@@ -54,7 +61,7 @@ export function createSurgeMeter(sim, playerId, { startLevel = 0, tuning = {} } 
     if (played <= 0) level = T.full;
     else {
       const d = diff(snapshot(), live.start);
-      uses.push({ quarter: live.quarter, clock: live.clock, possessions: played, pts: d.pts, fgm: d.fgm, fga: d.fga, tov: d.tov });
+      uses.push({ quarter: live.quarter, clock: live.clock, possessions: played, pts: d.pts, fgm: d.fgm, fga: d.fga, tov: d.tov, ...(kind === "scoring" ? {} : { kind, ast: d.ast, stl: d.stl, blk: d.blk, reb: d.reb }) }); // a scorer's record is what it always was
     }
     live = null;
   };
@@ -66,12 +73,12 @@ export function createSurgeMeter(sim, playerId, { startLevel = 0, tuning = {} } 
     },
     after() {
       if (before && !wasSurging) {
-        const c = chargeOf(diff(snapshot(), before));
+        const c = chargeOf(diff(snapshot(), before), kind);
         if (c > 0) charged += c;
         level = clamp(level + c, 0, T.full);
       }
       if (cooldown > 0) cooldown -= 1;
-      if (live && sim.surge) lastLeft = sim.surge.left;
+      if (live && live_()) lastLeft = live_().left;
       if (live && !surging()) close();
     },
     level: () => level,
@@ -81,14 +88,16 @@ export function createSurgeMeter(sim, playerId, { startLevel = 0, tuning = {} } 
     /** "Not yet": he keeps the full meter and is asked again a few possessions later. */
     declined: () => { cooldown = SURGE_REASK_STEPS; },
     activate() {
-      sim.surge = { playerId, left: T.possessions, makeBoost: T.makeBoost, fatigue: T.fatigue };
+      if (kind === "scoring") sim.surge = { playerId, left: T.possessions, makeBoost: T.makeBoost, fatigue: T.fatigue };
+      else sim.stretch = { kind, playerId, left: T.possessions, fatigue: T.fatigue, armed: false };
       level = 0;
       lastLeft = T.possessions;
       live = { quarter: sim.quarter, clock: Math.round(Number(sim.clock) || 0), start: snapshot() };
     },
     /** What the report needs: each surge with what he did in it, where the meter ended, and what the game paid in. */
     tuning: T,
-    result: () => ({ uses: [...uses], level: Math.round(level), full: T.full, charged: round1(charged) }),
+    kind,
+    result: () => ({ ...(kind === "scoring" ? {} : { kind }), uses: [...uses], level: Math.round(level), full: T.full, charged: round1(charged) }),
   };
 }
 
@@ -98,11 +107,25 @@ export function describeSurge(surge, lang = "zh") {
   const en = lang === "en";
   const lines = surge.uses.map((u) => {
     const q = u.quarter <= 4 ? `Q${u.quarter}` : `OT${u.quarter - 4}`;
-    const shots = `${u.fgm}/${u.fga}`;
-    return en
-      ? `Star Surge: you took the game over in ${q} — ${u.possessions} possessions, ${u.pts} points on ${shots} shooting${u.tov ? `, ${u.tov} turnover${u.tov > 1 ? "s" : ""}` : ""}.`
-      : `球星爆发：${q}你接管了比赛——${u.possessions} 个回合，${shots} 命中拿下 ${u.pts} 分${u.tov ? `，${u.tov} 次失误` : ""}。`;
+    const k = u.kind || "scoring";
+    if (k === "scoring") {
+      const shots = `${u.fgm}/${u.fga}`;
+      return en
+        ? `Star Surge: you took the game over in ${q} — ${u.possessions} possessions, ${u.pts} points on ${shots} shooting${u.tov ? `, ${u.tov} turnover${u.tov > 1 ? "s" : ""}` : ""}.`
+        : `球星爆发：${q}你接管了比赛——${u.possessions} 个回合，${shots} 命中拿下 ${u.pts} 分${u.tov ? `，${u.tov} 次失误` : ""}。`;
+    }
+    const name = KIND_WORDS[k]?.[en ? "en" : "zh"] || k;
+    const got = {
+      playmaking: en ? `${u.ast || 0} assists` : `${u.ast || 0} 次助攻`,
+      perimeter: en ? `${u.stl || 0} steals` : `${u.stl || 0} 次抢断`,
+      rim: en ? `${u.blk || 0} blocks, ${u.reb || 0} rebounds` : `${u.blk || 0} 次盖帽、${u.reb || 0} 个篮板`,
+      glass: en ? `${u.reb || 0} rebounds` : `${u.reb || 0} 个篮板`,
+    }[k];
+    return en ? `${name}: ${q}, ${u.possessions} possessions of it — ${got}.` : `${name}：${q}，持续 ${u.possessions} 个回合——${got}。`;
   });
-  if (surge.level >= (surge.full ?? SURGE_FULL)) lines.push(en ? "Star Surge was full at the final buzzer: you never used it." : "终场哨响时球星爆发已经充满：你没有用它。");
+  if (surge.level >= (surge.full ?? SURGE_FULL)) {
+    const name = KIND_WORDS[surge.kind || "scoring"]?.[en ? "en" : "zh"] || "";
+    lines.push(en ? `${surge.kind && surge.kind !== "scoring" ? name : "Star Surge"} was full at the final buzzer: you never used it.` : `终场哨响时${surge.kind && surge.kind !== "scoring" ? name : "球星爆发"}已经充满：你没有用它。`);
+  }
   return lines;
 }

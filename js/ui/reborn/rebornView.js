@@ -269,7 +269,9 @@ export function createRebornView({ getLang, readRootSave, writeRootSave, show, g
   // Star Surge is an experiment (?exp=surge): off, a game has no meter at all. On, the meter fills and the player is asked when it is full.
   // `?surge-start=12` (a dev/QA entry, like ?reborn-seed=) starts every game with the meter at that level, so a smoke test does not wait for a lucky night.
   const surgeStart = () => Number(new URLSearchParams(globalThis.location?.search ?? "").get("surge-start")) || 0;
-  const surgeOption = () => (experimentOn("surge") ? { onSurge: createSurgeHook({ getLang: lang }), startLevel: surgeStart() } : null);
+  // `?surge-kind=glass` (a dev/QA entry too) forces the kind of the takeover; without it the hero's own ratings decide (reborn/takeoverKind.js).
+  const surgeKind = () => new URLSearchParams(globalThis.location?.search ?? "").get("surge-kind") || undefined;
+  const surgeOption = () => (experimentOn("surge") ? { onSurge: createSurgeHook({ getLang: lang }), startLevel: surgeStart(), kind: surgeKind() } : null);
   const tradeUi = { motive: null, pick: null }; // the offseason trade card: what he is looking at (not saved)
   const tradeCard = () => nextSeasonCard(reborn, { year: season.year + 1, players: rows }); // his card in the season he would join
   let busy = false;

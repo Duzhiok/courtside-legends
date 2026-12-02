@@ -131,7 +131,7 @@ const heroGame = (seed, opts) => {
 
 test("7. with the experiment off there is no surge in the report, and asking him is free: a game where he says 'not yet' every time is the same game", async () => {
   const off = await heroGame("surge-t1", {});
-  const asked = await heroGame("surge-t1", { surge: { onSurge: async () => "hold", startLevel: SURGE_FULL } });
+  const asked = await heroGame("surge-t1", { surge: { onSurge: async () => "hold", startLevel: SURGE_FULL, kind: "scoring" } });
   assert.equal(off.report.surge, undefined);
   assert.ok(asked.report.surge, "a game played with it on carries the meter's result");
   const { surge: _drop, ...rest } = asked.report;
@@ -150,9 +150,9 @@ test("8. a surge gives him the ball on his team's possessions for exactly its le
   let sim = null;
   try {
     const hook = async ({ sim: s, playerId }) => { sim = s; return s.quarter >= 3 ? "surge" : "hold"; };
-    const base = await heroGame("surge-t2", { surge: { onSurge: async () => "hold", startLevel: SURGE_FULL } });
+    const base = await heroGame("surge-t2", { surge: { onSurge: async () => "hold", startLevel: SURGE_FULL, kind: "scoring" } });
     taps.length = 0;
-    const hot = await heroGame("surge-t2", { surge: { onSurge: hook, startLevel: SURGE_FULL } });
+    const hot = await heroGame("surge-t2", { surge: { onSurge: hook, startLevel: SURGE_FULL, kind: "scoring" } });
     assert.equal(hot.report.surge.uses.length >= 1, true, "he took it over");
     assert.ok(taps.length >= 1 && taps.length <= SURGE_POSSESSIONS * hot.report.surge.uses.length, `the ball was his on ${taps.length} possessions of at most ${SURGE_POSSESSIONS * hot.report.surge.uses.length}`);
     assert.ok(taps.every((t) => t.id === taps[0].id), "always the same man");
@@ -166,7 +166,7 @@ test("8. a surge gives him the ball on his team's possessions for exactly its le
 test("9. the surge is part of the saved game: it survives exportState / fromSave, and an older save without it has none", async () => {
   let saved = null;
   const hook = async ({ sim: s }) => { if (!saved && s.quarter >= 2) { s.surge = { playerId: "x", left: 3, makeBoost: 0.06, fatigue: 4 }; saved = s.exportState(); } return "hold"; };
-  await heroGame("surge-t3", { surge: { onSurge: hook, startLevel: SURGE_FULL } });
+  await heroGame("surge-t3", { surge: { onSurge: hook, startLevel: SURGE_FULL, kind: "scoring" } });
   assert.deepEqual(saved?.surge, { playerId: "x", left: 3, makeBoost: 0.06, fatigue: 4 });
   const restored = GameSim.fromSave(saved);
   assert.deepEqual(restored.surge, { playerId: "x", left: 3, makeBoost: 0.06, fatigue: 4 });
@@ -220,7 +220,7 @@ test("13. the ball is really his on every surge possession, and every one of the
     return r;
   };
   try {
-    const out = await heroGame("surge-t2", { surge: { onSurge: async ({ sim }) => (sim.quarter >= 3 ? "surge" : "hold"), startLevel: SURGE_FULL } });
+    const out = await heroGame("surge-t2", { surge: { onSurge: async ({ sim }) => (sim.quarter >= 3 ? "surge" : "hold"), startLevel: SURGE_FULL, kind: "scoring" } });
     const use = out.report.surge.uses[0];
     assert.equal(use.possessions, SURGE_POSSESSIONS, "a whole surge was played");
     assert.ok(use.fga + use.tov >= SURGE_POSSESSIONS - 1, `the ball ended with him on ${use.fga + use.tov} of ${SURGE_POSSESSIONS} possessions (a shot or a turnover; a foul or a rebound can take the odd one)`);
@@ -271,6 +271,6 @@ test("15. while a surge runs the star cannot be subbed off; an injury or a sixth
     }
     return "hold";
   };
-  await heroGame("surge-t1", { surge: { onSurge: hook, startLevel: SURGE_FULL } });
+  await heroGame("surge-t1", { surge: { onSurge: hook, startLevel: SURGE_FULL, kind: "scoring" } });
   assert.equal(checked, true);
 });
