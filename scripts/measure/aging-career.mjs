@@ -15,6 +15,8 @@ import { AGING_CLASS } from "../../js/reborn/aging.js";
 const ROWS = JSON.parse(readFileSync(new URL("../../js/data/roster.json", import.meta.url), "utf8")).players;
 buildCareerSpanIndex(ROWS);
 const archetype = process.argv[2] || "all_round";
+// The finer classes (aging.js) read as the three groups this report has always shown.
+const GROUP = { wind: "engine", engine: "engine", legs: "engine", skill: "skill", craft: "craft", mind: "craft", shooting: "craft", body: null };
 const origin = process.argv[3] || "rookie";
 const reborn = createRebornFromChoice({ seed: "aging", rows: ROWS, choice: { startYear: 2001, destiny: "custom", spec: { ...newSpec({ archetype, origin }), name: "Aging" } } });
 const id = reborn.identity;
@@ -25,7 +27,10 @@ const trajectory = (trained) => {
     const growth = { [id.bref]: { year: season, xp: 0, levels: 0, deltas: entry ? carriedDeltas(entry, season - 1, 1) : {} } };
     let card = buildPlayerCard(id, ROWS, { growth, season });
     const row = { age: card.age, ovr: overall(card), engine: 0, skill: 0, craft: 0 };
-    for (const [attribute, klass] of Object.entries(AGING_CLASS)) if (klass !== "body") row[klass] += card[attribute] / Object.values(AGING_CLASS).filter((k) => k === klass).length;
+    for (const [attribute, klass] of Object.entries(AGING_CLASS)) {
+      const group = GROUP[klass];
+      if (group) row[group] += card[attribute] / Object.entries(AGING_CLASS).filter(([, k]) => GROUP[k] === group).length;
+    };
     out.push(row);
     entry = growth[id.bref];
     if (trained) {

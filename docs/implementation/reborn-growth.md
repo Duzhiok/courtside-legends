@@ -72,24 +72,52 @@ Default is **balanced (automatic)**: the season decides. In the contract card, b
 | balanced (auto) | always | the weights decide: box score, strengths, breadth, ageing |
 | skill work | always | 60% of the points locked on the 1-3 abilities he picks |
 | body work | always | 60% on speed, strength, stamina |
-| maintenance | 27+ | 80% on what `aging.js` says is going (weighted by how fast) |
+| maintenance | 27+ | 80% on the BODY the curve says is going (stamina, speed, strength, rebounding, steals: the wind, engine, legs and body classes of `aging.js`), weighted by how fast; plus it holds back 30% of next season's slide of those, free of price (section 9) |
 | change your game | 27+ | 70% on craft: three, mid, pass, iq, clutch (an athlete becoming a technician) |
 
 A lock takes its share of what is left after training. A plan that does not apply (nothing picked, too young, unknown) is the automatic split, and the result says which plan ran. Price, ceilings and the budget are unchanged: a plan decides WHERE, never how many or how far.
 
 Mentor and rehab options from the product sketch are NOT shown: they are not built, and a button that does nothing is worse than none.
 
-## 8. Boosts from outside the player's own season (contract for the Academy / mentor slice)
+## 8. Boosts from outside the player's own season (rules for the Academy / mentor slice)
 
-`combineGrowthBoosts({ academy, mentor, coach, rehab })` is the only place outside boosts combine: each source adds a bonus to the points (capped alone: academy 0.20, mentor 0.15, coach 0.20, rehab 0.10), the total multiplier is capped at 1.4, an unknown source (gold, furniture) is ignored and a negative bonus does nothing. Its result goes to `developOffseason({ multiplier })`. The multiplier scales the BUDGET and is never an input to a ceiling, so no boost can buy past potential. Not wired to any source yet.
+`combineGrowthBoosts({ academy, mentor, coach, rehab })` is the only place outside boosts that ADD growth points combine: each source adds a bonus (capped alone: academy 0.20, mentor 0.15, coach 0.20, rehab 0.10), the total multiplier is capped at 1.4, an unknown source (gold, furniture) is ignored and a negative bonus does nothing; its result goes to `developOffseason({ multiplier })`, which scales the BUDGET and is never an input to a ceiling. **It is not wired to any source, and a source is not to be wired to it just because it exists.** The rulings decide which knob each source may touch:
 
-How this maps onto the rulings already made: facilities raise training efficiency (a bonus on the points, capped), never the ceiling; furniture is decoration (not a source at all); living conditions affect training only; mentors are mainly **skill transfer and professional development**, so their growth bonus is deliberately the smallest of the three and the real value is skills (the Academy/mentor slice should hang those off the existing skill system, not off this function).
+| Source | What it is for | The knob in Reborn (not built) | Not allowed |
+|---|---|---|---|
+| Academy equipment | training efficiency and time | how much of a week's training is completed (the `trained` share that feeds the budget and the focus share), or less time per session | raising potential, adding permanent attribute points directly |
+| Legendary mentor | skill transfer, professional development | skills through the existing skill system (awakening ledger), a focus on specific abilities | a growth multiplier (its cap above is the smallest on purpose) |
+| Coach | opportunity and tactical guidance | training weeks and chances to earn a skill or a role | points |
+| Rehab | slow the decline, recover | the `MAINTENANCE_RELIEF` share (section 9), or fewer injury weeks | going past what age is about to take |
+| Furniture | decoration | nothing | anything |
+| Living conditions | training only | the same `trained` knob as equipment, never a match effect | affecting games directly |
+
+`combineGrowthBoosts` stays as the bound for any source that really does add points (none is decided yet); the table above is the rule.
+
+**My Team Academy and Reborn growth are two modes with two sets of rules.** My Team has its own training camps and tier budgets (`data/trainingRules.js`, `data/growthPaths.js`, card stars) that write ratings on collection cards; Reborn growth writes a hero's growth ledger. They share only the ratings-to-game path (`followRatings`, section 10). An Academy facility used in My Team must not be read by Reborn with the same number, and no second permanent-growth system is to be built for either: Reborn's is the growth ledger and the summer, My Team's is its existing camps.
 
 ## 9. Veterans and the life cycle
 
-- A veteran's own points are pulled toward what is ageing (`AGEING_PULL`), his plan can lock most of them there (maintenance) or move the game to craft (change your game); both only from 27.
-- Measured (rookie hero, 20 seasons): a starter who trains is 71 / 68 / 62 at 33 / 35 / 38; one who never plays 60 / 57 / 51. Maintenance slows ageing, it does not stop it.
-- **Registered, not built (P2):** retirement as a phase rather than a game over, career review, hall of fame, and a retired custom hero becoming a mentor in the Academy. The life-cycle phases (rookie, growth, prime, veteran, after the career) are the intended structure; today nothing ends a career.
+**Stages** reuse the project's own phases (`careerArc.js` `careerPhase`: rookie to 22, rising to 25, prime to 29, veteran to 34, late career after), and the preview names the stage and what it is about; the age bands are labels, not rules.
+
+**Per-attribute curves** (`reborn/aging.js`, eight classes fitted to the real data, see `reborn-aging.md`): stamina falls first and furthest, speed has its big drop at 29-30 and then a milder slide, rebounding and steals follow the engine, strength holds until 31, the three until 32, IQ is the last to go. Age never raises a rating: a veteran's IQ or shooting only grows if he trains and plays for it. The curves apply only to heroes without real later cards; a real card is never touched.
+
+**Can an athlete become a technician? Yes, by choosing it.** `scripts/measure/veteran-career.mjs`: a hero built on speed 88, stamina 84 and the rim (three 46, mid 52, pass 52, iq 58), from 24, the same athletic season log every year, so only his choices differ. OVR / body average (speed, stamina, rebound, steal) / craft average (three, mid, pass, iq):
+
+| from 29 | age 33 | age 36 | age 38 |
+|---|---|---|---|
+| nothing special, AUTO | 68 / 71 / 60 | 63 / 65 / 57 | 60 / 61 / 55 |
+| maintenance | 68 / 74 / 60 | 64 / 70 / 57 | 61 / **68** / 55 |
+| transition, AUTO | 69 / 69 / 63 | 64 / 61 / 61 | 60 / 55 / 59 |
+| transition, trains | 69 / 69 / 69 | 64 / 61 / 67 | 61 / 55 / **66** |
+| benched from 31 | 67 / 70 / 60 | 62 / 63 / 57 | 59 / 58 / 55 |
+
+- **Transition turns an athlete into a technician** (craft 62 to 66 while the body slides to 55) at the same OVR; training is what makes the craft really grow (AUTO transition only slows its fall). The automatic split never does this for him: a veteran's IQ does not grow by itself.
+- **Maintenance slows the body's decline, it does not stop it, and it hardly moves OVR** (61 against 60 at 38): scoring, paint and defence slide too and maintenance does not touch them. Three honest findings behind that: (1) a veteran's budget is 3-5 points a summer and the body loses about 10 a year, so points alone could not do it (the first version of maintenance was worth +1 body point in nine years); (2) the automatic split already puts most of a body-heavy man's points into the body (ageing pull plus his own play), so the plan matters mostly when his play points elsewhere; (3) so maintenance also holds back `MAINTENANCE_RELIEF` (30%) of the NEXT season's slide of the body, free of price, only what the curve is about to take, scaled by how much he played, never past a ceiling: +7 body points by 38. It never makes an old man better than he was.
+- Sitting on the bench from 31 costs about 3 body points and 1 OVR by 38 against playing, a small penalty (the slide is mostly age).
+- Not done: "reduce high-consumption play" as a veteran lever (a minutes/fatigue rule, not an attribute rule); rehab as a growth boost source (section 8); extending a career in OVR terms (the numbers above say it is not extended much, by design).
+
+**Registered, not built (P2)**: retirement, career review, hall of fame, a retired custom hero as an Academy mentor. See `docs/implementation/reborn-retirement.md` for the minimal design, so nothing built meanwhile blocks it.
 
 ## 10. Audit of the other paths that change ratings (B0 scope)
 

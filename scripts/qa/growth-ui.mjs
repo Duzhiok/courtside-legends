@@ -49,6 +49,7 @@ async function run(browser, { label, width, height, lang }) {
   check(`${label}/${lang}: no horizontal overflow`, await noOverflow(page));
   await shoot(page, `${OUT}/${label}-${lang}-preview.png`);
   // The plan: balanced is the default; skill work asks for abilities, changes the preview, and survives the re-render.
+  check(`${label}/${lang}: the life stage is named with a line on what it is about`, /(Rookie development|Rising|新秀成长期|上升期)/.test(preview) && /(Fight for minutes|Build your game|争取出场|形成自己的打法)/.test(preview), preview.replace(/\s+/g, " ").slice(0, 120));
   check(`${label}/${lang}: balanced (automatic) is the default plan`, !!(await page.$('.reborn-plan [data-offseason="auto"][aria-pressed="true"]')));
   check(`${label}/${lang}: a fictional rookie is offered balanced, skill work and body work, not the veteran plans`, (await page.$$("[data-offseason]")).length === 3);
   await page.click('[data-offseason="skill"]');

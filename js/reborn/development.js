@@ -19,7 +19,7 @@
 import { overall } from "../data/players.js";
 import { completeProspectCard } from "../data/prospectCard.js";
 import { CUSTOM_ATTRIBUTES, attributeCap, stepCost } from "./customPlayer.js";
-import { agingStep } from "./aging.js";
+import { AGING_CLASS, agingStep } from "./aging.js";
 import { clamp } from "../core/seededRandom.js";
 
 /** Budget in points by the age he was this season. Calibrated by scripts/measure/growth-career.mjs against scripts/measure/growth-targets.mjs. */
@@ -41,6 +41,12 @@ export const TRAINING_SHARE = 0.45;
 export const FULL_ROLE_MINUTES = 28;
 /** How hard what is ageing pulls a veteran's own points in the automatic split (shares are proportional, so this has to be strong to be felt). */
 export const AGEING_PULL = 2;
+/**
+ * What maintenance does beyond spending points. A veteran's budget is 3-5 points a summer and the body loses about 10 a year, so points alone cannot slow
+ * the decline (measured: scripts/measure/veteran-career.mjs). Maintenance therefore holds back this share of the NEXT season's decline of the body,
+ * free of price, only what the curve is about to take, scaled by how much he played, never past a ceiling. It never makes an old man better than he was.
+ */
+export const MAINTENANCE_RELIEF = 0.3;
 export const PRACTICE_FLOOR = 0.3;
 const EXPECTED_GAME_SCORE = 8;
 
@@ -115,14 +121,15 @@ export function spendWeights(card, evidence, age) {
  * a specialist can stay one: the price curve is unchanged, but expensive attributes are no longer outbid by cheap weak ones.
  *   skill       the 1-3 attributes the player picks
  *   body        speed, strength, stamina
- *   maintain    what is ageing (the attributes aging.js says are going), from 27
+ *   maintain    the BODY that is ageing (stamina, speed, strength, rebounding, steals: the classes of aging.js that go first), weighted by how fast, from 27;
+ *               the skills that slide (scoring, defence...) are not its job, and the craft is what `transition` is for
  *   transition  craft: the shooting, passing and judgement a body that is slowing can still keep, from 27 (an athlete becoming a technician)
  */
 export const DIRECTIONS = Object.freeze({
   auto: { id: "auto" },
   skill: { id: "skill", commit: 0.6, pick: [1, 3] },
   body: { id: "body", commit: 0.6, attributes: ["speed", "strength", "stamina"] },
-  maintain: { id: "maintain", commit: 0.8, ageing: true, minAge: 27 },
+  maintain: { id: "maintain", commit: 0.8, ageing: ["wind", "engine", "legs", "body"], minAge: 27 },
   transition: { id: "transition", commit: 0.7, attributes: ["three", "mid", "pass", "iq", "clutch"], minAge: 27 },
 });
 export const DIRECTION_IDS = Object.freeze(Object.keys(DIRECTIONS));
@@ -137,7 +144,7 @@ export function directionTargets(plan, age) {
     if (names.length < spec.pick[0]) return null;
   }
   if (spec.ageing) {
-    const going = Object.fromEntries(CUSTOM_ATTRIBUTES.map((a) => [a, Math.abs(Math.min(0, agingStep(a, age + 1)))]));
+    const going = Object.fromEntries(CUSTOM_ATTRIBUTES.map((a) => [a, spec.ageing.includes(AGING_CLASS[a]) ? Math.abs(Math.min(0, agingStep(a, age + 1))) : 0]));
     return Object.values(going).some((v) => v > 0) ? normalise(going) : null;
   }
   return Object.fromEntries(names.map((a) => [a, 1 / names.length]));
@@ -205,7 +212,7 @@ function apportion(total, shares) {
  * @param {{direction?: string, attributes?: string[]}} [args.plan] the summer plan (player.offseasonPlan)
  * @param {Object<string, number>} [args.bank] points banked toward an unaffordable step, from earlier summers
  * @param {number} [args.multiplier] combineGrowthBoosts(...): scales the budget, never the ceilings
- * @returns {{ points: number, spent: Object<string, number>, deltas: Object<string, number>, bank: Object<string, number>, unspent: number, age: number, direction: string, factors: object }}
+ * @returns {{ points: number, spent: Object<string, number> (steps the points bought), held: Object<string, number> (decline held back by maintenance), deltas: Object<string, number> (both), bank: Object<string, number>, unspent: number, age: number, direction: string, factors: object }}
  */
 export function developOffseason({ card, log, year, focus = [], plan = null, bank = {}, multiplier = 1 }) {
   const age = Number.isFinite(card?.age) ? card.age : 26;
@@ -248,10 +255,19 @@ export function developOffseason({ card, log, year, focus = [], plan = null, ban
     const moved = apportion(loose, Object.fromEntries(openOnes.map((a) => [a, weights[a]])));
     for (const a of openOnes) pool[a] += moved[a];
   }
+  const held = {};
+  if (targets && plan.direction === "maintain") {
+    for (const a of CUSTOM_ATTRIBUTES) {
+      if (!targets[a] || !open(a)) continue;
+      const give = Math.min(Math.round(MAINTENANCE_RELIEF * earned * Math.abs(Math.min(0, agingStep(a, age + 1)))), ceiling(a) - value[a]);
+      if (give > 0) { held[a] = give; value[a] += give; bought[a] += give; }
+    }
+  }
   const deltas = Object.fromEntries(Object.entries(bought).filter(([, n]) => n > 0));
+  const purchased = Object.fromEntries(Object.entries(deltas).map(([a, n]) => [a, n - (held[a] || 0)]).filter(([, n]) => n > 0));
   const banked = Object.fromEntries(CUSTOM_ATTRIBUTES.filter((a) => open(a) && pool[a] > 0).map((a) => [a, pool[a]]));
   return {
-    points, unspent, spent: deltas, deltas, bank: banked, age, direction: targets ? plan.direction : "auto",
+    points, unspent, spent: purchased, held, deltas, bank: banked, age, direction: targets ? plan.direction : "auto",
     factors: { mpg: Math.round(evidence.mpg * 10) / 10, games: evidence.games, trained: Math.round(trained * 100) / 100, effort: Math.round(earned * 100) / 100 },
   };
 }

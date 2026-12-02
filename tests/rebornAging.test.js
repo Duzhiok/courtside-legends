@@ -36,6 +36,24 @@ test("the body goes before the craft: from 29 on the engine loses more than the 
   assert.ok(agingTotal("stamina", 27, 36) < agingTotal("iq", 27, 36) - 8, "nine seasons: stamina goes a lot further than IQ");
 });
 
+test("each attribute has its own curve where the data says so: wind beyond legs, the mind last to go, the three held longest, explosion early", () => {
+  for (const [klass, row] of Object.entries(AGING_PER_YEAR)) {
+    assert.equal(row.length, AGING_BANDS.length, klass);
+    assert.ok(row.every((step) => step <= 0), `${klass}: age never raises a rating`);
+  }
+  for (const [i, [lo]] of AGING_BANDS.entries()) {
+    if (lo < 29) continue;
+    assert.ok(AGING_PER_YEAR.wind[i] < AGING_PER_YEAR.legs[i], `stamina falls faster than speed from ${lo}`);
+    assert.ok(AGING_PER_YEAR.mind[i] >= AGING_PER_YEAR.craft[i], `IQ holds at least as long as passing from ${lo}`);
+    assert.ok(AGING_PER_YEAR.shooting[i] >= AGING_PER_YEAR.craft[i], `the three holds at least as long as passing from ${lo}`);
+  }
+  const legs = AGING_PER_YEAR.legs;
+  assert.ok(legs[1] === Math.min(...legs) && legs[1] < legs[0] - 1.5, "speed's biggest drop is the first one, at 29-30");
+  assert.ok(agingTotal("speed", 29, 37) > agingTotal("stamina", 29, 37) + 8, "over eight seasons the legs outlast the wind");
+  assert.ok(agingTotal("three", 27, 33) === 0 && agingTotal("stamina", 27, 33) < -10, "to 33 the three has not moved and the wind has");
+  assert.ok(new Set(Object.values(AGING_CLASS)).size === Object.keys(AGING_PER_YEAR).length, "no empty class, no unknown class");
+});
+
 test("aging sums: the answer never depends on how many rollovers it took", () => {
   for (const attribute of ["stamina", "scoring", "three", "strength"]) {
     assert.equal(agingTotal(attribute, 24, 37), agingTotal(attribute, 24, 30) + agingTotal(attribute, 30, 37));

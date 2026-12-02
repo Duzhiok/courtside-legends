@@ -16,12 +16,18 @@ Status: **shipped as a first slice** (decline for heroes without real later card
 `scripts/measure/aging-curves.mjs`: 8127 pairs of consecutive seasons of rotation players (>= 15 mpg and >= 30 games in both), 1986-2025, mean change of each rating by age.
 **Caveats, stated not corrected:** the roster rows carry no age, only 39 players have a known birth year, so age is the project's own estimate (20 + years since his first season in the data); a rookie is really 19-23, which blurs the buckets by about a year. Survivor bias: men who stayed in the rotation declined less than men who left, which is the right reference class for a hero who keeps playing.
 
-| class (attributes) | 27-28 | 29-30 | 31-32 | 33-34 | 35+ | reading |
+| class (attributes) | 27-28 | 29-30 | 31-32 | 33-34 | 35+ | raw data it was fitted to (same bands) |
 |---|---|---|---|---|---|---|
-| engine (stamina, rebound, speed, steal) | -1.3 | -2.5 | -2.5 | -3.0 | -3.0 | goes first and furthest (stamina -4.4 a year at 29-30 in the raw data) |
+| wind (stamina) | -1.4 | -3.6 | -3.0 | -3.8 | -3.6 | -1.4 / -4.4 / -2.5 / -4.3 / -4.0 |
+| engine (rebound, steal) | -1.3 | -2.5 | -2.5 | -3.0 | -3.0 | rebound -2.0 / -2.7 / -2.6 / -4.7 / -4.0, steal -1.4 / -2.7 / -2.5 / -2.6 / -1.1 |
+| legs (speed) | -0.4 | -2.2 | -1.4 | -1.5 | -1.0 | -0.2 / **-3.0** / -0.3 / -1.6 / -1.0 (explosion goes first, then a milder slide) |
 | skill (scoring, mid, paint, clutch, block, defense) | -0.9 | -1.0 | -1.5 | -2.2 | -2.0 | steady slide |
-| craft (three, pass, iq) | 0 | 0 | -0.5 | -1.0 | -1.2 | holds until about 30 |
 | body (strength) | 0 | 0 | -0.3 | -1.2 | -1.0 | holds until 31 |
+| craft (pass) | 0 | 0 | -0.5 | -1.0 | -1.2 | -0.1 / +1.1 / -0.9 / -1.3 / -1.1 |
+| mind (iq) | 0 | 0 | -0.3 | -0.8 | -0.8 | -0.3 / +1.3 / -1.0 / -0.9 / -0.6 (the last to go) |
+| shooting (three) | 0 | 0 | 0 | -0.5 | -0.8 | +0.7 / +0.2 / +0.3 / -0.6 / -0.8 (held to 32) |
+
+**The first version had four classes** (engine, skill, craft, body) and put speed with stamina and the three with passing and IQ. The raw data says otherwise: from 33 stamina falls about 3.8 a year and speed about 1.3, the three does not move until 32, IQ outlasts passing. The table now has the eight classes the data supports (the measure script prints the model under the data so a drift is visible). A step is never positive: age never raises a rating, a veteran's IQ or shooting only grows if he trains and plays for it.
 
 Single attributes are too noisy to use one by one (speed reads -3.0 at 29-30 and -0.3 at 31-32), so the table is the class mean, smoothed. Up to 26 the data shows growth (22 and under: +1 to +4 a year on most ratings, 23-24 about 0 to +1); that part is the growth system's job and is untouched.
 
@@ -35,8 +41,8 @@ Single attributes are too noisy to use one by one (speed reads -3.0 at 29-30 and
 
 | age | 20 | 24 | 27 | 30 | 33 | 35 | 38 |
 |---|---|---|---|---|---|---|---|
-| OVR, trained | 64 | 65 | 66 | 64 | 61 | 57 | 51 |
-| OVR, never trained | 64 | 64 | 64 | 61 | 57 | 53 | 47 |
+| OVR, trained | 64 | 65 | 66 | 64 | 61 | 57 | 52 |
+| OVR, never trained | 64 | 64 | 64 | 61 | 57 | 54 | 48 |
 
 At 38 the engine ratings average 36 and the craft ratings 60: the player has turned from a body into a brain. 51 is still above a real bench player (OVR 40-50), so a veteran is not worthless. Training offsets about 4 points by 38.
 

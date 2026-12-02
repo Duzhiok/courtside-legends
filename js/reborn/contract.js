@@ -165,7 +165,7 @@ export function rolloverSeason(reborn, { year, players } = {}) {
   const next = archivePlayoffSeason(reborn, seasonYear);   // a clone: the year's bracket and league results become a one-line history
   const { entry, summer } = rolloverEntry(next, seasonYear, nextYear, players);
   next.player.growth = { [next.identity.bref]: entry };
-  if (summer) next.player.development = { year: nextYear, age: summer.age, points: summer.points, spent: summer.spent, bank: summer.bank, direction: summer.direction, factors: summer.factors };   // last summer, for the report; `bank` is what the next summer starts with
+  if (summer) next.player.development = { year: nextYear, age: summer.age, points: summer.points, spent: summer.spent, held: summer.held, bank: summer.bank, direction: summer.direction, factors: summer.factors };   // last summer, for the report; `bank` is what the next summer starts with
   delete next.player.offseasonPlan;   // a new summer, a new choice (the default is to let the season decide)
   next.player.seasonYear = nextYear;
   delete next.player.training;

@@ -6,6 +6,7 @@
 import { ATTRIBUTE_LABEL } from "./customBuilder.js";
 import { CUSTOM_ATTRIBUTES } from "../../reborn/customPlayer.js";
 import { DIRECTIONS } from "../../reborn/development.js";
+import { careerPhase, PHASE_LABEL } from "../../data/careerArc.js";
 import { esc } from "../../core/html.js";
 import { TL } from "../../i18n.js";
 
@@ -16,11 +17,25 @@ const listOf = (spent, lang) => Object.entries(spent)
   .map(([attribute, n]) => `${TL(lang, ...(ATTRIBUTE_LABEL[attribute] || [attribute, attribute]))} +${n}`)
   .join(" · ");
 
+// The life stages are the project's own (careerArc.js careerPhase / PHASE_LABEL); this only says what matters in each.
+const STAGE_TEXT = {
+  prospect: ["Rookie development", "争取出场、身体成长、学好基本功。", "Fight for minutes, grow into your body, learn the basics."],
+  ascending: ["Rising", "形成自己的打法，争取首发。", "Build your game and fight for the starting job."],
+  prime: ["Prime", "技术成熟，冲击冠军和个人荣誉。", "Your craft matures: titles and honours."],
+  veteran: ["Veteran", "守住身体，或者换一种打法：依靠技术和经验。", "Protect the body, or change your game and win with craft and experience."],
+  twilight: ["Late career", "每个赛季都是额外的：守住还剩下的。", "Every season is a bonus: protect what is left."],
+};
+const stageHtml = (age, lang) => {
+  const phase = careerPhase(age);
+  const [en, zhHint, enHint] = STAGE_TEXT[phase];
+  return `<p class="reborn-stage"><strong>${esc(TL(lang, `${PHASE_LABEL[phase]}（${age} 岁）`, `${en} (${age})`))}</strong> ${esc(TL(lang, zhHint, enHint))}</p>`;
+};
+
 const DIRECTION_TEXT = {
   auto: ["均衡发展（自动）", "Balanced (automatic)", "点数跟着你这个赛季的比赛行为和你的强项走。", "Points follow what you did this season and what you are good at."],
   skill: ["专项技术", "Skill work", "把约 60% 的点数锁定在你选的 1–3 项能力上。", "About 60% of the points are locked on the 1–3 abilities you pick."],
   body: ["身体强化", "Body work", "约 60% 的点数用在速度、力量和体能上。", "About 60% of the points go to speed, strength and stamina."],
-  maintain: ["老将维护", "Maintenance", "约 80% 的点数用来买回正在下滑的身体能力。", "About 80% of the points buy back what is slipping."],
+  maintain: ["老将维护", "Maintenance", "约 80% 的点数用来守住身体：体能、速度、力量、篮板、抢断，哪项掉得快就多给哪项。", "About 80% of the points keep the body: stamina, speed, strength, rebounding, steals, the faster one is going the more it gets."],
   transition: ["转型（技术型）", "Change your game", "约 70% 的点数用在投篮、传球和判断上：身体慢下来，仍然靠技术赢球。", "About 70% go to shooting, passing and judgement: keep winning as the body slows."],
 };
 
@@ -70,6 +85,9 @@ export function developmentHtml({ summer = null, last = null, lang = "zh", plan 
   const hint = (f.trained || 0) < 0.5 && !past
     ? `<p>${esc(TL(lang, "训练周能多给约 35% 的成长点，并让你决定往哪里长；不训练也会按你的比赛行为自动成长。", "Finished training weeks add up to 35% more points and let you steer where they go; without them you still grow from what you do in games."))}</p>`
     : "";
+  const holds = Object.keys(dev.held || {}).length
+    ? `<p>${esc(TL(lang, `老将维护还挡住了一部分身体的下滑：${listOf(dev.held, lang)}。`, `Maintenance also held back part of the body's slide: ${listOf(dev.held, lang)}.`))}</p>`
+    : "";
   const planned = past && dev.direction && dev.direction !== "auto" && DIRECTION_TEXT[dev.direction]
     ? `<p>${esc(TL(lang, `你的计划：${DIRECTION_TEXT[dev.direction][0]}。`, `Your plan: ${DIRECTION_TEXT[dev.direction][1]}.`))}</p>`
     : "";
@@ -77,7 +95,7 @@ export function developmentHtml({ summer = null, last = null, lang = "zh", plan 
     ? `<p>${esc(TL(lang, `你 ${dev.age} 岁了：这些点主要用来延缓身体的下滑，而不是学新东西。`, `At ${dev.age} these points mostly slow the decline of the body rather than build something new.`))}</p>`
     : "";
   return `<section class="reborn-development" data-testid="development">`
-    + `<h3>${esc(title)}</h3><p>${esc(lead)}</p><p class="muted">${esc(basis)}</p>${priced}${planned}${hint}${veteran}`
+    + `<h3>${esc(title)}</h3>${summer ? stageHtml(dev.age, lang) : ""}<p>${esc(lead)}</p><p class="muted">${esc(basis)}</p>${priced}${holds}${planned}${hint}${veteran}`
     + (summer && choose ? planHtml({ plan, dev, lang }) : "")
     + `<p class="muted">${esc(TL(lang, "潜力是上限，不是承诺：出场、表现和训练决定你能走多远。", "Potential is a ceiling, not a promise: playing time, performance and training decide how far you get."))}</p>`
     + `</section>`;

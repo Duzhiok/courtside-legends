@@ -5,10 +5,11 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import {
-  BOOST_SOURCE_CAP, MULTIPLIER_CAP, DIRECTIONS, chooseOffseason, combineGrowthBoosts, developOffseason, directionTargets, toggleOffseasonAttribute,
+  BOOST_SOURCE_CAP, MAINTENANCE_RELIEF, MULTIPLIER_CAP, DIRECTIONS, chooseOffseason, combineGrowthBoosts, developOffseason, directionTargets, toggleOffseasonAttribute,
 } from "../js/reborn/development.js";
 import { rolloverSeason, seasonDevelopment } from "../js/reborn/contract.js";
 import { stepCost, CUSTOM_ATTRIBUTES } from "../js/reborn/customPlayer.js";
+import { AGING_CLASS, agingStep } from "../js/reborn/aging.js";
 import { createRebornFromChoice } from "../js/ui/reborn/creation.js";
 import { newSpec } from "../js/ui/reborn/customBuilder.js";
 import { developmentHtml } from "../js/ui/reborn/developmentView.js";
@@ -17,15 +18,16 @@ import { buildCareerSpanIndex } from "../js/data/careerArc.js";
 const ROWS = JSON.parse(readFileSync(new URL("../js/data/roster.json", import.meta.url), "utf8")).players;
 buildCareerSpanIndex(ROWS);
 
-const logOf = (year, { min = 30, trains = false } = {}) => Array.from({ length: 82 }, (_, i) => ({
-  year, game: i + 1, min, gs: 10, pts: min * 0.5, reb: min * 0.17, ast: min * 0.11, stl: min * 0.033, blk: min * 0.02, ...(trains && (i + 1) % 4 === 0 ? { trained: true } : {}),
+const logOf = (year, { min = 30, trains = false, per = {} } = {}) => Array.from({ length: 82 }, (_, i) => ({
+  year, game: i + 1, min, gs: 10, pts: min * (per.pts ?? 0.5), reb: min * (per.reb ?? 0.17), ast: min * (per.ast ?? 0.11), stl: min * (per.stl ?? 0.033), blk: min * (per.blk ?? 0.02),
+  ...(trains && (i + 1) % 4 === 0 ? { trained: true } : {}),
 }));
 const flat = (value = 55, extra = {}, age = 24) => ({ age, ceilings: Object.fromEntries(CUSTOM_ATTRIBUTES.map((a) => [a, 99])), ...Object.fromEntries(CUSTOM_ATTRIBUTES.map((a) => [a, value])), ...extra });
 const costOf = (card, deltas) => Object.entries(deltas).reduce((sum, [a, n]) => sum + Array.from({ length: n }, (_, i) => stepCost(card[a] + 1 + i)).reduce((x, y) => x + y, 0), 0);
-const years = (card, plan, n) => {
+const years = (card, plan, n, logArgs = {}) => {
   let state = { ...card }, bank = {}, total = {};
   for (let y = 0; y < n; y += 1) {
-    const r = developOffseason({ card: { ...state, age: card.age + y }, log: logOf(2002 + y), year: 2002 + y, plan, bank });
+    const r = developOffseason({ card: { ...state, age: card.age + y }, log: logOf(2002 + y, logArgs), year: 2002 + y, plan, bank });
     for (const [a, k] of Object.entries(r.deltas)) { state[a] += k; total[a] = (total[a] || 0) + k; }
     bank = r.bank;
   }
@@ -66,17 +68,44 @@ test("a plan that does not apply is the automatic split: nothing chosen, too you
   assert.equal(directionTargets({ direction: "skill", attributes: ["pass", "iq", "three", "mid"] }, 24).mid, undefined, "at most three abilities");
 });
 
-test("a veteran can keep his legs or change his game: maintenance buys back what is ageing, transition builds craft", () => {
-  const veteran = flat(62, { speed: 64, stamina: 66, three: 60, pass: 60, iq: 63 }, 31);   // below 70 every step costs one: the plan, not the rounding, decides
+test("a veteran can keep his body or change his game, and only if he chooses: a passer's season buys craft on its own, maintenance holds the body, transition goes all in on craft", () => {
+  const veteran = flat(62, { speed: 64, stamina: 66, three: 60, pass: 66, iq: 66 }, 31);   // below 70 every step costs one: the plan, not the rounding, decides
   const sum = (d, names) => names.reduce((x, a) => x + (d[a] || 0), 0);
-  const body = ["speed", "stamina", "steal", "paint", "scoring"], craft = ["three", "mid", "pass", "iq", "clutch"];
-  const at = (plan) => developOffseason({ card: veteran, log: logOf(2002), year: 2002, plan });
+  const body = CUSTOM_ATTRIBUTES.filter((a) => ["wind", "engine", "legs", "body"].includes(AGING_CLASS[a]));   // what maintenance keeps: the curve's own classes
+  const craft = ["three", "mid", "pass", "iq", "clutch"];
+  assert.ok(body.includes("stamina") && body.includes("speed") && body.includes("strength") && !body.includes("scoring"), `the body: ${body}`);
+  const targets = directionTargets({ direction: "maintain" }, 31);
+  for (const a of ["scoring", "mid", "paint", "defense", "block", "clutch", "pass", "iq", "three"]) assert.ok(!(targets[a] > 0), `maintenance is the body's: nothing locked on ${a}`);
+  for (const a of ["stamina", "speed", "rebound", "steal"]) assert.ok(targets[a] > 0, `and ${a} is what it holds`);
+  assert.ok(targets.stamina > targets.speed, "the faster one is going, the bigger its share");
+  const season = { per: { ast: 0.3, reb: 0.05, stl: 0.01, blk: 0.003, pts: 0.4 } };   // a passer's year: what the automatic split follows
+  const at = (plan) => years(veteran, plan, 3, season).total;   // three summers, the bank carried
   const auto = at(null), maintain = at({ direction: "maintain" }), transition = at({ direction: "transition" });
-  assert.equal(maintain.direction, "maintain");
-  assert.equal(transition.direction, "transition");
-  assert.ok(sum(maintain.deltas, body) > sum(auto.deltas, body), "maintenance buys more of the body");
-  assert.ok(sum(transition.deltas, craft) > sum(auto.deltas, craft), "transition buys more craft");
-  assert.ok(sum(transition.deltas, body) < sum(maintain.deltas, body), "and less of the body than maintenance does");
+  assert.ok(sum(maintain, body) >= sum(auto, body) + 2, `maintenance buys more of the body (${sum(maintain, body)} vs ${sum(auto, body)})`);
+  assert.ok(sum(transition, craft) >= sum(auto, craft) + 5, `transition buys much more craft (${sum(transition, craft)} vs ${sum(auto, craft)})`);
+  assert.ok(sum(transition, body) < sum(maintain, body) - 5, "and a changed game gives up the body that maintenance keeps");
+  assert.equal(sum(auto, ["iq"]) <= 2, true, "a veteran's IQ does not grow by itself: the automatic split follows his play, not his age");
+  assert.equal(developOffseason({ card: veteran, log: logOf(2002), year: 2002, plan: { direction: "maintain" } }).direction, "maintain");
+  assert.equal(developOffseason({ card: veteran, log: logOf(2002), year: 2002, plan: { direction: "transition" } }).direction, "transition");
+});
+
+test("maintenance holds back part of the body's slide: only what the curve is about to take, never past a ceiling, scaled by playing time, nothing under 27", () => {
+  const veteran = flat(70, { speed: 76, stamina: 78, strength: 70 }, 31);
+  const at = (card, plan, logArgs = {}) => developOffseason({ card, log: logOf(2002, logArgs), year: 2002, plan });
+  const kept = at(veteran, { direction: "maintain" });
+  assert.ok(kept.held.stamina >= 1 && kept.held.rebound >= 1, `the wind and the boards are held: ${JSON.stringify(kept.held)}`);
+  for (const [a, n] of Object.entries(kept.held)) {
+    assert.ok(n < Math.abs(agingStep(a, 32)), `${a}: held ${n} of a ${agingStep(a, 32)} slide, never all of it, never more`);
+    assert.ok(kept.deltas[a] >= n, `${a}: it is in what the rollover applies`);
+  }
+  assert.deepEqual(at(veteran, null).held, {}, "the automatic split holds nothing back");
+  assert.deepEqual(at(veteran, { direction: "transition" }).held, {}, "and neither does a changed game");
+  assert.deepEqual(at(flat(70, {}, 25), { direction: "maintain" }).held, {}, "under 27 there is no slide to hold");
+  const benched = at(veteran, { direction: "maintain" }, { min: 2 });
+  assert.ok(Object.values(benched.held).reduce((x, y) => x + y, 0) < Object.values(kept.held).reduce((x, y) => x + y, 0), "a man who does not play is held back less");
+  const capped = at(flat(70, { stamina: 78, ceilings: { ...flat(70).ceilings, stamina: 78 } }, 31), { direction: "maintain" });
+  assert.equal(capped.held.stamina, undefined, "a rating already at its ceiling takes no relief");
+  assert.equal(MAINTENANCE_RELIEF < 0.5 && MAINTENANCE_RELIEF > 0, true, "a fraction of the slide, never a cure");
 });
 
 test("body work buys speed, strength and stamina; the plan never breaks a potential ceiling", () => {
@@ -142,5 +171,9 @@ test("the panel offers the plan before the rollover only, and only the direction
   assert.ok(!developmentHtml({ last: dev, lang: "en" }).includes("Your plan"), "the automatic split needs no mention");
   assert.ok(!developmentHtml({ summer: dev, lang: "en" }).includes("data-offseason"), "no controls unless asked");
   assert.ok(developmentHtml({ summer: dev, choose: true, lang: "zh" }).includes("你的休赛期计划"));
+  assert.ok(young.includes("Rising (24)"), "the life stage is named with the age");
+  assert.ok(old.includes("Veteran (31)") && old.includes("change your game"), "a veteran is told what his stage is about");
+  assert.ok(developmentHtml({ summer: { ...dev, age: 36 }, lang: "en" }).includes("Late career (36)") && developmentHtml({ summer: { ...dev, age: 36 }, lang: "zh" }).includes("生涯末期（36 岁）"), "late career, in both languages");
+  assert.ok(!developmentHtml({ last: dev, lang: "en" }).includes("Rising (24)"), "last summer's record does not repeat the stage");
   assert.deepEqual(Object.keys(DIRECTIONS), ["auto", "skill", "body", "maintain", "transition"]);
 });
