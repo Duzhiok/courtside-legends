@@ -85,10 +85,10 @@ test("1. the glass is a question for a rebounder, the screen for a big with a ba
 
 test("2. the rules: both moves for everyone, his glass skill's version where he has one; the lever points the right way and scales with HIS rebounding; the price is paid in stamina and a cooldown", () => {
   const plain = offenseMovesFor([]);
-  assert.deepEqual(plain.map((m) => [m.move, m.skill, !!m.base]), [["setscreen", null, true], ["organize", null, true], ["crash", null, true], ["cut", null, true]]);
+  assert.deepEqual(plain.map((m) => [m.move, m.skill, !!m.base]), [["setscreen", null, true], ["organize", null, true], ["crash", null, true], ["cut", null, true], ["space", null, true]]);
   assert.equal(plain.find((m) => m.move === "crash").boost, BASE_BOOST.crash);
   const skilled = offenseMovesFor(["board_man", "rebound_maniac", "lockdown", "nonsense"]);
-  assert.deepEqual(skilled.map((m) => [m.move, m.skill]), [["setscreen", null], ["organize", null], ["crash", "rebound_maniac"], ["cut", null]], "the strongest glass skill; foreign skills and unknown ids are ignored");
+  assert.deepEqual(skilled.map((m) => [m.move, m.skill]), [["setscreen", null], ["organize", null], ["crash", "rebound_maniac"], ["cut", null], ["space", null]], "the strongest glass skill; foreign skills and unknown ids are ignored");
   assert.ok(BASE_BOOST.crash < ACTIVE_OFFENSE.board_man.boost && ACTIVE_OFFENSE.board_man.boost < ACTIVE_OFFENSE.rebound_maniac.boost, "a skill is the stronger version");
 
   const crash = plain.find((m) => m.move === "crash");

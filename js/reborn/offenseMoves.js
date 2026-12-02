@@ -19,7 +19,7 @@
  * Neither is offered while the coach is calling a play, a teammate is asking for the ball or he has his own play to call: the question must not become a wall of buttons.
  */
 import { fatigueAfter, requestFor } from "./activeSkills.js";
-import { screenQuality } from "../engine/pnrPlan.js";
+import { offBallQuality, recommendedOffBall, screenQuality } from "../engine/pnrPlan.js";
 import { MIN_CLOCK_FOR_SCREEN, playScreenPossession, settleScreen } from "./teamplay.js";
 
 /** A man is a rebounder (so the glass is a real question for him) from here on - or, if he is a big, when he is one of the two best on the floor's glass whatever his number. */
@@ -172,6 +172,52 @@ export function playCutPossession(sim, { playerId, offer, cooldowns }) {
 
 /** Judged on whether the ball found him without the team losing it: a look at the rim that is missed is still a good cut, a cut nobody saw is nothing, a turnover on the play he called is not. */
 export const cutExecution = (run) => (run.turnover ? -0.5 : run.reached ? 1 : 0);
+
+/**
+ * What relocating for the catch is worth (measured, scripts/measure/off-ball.mjs, `QUALITY=1 WHO=good|poor`, two samples of ~3,200 possessions: the best spacer on the floor against the same
+ * plan without the move): a good one is worth +0.068 +/-0.021 to the team (he shoots +0.05 a possession more), a poor one nothing. So it is priced above the flow only by how good he is at it,
+ * and a little under what was measured.
+ */
+export const SPACE_DELTA = 0.05;
+/** The words for how good his relocation is (engine/pnrPlan.js offBallQuality): good from here up, poor from here down. */
+export const GOOD_SPACE = 0.3;
+export const POOR_SPACE = -0.15;
+
+/**
+ * Spacing the floor as a question for `playerId`, or null: not his possession, no time, fewer than three men, he has the ball's job (the best handler), or he is no floor shooter - the
+ * engine's own `recommendedOffBall` says a floor shooter relocates and anybody else cuts, and the cut is its own move. `quality` is how good he is at it (0 = an average spacer).
+ */
+export function spaceOffer(sim, playerId) {
+  if (!sim || sim.possession !== sim.youSide || !(sim.clock >= MIN_CLOCK_FOR_SCREEN)) return null;
+  const { you } = sideOf(sim);
+  const me = you.onCourt?.find((p) => p.id === playerId);
+  if (!me || you.onCourt.length < 3 || recommendedOffBall(me) !== "spot") return null;
+  const handler = [...you.onCourt].sort((a, b) => handleOf(b) - handleOf(a))[0];
+  if (handler?.id === playerId) return null; // the ball handler does not space for himself
+  return { kind: "space", act: "spot", quality: offBallQuality(me, "spot") };
+}
+
+/**
+ * Play ONE possession with HIM spacing: the best handler runs the pick and roll with the best rebounder, and his relocation is in the plan with its quality counted (engine/pnrPlan.js). His own
+ * action - charged always (stamina, cooldown). The evidence is whether the ball found him (a shot, an assist) and whether the possession was turned over; never whether the shot fell.
+ */
+export function playSpacePossession(sim, { playerId, offer, cooldowns }) {
+  const { you } = sideOf(sim);
+  const me = you.roster.find((p) => p.id === playerId);
+  const mates = (you.onCourt || []).filter((p) => p.id !== playerId);
+  const handler = [...mates].sort((a, b) => handleOf(b) - handleOf(a))[0];
+  const screener = [...mates].filter((p) => p.id !== handler?.id).sort((a, b) => (Number(b.rebound) || 0) - (Number(a.rebound) || 0))[0];
+  const before = { shots: me?.stats?.fga || 0, assists: me?.stats?.ast || 0 };
+  const run = handler && screener
+    ? playScreenPossession(sim, { playerId: handler.id, screenerId: screener.id, afterScreen: "roll", quality: true, offBall: { [playerId]: "spot" } })
+    : { points: 0, turnover: false };
+  if (me) me.fatigue = fatigueAfter(me.fatigue, "space");
+  cooldowns?.start("space");
+  return { move: "space", skill: null, used: true, quality: offer?.quality ?? 0, points: run.points, turnover: run.turnover, touched: (me?.stats?.fga || 0) > before.shots || (me?.stats?.ast || 0) > before.assists };
+}
+
+/** Judged on the ball finding him and the possession staying clean: a miss is nothing, a ball that never came is nothing (the common case, no blame), a turnover is not clean. */
+export const spaceExecution = (run) => (run.used && run.touched && !run.turnover ? 1 : 0);
 
 /** What the cut was worth to the chemistry with the handler: the same numbers as a screen (+0.5, +1.0 clutch, -0.5 turnover), only when HE scored off the handler's pass, once per game. */
 export const settleCut = ({ decisionId, offer, run, critical = false }) => {

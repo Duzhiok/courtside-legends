@@ -37,8 +37,9 @@ export const OFFENSE_MOVES = Object.freeze({
   setscreen: Object.freeze({ id: "setscreen", field: null, engine: "gameplan", fatigue: 5, cooldown: 8 }),
   organize: Object.freeze({ id: "organize", field: null, engine: "requestedOrganize", fatigue: 5, cooldown: 8 }),
   cut: Object.freeze({ id: "cut", field: null, engine: "gameplan", fatigue: 5, cooldown: 8 }),
+  space: Object.freeze({ id: "space", field: null, engine: "gameplan", fatigue: 5, cooldown: 8 }),
 });
-export const OFFENSE_ORDER = Object.freeze(["setscreen", "organize", "crash", "cut"]);
+export const OFFENSE_ORDER = Object.freeze(["setscreen", "organize", "crash", "cut", "space"]);
 /** The offence's own skill versions (the glass skills the engine already reads on a rebound): bigger than the basic 0.03, the same order of size as the proven +0.05. */
 export const ACTIVE_OFFENSE = Object.freeze({
   screen_master: Object.freeze({ move: "setscreen", boost: 0.5 }), // not a make-probability boost: how far up the screen-quality scale he starts (pnrPlan.screenMasterShift)

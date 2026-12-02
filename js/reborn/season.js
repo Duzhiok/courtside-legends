@@ -41,7 +41,7 @@ import { activeStudy } from "./study.js";
 import { askTier, createDecisionGate, importanceOf, opportunityOf } from "./participation.js";
 import { DEFENSE_COOLDOWN, MIN_DEFENSE_STAKES, buildDefenseContext, defenseExecution, defenseStakes, playGamblePossession, playMovePossession } from "./defense.js";
 import { DEFENSE_MOVES, createCooldowns, defenseMovesFor, offenseMovesFor } from "./activeSkills.js";
-import { crashExecution, cutExecution, organizeExecution, playCrashPossession, playCutPossession, playOrganizePossession, playSetScreenPossession, settleCut, settleSetScreen } from "./offenseMoves.js";
+import { crashExecution, cutExecution, organizeExecution, playCrashPossession, playCutPossession, playOrganizePossession, playSetScreenPossession, playSpacePossession, settleCut, settleSetScreen, spaceExecution } from "./offenseMoves.js";
 import { REL_START, acceptanceChance, playScreenPossession, playSpotPossession, recordTeammateEvidence, requestOpportunity, respondToRequest, roleInfluence, settleFeed, settleScreen, settleSpot, teamplayOf } from "./teamplay.js";
 import { rosterCode } from "./franchises.js";
 import { applyGameGrowth } from "./training.js";
@@ -118,10 +118,10 @@ export function takeoverEligible(sim, playerId, window = DEFAULT_TAKEOVER_WINDOW
 }
 
 /** Which kind of possession each non-shot agency choice plays (anything else is "keep reading"). */
-const CHOICE_KIND = { follow: "plan", setup: "audible", screen: "screen", screenAlt: "screen", spot: "spot", feed: "feed", signature: "signature", crash: "crash", setscreen: "setscreen", cut: "cut", organize: "organize", gamble: "defense", stay: "defense", ...Object.fromEntries(Object.keys(DEFENSE_MOVES).map((id) => [id, "defense"])) }; // every basic move is a defensive possession: one source (activeSkills.js)
+const CHOICE_KIND = { follow: "plan", setup: "audible", screen: "screen", screenAlt: "screen", spot: "spot", feed: "feed", signature: "signature", crash: "crash", setscreen: "setscreen", cut: "cut", space: "space", organize: "organize", gamble: "defense", stay: "defense", ...Object.fromEntries(Object.keys(DEFENSE_MOVES).map((id) => [id, "defense"])) }; // every basic move is a defensive possession: one source (activeSkills.js)
 /** Every choice a decision can be answered with besides the two personal moves. The UI's answer check reads THIS list (one source). */
 export const CHOICE_IDS = Object.freeze(["pass", ...Object.keys(CHOICE_KIND)]);
-const PLAYED_KINDS = ["plan", "audible", "pass", "screen", "spot", "feed", "signature", "defense", "crash", "setscreen", "cut", "organize"];
+const PLAYED_KINDS = ["plan", "audible", "pass", "screen", "spot", "feed", "signature", "defense", "crash", "setscreen", "cut", "space", "organize"];
 
 /**
  * Ask the hook for a takeover decision and submit it through the M2b
@@ -303,6 +303,14 @@ function playSetScreenChoice(sim, t, playerId, cooldowns = null) {
   return t.run.points;
 }
 
+/** AS5e: he spaces the floor for ONE possession. His own action, so it is charged; graded on the ball finding him and the possession staying clean, never on whether the shot fell. */
+function playSpaceChoice(sim, t, playerId, cooldowns = null) {
+  t.run = playSpacePossession(sim, { playerId, offer: t.context.spaceOffer, cooldowns });
+  t.execution = spaceExecution(t.run);
+  t.turnover = t.run.turnover;
+  return t.run.points;
+}
+
 /** AS5: he cuts to the rim while the best ball handler runs a pick and roll. His own action (nobody to ask); graded on whether the ball found him without the team losing it. */
 function playCutChoice(sim, t, playerId, cooldowns = null) {
   const offer = t.context.cutOffer;
@@ -324,7 +332,7 @@ function playOrganizeChoice(sim, t, playerId, cooldowns = null) {
 /** Play the possession a non-shot agency choice covers and record its points on the choice (the evidence it is graded on). */
 function playChoice(sim, t, playerId, agency) {
   if (!PLAYED_KINDS.includes(t?.kind)) return;
-  t.points = t.kind === "screen" ? playScreenChoice(sim, t, playerId, agency) : t.kind === "spot" ? playSpotChoice(sim, t, playerId, agency) : t.kind === "defense" ? playDefenseChoice(sim, t, playerId, agency?.cooldowns) : t.kind === "crash" ? playCrashChoice(sim, t, playerId, agency?.cooldowns) : t.kind === "setscreen" ? playSetScreenChoice(sim, t, playerId, agency?.cooldowns) : t.kind === "cut" ? playCutChoice(sim, t, playerId, agency?.cooldowns) : t.kind === "organize" ? playOrganizeChoice(sim, t, playerId, agency?.cooldowns) : t.kind === "feed" ? playFeedChoice(sim, t) : t.kind === "signature" ? playSignatureChoice(sim, t, playerId) : playChoicePossession(sim, t);
+  t.points = t.kind === "screen" ? playScreenChoice(sim, t, playerId, agency) : t.kind === "spot" ? playSpotChoice(sim, t, playerId, agency) : t.kind === "defense" ? playDefenseChoice(sim, t, playerId, agency?.cooldowns) : t.kind === "crash" ? playCrashChoice(sim, t, playerId, agency?.cooldowns) : t.kind === "setscreen" ? playSetScreenChoice(sim, t, playerId, agency?.cooldowns) : t.kind === "space" ? playSpaceChoice(sim, t, playerId, agency?.cooldowns) : t.kind === "cut" ? playCutChoice(sim, t, playerId, agency?.cooldowns) : t.kind === "organize" ? playOrganizeChoice(sim, t, playerId, agency?.cooldowns) : t.kind === "feed" ? playFeedChoice(sim, t) : t.kind === "signature" ? playSignatureChoice(sim, t, playerId) : playChoicePossession(sim, t);
 }
 
 /**
@@ -675,8 +683,8 @@ export async function playGame(
   const gambles = [takeover, ...extras].filter((t) => t?.kind === "defense" && t.choiceId !== "stay" && t.run);
   const defense = gambles.length ? gambles.map((t) => ({ move: t.choiceId, skill: t.run.skill, used: t.run.used, steal: t.run.steal, blocked: !!t.run.blocked, rebounded: !!t.run.rebounded, boardMine: !!t.run.boardMine, foul: t.run.foul, fouls: t.run.fouls, forcedTurnover: t.run.forcedTurnover })) : null;
   // AS4 / AS5: what he asked of the offence (the glass, the screen he set): whether it reached him, and what came of it.
-  const offered = [takeover, ...extras].filter((t) => (t?.kind === "crash" || t?.kind === "setscreen" || t?.kind === "cut" || t?.kind === "organize") && t.run);
-  const offense = offered.length ? offered.map((t) => ({ move: t.choiceId, skill: t.run.skill ?? null, used: !!t.run.used, boardMine: !!t.run.boardMine, rebounded: !!t.run.rebounded, points: t.run.points ?? 0, turnover: !!t.run.turnover, name: t.teammate?.offer?.name, nameEn: t.teammate?.offer?.nameEn })) : null;
+  const offered = [takeover, ...extras].filter((t) => (t?.kind === "crash" || t?.kind === "setscreen" || t?.kind === "cut" || t?.kind === "space" || t?.kind === "organize") && t.run);
+  const offense = offered.length ? offered.map((t) => ({ move: t.choiceId, skill: t.run.skill ?? null, used: !!t.run.used, boardMine: !!t.run.boardMine, rebounded: !!t.run.rebounded, points: t.run.points ?? 0, turnover: !!t.run.turnover, touched: !!t.run.touched, quality: t.run.quality ?? null, name: t.teammate?.offer?.name, nameEn: t.teammate?.offer?.nameEn })) : null;
   // Skills M1b: every move fired this game (his own choices and the autopilot's), for the post-game line. A refused attempt is
   // listed as such and spent nothing.
   const signatureRuns = [...[takeover, ...extras].filter((t) => t?.kind === "signature" && t.run).map((t) => ({ ...t.run, auto: false })), ...autoSignatures];

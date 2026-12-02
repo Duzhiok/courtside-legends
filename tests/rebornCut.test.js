@@ -7,7 +7,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { GameSim } from "../js/engine/sim.js";
-import { PNR_TUNING, cleanPnrPlan, pnrKickMult } from "../js/engine/pnrPlan.js";
+import { PNR_TUNING, cleanPnrPlan, offBallQuality, pnrKickMult } from "../js/engine/pnrPlan.js";
 import { seededStream } from "../js/core/seededRandom.js";
 import { realTeam } from "./helpers/realGame.js";
 import { OFFENSE_MOVES, createCooldowns, fatigueAfter, offenseMovesFor } from "../js/reborn/activeSkills.js";
@@ -62,7 +62,7 @@ test("2. the lever is opt-in: a coach's cut is what it always was; the player's 
   const p = sim.home.onCourt.find((x) => !["C", "PF"].includes(x.playPos || x.pos));
   const coach = { screenerId: null, afterScreen: null, offBall: { [p.id]: "cut" } };
   assert.equal(pnrKickMult(p, coach), pnrKickMult(p, { ...coach, offBall: {} }), "a coach's board plan: the cut changes nothing about who gets the ball, as it always was");
-  assert.equal(pnrKickMult(p, { ...coach, quality: true }) / pnrKickMult(p, coach), PNR_TUNING.cutKick, "his own call: the cut is a real target");
+  assert.ok(Math.abs(pnrKickMult(p, { ...coach, quality: true }) / pnrKickMult(p, coach) - PNR_TUNING.cutKick * PNR_TUNING.qualitySpread ** offBallQuality(p, "cut")) < 1e-9, "his own call: the cut is a real target, as good as he is at it (AS5e: an average cutter is exactly the flat lever)");
   assert.ok(PNR_TUNING.cutKick > 1 && PNR_TUNING.cutKick <= PNR_TUNING.spotKick * 1.5, "a lever of the size the plan already has, not a free pass");
   const spotter = { ...p, orders: { action: "spot" } };
   assert.ok(pnrKickMult(spotter, { ...coach, quality: true }) > 0, "a man already asked to spot is still weighted sanely");

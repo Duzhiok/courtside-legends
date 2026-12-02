@@ -6,7 +6,7 @@ import { esc } from "../../core/html.js";
 import { SKILL_PACKS } from "../../data/skills.js";
 import { skillNameL } from "../../i18n.js";
 import { OFFENSE_MOVES } from "../../reborn/activeSkills.js";
-import { SOLID_SCREEN, WEAK_SCREEN } from "../../reborn/offenseMoves.js";
+import { GOOD_SPACE, POOR_SPACE, SOLID_SCREEN, WEAK_SCREEN } from "../../reborn/offenseMoves.js";
 
 const T = (zh, en, lang) => (lang === "en" ? en : zh);
 const nameOf = (x, lang) => esc(lang === "en" ? x.nameEn || x.name : x.name);
@@ -35,6 +35,12 @@ export function offenseOptionLabel(id, context, lang) {
     const o = context.cutOffer;
     const who = nameOf(o, lang);
     return [T("空切篮下", "Cut to the rim", lang), T(`${tag}。${who} 持球打挡拆，你无球切向篮下，等他把球找给你；不保证传到你手里。${priceOf(id, lang)}`, `${tag}. ${who} runs the pick and roll and you cut to the rim for his pass; it may not find you. ${priceOf(id, lang)}`, lang)];
+  }
+  if (id === "space") {
+    const o = context.spaceOffer || {};
+    const q = Number(o.quality) || 0;
+    const how = q >= GOOD_SPACE ? T("擅长", "good at it", lang) : q <= POOR_SPACE ? T("不擅长", "not your game", lang) : T("一般", "ordinary", lang);
+    return [T("拉开接应", "Space the floor", lang), T(`${tag}。你不持球，拉到外线找位置等接球（${how}）：越擅长，球越容易找到你、你接球时越空；不保证传给你，也不保证进球。${priceOf(id, lang)}`, `${tag}. You stay off the ball and relocate for the catch (${how}): the better you are at it, the likelier the ball finds you and the more open you are when it does; no promise of a pass or a make. ${priceOf(id, lang)}`, lang)];
   }
   if (id === "organize") {
     return [T("组织进攻", "Run the offence", lang), T(`${tag}。这回合球在你手上，先把球分给队友，自己不出手。球队得分基本不变，你的助攻会多一些。${priceOf(id, lang)}`, `${tag}. The ball is yours and it goes to a teammate; you take no shot. The team scores about the same and you add assists. ${priceOf(id, lang)}`, lang)];
@@ -86,8 +92,17 @@ function organizeFeedback(offense, lang) {
   });
 }
 
+/** After the game: what spacing the floor did. The ball not coming to him is the common case and no blame; the stamina is paid either way. */
+function spaceFeedback(offense, lang) {
+  return (offense || []).filter((d) => d.move === "space").map((d) => {
+    if (d.turnover) return T("你拉开接应，这个回合出现了失误（体力 −5，冷却中）。", "You spaced the floor and the possession was turned over (stamina −5, cooling down).", lang);
+    if (d.touched) return T(`你拉开接应，球找到了你${d.points > 0 ? `，球队拿到 ${d.points} 分` : ""}（体力 −5，冷却中）。`, `You spaced the floor and the ball found you${d.points > 0 ? `; the team got ${d.points}` : ""} (stamina −5, cooling down).`, lang);
+    return T("你拉开接应，这个回合球没有传到你手里：这是常有的事，不算失误（体力 −5，冷却中）。", "You spaced the floor; the ball did not come to you this time, which happens and is no mistake (stamina −5, cooling down).", lang);
+  });
+}
+
 export function describeOffenseFeedback(offense, lang = "zh") {
-  return [...crashFeedback(offense, lang), ...organizeFeedback(offense, lang)];
+  return [...crashFeedback(offense, lang), ...organizeFeedback(offense, lang), ...spaceFeedback(offense, lang)];
 }
 
 /** The teammate-feedback line for a cut he made: whether the ball found him, and what came of it. */

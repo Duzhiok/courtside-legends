@@ -2,14 +2,19 @@
 // Same game, alternating possessions of ours. BOTH groups run the SAME pick and roll (best ball handler has it, a named screener who is not the hero), the treated group
 // also tells the hero to cut / spot - so the difference is that one field and nothing else. (Control "natural" = what the engine plays with no plan, reported for scale.)
 // Per possession: our points, a turnover, the hero's shots / points / threes, and whether the ball reached him (he took a shot or the possession's assist went to him).
-// Usage: OB=cut|spot OB_SEED=a node scripts/measure/off-ball.mjs [games=12]
+// QUALITY=1 counts the quality of the move for either act (`plan.quality`, engine/pnrPlan.js offBallQuality); WHO=good|poor then picks the floor man whose move is the best / the worst of the floor
+// (instead of the best finisher / shooter), so the same lever can be read for a man who is good at it and one who is not.
+// Usage: OB=cut|spot OB_SEED=a [QUALITY=1 WHO=good|poor] node scripts/measure/off-ball.mjs [games=12]
 import { GameSim } from "../../js/engine/sim.js";
+import { offBallQuality } from "../../js/engine/pnrPlan.js";
 import { hashSeed, seededStream } from "../../js/core/seededRandom.js";
 import { realTeam } from "../../tests/helpers/realGame.js";
 
 const GAMES = Number(process.argv[2]) || 12;
 const OB = process.env.OB === "spot" ? "spot" : "cut";
 const SEED = process.env.OB_SEED || "a"; // a different value = an independent sample
+const QUALITY = process.env.QUALITY === "1";
+const WHO = process.env.WHO || "";
 const TEAMS = [["SEA", 1996], ["LAL", 2001], ["SAS", 1999], ["HOU", 1995], ["DET", 2004], ["BOS", 1986]];
 const rows = { treated: [], control: [] };
 const sum = (team, key) => team.roster.reduce((t, p) => t + (p.stats?.[key] || 0), 0);
@@ -27,8 +32,11 @@ for (const [abbr, year] of TEAMS) {
       const floor = sim.home.onCourt;
       const handler = handlerOf(floor);
       const rest = floor.filter((p) => p.id !== handler.id);
-      const hero = [...rest].sort((a, b) => heroScore(b) - heroScore(a))[0];
-      const screener = [...rest].filter((p) => p.id !== hero.id).sort((a, b) => (Number(b.rebound) || 0) - (Number(a.rebound) || 0))[0];
+      const screener0 = [...rest].sort((a, b) => (Number(b.rebound) || 0) - (Number(a.rebound) || 0))[0];
+      const pool = WHO ? rest.filter((p) => p.id !== screener0.id) : rest;
+      const byQ = (a, b) => offBallQuality(b, OB) - offBallQuality(a, OB);
+      const hero = WHO === "good" ? [...pool].sort(byQ)[0] : WHO === "poor" ? [...pool].sort(byQ).at(-1) : [...rest].sort((a, b) => heroScore(b) - heroScore(a))[0];
+      const screener = WHO ? screener0 : [...rest].filter((p) => p.id !== hero.id).sort((a, b) => (Number(b.rebound) || 0) - (Number(a.rebound) || 0))[0];
       if (!hero || !screener) { sim.step(); continue; }
       const treat = parity++ % 2 === 0;
       const heroRow = sim.home.roster.find((p) => p.id === hero.id);
@@ -40,7 +48,7 @@ for (const [abbr, year] of TEAMS) {
         const plan = sim.home.gameplan;
         const saveAuto = sim.autoOffense;
         sim.autoOffense = false;
-        sim.home.gameplan = { ...(plan || {}), pnr: { screenerId: screener.id, afterScreen: "roll", offBall: treat ? { [hero.id]: OB } : {}, ...(treat && OB === "cut" && !process.env.OB_PLAIN ? { quality: true } : {}) } };
+        sim.home.gameplan = { ...(plan || {}), pnr: { screenerId: screener.id, afterScreen: "roll", offBall: treat ? { [hero.id]: OB } : {}, ...((treat && OB === "cut" && !process.env.OB_PLAIN) || QUALITY ? { quality: true } : {}) } };
         sim.setOffenseFocus(handler.id, { action: "pnr" });
         sim.requestedBallHandlerId = handler.id;
         sim.step();

@@ -39,6 +39,10 @@ export const PNR_TUNING = Object.freeze({
   cutThree: 0.85,
   spotKick: 1.45, // the same tier as an `orders.action: "spot"` man
   spotThree: 1.35,
+  // Off-ball QUALITY (opt-in, `plan.quality`, like the screen's): how good the cut / the relocation is decides how much the ball finds him and how open he is when it does.
+  offBallGain: 2.2, // raw quality of a real man is 0.1 - 0.3 (see qualityGain)
+  qualitySpread: 1.3, // x1.3 for a good mover, /1.3 for a poor one, on the kick-out weight (on top of cutKick for a cut)
+  offBallOpenMax: 0.045, // the most the quality adds to (or takes from) the look he catches, same size as the plan's other openness bonuses
   finishMid: 1.2,
   finishDrive: 1.2,
   fakeKickChance: 0.12,
@@ -121,6 +125,30 @@ export function pnrScreenMake(play, handler, defender, { kickedOut = false } = {
   return PNR_TUNING.screenMakeMax * screenQuality(play.screener, handler, defender) * (kickedOut ? 0.7 : 1);
 }
 
+/**
+ * How good a man's off-ball move is, in [-1, 1] (0 = an average mover against an average defender). A CUT is a run to the rim: his speed (the step on his man), his basketball IQ (the timing,
+ * where the help is) and his paint game (what he does with the catch); the defender who has to stay with him is the rim-and-body defence. A SPOT is a relocation for the catch: his catch-and-shoot
+ * (or three), his IQ and his speed to get there; the man closing out on him is the perimeter defence. Pure, no randomness; the defender is optional (the pass is thrown before one is picked).
+ */
+export function offBallQuality(p, act, defender = null) {
+  if (!p || !act) return 0;
+  if (act === "cut") {
+    const run = 0.4 * edge(p.speed) + 0.35 * edge(p.iq) + 0.25 * edge(p.paint);
+    return Math.tanh(PNR_TUNING.offBallGain * (0.85 * run - 0.15 * edge(defender?.interiorDef ?? defender?.perimDef)));
+  }
+  const shoot = 0.6 * edge(p.catchShoot ?? p.three) + 0.25 * edge(p.iq) + 0.15 * edge(p.speed);
+  return Math.tanh(PNR_TUNING.offBallGain * (0.85 * shoot - 0.15 * edge(defender?.perimDef)));
+}
+
+/**
+ * Extra (or lost) make probability for an off-ball man who catches the kick-out of a plan that counts quality. 0 unless the play asks for it (so every coach's plan and every default game is
+ * bit-identical), and 0 for a man the plan gave no off-ball job.
+ */
+export function pnrOffBallMake(play, shooter, defender, { kickedOut = false } = {}) {
+  const act = play?.quality && kickedOut ? play.offBall?.[shooter?.id] : null;
+  return act ? PNR_TUNING.offBallOpenMax * offBallQuality(shooter, act, defender) : 0;
+}
+
 /** The named screener is a screener unless he ghosts (then he is just another man off the ball). */
 const isScreener = (p, play) => play.screenerId === p.id && !play.ghost;
 
@@ -152,6 +180,7 @@ export function pnrKickMult(p, play, { genericRollApplied = true } = {}) {
     if (act === "spot" && !spotNow) m *= PNR_TUNING.spotKick;
     if (act === "cut" && spotNow) m /= PNR_TUNING.spotKick;
     if (act === "cut" && play.quality) m *= PNR_TUNING.cutKick;
+    if (play.quality) m *= PNR_TUNING.qualitySpread ** offBallQuality(p, act); // how well he runs it moves how often the ball finds him
   }
   return m;
 }
