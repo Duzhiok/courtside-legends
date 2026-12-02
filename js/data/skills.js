@@ -957,6 +957,15 @@ export const SKILL_PACKS = {
     tone: "gold",
     signature: true,
   },
+  // AS6: the SCREENER's skill (pnr_master is the handler's): a screen he sets is better (engine/pnrPlan.js screenQuality), counted when he sets it on purpose (the Reborn "set a screen" move).
+  screen_master: {
+    id: "screen_master",
+    name: "掩护大师",
+    desc: "掩护者：主动掩护更扎实，被掩护的队友出手更好",
+    descEn: "Screener: the screens he sets are sturdier and the man he screens for gets a better shot",
+    tone: "gold",
+    signature: true,
+  },
   glove: {
     id: "glove",
     name: "手套",

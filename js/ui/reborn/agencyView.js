@@ -9,7 +9,7 @@ import { skillNameL } from "../../i18n.js";
 import { SIGNATURE_BUDGET } from "../../reborn/signature.js";
 import { DEFENSE_MOVES } from "../../reborn/activeSkills.js";
 import { autonomyTier } from "../../reborn/agency.js";
-import { offenseOptionLabel, setScreenLine } from "./offenseMovesView.js";
+import { cutLine, offenseOptionLabel, setScreenLine } from "./offenseMovesView.js";
 import { MODE_LABELS, MODE_PACING, PARTICIPATION_MODES, sanitizeMode } from "../../reborn/participation.js";
 
 const T = (zh, en, lang) => (lang === "en" ? en : zh);
@@ -91,7 +91,7 @@ function signatureCard(sig, lang) {
 
 function optionLabel(id, context, lang) {
   const offer = context.offer;
-  if (id === "crash" || id === "setscreen" || id === "organize") return offenseOptionLabel(id, context, lang);
+  if (id === "crash" || id === "setscreen" || id === "cut" || id === "organize") return offenseOptionLabel(id, context, lang);
   if (id === "signature") {
     const sig = context.signature;
     return [T("招牌动作", "Signature move", lang), T(`发动「${esc(skillNameL(sig.name, lang))}」（${zoneWord(sig.zone, lang)}）· 本场还剩 ${sig.left}/${SIGNATURE_BUDGET} 次，不保证进`, `Fire "${esc(skillNameL(sig.name, lang))}" (${zoneWord(sig.zone, lang)}) · ${sig.left}/${SIGNATURE_BUDGET} left this game, no promise it falls`, lang)];
@@ -208,7 +208,7 @@ export function agencyDialogHtml({ sim, lang = "zh", context, mode = null, compa
 const BUBBLE_SHORT = {
   follow: ["执行战术", "Run the call"], drive: ["突破", "Drive"], pullup: ["跳投", "Pull-up"], pass: ["传球", "Pass"],
   setup: ["自己布置", "Set one up"], feed: ["给他球", "Feed him"], signature: ["发动招牌", "Signature"], screen: ["接受挡拆", "Take the screen"], screenAlt: ["换种打法", "Another way"], spot: ["要球", "Ask for it"],
-  gamble: ["赌抢断", "Gamble"], stay: ["稳守", "Stay home"], press: ["持球压迫", "Press"], rim: ["补防篮下", "Rim help"], box: ["卡位", "Box out"], crash: ["冲抢篮板", "Crash"], organize: ["组织进攻", "Run the offence"], setscreen: ["主动掩护", "Set a screen"],
+  gamble: ["赌抢断", "Gamble"], stay: ["稳守", "Stay home"], press: ["持球压迫", "Press"], rim: ["补防篮下", "Rim help"], box: ["卡位", "Box out"], crash: ["冲抢篮板", "Crash"], organize: ["组织进攻", "Run the offence"], cut: ["空切", "Cut"], setscreen: ["主动掩护", "Set a screen"],
 };
 
 /**
@@ -289,6 +289,7 @@ export function describeTeamplayFeedback(teamplay, lang = "zh") {
       return T("你站位要球，这一回合队友没有找到你。", "You spotted up; the team did not find you this possession.", lang);
     }
     if (i.kind === "setscreen") return setScreenLine(i, lang);
+    if (i.kind === "cut") return cutLine(i, lang);
     if (i.rejected) return T(`${who} 没有接你的要求，这一回合按球队的原则打了。`, `${who} did not go along with your request; the possession played on the team's principles.`, lang);
     if (i.reason === "turnover") return T(`和 ${who} 的挡拆出现了失误。`, `The screen with ${who} ended in a turnover.`, lang);
     if (i.points > 0) return T(`和 ${who} 的挡拆打成了（${i.points} 分）。`, `The screen with ${who} paid off (${i.points} pts).`, lang);

@@ -30,6 +30,11 @@ export const PNR_TUNING = Object.freeze({
   // kick-out +0.045, a mid handler's pocket +0.05, a roll +0.03), so a clearly good screen is worth about what the plan's own bonuses are. The openness route is worth ~0.04 of it (see calcMakeProb).
   screenMakeMax: 0.06,
   slipOpen: 0.06, // the defender went with the screen: the man who slipped it catches the ball more open (a 'roll window' is +0.04)
+  // The plan's `cut` only ever said how he finishes IF the ball reaches him (cutFinish / cutThree); nothing made it reach him (scripts/measure/off-ball.mjs: his shots +0.000 +/-0.004). When the
+  // PLAYER asks for the cut (the opt-in `quality` flag, never a coach's board plan) the cutter is also the likelier target of the kick-out: the same lever `spot` has.
+  // A screener who has `screen_master` starts this far up the quality scale (tanh of it is ~0.46 for an average man), then his strength and IQ and the rest count as for anyone.
+  screenMasterShift: 0.5,
+  cutKick: 1.8,
   cutFinish: 1.3,
   cutThree: 0.85,
   spotKick: 1.45, // the same tier as an `orders.action: "spot"` man
@@ -103,7 +108,8 @@ export function screenQuality(screener, handler, defender) {
   const screen = 0.6 * edge(screener.strength) + 0.4 * edge(screener.iq);
   const use = 0.5 * edge(handler?.speed) + 0.5 * edge(handler?.handle);
   const fight = edge(defender?.perimDef);
-  return Math.tanh(PNR_TUNING.qualityGain * (0.6 * screen + 0.25 * use - 0.15 * fight));
+  const master = (screener.skills || []).includes("screen_master") ? PNR_TUNING.screenMasterShift : 0;
+  return Math.tanh(PNR_TUNING.qualityGain * (0.6 * screen + 0.25 * use - 0.15 * fight) + master);
 }
 
 /**
@@ -145,6 +151,7 @@ export function pnrKickMult(p, play, { genericRollApplied = true } = {}) {
     const spotNow = p.orders?.action === "spot";
     if (act === "spot" && !spotNow) m *= PNR_TUNING.spotKick;
     if (act === "cut" && spotNow) m /= PNR_TUNING.spotKick;
+    if (act === "cut" && play.quality) m *= PNR_TUNING.cutKick;
   }
   return m;
 }

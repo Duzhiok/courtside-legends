@@ -101,6 +101,7 @@ async function run(tag, width, height) {
   const used = new Set();
   let crashLine = null;
   let screenLine = null;
+  let cutLine = null;
   let n = 0;
   for (; n < MAX_GAMES && !(asks.length >= 2 && crashLine && screenLine); n++) {
     const seen = await game(page, { prefer: n % 2 === 0 ? "setscreen" : "crash", tag });
@@ -108,6 +109,7 @@ async function run(tag, width, height) {
     for (const u of seen.used) used.add(u);
     crashLine ||= seen.crashLines[0];
     screenLine ||= seen.screenLines.find((l) => (LANG === "en" ? /screen for|screened for/i : /掩护/).test(l));
+    cutLine ||= seen.screenLines.find((l) => (LANG === "en" ? /you cut/i : /你空切/).test(l));
   }
   check(`[${tag}] he is offered ${MOVES.join(" and ")} within ${MAX_GAMES} games`, MOVES.some((m) => used.has(m) || asks.some((a) => a.ids.includes(m))), `${n} games, ${asks.length} looks`);
   if (MOVES.includes("setscreen")) check(`[${tag}] and the screen too`, asks.some((a) => a.ids.includes("setscreen")));
@@ -120,10 +122,10 @@ async function run(tag, width, height) {
       if (a.scrolls) console.log(`NOTE [${where}] scrolls inside: ${a.geometry}`);
       check(`[${where}] every option is at least 44px`, a.heights.every((h) => h >= 44), a.heights.join());
       check(`[${where}] the moves say what they are and what they cost`, LANG === "en"
-        ? /Crash the glass[\s\S]*Basic move · anyone[\s\S]*−5 stamina · 8-possession cooldown/.test(a.text) || /Run the offence[\s\S]*Basic move · anyone[\s\S]*−5 stamina · 8-possession cooldown/.test(a.text) || /Set a screen[\s\S]*Basic move · anyone[\s\S]*−5 stamina · 8-possession cooldown/.test(a.text)
-        : /(冲抢进攻篮板|主动掩护|组织进攻)[\s\S]*基础操作 · 所有球员可用[\s\S]*体力 −5 · 冷却 8 个回合/.test(a.text), a.text.slice(0, 200));
+        ? /Crash the glass[\s\S]*Basic move · anyone[\s\S]*−5 stamina · 8-possession cooldown/.test(a.text) || /Cut to the rim[\s\S]*Basic move · anyone[\s\S]*−5 stamina · 8-possession cooldown/.test(a.text) || /Run the offence[\s\S]*Basic move · anyone[\s\S]*−5 stamina · 8-possession cooldown/.test(a.text) || /Set a screen[\s\S]*Basic move · anyone[\s\S]*−5 stamina · 8-possession cooldown/.test(a.text)
+        : /(冲抢进攻篮板|主动掩护|组织进攻|空切篮下)[\s\S]*基础操作 · 所有球员可用[\s\S]*体力 −5 · 冷却 8 个回合/.test(a.text), a.text.slice(0, 120) + " ... " + a.text.slice(-380));
     } else {
-      check(`[${where}] every chip is a real label (no raw ids), 44px, and the bubble fits`, a.chips.every((c) => !/(^|\s)(crash|setscreen|organize|press|rim|box)$/.test(c)) && a.heights.every((h) => h >= 44) && a.fitsW, a.chips.join(" | "));
+      check(`[${where}] every chip is a real label (no raw ids), 44px, and the bubble fits`, a.chips.every((c) => !/(^|\s)(crash|setscreen|organize|cut|press|rim|box)$/.test(c)) && a.heights.every((h) => h >= 44) && a.fitsW, a.chips.join(" | "));
       check(`[${where}] the tooltips say it is a basic move`, LANG === "en" ? /Basic move · anyone/.test(a.titles) : /基础操作 · 所有球员可用/.test(a.titles), a.titles.slice(0, 120));
     }
     check(`[${where}] every line of text reads (4.5:1)`, (a.low || []).length === 0, (a.low || []).join(" | "));
@@ -142,6 +144,10 @@ async function run(tag, width, height) {
   if (used.has("setscreen")) {
     check(`[${tag}] after the game the screen he set is told as HIS screen`, !!screenLine, screenLine || "(no line)");
     if (LANG === "en" && screenLine) check(`[${tag}] and that line has no Chinese`, !CJK.test(screenLine), screenLine);
+  }
+  if (used.has("cut")) {
+    check(`[${tag}] after the game the cut is told, and who ran the pick and roll`, !!cutLine, cutLine || "(no line)");
+    if (LANG === "en" && cutLine) check(`[${tag}] and that line has no Chinese`, !CJK.test(cutLine), cutLine);
   }
   check(`[${tag}] no page errors`, errors.length === 0, errors.join(" | "));
   await page.close();

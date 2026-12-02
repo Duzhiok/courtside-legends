@@ -85,10 +85,10 @@ test("1. the glass is a question for a rebounder, the screen for a big with a ba
 
 test("2. the rules: both moves for everyone, his glass skill's version where he has one; the lever points the right way and scales with HIS rebounding; the price is paid in stamina and a cooldown", () => {
   const plain = offenseMovesFor([]);
-  assert.deepEqual(plain.map((m) => [m.move, m.skill, !!m.base]), [["setscreen", null, true], ["organize", null, true], ["crash", null, true]]);
+  assert.deepEqual(plain.map((m) => [m.move, m.skill, !!m.base]), [["setscreen", null, true], ["organize", null, true], ["crash", null, true], ["cut", null, true]]);
   assert.equal(plain.find((m) => m.move === "crash").boost, BASE_BOOST.crash);
   const skilled = offenseMovesFor(["board_man", "rebound_maniac", "lockdown", "nonsense"]);
-  assert.deepEqual(skilled.map((m) => [m.move, m.skill]), [["setscreen", null], ["organize", null], ["crash", "rebound_maniac"]], "the strongest glass skill; foreign skills and unknown ids are ignored");
+  assert.deepEqual(skilled.map((m) => [m.move, m.skill]), [["setscreen", null], ["organize", null], ["crash", "rebound_maniac"], ["cut", null]], "the strongest glass skill; foreign skills and unknown ids are ignored");
   assert.ok(BASE_BOOST.crash < ACTIVE_OFFENSE.board_man.boost && ACTIVE_OFFENSE.board_man.boost < ACTIVE_OFFENSE.rebound_maniac.boost, "a skill is the stronger version");
 
   const crash = plain.find((m) => m.move === "crash");
@@ -195,7 +195,7 @@ test("5. the question: the two moves join it only for a man they fit, never as a
   assert.ok(withMoves.options.includes("setscreen") && withMoves.options.includes("crash"), "a rebounding big is offered both");
   assert.equal(withMoves.options.at(-1), "pass", "'keep reading' stays last");
   assert.ok(withMoves.options.length <= MAX_OPTIONS, "never a wall of buttons");
-  assert.deepEqual(withMoves.moves.map((m) => [m.move, m.skill]), [["setscreen", null], ["crash", null]], "the big is no passer: organizing is not on his table");
+  assert.ok(!withMoves.moves.some((m) => m.move === "organize") && ["setscreen", "crash"].every((id) => withMoves.moves.some((m) => m.move === id)), "the big is no passer: organizing is not on his table");
   assert.equal(withMoves.screenSetOffer.teammateId, setScreenOffer(sim, big.id).teammateId);
   assert.ok(withMoves.crashOffer, "the glass carries what it was priced from");
 

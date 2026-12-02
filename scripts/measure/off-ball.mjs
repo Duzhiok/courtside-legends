@@ -34,17 +34,21 @@ for (const [abbr, year] of TEAMS) {
       const heroRow = sim.home.roster.find((p) => p.id === hero.id);
       const s = heroRow.stats;
       const before = { pts: sim.score.home, tov: sum(sim.home, "tov"), fga: s.fga || 0, hp: s.pts || 0, tp: s.tpa || 0, ast: s.ast || 0 };
-      const plan = sim.home.gameplan;
-      const saveAuto = sim.autoOffense;
-      sim.autoOffense = false;
-      sim.home.gameplan = { ...(plan || {}), pnr: { screenerId: screener.id, afterScreen: "roll", offBall: treat ? { [hero.id]: OB } : {} } };
-      sim.setOffenseFocus(handler.id, { action: "pnr" });
-      sim.requestedBallHandlerId = handler.id;
-      sim.step();
-      sim.requestedBallHandlerId = null;
-      sim.autoOffense = saveAuto;
-      sim.home.gameplan = plan;
-      sim.setOffenseFocus(null);
+      const natural = !treat && process.env.OB_VS === "natural"; // the control is the possession as the engine plays it (what "keep reading" is), not the same pick and roll without the cut
+      if (natural) sim.step();
+      else {
+        const plan = sim.home.gameplan;
+        const saveAuto = sim.autoOffense;
+        sim.autoOffense = false;
+        sim.home.gameplan = { ...(plan || {}), pnr: { screenerId: screener.id, afterScreen: "roll", offBall: treat ? { [hero.id]: OB } : {}, ...(treat && OB === "cut" && !process.env.OB_PLAIN ? { quality: true } : {}) } };
+        sim.setOffenseFocus(handler.id, { action: "pnr" });
+        sim.requestedBallHandlerId = handler.id;
+        sim.step();
+        sim.requestedBallHandlerId = null;
+        sim.autoOffense = saveAuto;
+        sim.home.gameplan = plan;
+        sim.setOffenseFocus(null);
+      }
       rows[treat ? "treated" : "control"].push({ pts: sim.score.home - before.pts, tov: sum(sim.home, "tov") - before.tov > 0 ? 1 : 0, heroShot: (s.fga || 0) - before.fga, heroPts: (s.pts || 0) - before.hp, heroThree: (s.tpa || 0) - before.tp, heroAst: (s.ast || 0) - before.ast });
     }
   }

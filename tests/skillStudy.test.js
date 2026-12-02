@@ -178,7 +178,7 @@ test("9. the screen: the study block, what it says it does, the blockers, Englis
   assert.ok(!/data-study="/.test(on), "bought: no more buttons this week");
   assert.match(view(buyStudy(run(), 2, CARD, "dream_shake"), 2, CARD, "en"), /Studying this week: Dream Shake \(awakening needs only 2 qualifying games\)/);
   assert.match(view(run(1), 2, CARD, "zh"), /需要 2 个碎片/, "short of fragments says so");
-  assert.ok(!/data-study/.test(view(run(), 2, { ...CARD, paint: 40, skills: [] }, "zh")), "no target at all: no study block");
+  assert.ok(!/data-study/.test(view(run(), 2, { ...CARD, paint: 40, strength: 40, rebound: 40, skills: [] }, "zh")), "no target at all: no study block");
   const click = (r, id) => studyClick({ target: { closest: () => ({ dataset: { study: id } }) } }, r, 2, CARD);
   assert.equal(fragmentLedger(click(run(), "dream_shake")).studyKind, "learn");
   assert.equal(click(run(), "stepback"), null, "a bad target buys nothing");

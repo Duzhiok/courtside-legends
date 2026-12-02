@@ -27,7 +27,7 @@ export const REL_DELTA = Object.freeze({ screenScored: 0.5, highLeverageScored: 
  * The two PA3 options. They are GRADED like any other option but are never part of the baseline the old options are graded
  * against (the median, the blurred read, PA2's "is there a real opening" gap): adding teammates must not move PA1/PA2.
  */
-export const TEAM_OPTIONS = Object.freeze(["screen", "screenAlt", "spot", "feed", "signature", "setscreen", "organize", "crash"]);
+export const TEAM_OPTIONS = Object.freeze(["screen", "screenAlt", "spot", "feed", "signature", "setscreen", "cut", "organize", "crash"]);
 export const withoutTeamOptions = (values) => Object.fromEntries(Object.entries(values || {}).filter(([k]) => !TEAM_OPTIONS.includes(k)));
 
 /** No time left to run a pick and roll (the same cut-off agency.js uses for "keep reading"). */
@@ -130,7 +130,7 @@ const teamTotals = (team) => (team.roster || team.onCourt || []).reduce((t, p) =
  * his action - it rebuilds his `orders` itself, so orders set by hand BEFORE it are thrown away and the engine never
  * sees "pnr". It also recomputes the lineup's chemistry around him, so the way back is the same public call.
  */
-export function playScreenPossession(sim, { playerId, screenerId, afterScreen, finish = null, quality = false }) {
+export function playScreenPossession(sim, { playerId, screenerId, afterScreen, finish = null, quality = false, offBall = null }) {
   const key = sim.youSide;
   const team = key === "home" ? sim.home : sim.away;
   const me = team.onCourt.find((p) => p.id === playerId);
@@ -145,7 +145,7 @@ export function playScreenPossession(sim, { playerId, screenerId, afterScreen, f
   const turnoversBefore = teamTotals(team);
   sim.autoOffense = false;
   // A COPY of the gameplan carries the plan, so the original (and its own offenseFocusId) comes back untouched.
-  team.gameplan = { ...(team.gameplan || {}), pnr: { screenerId, afterScreen, ...(finish ? { finish } : {}), ...(quality ? { quality: true } : {}), offBall: {} } };
+  team.gameplan = { ...(team.gameplan || {}), pnr: { screenerId, afterScreen, ...(finish ? { finish } : {}), ...(quality ? { quality: true } : {}), offBall: offBall || {} } };
   sim.setOffenseFocus(playerId, { action: "pnr" });
   sim.requestedBallHandlerId = playerId; // "the ball is mine": pickBallHandler is a weighted draw, a focus only tilts it
   sim.step();

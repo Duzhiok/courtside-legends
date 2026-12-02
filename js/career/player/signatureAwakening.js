@@ -45,6 +45,12 @@ const neededFor = (rule, study) => (study && rule.skillId === study ? STUDY_QUAL
 const MAX_AWAKENED_PER_SEASON = 2;
 
 const per36 = (stat, min) => (min > 0 ? (stat / min) * 36 : 0);
+// AS6 bars (measured, see GAMEPLAY-EXPLORATION-PLAN.md section 16): what a rotation big really does per game, and what a man who sets screens on purpose really gets out of them.
+// (scripts/measure/skill-bars.mjs: rotation bigs with rebound >= 62 average 2.96 offensive boards per 36 and are over 4.0 in 22% of games, everybody who plays in 8%; a big who screens every time
+// he can sets about 11 screens a game and the team scores on 4.8 of them - so 3 is a man who sets them on purpose about half the time, and 6 a game he lived on screens.)
+const OREB_PER36 = 4.0;
+const SCREEN_SCORED = 3;
+const SCREEN_KEY = 6;
 
 // ---------------------------------------------------------------------------------------------------------- Skills M1a
 // Three offensive signature moves, earned from the engine's own shot-zone log (`engine/shotLog.js`). The engine records no shot
@@ -221,6 +227,40 @@ export const AWAKENING_RULES = [
     qualifies: (ev) => per36(ev.blk, ev.min) >= 3.0,
     keyGame: (ev) => ev.blk >= 5,
   },
+  {
+    // AS6: the offensive glass. board_man (the Rodman-type skill the engine already reads on a rebound) is also what makes the "crash the glass" move his better version.
+    id: "oreb",
+    skillId: "board_man",
+    name: "篮板狂魔",
+    nameEn: "Board Man",
+    window: "last5",
+    unlocks: "解锁更强的冲抢：进攻篮板争抢更疯，冲抢操作的效果更大",
+    unlocksEn: "Unlocks a harder crash: wilder fights for offensive boards, and the crash move hits harder",
+    evidenceLabel: `单场进攻篮板按 36 分钟 ≥ ${OREB_PER36}（出场 ≥ 8 分钟），最近 5 场中 3 场达标 + 一场 5+ 进攻篮板`,
+    evidenceLabelEn: `≥ ${OREB_PER36} offensive rebounds per 36 min (≥ 8 min played), 3 of the last 5 games + one 5-board game`,
+    abilityMet: (card) => (card?.rebound ?? 0) >= 62,
+    abilityLabel: (card) => `篮板 ${card?.rebound ?? "?"} / 62`,
+    abilityLabelEn: (card) => `Rebound ${card?.rebound ?? "?"} / 62`,
+    qualifies: (ev) => per36(ev.oreb, ev.min) >= OREB_PER36,
+    keyGame: (ev) => ev.oreb >= 5,
+  },
+  {
+    // AS6: the screener's skill. The evidence is the screens he SET on purpose (the "set a screen" move) that the team scored on: a real possession, not his own points.
+    id: "screen",
+    skillId: "screen_master",
+    name: "掩护大师",
+    nameEn: "Screen Master",
+    window: "last5",
+    unlocks: "解锁更扎实的掩护：主动掩护的质量更高，被掩护的队友出手更好",
+    unlocksEn: "Unlocks sturdier screens: the screens you set are better and the man you screen for gets a better shot",
+    evidenceLabel: `单场主动掩护后球队得分 ≥ ${SCREEN_SCORED} 次，最近 5 场中 3 场达标 + 一场 ${SCREEN_KEY}+ 次`,
+    evidenceLabelEn: `≥ ${SCREEN_SCORED} set-a-screen possessions the team scored on in a game, 3 of the last 5 games + one game with ${SCREEN_KEY}+`,
+    abilityMet: (card) => (card?.strength ?? 0) >= 60,
+    abilityLabel: (card) => `力量 ${card?.strength ?? "?"} / 60`,
+    abilityLabelEn: (card) => `Strength ${card?.strength ?? "?"} / 60`,
+    qualifies: (ev) => ev.screenScored >= SCREEN_SCORED,
+    keyGame: (ev) => ev.screenScored >= SCREEN_KEY,
+  },
   ...zoneRules(),
 ];
 
@@ -261,6 +301,8 @@ function decidedKey(report) {
   return key;
 }
 
+const setScreens = (report) => (report?.offense || []).filter((d) => d.move === "setscreen" && d.used);
+
 export function evidenceFromReport(report) {
   const line = report?.line || {};
   const takeover = report?.takeover || null;
@@ -282,10 +324,14 @@ export function evidenceFromReport(report) {
     stl: line.stl || 0,
     pf: line.pf || 0,
     reb: line.reb || 0,
+    oreb: line.oreb || 0,
     ast: line.ast || 0,
     tov: line.tov || 0,
     clutchMade,
     clutchGameWinner,
+    // AS6: the screens he set on purpose (the Reborn move) and how many of those possessions the team scored on. The engine keeps no per-man screen stat: this is the possession's real result.
+    screens: setScreens(report).length,
+    screenScored: setScreens(report).filter((d) => d.points > 0 && !d.turnover).length,
     // Skills M1a: self-created makes per zone. Absent (not zero) when the report has no shot log: an old report, or a game he never shot in.
     ...(decidedKey(report) ? { key: decidedKey(report) } : {}),
     ...(line.zones

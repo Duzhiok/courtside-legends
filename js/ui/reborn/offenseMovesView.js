@@ -31,6 +31,11 @@ export function offenseOptionLabel(id, context, lang) {
   if (id === "crash") {
     return [T("冲抢进攻篮板", "Crash the glass", lang), T(`${tag}。这回合投丢时，球队更可能抢到前场板（队友抢到也算你的）。${priceOf(id, lang)}`, `${tag}. If this one is missed, your side is likelier to get the offensive board (a teammate's counts for you). ${priceOf(id, lang)}`, lang)];
   }
+  if (id === "cut") {
+    const o = context.cutOffer;
+    const who = nameOf(o, lang);
+    return [T("空切篮下", "Cut to the rim", lang), T(`${tag}。${who} 持球打挡拆，你无球切向篮下，等他把球找给你；不保证传到你手里。${priceOf(id, lang)}`, `${tag}. ${who} runs the pick and roll and you cut to the rim for his pass; it may not find you. ${priceOf(id, lang)}`, lang)];
+  }
   if (id === "organize") {
     return [T("组织进攻", "Run the offence", lang), T(`${tag}。这回合球在你手上，先把球分给队友，自己不出手。球队得分基本不变，你的助攻会多一些。${priceOf(id, lang)}`, `${tag}. The ball is yours and it goes to a teammate; you take no shot. The team scores about the same and you add assists. ${priceOf(id, lang)}`, lang)];
   }
@@ -83,6 +88,15 @@ function organizeFeedback(offense, lang) {
 
 export function describeOffenseFeedback(offense, lang = "zh") {
   return [...crashFeedback(offense, lang), ...organizeFeedback(offense, lang)];
+}
+
+/** The teammate-feedback line for a cut he made: whether the ball found him, and what came of it. */
+export function cutLine(i, lang) {
+  const who = nameOf(i, lang);
+  if (i.reason === "turnover") return T(`${who} 打挡拆、你空切，这个回合出现了失误。`, `${who} ran the pick and roll and you cut; the possession ended in a turnover.`, lang);
+  if (i.points > 0) return T(`${who} 打挡拆，你空切，他把球找到了你（${i.points} 分）。`, `${who} ran the pick and roll, you cut, and he found you (${i.points} pts).`, lang);
+  if (i.reached) return T(`${who} 打挡拆，你空切，球找到了你，这次没进，空切本身没有问题。`, `${who} ran the pick and roll and the ball found you on the cut; it did not fall, but the cut itself was fine.`, lang);
+  return T(`${who} 打挡拆，你空切，但球没有传到你手里。`, `${who} ran the pick and roll and you cut, but the ball never came to you.`, lang);
 }
 
 /** The teammate-feedback line for a screen he set (the possession's points, a turnover). */

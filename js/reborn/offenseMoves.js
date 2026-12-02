@@ -32,6 +32,13 @@ const sideOf = (sim) => (sim.youSide === "home" ? { you: sim.home, opp: sim.away
 const scorerScore = (p) => Math.max(Number(p.three) || 0, Number(p.paint) || 0);
 /** What a screen he sets is worth against the possession as the engine plays it (points per possession): measured +0.060 +/-0.014, priced a little under it. */
 export const SET_SCREEN_DELTA = 0.05;
+/** What a cut he asks for is worth against the possession as the engine plays it: level (measured -0.004 +/-0.013), so it is priced at the flow itself - a role, not a lever. */
+export const CUT_DELTA = 0;
+/** A man is a finisher (so a cut is a real question for him) from here on - or when he is one of the two best finishers on the floor, whatever his number. */
+export const CUT_MIN_PAINT = 60;
+const FINISH_RANK = 2;
+const paintOf = (p) => Number(p?.paint) || 0;
+const handleOf = (p) => Number(p?.handle) || 0;
 /** The words for how good his screen is, from engine/pnrPlan.js screenQuality: solid from here up, weak from here down. */
 export const SOLID_SCREEN = 0.3;
 export const WEAK_SCREEN = -0.15;
@@ -120,6 +127,56 @@ export function playSetScreenPossession(sim, { playerId, offer, cooldowns, quali
 export const settleSetScreen = (args) => {
   const item = settleScreen(args);
   return { ...item, id: item.id.replace("|screen|", "|setscreen|"), kind: "setscreen" };
+};
+
+/**
+ * A cut to the rim as a question for `playerId`, or null (not his possession, no time, he is the one who has the ball, fewer than four on the floor, or he is no finisher). A teammate (the best
+ * ball handler on the floor) runs the pick and roll with the best rebounder as the screener, and HE runs to the rim: the engine's `offBall: cut` plus the likelier kick-out to him.
+ */
+export function cutOffer(sim, playerId) {
+  if (!sim || sim.possession !== sim.youSide || !(sim.clock >= MIN_CLOCK_FOR_SCREEN)) return null;
+  const { you } = sideOf(sim);
+  const me = you.onCourt?.find((p) => p.id === playerId);
+  if (!me || you.onCourt.length < 4) return null;
+  const rest = you.onCourt.filter((p) => p.id !== playerId);
+  const handler = [...rest].sort((a, b) => handleOf(b) - handleOf(a))[0];
+  if (!handler || handleOf(me) > handleOf(handler)) return null; // the ball handler does not cut for himself
+  const screener = [...rest].filter((p) => p.id !== handler.id).sort((a, b) => (Number(b.rebound) || 0) - (Number(a.rebound) || 0))[0];
+  if (!screener) return null;
+  const better = rest.filter((p) => paintOf(p) > paintOf(me)).length;
+  if (!(paintOf(me) >= CUT_MIN_PAINT || better < FINISH_RANK)) return null;
+  return { kind: "cut", teammateId: handler.id, personId: handler.bref || handler.id, name: handler.name, nameEn: handler.nameEn || handler.name, pos: handler.pos, screenerId: screener.id, rating: paintOf(me) };
+}
+
+/**
+ * Play ONE possession with HIM cutting: the handler has the ball and runs a pick and roll with the screener, and the plan sends him to the rim (`offBall: cut`, counted: the opt-in flag that makes
+ * him the likelier kick-out target). Charged always (he ran it; stamina, cooldown). The evidence is what the possession did: whether the ball reached him (a shot or an assist of his), his points,
+ * and whether the handler's pass was the assist.
+ */
+export function playCutPossession(sim, { playerId, offer, cooldowns }) {
+  const { you } = sideOf(sim);
+  const me = you.roster.find((p) => p.id === playerId);
+  const handler = you.roster.find((p) => p.id === offer.teammateId);
+  const before = { fga: me?.stats?.fga || 0, pts: me?.stats?.pts || 0, ast: me?.stats?.ast || 0, hast: handler?.stats?.ast || 0 };
+  const run = playScreenPossession(sim, { playerId: offer.teammateId, screenerId: offer.screenerId, afterScreen: "roll", quality: true, offBall: { [playerId]: "cut" } });
+  if (me) me.fatigue = fatigueAfter(me.fatigue, "cut");
+  cooldowns?.start("cut");
+  const shots = (me?.stats?.fga || 0) - before.fga;
+  return {
+    move: "cut", skill: null, used: true, points: run.points, turnover: run.turnover,
+    reached: shots > 0 || (me?.stats?.ast || 0) > before.ast,
+    heroPoints: (me?.stats?.pts || 0) - before.pts,
+    assisted: (handler?.stats?.ast || 0) > before.hast,
+  };
+}
+
+/** Judged on whether the ball found him without the team losing it: a look at the rim that is missed is still a good cut, a cut nobody saw is nothing, a turnover on the play he called is not. */
+export const cutExecution = (run) => (run.turnover ? -0.5 : run.reached ? 1 : 0);
+
+/** What the cut was worth to the chemistry with the handler: the same numbers as a screen (+0.5, +1.0 clutch, -0.5 turnover), only when HE scored off the handler's pass, once per game. */
+export const settleCut = ({ decisionId, offer, run, critical = false }) => {
+  const item = settleScreen({ decisionId, offer, points: run.assisted ? run.heroPoints : 0, turnover: !!run.turnover, critical });
+  return { ...item, id: item.id.replace("|screen|", "|cut|"), kind: "cut", reached: !!run.reached };
 };
 
 /**
