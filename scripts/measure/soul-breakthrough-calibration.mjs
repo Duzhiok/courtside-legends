@@ -61,10 +61,6 @@ function median(xs) {
   const s = [...xs].sort((a, b) => a - b);
   return s[Math.floor(s.length / 2)];
 }
-function p90(xs) {
-  const s = [...xs].sort((a, b) => a - b);
-  return s[Math.min(s.length - 1, Math.floor(s.length * 0.9))];
-}
 
 // --- (A) roster arithmetic ---
 const byBand = new Map(RATE_TABLE.map((b) => [b.id, []]));

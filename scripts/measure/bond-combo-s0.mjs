@@ -45,7 +45,6 @@ const ROWS = JSON.parse(readFileSync(new URL("../../js/data/roster.json", import
 const POOL = ROWS.map(cardForRow);
 console.log(`pool: ${POOL.length} cards, ${new Set(ROWS.map((r) => r.bref)).size} people`);
 
-const avg = (xs) => (xs.length ? xs.reduce((s, x) => s + x, 0) / xs.length : 0);
 const median = (xs) => {
   if (!xs.length) return 0;
   const s = [...xs].sort((a, b) => a - b);

@@ -114,9 +114,6 @@ function p90(xs) {
   const s = [...xs].sort((a, b) => a - b);
   return s[Math.min(s.length - 1, Math.floor(s.length * 0.9))];
 }
-function mean(xs) {
-  return xs.reduce((a, b) => a + b, 0) / xs.length;
-}
 
 // One representative target per band: the bref with the most cards in that
 // band (most favourable to soul income — the breakthrough's best case).
