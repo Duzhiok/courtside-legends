@@ -61,9 +61,15 @@ export function seasonSummary(reborn, year) {
 export function contractDecision(reborn, year) {
   const trust = reborn?.player?.coachTrust ?? 0;
   const summary = seasonSummary(reborn, year);
+  // #9: a struck security negotiation covers the season after the deal (its year is the offseason before
+  // this season): the cut line is the negotiated one, not 30. The 50/30 thresholds are unchanged otherwise.
+  const neg = reborn?.player?.negotiation;
+  const cutLine = neg?.outcome === "struck" && Number(neg.year) === Number(year) - 1 && Number.isFinite(neg.cutLine)
+    ? neg.cutLine
+    : CONTRACT_TRUST.minimum;
   const type = trust >= CONTRACT_TRUST.resign
     ? "resign"
-    : trust >= CONTRACT_TRUST.minimum
+    : trust >= cutLine
       ? "minimum"
       : "cut";
   return { type, trust, ...summary };
@@ -175,6 +181,13 @@ export function rolloverSeason(reborn, { year, players } = {}) {
   if (!moved && next.player.contractStatus === "cut") {
     next.player.coachTrust = TRUST_START;
     next.player.contractStatus = "camp";
+  }
+  // #9: a struck negotiation sets next season's starting trust to the negotiated tier floor, exactly (50
+  // rotation / 75 starter) — the ladder still rules afterwards, so a negotiated 50 is a trust number, not a
+  // promised role. It overrides the carried trust for a mover and the carried-over trust for a stayer alike.
+  const neg = next.player.negotiation;
+  if (neg?.outcome === "struck" && Number(neg.year) === Number(seasonYear) && Number.isFinite(neg.negotiatedTrust)) {
+    next.player.coachTrust = neg.negotiatedTrust;
   }
   next.player.rotationRole = roleForTrust(next.player.coachTrust);
   const events = [...(next.timeline?.events || [])];

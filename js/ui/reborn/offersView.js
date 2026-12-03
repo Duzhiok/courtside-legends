@@ -22,11 +22,17 @@ export function offersHtml({ reborn, year, rows, card, lang }) {
   const head = `<section class="reborn-ask reborn-offers" data-testid="offers"><h3>${esc(L("球队报价", "Teams that want you", lang))}</h3>`;
   const last = reborn.player.tradeRequest;
   const offer = reborn.player.teamOffer;
-  if (offerBlocker(reborn, { year }) === "used" && (last || offer)) {
+  const neg = reborn.player.negotiation;
+  const struck = neg?.outcome === "struck" && neg.year === Number(year);
+  if (offerBlocker(reborn, { year }) === "used" && (last || offer || struck)) {
     if (offer?.year === Number(year)) {
       return `${head}<p data-testid="offers-result">${esc(L(`${clubCode(offer.to, year + 1)} 向你报价，你接受了。下赛季开始时你会加入他们；你带着一部分地位过去，角色要重新争取，没有人保证你首发。`, `${clubCode(offer.to, year + 1)} offered, and you accepted. You join them when the next season starts; you bring part of your standing and earn the role again, and nobody promises you a start.`, lang))}</p></section>`;
     }
-    return `${head}<p data-testid="offers-result">${esc(L(`你已向 ${clubCode(last.to, year + 1)} 提出交易申请，这个休赛期不能再接受报价。`, `You already asked ${clubCode(last.to, year + 1)} for a trade, so you cannot accept an offer this offseason.`, lang))}</p></section>`;
+    if (last) {
+      return `${head}<p data-testid="offers-result">${esc(L(`你已向 ${clubCode(last.to, year + 1)} 提出交易申请，这个休赛期不能再接受报价。`, `You already asked ${clubCode(last.to, year + 1)} for a trade, so you cannot accept an offer this offseason.`, lang))}</p></section>`;
+    }
+    // #9: a struck negotiation already signed this offseason's one contract — a re-sign has no offer to quote.
+    return `${head}<p data-testid="offers-result">${esc(L(`你已经和 ${clubCode(neg.to, year)} 谈成了合同，这个休赛期不能再接受报价。`, `You already struck a negotiated deal with ${clubCode(neg.to, year)}, so you cannot accept an offer this offseason.`, lang))}</p></section>`;
   }
   const declined = new Set(declinedOfferTeams(reborn, { year }));
   const list = offerCandidates(reborn, { players: rows, year, card });

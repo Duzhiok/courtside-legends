@@ -17,6 +17,7 @@ import { recoveryHtml } from "./recoveryView.js";
 import { askHtml } from "./askView.js";
 import { tradeClick, tradeHtml } from "./tradeView.js";
 import { offersClick, offersHtml } from "./offersView.js";
+import { negotiationClick, negotiationHtml } from "./negotiationView.js";
 import { applyAsk, askContext, assessAsk } from "../../reborn/ask.js";
 import { applyStart } from "../../reborn/start.js";
 import { reviewOutcomeText } from "./reviewView.js";
@@ -168,6 +169,7 @@ export function rebornIdentityHtml({ reborn, card, lang = "zh", mode = null, exp
     + (experiments.status ? `<p class="reborn-hint" data-testid="exp-status">${esc(L("实验玩法已开启：战术地位。按你的打法打好比赛，球队会越来越围绕你打球——地位只决定球队怎么用你，不决定上场时间。（地址里加 ?exp=off 关闭）", "Experiment on: Tactical status. Play your game well and the team will run through you more and more — status only decides how the team uses you, never your minutes. (Add ?exp=off to the address to turn it off)", lang))}</p>` : "")
     + (experiments.glue ? `<p class="reborn-hint" data-testid="exp-glue">${esc(L("实验玩法已开启：更衣室化学。一起打得越久、配合越顺，队友越愿意找你配合；换队后老队友的默契会慢慢淡去，重逢恢复得更快。（地址里加 ?exp=off 关闭）", "Experiment on: Locker-room chemistry. The longer you play together and the smoother the cooperation, the more teammates look for you; after a team change the old rapport slowly fades, and a reunion brings it back faster. (Add ?exp=off to the address to turn it off)", lang))}</p>` : "")
     + (experiments.offers ? `<p class="reborn-hint" data-testid="exp-offers">${esc(L("实验玩法已开启：球队报价。休赛期里，缺你这类球员、而你又打出了表现的球队会主动找你——接受就是球队的决定，不用再掷骰子。（地址里加 ?exp=off 关闭）", "Experiment on: Team offers. In the offseason, teams that lack what you do — and you proved it this season — will come to you. Accepting is the team's decision, no second roll. (Add ?exp=off to the address to turn it off)", lang))}</p>` : "")
+    + (experiments.negotiate ? `<p class="reborn-hint" data-testid="exp-negotiate">${esc(L("实验玩法已开启：合同谈判。休赛期里，你可以跟球队谈起步角色和合同保障——谈成的是起步信任，不是保证首发；谈崩了原报价还在。（地址里加 ?exp=off 关闭）", "Experiment on: Contract negotiation. In the offseason you can haggle over your starting role and contract security — a deal buys starting trust, not a promised start, and a failed ask leaves the base offer standing. (Add ?exp=off to the address to turn it off)", lang))}</p>` : "")
     + hintLine
     + `</section>`;
 }
@@ -351,6 +353,7 @@ export function createRebornView({ getLang, readRootSave, writeRootSave, show, g
   const surgeKind = () => new URLSearchParams(globalThis.location?.search ?? "").get("surge-kind") || undefined;
   const surgeOption = () => (experimentOn("surge") ? { onSurge: createSurgeHook({ getLang: lang }), startLevel: surgeStart(), kind: surgeKind() } : null);
   const tradeUi = { motive: null, pick: null }; // the offseason trade card: what he is looking at (not saved)
+  const negotiationUi = { ask: "role:rotation", last: null }; // the offseason negotiation card: the ask picked, and this session's last answer (not saved)
   const tradeCard = () => nextSeasonCard(reborn, { year: season.year + 1, players: rows }); // his card in the season he would join
   let busy = false;
   // Skills awakened in the last run of games (manual or fast-forward) — the
@@ -513,7 +516,7 @@ export function createRebornView({ getLang, readRootSave, writeRootSave, show, g
         ? `<section class="reborn-ff"><p>${describeFastForwardEvent(ffState.event, lang())}</p><p>${L("模拟了", "Simmed ", lang)}${ffState.reports.length}${L(" 场", " games", lang)} · ${ffState.reports.filter((r) => r.won).length}${L("胜", "W", lang)}${ffState.reports.length - ffState.reports.filter((r) => r.won).length}${L("负", "L", lang)} · ${L("信任", "Trust", lang)} ${ffState.trustBefore} → ${reborn.player.coachTrust}</p></section>`
         : "";
     const html = [
-      rebornIdentityHtml({ reborn, card, lang: lang(), mode: readParticipation(), experiments: { surge: experimentOn("surge"), skilltree: experimentOn("skilltree"), milestones: experimentOn("milestones"), status: experimentOn("status"), glue: experimentOn("glue"), offers: experimentOn("offers") } }),
+      rebornIdentityHtml({ reborn, card, lang: lang(), mode: readParticipation(), experiments: { surge: experimentOn("surge"), skilltree: experimentOn("skilltree"), milestones: experimentOn("milestones"), status: experimentOn("status"), glue: experimentOn("glue"), offers: experimentOn("offers"), negotiate: experimentOn("negotiate") } }),
       customProfileHtml({ reborn, card, lang: lang() }),
       revealBanner,
       awakeningBannerHtml({ awakened: lastAwakened, lang: lang() }),
@@ -552,7 +555,7 @@ export function createRebornView({ getLang, readRootSave, writeRootSave, show, g
       // The summer's growth, recalled when the new season opens (the PREVIEW lives inside the contract card below, next to the button that applies it).
       developmentHtml({ last: !contractOutcome && season.index === 0 && reborn.player.development?.year === season.year ? reborn.player.development : null, lang: lang() }),
       contractOutcome
-        ? `<section class="reborn-contract"><p>${describeContract(contractOutcome, lang())}</p>${developmentHtml({ summer: seasonDevelopment(reborn, { year: season.year, players: rows }), plan: reborn.player.offseasonPlan, choose: true, lang: lang() })}${experimentOn("offers") ? offersHtml({ reborn, year: season.year, rows, card: tradeCard(), lang: lang() }) : ""}${tradeHtml({ reborn, year: season.year, rows, card: tradeCard(), ui: tradeUi, lang: lang() })}<button type="button" class="btn" data-rollover="1">${L("开始下赛季", "Start next season", lang)}</button></section>`
+        ? `<section class="reborn-contract"><p>${describeContract(contractOutcome, lang())}</p>${developmentHtml({ summer: seasonDevelopment(reborn, { year: season.year, players: rows }), plan: reborn.player.offseasonPlan, choose: true, lang: lang() })}${experimentOn("offers") ? offersHtml({ reborn, year: season.year, rows, card: tradeCard(), lang: lang() }) : ""}${experimentOn("negotiate") ? negotiationHtml({ reborn, year: season.year, rows, card: tradeCard(), ui: negotiationUi, offersOn: experimentOn("offers"), lang: lang() }) : ""}${tradeHtml({ reborn, year: season.year, rows, card: tradeCard(), ui: tradeUi, lang: lang() })}<button type="button" class="btn" data-rollover="1">${L("开始下赛季", "Start next season", lang)}</button></section>`
         : "",
       ffSummary,
       standingsHtml({ reborn, year: season.year, lang: lang() }),
@@ -900,6 +903,15 @@ export function createRebornView({ getLang, readRootSave, writeRootSave, show, g
         render();
         return;
       }
+      const neg = event.target.closest("[data-neg-ask], [data-neg-ask-now], [data-neg-take]") ? negotiationClick(event, { reborn, year: season.year, rows, card: tradeCard(), ui: negotiationUi }) : null;
+      if (neg) {
+        if (neg.reborn) {
+          reborn = neg.reborn;
+          persist(); // a struck deal is an `offer_accepted` event (never a `trade` event) or a re-sign record: no promise evidence to mirror
+        }
+        render();
+        return;
+      }
       const planButton = event.target.closest("[data-offseason], [data-offseason-attr]");
       if (planButton) {
         reborn = planButton.dataset.offseasonAttr
@@ -925,6 +937,8 @@ export function createRebornView({ getLang, readRootSave, writeRootSave, show, g
         contractOutcome = null;
         tradeUi.motive = null;
         tradeUi.pick = null;
+        negotiationUi.ask = "role:rotation";
+        negotiationUi.last = null;
         lastReport = null;
         ffState = null;
         rebuildSeason();
@@ -970,6 +984,8 @@ export function createRebornView({ getLang, readRootSave, writeRootSave, show, g
       contractOutcome = null;
       tradeUi.motive = null;
       tradeUi.pick = null;
+      negotiationUi.ask = "role:rotation";
+      negotiationUi.last = null;
       render();
       if (typeof show === "function") show("reborn");
       return;

@@ -88,7 +88,10 @@ export function offerCandidates(reborn, { players, year, card }) {
 }
 
 /** Why he cannot take an offer now: one completed transfer per offseason, and accepting an offer and asking for a trade share that slot. */
-export const offerBlocker = (reborn, { year }) => (tradeBlocker(reborn, { year }) || (reborn?.player?.teamOffer?.year === Number(year) ? "used" : null));
+export const offerBlocker = (reborn, { year }) => (tradeBlocker(reborn, { year }) || (reborn?.player?.teamOffer?.year === Number(year) ? "used" : null)
+  // #9: a struck negotiation already signed this offseason's one contract (Q5) — a re-sign has no transfer
+  // to read, so the record itself is the lock.
+  || (reborn?.player?.negotiation?.outcome === "struck" && reborn.player.negotiation.year === Number(year) ? "used" : null));
 
 /** The teams he already turned down this offseason — read from the timeline, so no new save field carries them. */
 export function declinedOfferTeams(reborn, { year } = {}) {

@@ -32,15 +32,21 @@ export function tradeHtml({ reborn, year, rows, card, ui, lang }) {
   const head = `<section class="reborn-ask reborn-trade" data-testid="trade"><h3>${esc(L("寻求交易", "Seek a trade", lang))}</h3>`;
   const last = reborn.player.tradeRequest;
   const offer = reborn.player.teamOffer;
+  const neg = reborn.player.negotiation;
+  const struck = neg?.outcome === "struck" && neg.year === Number(year);
   // One move per offseason (#10 Q5): an accepted offer locks this card the same way a request does.
-  if (offerBlocker(reborn, { year }) === "used" && (last || offer)) {
+  if (offerBlocker(reborn, { year }) === "used" && (last || offer || struck)) {
     if (offer?.year === Number(year)) {
       return `${head}<p data-testid="trade-result">${esc(L(`${clubCode(offer.to, year + 1)} 向你报价，你接受了。下赛季开始时你会加入他们；你带着一部分地位过去，角色要重新争取，没有人保证你首发。`, `${clubCode(offer.to, year + 1)} offered, and you accepted. You join them when the next season starts; you bring part of your standing and earn the role again, and nobody promises you a start.`, lang))}</p></section>`;
     }
-    const from = reborn.player.transfer?.from || reborn.player.teamId;
-    return `${head}<p data-testid="trade-result">${esc(last.accepted
-      ? L(`${clubCode(last.to, year + 1)} 同意了。下赛季开始时你会加入他们；你带着一部分地位过去，角色要重新争取，没有人保证你首发。`, `${clubCode(last.to, year + 1)} said yes. You join them when the next season starts; you bring part of your standing and earn the role again, and nobody promises you a start.`, lang)
-      : L(`${clubCode(last.to, year + 1)} 没有同意。你留在 ${clubCode(from, year)}，什么都没有损失；下个休赛期可以再申请。`, `${clubCode(last.to, year + 1)} said no. You stay with ${clubCode(from, year)} and nothing is lost; you can ask again next offseason.`, lang))}</p></section>`;
+    if (last) {
+      const from = reborn.player.transfer?.from || reborn.player.teamId;
+      return `${head}<p data-testid="trade-result">${esc(last.accepted
+        ? L(`${clubCode(last.to, year + 1)} 同意了。下赛季开始时你会加入他们；你带着一部分地位过去，角色要重新争取，没有人保证你首发。`, `${clubCode(last.to, year + 1)} said yes. You join them when the next season starts; you bring part of your standing and earn the role again, and nobody promises you a start.`, lang)
+        : L(`${clubCode(last.to, year + 1)} 没有同意。你留在 ${clubCode(from, year)}，什么都没有损失；下个休赛期可以再申请。`, `${clubCode(last.to, year + 1)} said no. You stay with ${clubCode(from, year)} and nothing is lost; you can ask again next offseason.`, lang))}</p></section>`;
+    }
+    // #9: a struck negotiation already signed this offseason's one contract — a re-sign has no request to quote.
+    return `${head}<p data-testid="trade-result">${esc(L(`你已经和 ${clubCode(neg.to, year)} 谈成了合同，这个休赛期不能再申请交易。`, `You already struck a negotiated deal with ${clubCode(neg.to, year)}, so you cannot ask for a trade this offseason.`, lang))}</p></section>`;
   }
   const buttons = TRADE_MOTIVES.map((m) => `<button type="button" class="btn${ui.motive === m ? " primary" : ""}" data-trade-motive="${m}" aria-pressed="${ui.motive === m}">${esc(L(MOTIVE[m].zh[0], MOTIVE[m].en[0], lang))}</button>`).join("");
   let teams = "";
