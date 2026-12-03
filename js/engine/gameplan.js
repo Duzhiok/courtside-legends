@@ -501,7 +501,15 @@ export function recommendPlayerOrders(player = null) {
   // frequency). So the volume guard is ratio >= 0.9, not >= 1.0: 276 cards,
   // all four (and the other six flagged names) excluded; highest real scorer
   // left in the pool is Mutombo at 16.6 ppg, a putback-style center.
-  const volumeScorer = hasRealShotVolume(player) && shotAppetiteRatio(player) >= 0.9; // real numbers only: the shotTend fallback is not evidence
+  // B172: a card with no real numbers (generated / custom) has no evidence either way, so the yardstick for it is
+  // the shotTend proxy (shotAppetiteRatio's fallback: shotTend / 60, neutral 1 when the card carries no tendency
+  // at all). For a real card the ratio IS the real volume, so the B35 guard is unchanged: a real low-volume man
+  // (Mutombo 1995, ratio ~0.6) still lands in the pool, a real scorer (Gasol 2002, 0.98) still stays out of it.
+  // What the old "real numbers only" gate did to a generated card: Darius Brooks (generated PF, scoring 72 /
+  // defense 71 / rebound 84, no `raw`) could never pass it, so he sat in the pool with usage hustle / action
+  // crash / aggression lock_d (0.08) / hunt patient and took 0 FGA in 82 games at ~23 min/game. No evidence he
+  // does not shoot is not evidence he does not shoot: without real numbers he is not condemned to the pool.
+  const volumeScorer = shotAppetiteRatio(player) >= 0.9;
   const blueCollar =
     !volumeScorer &&
     scoring < 78 &&
