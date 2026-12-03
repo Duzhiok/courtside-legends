@@ -75,3 +75,18 @@ export const opportunityPlacement = (page) => page.evaluate(() => {
   const top = (el) => Math.round(el.getBoundingClientRect().top + window.scrollY);
   return { card: top(card), play: play ? top(play) : null, report: report ? top(report) : null, viewport: window.innerHeight };
 });
+
+/** Fast-forward and play the playoffs (if his team is in them) until the contract can be settled. */
+export async function finishSeason(page) {
+  const started = Date.now();
+  while (Date.now() - started < 300000) {
+    if (await page.$("[data-settle]")) return true;
+    for (const sel of ["[data-po-enter]", "[data-po-play]", "[data-ff]"]) {
+      const button = await page.$(sel);
+      if (button && !(await button.isDisabled())) { await button.click(); await page.waitForTimeout(300); break; }
+    }
+    if (await visible(page, ".reborn-agency, .reborn-takeover-dialog")) await page.click(".reborn-takeover-option").catch(() => {});
+    await page.waitForTimeout(150);
+  }
+  return false;
+}

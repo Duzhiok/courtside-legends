@@ -4,28 +4,13 @@
 import { chromium } from "playwright-core";
 import { mkdirSync } from "node:fs";
 import { noOverflow, shoot } from "./lib/page.mjs";
-import { EXE, startReborn, visible } from "./lib/reborn.mjs";
+import { EXE, finishSeason, startReborn } from "./lib/reborn.mjs";
 
 const OUT = process.argv[2] || "/tmp/cls-qa/growth-ui";
 const BASE = process.argv[3] || "http://127.0.0.1:5173/";
 mkdirSync(OUT, { recursive: true });
 let failed = 0;
 const check = (label, ok, detail = "") => { if (!ok) failed += 1; console.log(`${ok ? "PASS" : "FAIL"} ${label}${detail ? ` — ${detail}` : ""}`); };
-
-/** Fast-forward and play the playoffs (if his team is in them) until the contract can be settled. */
-async function finishSeason(page) {
-  const started = Date.now();
-  while (Date.now() - started < 300000) {
-    if (await page.$("[data-settle]")) return true;
-    for (const sel of ["[data-po-enter]", "[data-po-play]", "[data-ff]"]) {
-      const button = await page.$(sel);
-      if (button && !(await button.isDisabled())) { await button.click(); await page.waitForTimeout(300); break; }
-    }
-    if (await visible(page, ".reborn-agency, .reborn-takeover-dialog")) await page.click(".reborn-takeover-option").catch(() => {});
-    await page.waitForTimeout(150);
-  }
-  return false;
-}
 
 async function run(browser, { label, width, height, lang }) {
   const { page, errors } = await startReborn(browser, { base: BASE, lang, width, height, seedName: `growth-${label}`, destiny: "fictional" });

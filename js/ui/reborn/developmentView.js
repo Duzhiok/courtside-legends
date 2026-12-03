@@ -64,14 +64,19 @@ export function developmentHtml({ summer = null, last = null, lang = "zh", plan 
   if (!dev) return "";
   const past = !summer;
   const bought = dev.spent || {};
-  const nothing = !Object.keys(bought).length;
+  const held = Object.keys(dev.held || {}).length > 0;
+  const saved = Object.keys(dev.bank || {}).length > 0;
+  const nothing = !Object.keys(bought).length && !held && !saved;   // at his ceilings: nothing bought, nothing held back, nothing kept for later
+  const keptOnly = !Object.keys(bought).length && !nothing;   // the points could not buy a whole step yet
   const f = dev.factors || {};
   const title = past ? TL(lang, "去年夏天的成长", "Last summer's development") : TL(lang, "休赛期成长（预览）", "Offseason development (preview)");
   const lead = nothing
     ? TL(lang, "你已经到了当前的潜力上限，这个夏天没有更多可买的。", "You are at your potential: there was nothing more to buy this summer.")
-    : past
-      ? TL(lang, `这个夏天的 ${dev.points} 点成长点数买到了：${listOf(bought, lang)}。`, `This summer's ${dev.points} growth points bought: ${listOf(bought, lang)}.`)
-      : TL(lang, `换季时，你的 ${dev.points} 点成长点数会买到：${listOf(bought, lang)}。`, `At the rollover your ${dev.points} growth points will buy: ${listOf(bought, lang)}.`);
+    : keptOnly
+      ? TL(lang, `${past ? "这个夏天" : "这个夏天"}的 ${dev.points} 点成长点数还买不起整整一步，会留到下个夏天。`, `This summer's ${dev.points} growth points cannot buy a whole step yet: they are kept for next summer.`)
+      : past
+        ? TL(lang, `这个夏天的 ${dev.points} 点成长点数买到了：${listOf(bought, lang)}。`, `This summer's ${dev.points} growth points bought: ${listOf(bought, lang)}.`)
+        : TL(lang, `换季时，你的 ${dev.points} 点成长点数会买到：${listOf(bought, lang)}。`, `At the rollover your ${dev.points} growth points will buy: ${listOf(bought, lang)}.`);
   // Points are not steps: a higher rating costs more points a step, and what cannot buy a whole step yet is kept for next summer.
   const steps = Object.values(bought).reduce((sum, n) => sum + n, 0);
   const priced = !nothing && steps < dev.points
@@ -85,13 +90,13 @@ export function developmentHtml({ summer = null, last = null, lang = "zh", plan 
   const hint = (f.trained || 0) < 0.5 && !past
     ? `<p>${esc(TL(lang, "训练周能多给约 35% 的成长点，并让你决定往哪里长；不训练也会按你的比赛行为自动成长。", "Finished training weeks add up to 35% more points and let you steer where they go; without them you still grow from what you do in games."))}</p>`
     : "";
-  const holds = Object.keys(dev.held || {}).length
+  const holds = held
     ? `<p>${esc(TL(lang, `老将维护还挡住了一部分身体的下滑：${listOf(dev.held, lang)}。`, `Maintenance also held back part of the body's slide: ${listOf(dev.held, lang)}.`))}</p>`
     : "";
   const planned = past && dev.direction && dev.direction !== "auto" && DIRECTION_TEXT[dev.direction]
     ? `<p>${esc(TL(lang, `你的计划：${DIRECTION_TEXT[dev.direction][0]}。`, `Your plan: ${DIRECTION_TEXT[dev.direction][1]}.`))}</p>`
     : "";
-  const veteran = dev.age >= VETERAN_AGE
+  const veteran = dev.age >= VETERAN_AGE && ["auto", "maintain", "body", undefined].includes(dev.direction)   // not after he chose craft or his own abilities
     ? `<p>${esc(TL(lang, `你 ${dev.age} 岁了：这些点主要用来延缓身体的下滑，而不是学新东西。`, `At ${dev.age} these points mostly slow the decline of the body rather than build something new.`))}</p>`
     : "";
   return `<section class="reborn-development" data-testid="development">`

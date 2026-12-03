@@ -57,6 +57,31 @@ test("an unaffordable step is banked, not lost: points are conserved and the ban
   assert.ok((one.deltas.pass || 0) + (two.deltas.pass || 0) >= 1, "within two summers the banked points became a step");
 });
 
+test("the bank is bounded for good: after any summer an attribute banks less than its next step costs, whole points, never at a ceiling, never created from nothing", () => {
+  const plans = [null, { direction: "skill", attributes: ["pass", "iq"] }, { direction: "body" }, { direction: "maintain" }, { direction: "transition" }];
+  for (const [i, plan] of plans.entries()) {
+    for (const [age, level] of [[21, 55], [27, 72], [33, 88]]) {
+      let card = flat(level, { pass: level + 6 }, age), bank = {}, spentOverall = 0, pointsOverall = 0;
+      card.ceilings = Object.fromEntries(CUSTOM_ATTRIBUTES.map((a) => [a, Math.min(99, level + 14)]));
+      for (let y = 0; y < 15; y += 1) {
+        const r = developOffseason({ card: { ...card, age: age + y }, log: logOf(2002 + y, { min: 10 + ((y * 7 + i) % 25) }), year: 2002 + y, plan, bank });
+        pointsOverall += r.points;
+        for (const [a, n] of Object.entries(r.spent)) { spentOverall += costOf(card, { [a]: n }); card = { ...card, [a]: card[a] + n }; }
+        for (const [a, n] of Object.entries(r.held)) card = { ...card, [a]: card[a] + n };
+        for (const [a, n] of Object.entries(r.bank)) {
+          assert.ok(Number.isInteger(n) && n > 0, `${a} banks whole points`);
+          assert.ok(n < stepCost(card[a] + 1), `${a} banks ${n}, next step costs ${stepCost(card[a] + 1)}: it would have been spent`);
+          assert.ok(card[a] < card.ceilings[a], `${a} banks nothing at its ceiling`);
+        }
+        bank = r.bank;
+      }
+      const banked = Object.values(bank).reduce((x, y) => x + y, 0);
+      assert.ok(spentOverall + banked <= pointsOverall, `points are never created: ${spentOverall} spent + ${banked} banked of ${pointsOverall}`);
+      assert.ok(banked <= 3 * CUSTOM_ATTRIBUTES.length, "the whole bank never exceeds three points an attribute");
+    }
+  }
+});
+
 test("a plan that does not apply is the automatic split: nothing chosen, too young for maintenance, or unknown", () => {
   const card = flat(60);
   const auto = developOffseason({ card, log: logOf(2002), year: 2002 });
@@ -168,6 +193,15 @@ test("the panel offers the plan before the rollover only, and only the direction
   assert.ok(developmentHtml({ summer: dev, plan: { direction: "skill", attributes: [] }, choose: true, lang: "en" }).includes("Pick at least one"));
   assert.ok(!developmentHtml({ last: dev, choose: true, lang: "en" }).includes("data-offseason"), "last summer is a record, not a choice");
   assert.ok(developmentHtml({ last: { ...dev, direction: "skill" }, lang: "en" }).includes("Your plan: Skill work."), "the recall says which plan it was");
+  // Found in the browser: points banked or held are not "at your potential", and a man who changed his game is not told his points slow his decline.
+  const savedOnly = developmentHtml({ summer: { ...dev, spent: {}, held: {}, bank: { pass: 1 } }, lang: "en" });
+  assert.ok(savedOnly.includes("cannot buy a whole step yet") && !savedOnly.includes("at your potential"), "banked points are said to be kept, not that he is at his ceiling");
+  const heldOnly = developmentHtml({ summer: { ...dev, age: 33, spent: {}, bank: {}, held: { stamina: 1 }, direction: "maintain" }, lang: "en" });
+  assert.ok(!heldOnly.includes("at your potential") && heldOnly.includes("slide: Stamina +1"), "a slide held back is not nothing");
+  assert.ok(developmentHtml({ summer: { ...dev, spent: {}, bank: {}, held: {} }, lang: "en" }).includes("at your potential"), "no steps, nothing held, nothing banked: that is a ceiling");
+  const changed = developmentHtml({ last: { ...dev, age: 33, direction: "transition" }, lang: "en" });
+  assert.ok(changed.includes("Your plan: Change your game") && !changed.includes("slow the decline of the body"), "the veteran note does not contradict the plan he chose");
+  assert.ok(developmentHtml({ last: { ...dev, age: 33, direction: "auto" }, lang: "en" }).includes("slow the decline of the body"), "but it stays for the automatic split and for maintenance");
   assert.ok(!developmentHtml({ last: dev, lang: "en" }).includes("Your plan"), "the automatic split needs no mention");
   assert.ok(!developmentHtml({ summer: dev, lang: "en" }).includes("data-offseason"), "no controls unless asked");
   assert.ok(developmentHtml({ summer: dev, choose: true, lang: "zh" }).includes("你的休赛期计划"));
