@@ -18,7 +18,7 @@
 .tc-why { color: #b3261e; min-height: 1.3em; }
 .tc-form { display: grid; gap: 10px; }
 .tc-form [data-tc-form] { display: grid; gap: 10px; }
-.tc-field { display: grid; gap: 4px; }
+.tc-field { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; } /* minmax(0,..): a long selected option (name · year · OVR · tier) must not stretch the column past a phone screen */
 .tc-field select { min-height: 44px; font-size: 1rem; max-width: 100%; }
 .tc-row { display: flex; flex-wrap: wrap; gap: 8px; }
 .tc-chip { min-height: 44px; padding: 0 14px; border-radius: 99px; border: 1px solid rgba(0, 0, 0, 0.2); background: #fff; font: inherit; cursor: pointer; }
@@ -42,3 +42,11 @@
 .hl-status { margin: 0; }
 .hl-week, .hl-key { display: block; }
 .hl-log { margin: 4px 0 24px; padding-left: 18px; display: grid; gap: 4px; }
+
+/* Academy AC1 (?exp=academy): the 3D base above the slots. A first pass - the UI lane owns the final look. */
+.academy[hidden] { display: none; }
+.academy { margin: 8px 0 14px; }
+.academy-counts { margin: 0 0 6px; font-weight: 700; font-size: 0.95rem; }
+.academy-view { position: relative; width: 100%; height: clamp(240px, 40vh, 420px); border-radius: 12px; overflow: hidden; background: #101826; touch-action: pan-y; }
+.academy-view[hidden] { display: none; }
+.academy-status { min-height: 1.3em; margin: 6px 0 0; }

@@ -121,7 +121,7 @@ export function formHtml(account, sel, { pool, lang }) {
     <button type="button" class="btn primary" data-tc-start${!sel.playerId || blocker ? " disabled" : ""}>${pick(lang, "开始训练", "Start training")}</button>`;
 }
 
-export function createTrainingScreen({ root, getAccount, pool, getLang = () => "zh", now = () => Date.now(), save }) {
+export function createTrainingScreen({ root, getAccount, pool, getLang = () => "zh", now = () => Date.now(), save, onAccountChange = null }) {
   let sel = { playerId: "", campId: "shooting", attr: "three", durationId: "fullDay", skill: "" };
   let timer = null;
   const $ = (s) => root.querySelector(s);
@@ -134,6 +134,7 @@ export function createTrainingScreen({ root, getAccount, pool, getLang = () => "
     $("[data-tc-slots]").innerHTML = slotsHtml(acc, ctx());
     readyCount = trainingState(acc).sessions.filter((x) => sessionStatus(x, now()) === "ready").length;
     $("[data-tc-gold]").textContent = `¤${acc.gold || 0}`;
+    onAccountChange?.(); // the academy page (js/ui/academyView.js) redraws its residents from the same account
   }
   /** 1 Hz: update countdown text/bars in place (a full repaint would eat clicks); repaint only when a session finishes. */
   let readyCount = 0;
@@ -191,6 +192,23 @@ export function createTrainingScreen({ root, getAccount, pool, getLang = () => "
     }
   }
 
+  /** Claim a finished session (the button below, and the academy page's tap on a celebrating player: one rule). */
+  function claimNow(acc, id) {
+    const r = attempt(() => claimTraining(acc, id, opts()));
+    if (r && r.studied) {
+      const s = r.studied;
+      const name = (lang) => skillName(s.skillId, lang);
+      toast(
+        s.learned ? `${s.insight ? "顿悟！" : "学会了！"}「${name("zh")}」` : `「${name("zh")}」学习进度 ${s.progress}/${s.need}`,
+        s.learned ? `${s.insight ? "Insight! " : "Learned "}"${name("en")}"` : `"${name("en")}" study ${s.progress}/${s.need}`,
+      );
+      paintAll();
+    } else if (r) {
+      toast(r.skillName ? `训练突破！领悟「${r.skillName}」` : r.gained ? `${attrName(r.attr, "zh")} +${r.gained}` : "经验已积累，继续训练就会突破", r.skillName ? `Breakthrough! Learned "${r.skillName}"` : r.gained ? `${attrName(r.attr, "en")} +${r.gained}` : "XP banked — keep training to break through");
+      paintAll();
+    }
+  }
+
   function onClick(event) {
     const t = event.target.closest("button");
     if (!t || !root.contains(t)) return;
@@ -216,19 +234,7 @@ export function createTrainingScreen({ root, getAccount, pool, getLang = () => "
         paintAll();
       }
     } else if (t.dataset.tcClaim) {
-      const r = attempt(() => claimTraining(acc, t.dataset.tcClaim, opts()));
-      if (r && r.studied) {
-        const s = r.studied;
-        const name = (lang) => skillName(s.skillId, lang);
-        toast(
-          s.learned ? `${s.insight ? "顿悟！" : "学会了！"}「${name("zh")}」` : `「${name("zh")}」学习进度 ${s.progress}/${s.need}`,
-          s.learned ? `${s.insight ? "Insight! " : "Learned "}"${name("en")}"` : `"${name("en")}" study ${s.progress}/${s.need}`,
-        );
-        paintAll();
-      } else if (r) {
-        toast(r.skillName ? `训练突破！领悟「${r.skillName}」` : r.gained ? `${attrName(r.attr, "zh")} +${r.gained}` : "经验已积累，继续训练就会突破", r.skillName ? `Breakthrough! Learned "${r.skillName}"` : r.gained ? `${attrName(r.attr, "en")} +${r.gained}` : "XP banked — keep training to break through");
-        paintAll();
-      }
+      claimNow(acc, t.dataset.tcClaim);
     } else if (t.dataset.tcCancel) {
       const r = attempt(() => cancelTraining(acc, t.dataset.tcCancel, opts()));
       if (r) {
@@ -249,12 +255,22 @@ export function createTrainingScreen({ root, getAccount, pool, getLang = () => "
   root.addEventListener("change", onChange);
 
   return {
-    open() {
-      sel = { ...sel, playerId: "" };
+    /** Optional preselect (the academy page): a player and / or a camp. No argument: as it always was (nobody selected). A camp alone keeps the player already picked (tap a free player, then a facility). */
+    open(pre) {
+      const acc = getAccount();
+      const campId = pre?.campId || "";
+      const playerId = pre ? ("playerId" in pre ? pre.playerId || "" : sel.playerId) : "";
+      const camp = CAMPS[campId] ? campId : sel.campId;
+      sel = { ...sel, playerId, campId: camp, skill: "", ...(playerId && acc ? { attr: bestAttr(acc, playerId, camp, pool()) } : campId && CAMPS[campId] ? { attr: CAMPS[campId].attrs[0] } : {}) };
       toast("", "");
       paintAll();
       clearInterval(timer);
       timer = setInterval(tick, 1000);
+    },
+    /** Claim a finished session by id (see claimNow). */
+    claim(id) {
+      const acc = getAccount();
+      if (acc) claimNow(acc, id);
     },
     dispose() {
       clearInterval(timer);

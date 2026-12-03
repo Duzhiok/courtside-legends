@@ -41,6 +41,8 @@ import { applyRankedGame, progressNoteText, setFavorite } from "./data/accountPr
 import { mountSandbox } from "./ui/sandboxView.js";
 import { createHalfCourtScreen } from "./ui/halfCourtView.js";
 import { createTrainingScreen } from "./ui/trainingView.js";
+import { createAcademy } from "./ui/academyView.js";
+import { experimentOn } from "./core/experiments.js";
 import { createHostedPanel } from "./ui/hostedView.js";
 import { ensureDuelScreen, handleDuelBack, initDuelView, openDuelAvatarChallenge, openDuelChallenge, openDuelSelect, paintDuelRecordsIntoMyWorld } from "./ui/duelView.js";
 import { buySkillOffer } from "./engine/skillShopPurchase.js";
@@ -2076,8 +2078,12 @@ $("#btn-halfcourt-back")?.addEventListener("click", () => {
 });
 
 // —— Training Center (offline My Team progression; js/data/trainingCamp.js, js/ui/trainingView.js) ——
+let academy = null; // the 3D base (?exp=academy, js/ui/academyView.js): the training screen tells it whenever the account changes
 const trainingScreen = screens.training
-  ? createTrainingScreen({ root: screens.training, getAccount: () => activeAccount(), pool: () => PLAYERS, getLang })
+  ? createTrainingScreen({ root: screens.training, getAccount: () => activeAccount(), pool: () => PLAYERS, getLang, onAccountChange: () => academy?.refresh() })
+  : null;
+academy = screens.training && trainingScreen && experimentOn("academy")
+  ? createAcademy({ root: screens.training, getAccount: () => activeAccount(), getLang, getTraining: () => trainingScreen })
   : null;
 // B47 hosted league: the offline-games card on the same screen. It settles what is owed when the screen opens.
 const hostedPanel = screens.training
@@ -2089,12 +2095,14 @@ async function openTraining() {
   if (!acc) return;
   trainingScreen?.open();
   show("training");
+  academy?.open();
   // Settling can pay gold, so repaint the training header/slots (trainingScreen.open does both) once it did.
   hostedPanel?.open().then((settled) => { if (settled) { trainingScreen?.open(); refreshGoldChip(); } }); // the top-bar balance too: it is on every screen
 }
 $("#btn-training-entry")?.addEventListener("click", () => openTraining());
 $("#btn-training-back")?.addEventListener("click", () => {
   trainingScreen?.dispose();
+  academy?.dispose();
   goBack();
 });
 

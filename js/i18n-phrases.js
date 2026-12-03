@@ -257,6 +257,7 @@ export const PHRASES = [
   ["给你永久拥有的球员卡安排离线训练：付金币、选项目、关掉游戏也会照常计时，回来领取。完成的奖励不会过期。训练成长只对「我的球队」的卡生效，不进金币挑战赛、历史对决和联机排位。", "Schedule offline training for the cards you permanently own: pay gold, pick a camp, close the game and the timer keeps running, then come back and claim. Finished rewards never expire. Training growth only applies to My Team cards — not Gold Challenge, historical duels or ranked online."],
   ["最近领取", "Recently claimed"],
   ["训练位", "Training slots"],
+  ["球员基地", "Player Academy"],
   ["开始训练", "Start training"],
   ["托管联赛", "Hosted league"],
   ["最近奖励", "Recent rewards"],

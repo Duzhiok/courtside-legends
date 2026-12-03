@@ -15,6 +15,7 @@ export const EXPERIMENTS = Object.freeze({
   glue: { zh: "更衣室化学", en: "Locker-room chemistry" },
   offers: { zh: "球队报价", en: "Team offers" },
   negotiate: { zh: "合同谈判", en: "Contract negotiation" },
+  academy: { zh: "球员基地（3D 训练中心）", en: "Player Academy (3D Training Center)" },
 });
 
 const known = (names) => [...new Set(names.map((n) => String(n).trim()).filter((n) => Object.hasOwn(EXPERIMENTS, n)))];
