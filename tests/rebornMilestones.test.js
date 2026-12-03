@@ -4,7 +4,6 @@
 // read the same records. No rating, trust or game ever changes.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
 import { experimentOn } from "../js/core/experiments.js";
 import {
   careerTotals,

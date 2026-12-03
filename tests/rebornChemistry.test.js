@@ -12,8 +12,7 @@ import { GameSim } from "../js/engine/sim.js";
 import { seededStream } from "../js/core/seededRandom.js";
 import { realTeam } from "./helpers/realGame.js";
 import * as T from "../js/reborn/teamplay.js";
-import { buildDecisionContext, teamCoach } from "../js/reborn/agency.js";
-import { buildOf } from "../js/reborn/tacticalStatus.js";
+import { buildDecisionContext } from "../js/reborn/agency.js";
 import { buildSeason, driveGame, playGame } from "../js/reborn/season.js";
 import { createRebornState } from "../js/reborn/identity.js";
 import { describeGlueFeedback, describeTeamplayFeedback, gluePanelHtml } from "../js/ui/reborn/agencyView.js";
@@ -246,7 +245,7 @@ test("11. in a real Reborn game a rejection moves nothing for that mate, and the
     reborn = out.reborn;
   }
   assert.ok(found, "a refusal came up within 12 games");
-  const { out, rejected, beforeStrength, afterStrength, movedEntry } = found;
+  const { out, beforeStrength, afterStrength, movedEntry } = found;
   assert.ok(afterStrength >= beforeStrength, `the refused mate never goes down (${beforeStrength} -> ${afterStrength})`);
   assert.ok(!movedEntry || movedEntry.delta === T.GLUE_PASS_CREDIT, "if he moved at all, it is only the pass-link credit");
   assert.ok(describeTeamplayFeedback(out.report.teamplay, "zh").some((l) => l.includes("没有接你的要求")), "the refusal is reported, not punished");

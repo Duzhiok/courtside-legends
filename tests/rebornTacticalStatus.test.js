@@ -11,7 +11,7 @@ import { hashSeed, seededStream } from "../js/core/seededRandom.js";
 import { experimentOn } from "../js/core/experiments.js";
 import { acceptanceChance, roleInfluence } from "../js/reborn/teamplay.js";
 import {
-  BUILDS, RUNG_LABEL, STATUS_RUNGS, assessStatus, buildOf, buildScores, describeStatus, describeStatusChange,
+  BUILDS, RUNG_LABEL, STATUS_RUNGS, assessStatus, buildOf, describeStatus, describeStatusChange,
   defaultStatus, effectLabel, statusFacts, statusOf,
 } from "../js/reborn/tacticalStatus.js";
 import { buildSeason, playGame, REBORN_GAMES_PER_WEEK } from "../js/reborn/season.js";

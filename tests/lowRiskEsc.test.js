@@ -1,7 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { esc } from "../js/core/html.js";
 import { marketOwnedCard } from "../js/ui/marketCards.js";
 
 // Regression (B120, 2026-11-24): esc audit batch 4 — the low-risk app.js

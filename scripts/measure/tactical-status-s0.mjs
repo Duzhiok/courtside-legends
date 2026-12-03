@@ -39,7 +39,6 @@ const TRUSTS = [25, 80];
 const avg = (xs) => (xs.length ? xs.reduce((s, x) => s + x, 0) / xs.length : 0);
 const f1 = (v) => (Math.round(v * 10) / 10).toFixed(1);
 const f2 = (v) => (Math.round(v * 100) / 100).toFixed(2);
-const meanGame = (xs) => { const f = xs.filter(Number.isFinite); return f.length ? f1(avg(f)) : "—"; };
 
 // ---- Part A + C: full seasons -------------------------------------------
 async function playSeason(seed, startTrust, autonomy) {

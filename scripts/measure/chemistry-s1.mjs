@@ -28,7 +28,6 @@ const ROWS = JSON.parse(readFileSync(new URL("../../js/data/roster.json", import
 const PART = (process.argv[2] || "ABC").toUpperCase();
 const GAMES = Number(process.env.CHEM_S1_GAMES || 82);
 const TRUST = Number(process.env.CHEM_S1_TRUST || 80);
-const avg = (xs) => (xs.length ? xs.reduce((s, x) => s + x, 0) / xs.length : 0);
 const f1 = (v) => (Math.round(v * 10) / 10).toFixed(1);
 const pct = (sorted, q) => sorted[Math.min(sorted.length - 1, Math.floor(q * sorted.length))];
 

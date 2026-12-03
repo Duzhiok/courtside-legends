@@ -859,7 +859,7 @@ export async function playGame(
   let freshStatus = null;
   if (status) {
     freshStatus = assessStatus(statusFacts(next, { card: playerCard }), statusBefore);
-    const { changed, score, games, rate, role: _r, cap: _c, ...record } = freshStatus;
+    const { changed: _changed, score: _score, games: _games, rate: _rate, role: _r, cap: _c, ...record } = freshStatus;
     next.player.tacticalStatus = record;
   }
   // C5b: a start review closes on its own last game (this game's ask-chance already counted down above; a pass sets the starter trial after it).
