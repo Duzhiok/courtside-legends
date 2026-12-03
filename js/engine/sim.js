@@ -204,7 +204,7 @@ export class GameSim {
     this.requestedBallHandlerId = null;
     this.requestedOrganize = null; // AS5: the player's id when he is running the offence this possession (one step, see the kick-out below)
     this.organizeUsed = null;
-    this.organizeCounted = false; // AS5d: his setup counts for how good it is (organizePlan.js); set with requestedOrganize by the Reborn move, never saved
+    this.organizeCounted = 0; // AS5d: his setup counts for how good it is (organizePlan.js), times this (1 = the move, a takeover stretch more); 0 = not counted. Set with requestedOrganize, never saved
     /** Skills M1b: `{ playerId, id, fired }` fires one of the player's signature moves in ONE possession (default null = nothing changes). */
     this.requestedSignature = null;
     // AS3: a defensive move the player asked for, { playerId, id, stealBoost?, blockBoost? } (the numbers come from the caller, like sim.surge). Consumed by the one
@@ -2496,7 +2496,7 @@ export class GameSim {
   /** AS5d: the make probability a counted setup adds to the shot it made; written on `organizeUsed.boost` so the move (and its tests) can see it really reached the shot. */
   _setupMake(sideCtx, baller, defender) {
     if (!sideCtx.setupBy) return 0;
-    const boost = organizeSetupMake(sideCtx.setupBy, baller, defender);
+    const boost = organizeSetupMake(sideCtx.setupBy, baller, defender) * (Number(this.organizeCounted) || 1);
     if (this.organizeUsed) this.organizeUsed.boost = boost;
     return boost;
   }

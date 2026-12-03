@@ -54,6 +54,7 @@ const variance = (a) => { const m = mean(a); return a.reduce((t, v) => t + (v - 
 
 console.log(`\n(B) natural fill and (C) one stretch, ${GAMES} games per kind (the best specialist of each kind on the ten teams)`);
 for (const kind of KINDS) {
+  if (process.env.TK_KINDS && !process.env.TK_KINDS.split(",").includes(kind)) continue; // TK_KINDS=playmaking: re-measure one kind
   const hero = pool.filter((p) => p.kind === kind && p.abbr !== "CHI").sort((a, b) => b.score - a.score)[0] || pool.filter((p) => p.kind === kind).sort((a, b) => b.score - a.score)[0];
   if (!hero) { console.log(`${kind}: nobody on these teams`); continue; }
   const team = [hero.abbr, hero.year];

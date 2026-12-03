@@ -11,8 +11,8 @@ const OUT = process.argv[2] || "/tmp/cls-qa/reborn-surge";
 const BASE = process.argv[3] || "http://127.0.0.1:5191/";
 const LANG = process.argv[4] === "en" ? "en" : "zh";
 const MAX_GAMES = 14;
-const KIND = process.env.QA_KIND || ""; // glass / perimeter: force the kind of the takeover (?surge-kind=) and expect ITS words
-const KIND_RE = { glass: [/Glass Surge is ready.*Own the glass.*\+4 fatigue/, /篮板爆发已就绪.*统治篮板.*\+4 疲劳/, /^Glass Surge: (Q\d|OT\d), \d+ possessions of it — \d+ rebounds/, /^篮板爆发：(Q\d|OT\d)，持续 \d+ 个回合——\d+ 个篮板/], perimeter: [/Perimeter Defense Surge is ready.*Lock down the ball.*\+4 fatigue/, /外线防守爆发已就绪.*全力扑防.*\+4 疲劳/, /^Perimeter Defense Surge: (Q\d|OT\d), \d+ possessions of it — \d+ steals/, /^外线防守爆发：(Q\d|OT\d)，持续 \d+ 个回合——\d+ 次抢断/] }[KIND];
+const KIND = process.env.QA_KIND || ""; // glass / perimeter / playmaking: force the kind of the takeover (?surge-kind=) and expect ITS words
+const KIND_RE = { glass: [/Glass Surge is ready.*Own the glass.*\+4 fatigue/, /篮板爆发已就绪.*统治篮板.*\+4 疲劳/, /^Glass Surge: (Q\d|OT\d), \d+ possessions of it — \d+ rebounds/, /^篮板爆发：(Q\d|OT\d)，持续 \d+ 个回合——\d+ 个篮板/], perimeter: [/Perimeter Defense Surge is ready.*Lock down the ball.*\+4 fatigue/, /外线防守爆发已就绪.*全力扑防.*\+4 疲劳/, /^Perimeter Defense Surge: (Q\d|OT\d), \d+ possessions of it — \d+ steals/, /^外线防守爆发：(Q\d|OT\d)，持续 \d+ 个回合——\d+ 次抢断/], playmaking: [/Playmaking Surge is ready.*Run the offence.*\+4 fatigue/, /组织爆发已就绪.*掌控进攻.*\+4 疲劳/, /^Playmaking Surge: (Q\d|OT\d), \d+ possessions of it — \d+ assists/, /^组织爆发：(Q\d|OT\d)，持续 \d+ 个回合——\d+ 次助攻/] }[KIND];
 mkdirSync(OUT, { recursive: true });
 let failed = 0;
 const check = (label, ok, detail = "") => {

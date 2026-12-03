@@ -68,24 +68,26 @@ test("4. the price follows the passer, in the measured direction; the offer carr
 });
 
 test("5. a live possession: the kick-out carries the setup's quality when it is asked for and not when it is not, and the flag never leaks past the possession", () => {
-  const run = (quality) => {
+  const run = (quality, weight) => {
     const sim = new GameSim({ home: realTeam("SEA", 1996), away: realTeam("CHI", 1996), youSide: "home", injuries: false, speed: 3, rng: seededStream(11), onEvent: () => {}, onTick: () => {}, onEnd: () => {} });
     Object.assign(sim, { autoOffense: true, autoDefense: true, autoRotation: true, _quiet: true, running: true, clock: 600 });
     const hero = [...sim.home.onCourt].sort((a, b) => b.pass - a.pass)[0];
     const seen = [];
     const step = sim.step.bind(sim);
-    sim.step = () => { step(); if (sim.organizeUsed) seen.push(typeof sim.organizeUsed.boost === "number" && sim.organizeUsed.boost !== 0); };
+    sim.step = () => { step(); if (sim.organizeUsed && typeof sim.organizeUsed.boost === "number") seen.push(sim.organizeUsed.boost); };
     for (let i = 0; i < 400 && sim.running && seen.length < 3; i++) {
       if (sim.possession !== "home" || sim.clock < 30) { step(); continue; }
-      playOrganizePossession(sim, { playerId: hero.id, cooldowns: createCooldowns(), ...(quality === undefined ? {} : { quality }) });
-      assert.equal(sim.organizeCounted, false, "cleared after the possession");
+      playOrganizePossession(sim, { playerId: hero.id, cooldowns: createCooldowns(), ...(quality === undefined ? {} : { quality }), ...(weight ? { weight } : {}) });
+      assert.equal(sim.organizeCounted, 0, "cleared after the possession");
     }
     return seen;
   };
   const asked = run(undefined);
-  assert.ok(asked.length >= 1 && asked.every(Boolean), "by default every kick-out he runs carries the quality");
+  assert.ok(asked.length >= 1 && asked.every((b) => b !== 0), "by default every kick-out he runs carries the quality");
   const notAsked = run(false);
-  assert.ok(notAsked.length >= 1 && notAsked.every((c) => !c), "and with it switched off none does");
+  assert.equal(notAsked.length, 0, "and with it switched off none does");
+  const heavy = run(undefined, 4);
+  assert.ok(heavy.length >= 1 && Math.abs(heavy[0] / asked[0] - 4) < 1e-9, "a takeover stretch weights the same setup (same seed, the first kick-out is the same one) four times as much");
 });
 
 test("6. the words say how good HIS eye is, that a weak one costs, and that a clean pass is a good pass whatever the shot did", () => {

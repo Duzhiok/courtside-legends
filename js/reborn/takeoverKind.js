@@ -19,10 +19,18 @@ export const KINDS = Object.freeze(["scoring", "playmaking", "perimeter", "rim",
  *     for all five possessions, Johnson and Richardson spotting), but the game does not get better for it: the two samples disagree on the
  *     sign of the assists (+0.42, then -0.90) and team scoring is negative in both. The arming stays in the code, measurable and QA-drivable
  *     like rim's, but the kind stays unshipped -> NOT yet
+ *   playmaking, third cut (AS7c, ships): the organize now COUNTS for how good it is (AS5d, engine/organizePlan.js) and the stretch weights it, like the other kinds'
+ *     levers are multiplied. A whole game cannot show it - five possessions of at most +0.05 a make is a quarter of a point against a game's 12-point noise (two 80-game samples:
+ *     assists +0.00 / +0.50 +/-0.5) - so it is measured PER POSSESSION (scripts/measure/organize-quality.mjs OZ_MULT, ~9,600 possessions a group, counted - not counted):
+ *     poor / average / good passers x1 +0.001 / +0.028 / +0.085, x2 -0.009 / +0.055 / +0.149, x3 -0.027 / +0.082 / +0.151 (the zone caps flatten it), x4 -0.019 / +0.096 / +0.197 +/-0.029;
+ *     x4 against the possession the engine would have played +0.059 +/-0.017 over everybody - so a good passer gains ~+0.16 a possession (about +0.8 points a stretch) and a poor one
+ *     still loses. Only a man whose passing leads his scoring by SCORING_LEAD is ever a playmaker, which is the high tier. Measured on exactly that man (OZ_BEST: the best passer on the
+ *     floor, five real teams, 14,400 possessions a group, counted against the possession the engine plays): x1 +0.024 +/-0.014, x4 +0.082 +/-0.014 (5.9 sigma; against not counted +0.096).
+ *     A five-possession stretch is about +0.4 points: real and solid, and SMALL - a scorer's Surge is only break-even for the team, this one is positive and spreads the ball -> ships, modestly
  *   rim        blocks +0.10 +/-0.22, opponent points -0.24 +/-2.8: the engine has one lever (block chance), none that lowers paint scoring -> NOT yet
  * A player whose strongest case is a kind that has not shipped is a scorer, which is the Star Surge as it has always been (nothing regresses for him).
  */
-export const SHIPPED = Object.freeze(["scoring", "perimeter", "glass"]);
+export const SHIPPED = Object.freeze(["scoring", "playmaking", "perimeter", "glass"]);
 
 /** A specialist has to beat his scoring by this much to be one: a scorer who also passes well is still a scorer (the Surge is the default). */
 export const SCORING_LEAD = 10;
@@ -52,7 +60,7 @@ export const CHARGE_BY_KIND = Object.freeze({
 /** The single move's boost (activeSkills BASE_BOOST) is sized for ONE possession he chose; a takeover is several, and costs fatigue each, so the lever is a multiple of it. Measured, takeover-kinds.mjs. */
 const MULT = { perimeter: 2, rim: 3, glass: 4 };
 export const STRETCH = Object.freeze({
-  playmaking: Object.freeze({ possessions: 5, side: "ours", mult: 1 }),
+  playmaking: Object.freeze({ possessions: 5, side: "ours", mult: 4 }), // the weight of his counted setup (sim.organizeCounted); AS7c, below
   perimeter: Object.freeze({ possessions: 5, side: "theirs", mult: MULT.perimeter }),
   rim: Object.freeze({ possessions: 5, side: "theirs", mult: MULT.rim }),
   glass: Object.freeze({ possessions: 8, side: "both", mult: MULT.glass }),
@@ -122,6 +130,7 @@ export function armStretch(sim, playerId) {
   if (s.kind === "playmaking") {
     sim.requestedBallHandlerId = playerId;
     sim.requestedOrganize = playerId;
+    sim.organizeCounted = STRETCH.playmaking.mult; // AS5d: a setup counts for how good it is (engine/organizePlan.js) - the lever the first cut of this kind did not have
     // AS7b: the organize alone measured nothing (assists -0.56, opponent points +4.5), so the stretch also gives the two best off-ball
     // men the plan's opt-in quality seam (AS5e): a copy of the gameplan carries `pnr: { quality: true, offBall }` with no screener, and
     // the hero runs it as a pick and roll (the engine's own focus call, like playScreenPossession) so the plan resolves. Nothing else
@@ -148,6 +157,7 @@ export function settleStretch(sim) {
   if (!s?.armed) return;
   sim.requestedBallHandlerId = null;
   sim.requestedOrganize = null;
+  sim.organizeCounted = 0;
   sim.requestedDefense = null;
   sim.requestedBoard = null;
   if (s.saved) {

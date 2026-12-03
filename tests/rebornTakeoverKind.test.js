@@ -36,10 +36,10 @@ test("2. rebounding alone does not make every center a glass man (a rim protecto
 });
 
 test("3. a kind whose lever was not measured to work is not given out: its player is a scorer, the Surge as it was", () => {
-  assert.deepEqual([...SHIPPED].sort(), ["glass", "perimeter", "scoring"]);
+  assert.deepEqual([...SHIPPED].sort(), ["glass", "perimeter", "playmaking", "scoring"]);
   const nash = { scoring: 80, pass: 99, iq: 90, handle: 90, steal: 40, perimDef: 55, rebound: 27 };
   assert.equal(strongestKind(nash, KINDS), "playmaking", "he IS a playmaker");
-  assert.equal(takeoverKindOf(nash), "scoring", "but the playmaking stretch is not shipped (second cut measured AS7b: assists -0.24 +/-0.39 over 160 paired games, team points -1.51)");
+  assert.equal(takeoverKindOf(nash), "playmaking", "and since AS7c (the setup counts, weighted x4: +0.197 a possession for a good passer, measured per possession) the stretch is his");
   const ben = { scoring: 50, block: 98, interiorDef: 98, rebound: 100, steal: 45, perimDef: 72, pass: 40 };
   assert.equal(strongestKind(ben, KINDS), "rim");
   assert.equal(takeoverKindOf(ben), "glass", "the rim stretch is not shipped either: a rim protector who is a monster on the boards takes the glass one (a lever that works)");
@@ -222,6 +222,7 @@ test("13. the playmaking stretch arms the organize AND the two mates' quality pl
   assert.equal(armStretch(sim, "h"), true);
   assert.equal(sim.requestedBallHandlerId, "h", "he has the ball");
   assert.equal(sim.requestedOrganize, "h", "he runs the offence");
+  assert.equal(sim.organizeCounted, STRETCH.playmaking.mult, "and the setup counts for how good it is, at the stretch's weight (AS7c)");
   assert.notEqual(sim.home.gameplan, origPlan, "a COPY of the gameplan carries the plan");
   assert.equal(origPlan.pnr, undefined, "the original is untouched");
   assert.equal(sim.home.gameplan.pnr.quality, true, "the quality seam is counted");
@@ -236,6 +237,7 @@ test("13. the playmaking stretch arms the organize AND the two mates' quality pl
   settleStretch(sim);
   assert.equal(sim.requestedBallHandlerId, null, "cleared after the step");
   assert.equal(sim.requestedOrganize, null);
+  assert.equal(sim.organizeCounted, 0, "the weight does not outlive the possession");
   assert.equal(sim.home.gameplan, origPlan, "the gameplan is the original object again");
   assert.equal(hero.orders.action, "auto", "his orders are back");
   assert.equal(sim.offenseFocusId, null, "the focus is back");
@@ -281,9 +283,10 @@ test("14. driven for real: a playmaking stretch in a real game arms the plan on 
   assert.equal(sim.requestedBallHandlerId, null);
 });
 
-test("15. the fallback when the kind is unshipped: a playmaker's meter starts a scorer's surge, not a stretch", () => {
-  const nash = { scoring: 80, pass: 99, iq: 90, handle: 90, steal: 40, perimDef: 55, rebound: 27 };
-  assert.equal(takeoverKindOf(nash), "scoring", "playmaking is not shipped, so Nash is a scorer");
+test("15. the fallback when the kind is unshipped: a rim protector's meter starts a scorer's surge, not a stretch", () => {
+  const nash = { scoring: 40, block: 98, interiorDef: 98, rebound: 30, steal: 30, perimDef: 40, pass: 30 };
+  assert.equal(strongestKind(nash, KINDS), "rim");
+  assert.equal(takeoverKindOf(nash), "scoring", "rim is not shipped (the engine cannot lower paint scoring), so he is a scorer");
   const { sim } = fake();
   meterFor(sim, takeoverKindOf(nash)).activate();
   assert.ok(sim.surge && sim.surge.playerId === "h", "the Star Surge, as it has always been");

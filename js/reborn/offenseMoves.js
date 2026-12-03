@@ -247,20 +247,20 @@ export function organizeOffer(sim, playerId) {
  * Play ONE of his possessions with HIM running it: he has the ball and the engine's kick-out happens (`sim.requestedOrganize`, consumed by the possession; `organizeUsed` says it reached him -
  * not when he used his own signature move instead). Only a used request is charged (stamina, cooldown). The evidence is the possession itself.
  */
-export function playOrganizePossession(sim, { playerId, cooldowns, quality = true }) {
+export function playOrganizePossession(sim, { playerId, cooldowns, quality = true, weight = 1 }) {
   const { you } = sideOf(sim);
   const me = you.roster.find((p) => p.id === playerId);
   const turnovers = () => you.roster.reduce((t, p) => t + (p.stats?.tov || 0), 0);
   const before = { pts: sim.score[sim.youSide], tov: turnovers(), ast: me?.stats?.ast || 0 };
   sim.requestedBallHandlerId = playerId;
   sim.requestedOrganize = playerId;
-  sim.organizeCounted = quality; // the setup counts for how good it is (engine/organizePlan.js)
+  sim.organizeCounted = quality ? weight : 0; // the setup counts for how good it is (engine/organizePlan.js)
   sim.organizeUsed = null;
   sim.step();
   const used = !!sim.organizeUsed;
   sim.requestedBallHandlerId = null;
   sim.requestedOrganize = null;
-  sim.organizeCounted = false;
+  sim.organizeCounted = 0;
   sim.organizeUsed = null;
   if (used && me) {
     me.fatigue = fatigueAfter(me.fatigue, "organize");

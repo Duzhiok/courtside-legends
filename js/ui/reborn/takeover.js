@@ -114,6 +114,13 @@ function kindDialog(context, zh) {
       desc: zh ? `接下来 ${n} 个对手回合，你都顶住持球人，抢断明显更容易；代价：每回合 +${f} 疲劳` : `For the next ${n} opposing possessions you pick up the ball handler and steals come far easier; the price: +${f} fatigue a possession`,
     };
   }
+  if (context.takeover === "playmaking") {
+    return {
+      title: zh ? "组织爆发已就绪" : "Playmaking Surge is ready",
+      label: zh ? "掌控进攻" : "Run the offence",
+      desc: zh ? `接下来 ${n} 个我方回合，球都经过你再分给队友，你自己不出手；队友拿到的出手好不好，看你的传球视野——视野好才赚；代价：每回合 +${f} 疲劳` : `For the next ${n} of your possessions the ball runs through you to a teammate and you take no shot; how good the look is depends on your passing eye, so only a real passer gains; the price: +${f} fatigue a possession`,
+    };
+  }
   if (context.takeover === "glass") {
     return {
       title: zh ? "篮板爆发已就绪" : "Glass Surge is ready",

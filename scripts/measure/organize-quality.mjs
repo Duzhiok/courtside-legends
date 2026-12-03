@@ -11,7 +11,7 @@ import { createCooldowns } from "../../js/reborn/activeSkills.js";
 import { organizeQuality } from "../../js/engine/organizePlan.js";
 
 const GAMES = Number(process.argv[2]) || 10;
-const ALL = [["SEA", 1996], ["LAL", 2001], ["SAS", 1999], ["HOU", 1995], ["DET", 2004], ["BOS", 1986]];
+const ALL = [["SEA", 1996], ["LAL", 2001], ["SAS", 1999], ["HOU", 1995], ["DET", 2004], ["BOS", 1986], ["PHO", 2005], ["UTA", 1997], ["LAL", 1987]];
 const TEAMS = process.env.OZ_TEAM ? ALL.filter(([a]) => a === process.env.OZ_TEAM) : ALL;
 let rows = { counted: [], noq: [], natural: [] };
 let parity = 0;
@@ -23,14 +23,15 @@ for (const [abbr, year] of process.env.OZ_LOAD ? [] : TEAMS) {
     for (let guard = 0; guard < 4000 && sim.running; guard++) {
       if (sim.possession !== "home" || sim.clock < 30) { sim.step(); continue; }
       const floor = sim.home.onCourt;
-      const hero = floor[parity % floor.length];
-      const slot = Math.floor(parity / floor.length) % 3;
+      // OZ_BEST=1: always the best passer on the floor (a playmaker takeover's real user: Nash, Stockton, Magic), otherwise every man in turn
+      const hero = process.env.OZ_BEST ? [...floor].sort((a, b) => b.pass - a.pass)[0] : floor[parity % floor.length];
+      const slot = process.env.OZ_BEST ? parity % 3 : Math.floor(parity / floor.length) % 3;
       parity++;
       const before = sim.score.home;
       const q = organizeQuality(hero, null, null);
       let reached = false;
       if (slot === 2) sim.step();
-      else reached = !!playOrganizePossession(sim, { playerId: hero.id, cooldowns: createCooldowns(), quality: slot === 0 }).used;
+      else reached = !!playOrganizePossession(sim, { playerId: hero.id, cooldowns: createCooldowns(), quality: slot === 0, weight: Number(process.env.OZ_MULT) || 1 }).used;
       rows[["counted", "noq", "natural"][slot]].push({ pts: sim.score.home - before, q, reached: reached ? 1 : 0 });
     }
   }
