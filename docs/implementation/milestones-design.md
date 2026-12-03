@@ -1,6 +1,6 @@
 # Milestones / historical standing — one-page design (exploration plan §3 step 5, #13 里程碑/历史地位)
 
-- **Status:** PROPOSED design, 2026-12-02, Lychee. **Implementation NOT approved** — the owner approves this design and Q1–Q8 first, like ADR-011. Rules + UI only; no engine change, no `sim.js`, no new currency, no rating/trust/game effect (the same line `honors.js` draws: "honours and history only").
+- **Status:** APPROVED WITH DECISIONS, 2026-12-02 (owner, P0). Q1–Q8 decided — see "Owner rulings — 2026-12-02" below. Implementation proceeds; no further per-item product confirmation needed. Rules + UI only; no rating/trust/game effect (the same line `honors.js` draws: "honours and history only").
 
 ## 0. The gap (read from code, not assumed)
 
@@ -64,3 +64,36 @@ The player career records what happened but never tells the hero what it *meant*
 - **Career totals — seasons needed at the rookie rate:** 100 games ≈ 1.4–1.5 seasons; 250 games ≈ 3.5–3.7; 500 games ≈ 7.0–7.4; 1,000 pts ≈ 4.4–7.5; 2,500 pts ≈ 11.1–18.8; 5,000 pts ≈ 22.1–37.7; 10,000 pts ≈ 44.2–75.4; 1,000 reb ≈ 10.0–12.5; 1,000 ast ≈ 21.9–28.3. Only games-played and 1,000 points sit inside a plausible career at this rate.
 - **Q2 implication (owner's call, not decided here):** the proposed thresholds are a late-career chase, not a first-season feature. Retune candidates: (a) lower the first rungs — a "first 10-point game" Tier-1 first and a 15-point Tier-2 mark, which the measured maxima (7–17) suggest are actually reachable; (b) keep the 20/30/40 marks and accept that scoring milestones stay empty until the hero develops — but that needs the developed-hero rate measured first (see limitation); (c) make v1's early milestones firsts + games-played totals, with scoring marks as the long chase. Do not retune by inventing a higher scoring rate — the log is the log.
 - **S0 limitation, stated plainly:** first-season heroes only — a developed hero's scoring rate after seasons of training/OVR growth is **unmeasured**, so every threshold above the rookie rate is a guess until that run exists. Playoff milestones are also unmeasured (this harness plays no playoff games; design Q6).
+
+## Owner rulings — 2026-12-02
+
+Owner (Zhi Du) approved all seven Reborn designs in one message, 2026-12-02 21:37 CST. This doc: **APPROVED, P0**. Implementation proceeds without further per-item product confirmation. Shared principles: different Builds and career stages get different basketball experiences, not more buttons/panels/numbers; automated tests prove correctness, real play proves value; do not re-run S0 or block a playable slice on a bigger sample; every new slice ships behind its `?exp=` switch with the default path compatible.
+
+### Q1–Q8 decisions
+
+| Q | Decision |
+|---|---|
+| Q1 Three tiers | Approved — firsts / single-game & single-season / career totals + standing. |
+| Q2 Thresholds | Rookie-reachable low rungs added; high-end records kept. First-version thresholds (product numbers, not measured trigger rates): scoring 5 / 10 / 15 / 20 / 30 / 40 / 50; rebounds 5 / 10 / 15 / 20; assists 3 / 5 / 10 / 15; steals 2 / 3 / 5; blocks 2 / 3 / 5; career games 10 / 50 / 100 / 250 / 500 / 1000; career points 100 / 500 / 1000 / 2500 / 5000 / 10000 / 20000; team achievements — first win, first playoffs, first series win, first title. |
+| Q3 Standing | Independent player evaluation system — do not mirror the coach's formula directly. |
+| Q4 Settle | Idempotent record, with immediate feedback right after the game — never wait for season end. (Do not tell the player in the season review that he made his first start in game 3.) |
+| Q5 Display | Post-game report + timeline + honors museum. |
+| Q6 Playoffs | Playoff achievements in v1 — the real, derivable ones. |
+| Q7 Old saves | Derive from real logs only, nothing back-filled. |
+| Q8 Experiment switch | `?exp=milestones`; may default on after verification. |
+
+### Coverage (owner)
+
+Milestones must cover the whole career life, not only stars — S0's 492 games topped out at 17 points in a single game, so the old 20/30/40/50-only scoring ladder would stay empty for a rookie season:
+
+- First steps: first appearance, first points, first assist, first start.
+- Foothold: 10-point game, 5 rebounds, 5 assists, first double-double, consecutive rotation games.
+- Breakout: 20/30-point games, first triple-double, first playoffs.
+- Star: 40/50 points, 1,000-point season, major career records.
+- Legend: career totals, titles, historical standing, Hall of Fame candidacy.
+
+### Boundaries (owner)
+
+- Milestones never grant permanent attributes and never change game results.
+- No invented awards.
+- Future use: data source for media prestige, Hall of Fame, and the retirement file.

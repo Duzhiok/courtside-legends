@@ -1,6 +1,6 @@
 # Tactical status — one-page design (exploration plan §3 step 5, #8 战术地位)
 
-- **Status:** PROPOSED design, 2026-12-02, Lychee. **Implementation NOT approved** — the owner approves this design and Q1–Q8 first, like ADR-011. Rules + UI only; no engine change, no `sim.js` numbers, no new currency.
+- **Status:** APPROVED WITH MODIFICATIONS, 2026-12-02 (owner, P0). Q1–Q8 decided — see "Owner rulings — 2026-12-02" below. Implementation proceeds; no further per-item product confirmation needed. Rules + UI; minimal engine seams allowed (the old "no sim.js" line is NOT a hard constraint).
 - **Depends on:** nothing (exploration plan §3: #8 has no dependency). It touches the same career the lightweight group is measuring (#9 contract, #10 team offers, #13 milestones): all four read the trust ladder and the season log, none of them moves the ball. #11 chemistry depends on #8 (the plan table: "更衣室/化学 … 依赖 #8") — #8 is the prerequisite that decides *whose* gravity the locker room orbits.
 
 ## 0. The gap (read from code, not assumed)
@@ -71,3 +71,52 @@ So the product question #8 answers is not "should the hero get more shots" — i
 - **(C) Autonomy moves nothing — proven by identical checksums.** Same seeds, autonomy 0 vs 80: every season byte-identical (pts 84/84, fga 64/64, 888/888, 757/757; checksum C 59478 = 59478). Autonomy is ask-only by construction in silent play: its only channels are teammate-request acceptance rolls, and they never change a stat line. The tier named "core" (60) buys questions, not the ball — §0's audit, now measured.
 - **The starved hero (found by the measurement, not assumed).** Darius Brooks (generated PF, ts-s2: scoring 72, defense 71, rebound 84, no `raw`) took **0 FGA in 82 games at ~23 min/game** — at both starts, in both autonomy arms — while grabbing 11 rebounds in the probed game. Cause, verified by probe: `recommendPlayerOrders` (`js/engine/gameplan.js`) puts him in the blue-collar pool (scoring < 78, defense ≥ 70, rebound ≥ 60) with usage hustle / action crash / aggression `lock_d` (0.08) / hunt patient — and the volume guard that would save a real scorer is explicitly "real numbers only" (`hasRealShotVolume`), so a generated card with no `raw` can never pass it. B35 §27 already documents this starvation mechanism for real cards and fixed it with the ratio ≥ 0.9 guard; generated cards fall through the same hole. He is excluded from the pooled by-role table (a 0-FGA season is not a usage data point) and reported here instead. **S1 implication:** status must be able to override the recommended orders — a 球队核心 who still takes 0 shots because his orders say `lock_d` is a broken promise — and, separately, the orders recommendation for generated cards may need a `shotTend`-based volume proxy. That second item is a B35 follow-up, not part of #8's slices; it is recorded here so a later run can claim it.
 - **Limitation (as with #9/#10/#13 S0):** 6 seasons, 3 heroes. The flatness is exact per hero (bench/rotation/starter within ~1 FGA/36 for both non-starved heroes at both starts), so the direction is solid, but the pooled bench/garbage numbers rest on 15–49 games each — a bigger seed batch would be needed to quote role rates tightly. Part B's hero is one second option on one team; a star hero (Jordan) would show a smaller lift, a weaker hero a larger one — the 2/80 hold rate, not the +0.84, is the number that travels.
+
+## Owner rulings — 2026-12-02
+
+Owner (Zhi Du) approved all seven Reborn designs in one message, 2026-12-02 21:37 CST. This doc: **APPROVED WITH MODIFICATIONS, P0** — the owner's top priority ("the Reborn problem most worth solving first"). Implementation proceeds without further per-item product confirmation. Shared principles: different Builds and career stages get different basketball experiences, not more buttons/panels/numbers; automated tests prove correctness, real play proves value; do not re-run S0 or block a playable slice on a bigger sample; every new slice ships behind its `?exp=` switch with the default path compatible.
+
+### Three independent ladders (owner)
+
+| Ladder | Decides |
+|---|---|
+| Coach trust | Minutes (starter / rotation / bench / garbage / DNP). |
+| Autonomy | Decision permission (executor / rotation / trusted / core / commander). |
+| **Tactical status** | How the team uses you. |
+
+### Q1–Q8 decisions
+
+| Q | Decision |
+|---|---|
+| Q1 Five-rung ladder | Approved — but rung names must fit non-scorers, not only scorers. |
+| Q2 Earning rule | Approved — rolling performance window, judged by the player's role/Build. |
+| Q3 Effect set | Approved as real tactical tilt — **NOT** a direct copy of the current held-focus implementation (it held only 2/80 games). |
+| Q4 Independent of trust | Approved — status never changes minutes or the contract. |
+| Q5 Decay | Approved — status can decay, but a short slump must not immediately lose long-term status (no cliffing on one bad game). |
+| Q6 UI | Career card + tactics panel. |
+| Q7 Teammate acceptance | Approved as a moderate effect — raises the chance teammates accept tactical requests, never guarantees it. |
+| Q8 Experiment switch | `?exp=status`. |
+
+### Build-aware status (owner)
+
+High status must mean something different per Build — status is not "more shots for everyone":
+
+| Build | High status means |
+|---|---|
+| Scorer | More personal finishing chances. |
+| Organizer | More on-ball organizing, pick-and-roll, and passing chances. |
+| Off-ball shooter | More catch-and-shoot chances created for him. |
+| Defensive specialist | More key defensive assignments. |
+| Rebound specialist | Clearer rebounding and interior duties. |
+| All-around core | More flexible tactical involvement. |
+
+Rodman can be an irreplaceable core without being the first scoring option; Stockton can run the whole offense without taking 25 shots a game.
+
+### Two technical prerequisites (owner)
+
+1. **Held focus is not the final implementation.** `offenseFocusId` held to the end in only 2/80 measured games — shipping that interface as "the team plays through you" is not allowed. S1 must deliver the tilt another way (e.g. a status focus that suppresses the auto-offense re-pick, or the effect through `orders` usage).
+2. **Generated-card 0-FGA defect is a separate defect.** The S0 starved hero — Darius Brooks, generated PF, **0 FGA in 82 games at ~23 min/game** — is registered as its own BACKLOG defect (B172) and fixed on its own. Status must never be used to mask it.
+
+### Engine-seam note (owner)
+
+The old line in this doc ("no engine change, no `sim.js`") is **NOT a hard product constraint**. Minimal engine seams are allowed where status needs to genuinely move the ball.

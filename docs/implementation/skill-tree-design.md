@@ -1,6 +1,6 @@
 # Skill tree + Build — one-page design (exploration plan §3 step 3, #2 + #5)
 
-- **Status:** PROPOSED design, 2026-12-02, Lychee. **Implementation NOT approved** — the owner approves this design and Q1–Q7 first, like ADR-011. Data + UI only; no engine change, no `sim.js`.
+- **Status:** APPROVED WITH DECISIONS, 2026-12-02 (owner, P0). Q1–Q7 decided — see "Owner rulings — 2026-12-02" below. Implementation proceeds; no further per-item product confirmation needed. Data + UI; T3 wires to each skill's real execution interface (no forced offensive finisher).
 - **Scope:** Player Reborn careers only. Not Coach / GM, not My Team cards (their study path, M3b, is separate and untouched).
 - **Follows:** PLAYER-SKILLS.md M1–M3b shipped; the plan's step 3 comes after step 2 (#1 active skills 2.0, AS2/AS3/AS5/AS7 done). M4 (star-exclusive moves, mentorship) and M5 (combos, AI counters, animations) stay PROPOSED.
 
@@ -90,3 +90,37 @@ A node's branch is **the family its engine effect already belongs to** — no ne
 - **S3 — UI:** tree screen on the career screen (branch view; node states locked / available / owned; cost; unlock button) + Build label on the identity card. Reuse loadout / proficiency display patterns; zh + en; desktop + mobile smoke.
 - **S4 — T3 finisher wiring:** only after #1's finisher tier lands (§5).
 - **S5 — playtest measurement:** unlock pace across a real season; uses/game and pts/game must stay inside the M1b budget (the tree must not move them).
+
+## Owner rulings — 2026-12-02
+
+Owner (Zhi Du) approved all seven Reborn designs in one message, 2026-12-02 21:37 CST. This doc: **APPROVED, P0**. Implementation proceeds without further per-item product confirmation. Shared principles: different Builds and career stages get different basketball experiences, not more buttons/panels/numbers; automated tests prove correctness, real play proves value; do not re-run S0 or block a playable slice on a bigger sample; every new slice ships behind its `?exp=` switch with the default path compatible.
+
+### Q1–Q7 decisions
+
+| Q | Decision |
+|---|---|
+| Q1 Six branches | Approved. Passive traits (`iron_lungs`, `positionless`) and exclusive skills (`god_mode`, `high_tower`) stay out of v1. |
+| Q2 Fragment prices | **T1 = 2, T2 = 4, T3 = 8 fragments.** (Supersedes the provisional 2 / 5 / 10 in §8.) |
+| Q3 Evidence awakening skips cost | Approved — evidence awakening is free **and** the prerequisite must still be satisfied. |
+| Q4 T3 finisher interface | Approved — depends on a genuinely usable finisher interface (the #1 finisher seam). |
+| Q5 Build | Derived-only label in v1; gates nothing. |
+| Q6 Save | Tree state lives on the Reborn save, per career. |
+| Q7 Mentorship unlock | Approved — mentorship as an unlock path, seam reserved in v1 (see mentorship design Q7). |
+
+### Growth rhythm (owner)
+
+An ordinary player should own a few basic skills by the end of season 1 and form a specialty in seasons 2–3 — not an empty first year. S0 context: median hero earns ~6.5 fragments/season, starters ~26.3, DNP ~3.2 — pricing must not starve the rookies who need growth most.
+
+### Ability gates (owner)
+
+Buying a node is **not** unconditional: the player must meet the ability the skill needs. A center with 35 three-point ability cannot buy deep threes — otherwise Build loses meaning. Gates are part of `canUnlock`, alongside prerequisites and fragment cost.
+
+### T3 by real type (owner)
+
+T3 must **not** be forced into an offensive finisher just because it sits in tier 3. Defense, playmaking, and rebound T3s hook to their own real execution interfaces.
+
+### Boundaries (owner)
+
+- No new equip slots, no change to the per-game skill-use budget.
+- My Team's study path and gold economy stay untouched.
+- Formal mentorship inheritance can be fragment-free (see mentorship design Q7).

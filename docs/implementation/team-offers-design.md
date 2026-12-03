@@ -1,6 +1,6 @@
 # Team offers — one-page design (exploration plan §3 step 5, #10 球队报价)
 
-- **Status:** PROPOSED design, 2026-12-02, Lychee. **Implementation NOT approved** — the owner approves this design and Q1–Q9 first, like ADR-011. Rules + UI only; no engine change, no `sim.js`, no new currency.
+- **Status:** APPROVED WITH MODIFICATIONS, 2026-12-02 (owner, P1). Q1–Q9 decided — see "Owner rulings — 2026-12-02" below. Implementation proceeds; no further per-item product confirmation needed. Rules + UI only; no new currency.
 
 ## 0. The gap (read from code, not assumed)
 
@@ -67,3 +67,27 @@ Today the player can only go looking for a team; no team ever comes looking for 
 - OVR sweep (same heroes/teams, only OVR moves): OVR 50 already clears 0.40 on 28.0/28 teams; OVR 60 clears 0.65 on 28.0/28. Top-p hits the 0.90 clamp from OVR ~55 up.
 - Mechanism: the weakest rotation man is OVR 40–49 (median 42) on every team, so `p = 0.5 + (ovr − weakest)/40` sits at ~0.45+ even for an OVR-40 hero. Across all 1,344 (hero, team) pairs: 147 below 0.40, 689 in 0.40–0.64, 508 at ≥0.65. No team lacked usable facts (0/28).
 - **Q2 implication (owner's call, not decided here):** the floor alone cannot produce "sometimes a couple of offers" — 0.40 means the card always shows (top 3 by p are still the keenest teams, so that is a live option), 0.65 means fringe heroes almost never see one. Retune candidates for Q2: a higher floor (~0.70+) with fringe heroes rarely seeing offers; anchoring on something with more spread than `weakest` (rival OVR / strength gap); or keeping 0.40 as eligibility and letting the top-3-by-p ranking do the work. Do not retune the formula itself — the scan is the C5c formula, and the S0 question was the floor.
+
+## Owner rulings — 2026-12-02
+
+Owner (Zhi Du) approved all seven Reborn designs in one message, 2026-12-02 21:37 CST. This doc: **APPROVED WITH MODIFICATIONS, P1**. Implementation proceeds without further per-item product confirmation. Shared principles: different Builds and career stages get different basketball experiences, not more buttons/panels/numbers; automated tests prove correctness, real play proves value; do not re-run S0 or block a playable slice on a bigger sample; every new slice ships behind its `?exp=` switch with the default path compatible.
+
+### Q1–Q9 decisions
+
+| Q | Decision |
+|---|---|
+| Q1 Offer timing | Offseason only in v1. |
+| Q2 Offer floor | **`p ≥ 0.40` REJECTED as the sole gate.** Zero offers allowed; at most 3 offers. |
+| Q3 Ranking | By real team need + player performance + fit. |
+| Q4 Second roll on accept | No second roll — a formal offer must be valid when accepted. |
+| Q5 Transfer slot | One completed transfer per offseason. |
+| Q6 Cut players | Cut players can get offers; the tryout stays as well. |
+| Q7 Role promise | Facts + expectations only; no starting-role guarantee. |
+| Q8 Experiment switch | `?exp=offers`. |
+| Q9 Declined offers | Kept as meaningful career history. |
+
+### The gate is not just the threshold (owner)
+
+S0 showed `p ≥ 0.40` gives every one of 48 sample heroes a full 3-card — even fringe heroes average 23.8 qualifying teams. The problem is not only the number: a team being willing to host a tryout is not the same as a team being willing to actively recruit you. A just-cut player averaging 2 points a game must not draw all 28 teams at once.
+
+Qualification must combine the existing `interestOf` with an **active-recruitment condition** plus season performance, team need, and fit. Do **not** change the C5c trade-request odds — offers are a separate channel.

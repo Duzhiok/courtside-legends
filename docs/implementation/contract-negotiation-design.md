@@ -1,6 +1,6 @@
 # Contract negotiation — one-page design (exploration plan §3 step 5, #9 经纪人/合同谈判)
 
-- **Status:** PROPOSED design, 2026-12-02, Lychee. **Implementation NOT approved** — the owner approves this design and Q1–Q9 first, like ADR-011. Rules + UI only; no engine change, no `sim.js`, no new currency, no salary system.
+- **Status:** APPROVED WITH DECISIONS, 2026-12-02 (owner, P1). Q1–Q9 decided — see "Owner rulings — 2026-12-02" below. Implementation proceeds; no further per-item product confirmation needed. Rules + UI only; no salary system.
 - **Depends on:** #10 team offers (design + S0 done 2026-12-02, `team-offers-design.md`) — negotiation is the haggling over an offer, and #10 explicitly deferred it here ("No negotiation in v1… is #9"). #10's accept/decline is the base the negotiation upgrades.
 
 ## 0. The gap (read from code, not assumed)
@@ -70,3 +70,29 @@ Today the contract is a verdict handed down, not a conversation — and there is
 - **What a mover arrives with.** `carriedTrust` on the measured end trusts: 14 → 25 (garbage), 45 → 35 (bench), 74 → 50 (rotation); mean ≈ 37, never a starter. In ladder terms the fixed 0.5 keep costs a rotation hero 12 trust (50 → 38, bench) and a starter 27 (80 → 53, rotation). A negotiated keep (e.g. 0.75) would move those to 44 and 62 — still bench / rotation, one tier up at most.
 - **Q3 implication (owner's call, not decided here):** the role lever is weaker than it looks — a negotiated starting trust changes the season's *path* (minutes, chances to prove it) but the end-of-season contract is decided by play either way, so its price must be quoted in minutes/games, not in outcomes. The security lever is where the real value is: 1 in 3 measured seasons ends in a cut *regardless of start*, so a negotiated cut-line / protected season is the term that changes an outcome, not a starting-trust bump. If Q2 keeps both levers, the eligibility thresholds should be set accordingly: role asks priced cheap (they buy minutes), security asks priced dear (they buy an outcome). Do not price a role promise as if it bought a re-sign — the log says it does not.
 - **Limitation (as with #10/#13 S0):** 6 seasons, 3 heroes. The convergence is exact (≤1 trust point per seed), so the direction is solid, but the 1/3 outcome split is a small-sample shape, not a rate — a bigger seed batch would be needed to quote cut/minimum/resign rates. The climb numbers are likewise one fast hero's story; a slow hero's re-climb after a move has no measured number yet.
+
+## Owner rulings — 2026-12-02
+
+Owner (Zhi Du) approved all seven Reborn designs in one message, 2026-12-02 21:37 CST. This doc: **APPROVED, P1**. Implementation proceeds without further per-item product confirmation. Shared principles: different Builds and career stages get different basketball experiences, not more buttons/panels/numbers; automated tests prove correctness, real play proves value; do not re-run S0 or block a playable slice on a bigger sample; every new slice ships behind its `?exp=` switch with the default path compatible.
+
+### Q1–Q9 decisions
+
+| Q | Decision |
+|---|---|
+| Q1 Negotiation timing | Offseason. |
+| Q2 Negotiable terms | Starting role + contract security only. |
+| Q3 Eligibility | Real interest + season evidence; at most 2 rounds per offer; no new dice. |
+| Q4 Failed negotiation | Keeps the original offer. |
+| Q5 Slot | Only one contract signed / one transfer completed in the end. |
+| Q6 Agent entity | No agent entity in v1. |
+| Q7 Salary / years | Out of v1. |
+| Q8 Experiment switch | `?exp=negotiate`. |
+| Q9 Role guarantee | Starting trust only — never locks the permanent role. |
+
+### The slot rule, clarified (owner)
+
+Trying to negotiate must **not** consume the offseason transfer opportunity. The player may compare offers and negotiate a limited number of times, then make the final decision — only the signing consumes the one-transfer slot.
+
+### What the terms are worth (owner, from S0)
+
+S0 showed end-of-season trust converges to within 0–1 points regardless of starting trust — a negotiated starting role buys minutes and chances to prove it (rotation 18 min vs garbage 4), not a different destination. Security is the term with real value: 1 in 3 measured seasons ends in a cut regardless of start. Security blocks the next cut but cannot force the coach to play the hero and cannot renew forever.
