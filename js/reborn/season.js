@@ -44,7 +44,7 @@ import { askTier, createDecisionGate, importanceOf, opportunityOf } from "./part
 import { DEFENSE_COOLDOWN, MIN_DEFENSE_STAKES, buildDefenseContext, defenseExecution, defenseStakes, playGamblePossession, playMovePossession } from "./defense.js";
 import { DEFENSE_MOVES, createCooldowns, defenseMovesFor, offenseMovesFor } from "./activeSkills.js";
 import { crashExecution, cutExecution, organizeExecution, playCrashPossession, playCutPossession, playOrganizePossession, playSetScreenPossession, playSpacePossession, settleCut, settleSetScreen, spaceExecution } from "./offenseMoves.js";
-import { REL_START, acceptanceChance, playScreenPossession, playSpotPossession, recordTeammateEvidence, requestOpportunity, respondToRequest, roleInfluence, settleFeed, settleScreen, settleSpot, teamplayOf } from "./teamplay.js";
+import { REL_START, acceptanceChance, playScreenPossession, playSpotPossession, recordSharedGame, recordTeammateEvidence, requestOpportunity, respondToRequest, roleInfluence, settleFeed, settleScreen, settleSpot, teamplayOf } from "./teamplay.js";
 import { assessStatus, buildOf, statusFacts, statusOf } from "./tacticalStatus.js";
 import { rosterCode } from "./franchises.js";
 import { applyGameGrowth } from "./training.js";
@@ -268,9 +268,10 @@ function playFeedChoice(sim, t) {
   const you = sim.youSide === "home" ? sim.home : sim.away;
   const mate = you.roster.find((p) => p.id === offer.teammateId);
   const stat = (k) => mate?.stats?.[k] || 0;
-  const before = { fga: stat("fga"), fgm: stat("fgm"), pts: stat("pts") };
+  const tov = () => (you.roster || []).reduce((n, p) => n + (p.stats?.tov || 0), 0);
+  const before = { fga: stat("fga"), fgm: stat("fgm"), pts: stat("pts"), tov: tov() };
   const points = playChoicePossession(sim, t);
-  t.run = { shot: stat("fga") > before.fga, made: stat("fgm") > before.fgm, points: stat("pts") - before.pts };
+  t.run = { shot: stat("fga") > before.fga, made: stat("fgm") > before.fgm, points: stat("pts") - before.pts, turnover: tov() > before.tov };
   t.teammate = { offer, proposed: false };
   return points;
 }
@@ -349,8 +350,46 @@ function playChoice(sim, t, playerId, agency) {
  * on its own seeded stream, never the sim's, so the sim's dice are identical
  * with the egg on or off.
  */
-export async function driveGame(sim, playerId, { onTakeover = null, window = DEFAULT_TAKEOVER_WINDOW, egg = null, agency = null, participation = null, surge = null, activeSkills = null } = {}) {
+/**
+ * #11 S1: read this game's real assist links WITHOUT touching the sim's `_quiet` flag. `_quiet` is a game-behaviour
+ * switch, not a logging flag: it flips rotation, management cooldown, defense odds, morale events and per-tick
+ * snapshots (sim.js), so collecting by flipping it changed the game itself and made glue-on games ~5x slower.
+ * A quiet game emits nothing, so the links are read from the box score instead: one sim step is one possession, and
+ * an assist is only ever credited on a made basket, in the same step as the basket's points. A step whose scoring is
+ * unambiguous — exactly one player gained an assist and exactly one gained 2+ points — is one real link; any other
+ * step (two scorers, free throws mixed in) is skipped, never guessed. Reads only: no RNG, no sim state, so the game
+ * with collection is the game without it.
+ */
+function collectAssistLinks(sim) {
+  const players = [...(sim.home?.roster || []), ...(sim.away?.roster || [])];
+  const links = [];
+  const before = new Map();
+  const snap = () => { for (const p of players) before.set(p.id, { ast: p.stats?.ast || 0, pts: p.stats?.pts || 0 }); };
+  const diff = () => {
+    let assister = null;
+    let scorer = null;
+    let ambiguous = false;
+    for (const p of players) {
+      const b = before.get(p.id) || { ast: 0, pts: 0 };
+      const da = (p.stats?.ast || 0) - b.ast;
+      const dp = (p.stats?.pts || 0) - b.pts;
+      if (da > 0) { if (assister || da !== 1) ambiguous = true; assister = p.id; }
+      if (dp > 0) { if (scorer || dp < 2) ambiguous = true; scorer = p.id; }
+    }
+    if (!ambiguous && assister && scorer) links.push({ passerId: assister, receiverId: scorer });
+  };
+  const rawStep = sim.step.bind(sim);
+  sim.step = () => { snap(); rawStep(); diff(); };
+  return { links, restore: () => { sim.step = rawStep; } };
+}
+
+export async function driveGame(sim, playerId, { onTakeover = null, window = DEFAULT_TAKEOVER_WINDOW, egg = null, agency = null, participation = null, surge = null, activeSkills = null, collectPasses = false } = {}) {
+  // #11 S1: the assist links are read from the box score (collectAssistLinks, above) — never by flipping `_quiet`.
+  // The driver is a fast sim: `_quiet` stays true exactly as it was for every Reborn game before this slice
+  // (`_quiet` is a game-behaviour switch — rotation, defense odds, per-tick snapshots — not a logging flag, and a
+  // fresh GameSim leaves it unset, i.e. live-game behaviour). Off, no wrapper exists at all.
   sim._quiet = true;
+  const collector = collectPasses ? collectAssistLinks(sim) : null;
   sim.running = true;
   sim.paused = false;
   sim.breakReason = null;
@@ -456,7 +495,8 @@ export async function driveGame(sim, playerId, { onTakeover = null, window = DEF
     }
     if (watcher && !eggIncident) eggIncident = watcher.maybeFire();
   }
-  return { takeover, extras, egg: eggIncident, autoSignatures, decided: decided.result(), surge: meter ? meter.result() : null };
+  collector?.restore();
+  return { takeover, extras, egg: eggIncident, autoSignatures, decided: decided.result(), surge: meter ? meter.result() : null, passLinks: collector ? collector.links : [] };
 }
 
 /**
@@ -469,7 +509,7 @@ export async function playGame(
   reborn,
   season,
   players,
-  { rng = null, onTakeover = null, trainingDone = false, game: gameOverride = null, participation = null, garbageTime = true, positional = true, surge = null, activeSkills = false, skillTree = false, milestones = false, status = false } = {},
+  { rng = null, onTakeover = null, trainingDone = false, game: gameOverride = null, participation = null, garbageTime = true, positional = true, surge = null, activeSkills = false, skillTree = false, milestones = false, status = false, glue = false } = {},
 ) {
   // gameOverride: a playoff game (playoffs.js decides who plays whom next, so it is not in the season's list). It may carry `po`:
   // { round, series, n, titleGame } and is logged as a playoff game; `titleGame` = this game wins the championship if the player wins it.
@@ -552,6 +592,8 @@ export async function playGame(
   const started = (isHome ? homeStarters : awayStarters).includes(playerCard.id);
 
   const simRng = rng || seededStream(hashSeed(`${reborn.seed}|${year}|${season.index}`));
+  // #11 S1: the real assist links of this game come back from driveGame (read from the box score, never from the
+  // event stream — the sim stays quiet). `onEvent` is the no-op it always was when nothing listens.
   const sim = new GameSim({
     home: { name: game.homeId, players: homeCards, starterIds: homeStarters },
     away: { name: game.awayId, players: awayCards, starterIds: awayStarters },
@@ -600,9 +642,15 @@ export async function playGame(
     // more readily (a moderate effect, never a guarantee). Off, this is 0 and the chance is what it was.
     status: status ? statusBefore.rung : 0,
     mateStrength: Object.fromEntries(Object.entries(teamplayOf(reborn).mates).map(([id, m]) => [id, m.strength])),
+    // Chemistry #11 S1 (?exp=glue): the hero's Build (different Builds cooperate differently) rides with the same map the
+    // acceptance roll reads; null when off, and the offers are the planner's own pick.
+    glue: glue ? { build: buildOf(playerCard) } : null,
     signatureMoves, // Skills M1b: the offensive signature moves he owns (plain ids)
   };
-  const { takeover, extras, egg: eggIncident, autoSignatures, decided, surge: surgeResult } = await driveGame(sim, playerCard.id, { onTakeover, window: takeoverWindowFor(rivalryLedger(reborn), oppCards), egg: eggCtx, agency: agencyCtx, participation, surge: surge ? { ...surge, kind: surge.kind || takeoverKindOf(playerCard) } : null, activeSkills: activeSkills ? { skills: playerCard.skills || [] } : null });
+  // #11 S1: a big game (a playoff game, or a rival on the other side) builds the bond faster: successful cooperation in it
+  // settles at the clutch rate. Computed before the game so the settlement below can read it.
+  const bigGame = !!game.po || rivalsTonight.length > 0;
+  const { takeover, extras, egg: eggIncident, autoSignatures, decided, surge: surgeResult, passLinks: driveLinks } = await driveGame(sim, playerCard.id, { onTakeover, window: takeoverWindowFor(rivalryLedger(reborn), oppCards), egg: eggCtx, agency: agencyCtx, participation, surge: surge ? { ...surge, kind: surge.kind || takeoverKindOf(playerCard) } : null, activeSkills: activeSkills ? { skills: playerCard.skills || [] } : null, collectPasses: glue });
 
   const youSide = sim.youSide === "home" ? sim.home : sim.away;
   const stats = youSide.roster.find((p) => p.id === playerCard.id)?.stats || {};
@@ -684,20 +732,67 @@ export async function playGame(
   next.player.rotationRole = roleAfter;
   // PA3: what the screens you called really did (GameSim's points / turnover), settled into the run once per game and
   // teammate. A teammate who said no is reported but moves nothing.
+  // #11 S1: a big game settles successful cooperation at the clutch rate (bigGame), and a turnover on a spot/feed play counts
+  // with glue (Q2: real mistakes are negative evidence; a rejection never is).
   const screens = [takeover, ...extras].filter((t) => (t?.kind === "screen" || t?.kind === "spot" || t?.kind === "feed" || t?.kind === "setscreen" || t?.kind === "cut") && t.teammate);
   const mateEvidence = screens
     .filter((t) => t.accepted)
     .map((t) => (t.kind === "feed"
-      ? settleFeed({ decisionId: t.context.decisionId, offer: t.teammate.offer, run: t.run, critical: !t.context.routine })
+      ? settleFeed({ decisionId: t.context.decisionId, offer: t.teammate.offer, run: t.run, critical: bigGame || !t.context.routine, glue })
       : t.kind === "cut"
-      ? settleCut({ decisionId: t.context.decisionId, offer: t.teammate.offer, run: t.run, critical: !t.context.routine })
+      ? settleCut({ decisionId: t.context.decisionId, offer: t.teammate.offer, run: t.run, critical: bigGame || !t.context.routine })
       : t.kind === "setscreen"
-      ? settleSetScreen({ decisionId: t.context.decisionId, offer: t.teammate.offer, points: t.points || 0, turnover: !!t.turnover, critical: !t.context.routine })
+      ? settleSetScreen({ decisionId: t.context.decisionId, offer: t.teammate.offer, points: t.points || 0, turnover: !!t.turnover, critical: bigGame || !t.context.routine })
       : t.kind === "spot"
-      ? settleSpot({ decisionId: t.context.decisionId, offer: t.teammate.offer, run: t.run, critical: !t.context.routine })
-      : settleScreen({ decisionId: t.context.decisionId, offer: t.teammate.offer, points: t.points || 0, turnover: !!t.turnover, critical: !t.context.routine, proposed: t.teammate.proposed })));
-  const mates = recordTeammateEvidence(reborn, gameId, mateEvidence);
+      ? settleSpot({ decisionId: t.context.decisionId, offer: t.teammate.offer, run: t.run, critical: bigGame || !t.context.routine, glue })
+      : settleScreen({ decisionId: t.context.decisionId, offer: t.teammate.offer, points: t.points || 0, turnover: !!t.turnover, critical: bigGame || !t.context.routine, proposed: t.teammate.proposed })));
+  // #11 S1 (glue only): teammates back after time apart — a mate whose last shared game was with another team, now on
+  // tonight's roster with history behind him — recover faster (Q3). Off, this is null and the settle is what it was.
+  const reunion = glue
+    ? new Set(Object.entries(teamplayOf(reborn).mates).filter(([id, m]) => m.lastTeam && m.lastTeam !== teamId && (m.sharedTeam || 0) > 0 && myCards.some((c) => (c.bref || c.id) === id)).map(([id]) => id))
+    : null;
+  const mates = recordTeammateEvidence(reborn, gameId, mateEvidence, { reunion });
   next.teamplay = mates.teamplay;
+  // #11 S1 (glue only): the shared game itself — real counts, the assist-link credit that lets Automatic mode build bonds
+  // without answering a popup, and the slow fade of mates left behind. The report carries what moved and why.
+  let glueReport = null;
+  let teamplayMoved = mates.moved;
+  if (glue) {
+    const infoOf = (c) => ({ personId: c.bref || c.id, name: c.name, nameEn: c.nameEn || c.name, pos: c.pos });
+    const rosterInfos = myCards.filter((c) => c.id !== playerCard.id).map(infoOf);
+    const heroMin = (youSide.roster.find((p) => p.id === playerCard.id)?.stats?.min || 0);
+    const courtInfos = heroMin > 0 ? youSide.roster.filter((p) => (p.stats?.min || 0) > 0 && p.id !== playerCard.id).map(infoOf) : [];
+    const bySimId = new Map(myCards.map((c) => [c.id, infoOf(c)]));
+    const passLinks = {};
+    // driveLinks are assist links read from the box score (one link per unambiguous made basket); keep only the ones
+    // that run through the hero, either direction — a mate's link to someone else is not the hero's bond.
+    for (const pass of driveLinks || []) {
+      const otherId = pass.passerId === playerCard.id ? pass.receiverId : pass.receiverId === playerCard.id ? pass.passerId : null;
+      const other = otherId && otherId !== playerCard.id ? bySimId.get(otherId) : null;
+      if (!other) continue;
+      const link = passLinks[other.personId] || (passLinks[other.personId] = { ...other, count: 0 });
+      link.count += 1;
+    }
+    const shared = recordSharedGame(mates.teamplay, gameId, { teamId, roster: rosterInfos, court: courtInfos, passLinks, items: mateEvidence, settled: mates.moved });
+    next.teamplay = shared.teamplay;
+    const merged = new Map();
+    for (const m of [...mates.moved, ...shared.moved]) {
+      const prev = merged.get(m.personId);
+      if (prev) {
+        prev.delta = Math.round((prev.delta + m.delta) * 10) / 10;
+        prev.strength = m.strength;
+        if (m.reason) prev.reason = prev.reason ? `${prev.reason}+${m.reason}` : m.reason;
+        if (m.reunion) prev.reunion = true;
+      } else merged.set(m.personId, { ...m });
+    }
+    teamplayMoved = [...merged.values()];
+    glueReport = {
+      bigGame,
+      links: Object.entries(passLinks).map(([personId, l]) => ({ personId, name: l.name, nameEn: l.nameEn, count: l.count })),
+      reunion: [...(reunion || [])].map((id) => { const m = teamplayOf(reborn).mates[id]; return { personId: id, name: m?.name, nameEn: m?.nameEn }; }),
+      decayed: shared.moved.filter((m) => m.reason === "apart").map((m) => ({ personId: m.personId, name: m.name, nameEn: m.nameEn })),
+    };
+  }
   const gambles = [takeover, ...extras].filter((t) => t?.kind === "defense" && t.choiceId !== "stay" && t.run);
   const defense = gambles.length ? gambles.map((t) => ({ move: t.choiceId, skill: t.run.skill, used: t.run.used, steal: t.run.steal, blocked: !!t.run.blocked, rebounded: !!t.run.rebounded, boardMine: !!t.run.boardMine, foul: t.run.foul, fouls: t.run.fouls, forcedTurnover: t.run.forcedTurnover })) : null;
   // AS4 / AS5: what he asked of the offence (the glass, the screen he set): whether it reached him, and what came of it.
@@ -709,13 +804,13 @@ export async function playGame(
   const signature = signatureRuns.length || signatureMoves.length
     ? { used: sim.activeSignatureUses || 0, left: signaturesLeft(sim), runs: signatureRuns, levels: Object.fromEntries(signatureMoves.map((id) => [id, levelOf(proficiency[id])])) }
     : null;
-  const teamplay = screens.length
+  const teamplay = screens.length || teamplayMoved.length
     ? {
         items: [
           ...mateEvidence,
-          ...screens.filter((t) => !t.accepted).map((t) => ({ kind: t.kind, rejected: true, proposed: true, name: t.teammate.offer.name, nameEn: t.teammate.offer.nameEn, chance: t.teammate.chance })),
+          ...screens.filter((t) => !t.accepted).map((t) => ({ kind: t.kind, rejected: true, proposed: true, personId: t.teammate.offer.personId, teammateId: t.teammate.offer.teammateId, name: t.teammate.offer.name, nameEn: t.teammate.offer.nameEn, chance: t.teammate.chance })),
         ],
-        moved: mates.moved,
+        moved: teamplayMoved,
       }
     : null;
   next.identity = maybeReveal(next.identity, trustAfter);
@@ -866,6 +961,7 @@ export async function playGame(
         : null,
       agency: agency ? { ...agency, trustApplied: Math.round(agency.trustDelta), autonomyBefore, autonomyAfter } : null,
       teamplay,
+      ...(glueReport ? { glue: glueReport } : {}), // #11 S1: only a game played with ?exp=glue has one
       defense,
       offense,
       signature,

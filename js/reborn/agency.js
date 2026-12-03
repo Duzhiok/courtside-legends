@@ -16,7 +16,7 @@ import { COACHES } from "../data/coaches.js";
 import { clamp, hashSeed, seededStream } from "../core/seededRandom.js";
 import { APPLIES, moveValue } from "./activeSkills.js";
 import { CUT_DELTA, MAX_OPTIONS, SET_SCREEN_DELTA, organizeValue, SPACE_DELTA, crashOffer, cutOffer, offenseFacts, organizeOffer, setScreenOffer, spaceOffer } from "./offenseMoves.js";
-import { screenOffer, spotOffer, withoutTeamOptions } from "./teamplay.js";
+import { screenOffer, spotOffer, withoutTeamOptions, glueBand, glueOfferShown, gluePickWithinBand, glueStrengthOf } from "./teamplay.js";
 import { SKILL_PACKS } from "../data/skills.js";
 
 export const AUTONOMY_START = 10;
@@ -146,10 +146,14 @@ function bestSetup(sim, playerId, two) {
  * A rating gap against his defender is positive for almost everybody (the median is +20), so "mismatch" is relative: his gap must beat
  * the average of the other four's (strictly, so a floor of equals asks for nothing). Null otherwise: a teammate who always asks says
  * nothing (first cut: every possession, and one star every time, until the numbers were read).
+ * With glue (#11 S1, `{ strengthByPersonId, build, decisionId, routine }`): among the bigs who already qualify, one within a small
+ * margin band of the biggest mismatch asks instead when he is the warmer mate (an organizer hero is asked more readily), and a cold
+ * big's ask is sometimes withheld on an everyday possession — never in a clutch window. The qualification bar itself never moves:
+ * a feed is only ever offered when the look is really there.
  */
 export const FEED_MARGIN = 0;
 export const FEED_EDGE = 0.1;
-function feedOffer(sim, playerId, two) {
+function feedOffer(sim, playerId, two, glue = null) {
   const { you, opp } = sides(sim);
   if (!you.onCourt.some((p) => p.id === playerId) || sim.clock < 8) return null;
   const rows = you.onCourt.map((t) => {
@@ -166,6 +170,23 @@ function feedOffer(sim, playerId, two) {
     if (margin > FEED_MARGIN && x.inside >= mine.own + FEED_EDGE && (!top || margin > top.margin)) top = { ...x, margin };
   }
   if (!top) return null;
+  if (glue) {
+    const band = glueBand("feed", glue.build);
+    const qualified = rows
+      .filter((x) => {
+        if (x.t === mine.t || !x.post || !["C", "PF"].includes(x.t.pos)) return false;
+        const others = rows.filter((y) => y !== x);
+        const margin = x.gap - others.reduce((sum, y) => sum + y.gap, 0) / others.length;
+        return margin > FEED_MARGIN && x.inside >= mine.own + FEED_EDGE && margin >= top.margin - band;
+      })
+      .map((x) => {
+        const others = rows.filter((y) => y !== x);
+        return { player: x.t, score: x.gap - others.reduce((sum, y) => sum + y.gap, 0) / others.length, strength: glueStrengthOf(glue, x.t.bref || x.t.id), row: x };
+      });
+    const pick = gluePickWithinBand(qualified, band);
+    if (pick?.row) top = pick.row;
+    if (glue.decisionId && glue.routine && !glueOfferShown({ decisionId: glue.decisionId, kind: "feed", strength: glueStrengthOf(glue, top.t.bref || top.t.id) })) return null;
+  }
   const { t, l } = top;
   return {
     kind: "feed", teammateId: t.id, targetId: t.id, personId: t.bref || t.id, name: t.name, nameEn: t.nameEn || t.name, pos: t.pos, iq: Number(t.iq) || 50,
@@ -266,12 +287,15 @@ export function observe(values, { iq = 50, decisionId = "" } = {}) {
 /** A coach only stops play for a call when it matters; on an everyday possession he calls it only in a close game. */
 const ROUTINE_CALL_IMPORTANCE = 0.4;
 
-export function buildDecisionContext(sim, playerId, { coach = null, iq = 50, decisionId, trust = 0, autonomy = AUTONOMY_START, routine = false, importance = 1, signatureMoves = null, signatureLeft = 0, offenseMoves = [] } = {}) {
+export function buildDecisionContext(sim, playerId, { coach = null, iq = 50, decisionId, trust = 0, autonomy = AUTONOMY_START, routine = false, importance = 1, signatureMoves = null, signatureLeft = 0, offenseMoves = [], mateStrength = {}, glue = null } = {}) {
   const calls = coachCallsPlay(sim, coach) && (!routine || importance >= ROUTINE_CALL_IMPORTANCE);
   const instruction = calls ? coachInstruction(sim, coach, playerId) : null;
-  const offer = screenOffer(sim, playerId); // PA3: a teammate who can set a real screen right now (null when none / no time)
-  const spot = spotOffer(sim, playerId); // S2: a teammate he can ask to find him (null when no time)
-  const feed = feedOffer(sim, playerId, twoDiscount(sim)); // PA3.1: a teammate who is clearly better placed asks for the ball (null when nobody is)
+  // #11 S1 (?exp=glue): `glue` = { build } (or null = off); the strength map rides in as `mateStrength` (the same map the
+  // acceptance roll reads). The offers below take the assembled context: who asks, and whether a cold teammate's ask appears.
+  const glueCtx = glue ? { strengthByPersonId: mateStrength, build: glue.build, decisionId, routine } : null;
+  const offer = screenOffer(sim, playerId, glueCtx); // PA3: a teammate who can set a real screen right now (null when none / no time)
+  const spot = spotOffer(sim, playerId, glueCtx); // S2: a teammate he can ask to find him (null when no time)
+  const feed = feedOffer(sim, playerId, twoDiscount(sim), glueCtx); // PA3.1: a teammate who is clearly better placed asks for the ball (null when nobody is)
   // AS4 / AS5: the moves he has off cooldown (basic for everybody, his own skill's version where he has one) that make sense NOW. Not while a call is being made for him (the
   // coach's, a teammate's ask, his own): a question is not a wall of buttons.
   const crash = offenseMoves.find((m) => m.move === "crash");

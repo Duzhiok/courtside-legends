@@ -15,6 +15,8 @@
 import { clamp, hashSeed, seededStream } from "../core/seededRandom.js";
 import { STATUS_ACCEPTANCE_PER_RUNG } from "./tacticalStatus.js";
 import { recommendPnrPlan } from "../engine/pnrPlan.js";
+import { screenerWeight } from "../engine/grade.js";
+import { isFloorShooter } from "../engine/shooterType.js";
 import { addRelationship, adjustRelationship, personById, recordPerson } from "../career/careerRelationships.js";
 import { selfPersonId } from "./rivalry.js";
 
@@ -36,6 +38,91 @@ export const MIN_CLOCK_FOR_SCREEN = 8;
 /** The two ways to use a screen the engine can execute: the man rolls to the rim, or pops for the jumper. */
 export const SCREEN_AFTER = Object.freeze(["roll", "pop"]);
 
+// --------------------------------------------------------------------------------------- chemistry #11 S1 (?exp=glue)
+
+/**
+ * #11 S1 (behind `?exp=glue`, default off): the mates ledger stops being a number only acceptance reads and starts
+ * shaping WHO cooperates and HOW — without raising the decision budget (the gate's max/gap are untouched; the option
+ * SET a question can show is the same, only the teammate named on it changes, and a cold teammate's teammate-initiated
+ * offer is sometimes withheld). Everything below is inert when `glue` is null: offers are the engine planner's own pick.
+ *
+ * Rules (owner rulings 2026-12-02):
+ *  - a tilt only between REASONABLE basketball options: the glue pick must sit within a small band of the planner's best
+ *    (a screener-weight / pass-rating / feed-margin band, widened a little for the hero's Build — a scorer is screened for
+ *    more readily, a shooter is found more readily, an organizer is asked for the ball more readily);
+ *  - a rejected request NEVER costs relationship (Q2): only real mistakes on an executed play count as negative evidence;
+ *  - history is kept forever, off-team mates have no on-court effect, current rapport decays slowly toward 50, a reunion
+ *    recovers faster (Q3); old saves get NO invented history — counts read as 0 (Q7);
+ *  - the player sees stages, shared history and cooperation style — never internal weights (Q5).
+ */
+export const GLUE_PASS_CREDIT = 0.2; // one real assist connection (either direction) in a game: the auto-mode bond, capped by ±3/game
+export const GLUE_DECAY_PER_GAME = 0.1; // off-team rapport fades this much a game, toward 50
+export const REUNION_MULT = 1.5; // a returning teammate's positive evidence counts half again
+export const GLUE_WITHHOLD_MAX = 0.4; // a strength-0 teammate's initiated offer is withheld at most 20% of the time
+/** How close to the planner's best a glue pick may sit, by kind and by the hero's Build (the Build's preferred kind is wider). */
+export const GLUE_BANDS = Object.freeze({
+  screen: Object.freeze({ base: 8, scorer: 12, shooter: 10, organizer: 8, defender: 8, rebounder: 8, allround: 8 }),
+  spot: Object.freeze({ base: 5, shooter: 8, scorer: 7, organizer: 5, defender: 5, rebounder: 5, allround: 5 }),
+  feed: Object.freeze({ base: 5, organizer: 8, rebounder: 6, scorer: 5, shooter: 5, defender: 5, allround: 5 }),
+});
+export const glueBand = (kind, build) => GLUE_BANDS[kind]?.[build] ?? GLUE_BANDS[kind]?.base ?? 0;
+/** Strength of one mate from a glue context (`{ strengthByPersonId }`); unknown is the 50 start, never a guess. */
+export const glueStrengthOf = (glue, personId) => glue?.strengthByPersonId?.[personId] ?? REL_START;
+
+/** The stage a strength reads as (Q5: shown, never the weight). */
+export const GLUE_STAGES = Object.freeze([
+  { id: "cold", min: 0, zh: "疏远", en: "Distant" },
+  { id: "cool", min: 35, zh: "生疏", en: "Cool" },
+  { id: "familiar", min: 50, zh: "熟悉", en: "Familiar" },
+  { id: "insync", min: 60, zh: "默契", en: "In sync" },
+  { id: "trusted", min: 75, zh: "老搭档", en: "Trusted partner" },
+  { id: "telepathic", min: 90, zh: "心有灵犀", en: "Telepathic" },
+]);
+export const glueStage = (strength) => {
+  const s = Number(strength ?? REL_START);
+  return [...GLUE_STAGES].reverse().find((st) => s >= st.min) || GLUE_STAGES[0];
+};
+/** Real shared-experience counts on a mate entry; an old save has none of them, which reads as 0 (Q7: no invented history). */
+export const glueCountsOf = (mate) => ({ sharedTeam: mate?.sharedTeam || 0, sharedCourt: mate?.sharedCourt || 0, coop: mate?.coop || 0 });
+/** What the pair most often does together, from the kinds of successful cooperation actually settled (null: nothing yet). */
+export const GLUE_STYLE = Object.freeze({
+  screen: { zh: "挡拆搭档", en: "Screen partner" },
+  spot: { zh: "找我搭档", en: "Spot-up partner" },
+  feed: { zh: "喂球搭档", en: "Feed partner" },
+  setscreen: { zh: "掩护搭档", en: "Screen-setting partner" },
+  cut: { zh: "空切搭档", en: "Cutting partner" },
+});
+export const glueStyleOf = (mate) => {
+  const kinds = mate?.kinds || {};
+  let top = null;
+  for (const id of Object.keys(GLUE_STYLE)) if ((kinds[id] || 0) > 0 && (!top || kinds[id] > kinds[top])) top = id;
+  return top ? { id: top, ...GLUE_STYLE[top] } : null;
+};
+
+/**
+ * Does this teammate-initiated offer appear? Warm mates always do; a cold mate's offer is sometimes withheld — "less
+ * often", never "never". One seeded roll per decision, so the same decision always gets the same answer and GameSim's
+ * dice are untouched. Only ever called for teammate-initiated kinds (screen / feed), never for the hero's own asks.
+ */
+export function glueOfferShown({ decisionId, kind, strength }) {
+  const s = Number(strength ?? REL_START);
+  if (s >= REL_START) return true;
+  const p = ((REL_START - s) / 100) * GLUE_WITHHOLD_MAX;
+  return seededStream(hashSeed(`glue|show|${decisionId}|${kind}`))() >= p;
+}
+
+/**
+ * The glue pick among near-equal candidates: within `band` of the basketball best, the warmest mate wins (ties go to the
+ * basketball best). `rows` are { player, score } with `score` the basketball weight (higher is better) and `strength` the
+ * ledger strength. Pure.
+ */
+export function gluePickWithinBand(rows, band) {
+  if (!rows?.length) return null;
+  const best = rows.reduce((a, b) => (b.score > a.score ? b : a));
+  const near = rows.filter((r) => r.score >= best.score - band);
+  return near.reduce((a, b) => (b.strength > a.strength || (b.strength === a.strength && b.score > a.score) ? b : a));
+}
+
 const round1 = (v) => Math.round(v * 10) / 10;
 const otherWay = (after) => (after === "pop" ? "roll" : "pop");
 
@@ -51,16 +138,31 @@ function foulFact(opponentsOnCourt) {
 /**
  * The screen a teammate would set for `playerId` right now, or null. Pure, reads the live sim only. The screener and what
  * he does afterwards are the engine planner's own recommendation; `alt` is the other way to use him.
+ * With glue (`?exp=glue`, `{ strengthByPersonId, build, decisionId, routine }`): within a small band of the planner's best
+ * screener (same pool rule as the engine — bigs when there is one), the warmer mate screens instead, and a cold mate's
+ * offer is sometimes withheld on an everyday possession — never in a clutch window, where basketball wins.
  */
-export function screenOffer(sim, playerId) {
+export function screenOffer(sim, playerId, glue = null) {
   if (!sim || !(sim.clock >= MIN_CLOCK_FOR_SCREEN)) return null;
   const you = sim.youSide === "home" ? sim.home : sim.away;
   const opp = sim.youSide === "home" ? sim.away : sim.home;
   const me = you?.onCourt?.find((p) => p.id === playerId);
   if (!me) return null;
   const plan = recommendPnrPlan(you.onCourt, me);
-  const mate = you.onCourt.find((p) => p.id === plan.screenerId);
+  let mate = you.onCourt.find((p) => p.id === plan.screenerId);
   if (!mate) return null;
+  let afterScreen = plan.afterScreen;
+  if (glue) {
+    const pool = you.onCourt.filter((p) => p.id !== playerId);
+    const bigs = pool.filter((p) => ["C", "PF"].includes(p.playPos || p.pos));
+    const list = (bigs.length ? bigs : pool).map((p) => ({ player: p, score: screenerWeight(p), strength: glueStrengthOf(glue, p.bref || p.id) }));
+    const pick = gluePickWithinBand(list, glueBand("screen", glue.build));
+    if (pick?.player && pick.player.id !== mate.id) {
+      mate = pick.player;
+      afterScreen = isFloorShooter(mate) ? "pop" : "roll"; // the plan's after-screen was for the planner's man
+    }
+    if (glue.decisionId && glue.routine && !glueOfferShown({ decisionId: glue.decisionId, kind: "screen", strength: glueStrengthOf(glue, mate.bref || mate.id) })) return null;
+  }
   return {
     kind: "screen",
     teammateId: mate.id,
@@ -69,8 +171,8 @@ export function screenOffer(sim, playerId) {
     nameEn: mate.nameEn || mate.name,
     pos: mate.pos,
     iq: Number(mate.iq) || 50,
-    afterScreen: SCREEN_AFTER.includes(plan.afterScreen) ? plan.afterScreen : "roll",
-    alt: otherWay(plan.afterScreen),
+    afterScreen: SCREEN_AFTER.includes(afterScreen) ? afterScreen : "roll",
+    alt: otherWay(afterScreen),
     finish: plan.finish,
     fact: foulFact(opp?.onCourt),
   };
@@ -79,13 +181,20 @@ export function screenOffer(sim, playerId) {
 /**
  * S2: "find me" - stand on the wing and ask for the catch. The teammate asked is the man on the floor most likely to run the
  * offense (best passer); the engine decides who really has the ball. Null when there is no time or nobody to ask.
+ * With glue: within a small pass-rating band of the best passer, the warmer mate is asked instead (a shooter hero asks
+ * more readily). The hero's own ask is never withheld: he chooses whom to ask.
  */
-export function spotOffer(sim, playerId) {
+export function spotOffer(sim, playerId, glue = null) {
   if (!sim || !(sim.clock >= MIN_CLOCK_FOR_SCREEN)) return null;
   const you = sim.youSide === "home" ? sim.home : sim.away;
   if (!you?.onCourt?.some((p) => p.id === playerId)) return null;
-  const mate = [...you.onCourt].filter((p) => p.id !== playerId).sort((a, b) => (Number(b.pass) || 0) - (Number(a.pass) || 0))[0];
+  const mates = [...you.onCourt].filter((p) => p.id !== playerId);
+  let mate = mates.sort((a, b) => (Number(b.pass) || 0) - (Number(a.pass) || 0))[0];
   if (!mate) return null;
+  if (glue) {
+    const pick = gluePickWithinBand(mates.map((p) => ({ player: p, score: Number(p.pass) || 0, strength: glueStrengthOf(glue, p.bref || p.id) })), glueBand("spot", glue.build));
+    if (pick?.player) mate = pick.player;
+  }
   return { kind: "spot", teammateId: mate.id, personId: mate.bref || mate.id, name: mate.name, nameEn: mate.nameEn || mate.name, pos: mate.pos, iq: Number(mate.iq) || 50 };
 }
 
@@ -215,11 +324,13 @@ export function settleScreen({ decisionId, offer, points = 0, turnover = false, 
 /**
  * What a "find me" request was worth, from what the sim recorded. Only a real assisted score moves chemistry (+0.5, +1.0 in a
  * clutch possession), and it moves it with the man who actually passed. Not getting the ball costs nothing: it is the common case.
+ * #11 Q2: a turnover on the play he asked for is a real mistake, so with glue it counts −0.5 like a screen turnover; off, the
+ * old zero stands and the default path is untouched.
  */
-export function settleSpot({ decisionId, offer, run, critical = false }) {
+export function settleSpot({ decisionId, offer, run, critical = false, glue = false }) {
   const fed = run.made && run.passer;
   const who = fed ? run.passer : offer;
-  const reason = fed ? "fed" : run.shot ? "shot" : "ignored";
+  const reason = fed ? "fed" : run.turnover && glue ? "turnover" : run.shot ? "shot" : "ignored";
   return {
     id: `${decisionId}|spot|${who.personId}`,
     kind: "spot",
@@ -231,8 +342,8 @@ export function settleSpot({ decisionId, offer, run, critical = false }) {
     points: run.myPoints,
     shot: run.shot,
     made: run.made,
-    turnover: false,
-    delta: fed ? (critical ? REL_DELTA.highLeverageScored : REL_DELTA.screenScored) : 0,
+    turnover: !!run.turnover,
+    delta: fed ? (critical ? REL_DELTA.highLeverageScored : REL_DELTA.screenScored) : run.turnover && glue ? REL_DELTA.turnover : 0,
     reason,
   };
 }
@@ -240,9 +351,10 @@ export function settleSpot({ decisionId, offer, run, critical = false }) {
 /**
  * PA3.1: a teammate asked for the ball and you gave it. He asked, so there is no acceptance roll. Only a real score by him moves
  * chemistry (+0.5, +1.0 in a clutch possession); a miss or no touch costs nothing - the read was still fair.
+ * #11 Q2: a turnover on the play counts −0.5 like a screen turnover, but only with glue (the run carries no turnover without it).
  */
-export function settleFeed({ decisionId, offer, run, critical = false }) {
-  const reason = run.made ? "scored" : run.shot ? "missed" : "none";
+export function settleFeed({ decisionId, offer, run, critical = false, glue = false }) {
+  const reason = run.made ? "scored" : run.turnover && glue ? "turnover" : run.shot ? "missed" : "none";
   return {
     id: `${decisionId}|feed|${offer.personId}`,
     kind: "feed",
@@ -254,8 +366,8 @@ export function settleFeed({ decisionId, offer, run, critical = false }) {
     points: run.points,
     shot: run.shot,
     made: run.made,
-    turnover: false,
-    delta: run.made ? (critical ? REL_DELTA.highLeverageScored : REL_DELTA.screenScored) : 0,
+    turnover: !!run.turnover,
+    delta: run.made ? (critical ? REL_DELTA.highLeverageScored : REL_DELTA.screenScored) : run.turnover && glue ? REL_DELTA.turnover : 0,
     reason,
   };
 }
@@ -269,8 +381,11 @@ export const teammateStrength = (reborn, personId) => teamplayOf(reborn).mates[p
 /**
  * Settle a game's evidence into the run, at most once per (game, teammate) and at most ±MAX_REL_PER_GAME per teammate.
  * Pure: returns the new `teamplay` and, for the report, one line per teammate that actually moved.
+ * `reunion` (glue, #11 Q3): the personIds of teammates back after time apart — their POSITIVE evidence counts half again
+ * (a reunion recovers faster); mistakes still cost the normal amount. Other fields on the stored `teamplay`
+ * (e.g. glue's `lastSharedGame`) are carried through, never dropped.
  */
-export function recordTeammateEvidence(reborn, gameId, items) {
+export function recordTeammateEvidence(reborn, gameId, items, { reunion = null } = {}) {
   const base = teamplayOf(reborn);
   const mates = { ...base.mates };
   const moved = [];
@@ -282,12 +397,85 @@ export function recordTeammateEvidence(reborn, gameId, items) {
   for (const [personId, list] of byMate) {
     const before = mates[personId] || { name: list[0].name, nameEn: list[0].nameEn, pos: list[0].pos, strength: REL_START, lastGame: null };
     if (before.lastGame === gameId) continue; // this game already settled for him
-    const delta = round1(clamp(list.reduce((t, i) => t + i.delta, 0), -MAX_REL_PER_GAME, MAX_REL_PER_GAME));
+    const boosted = reunion?.has(personId);
+    const delta = round1(clamp(list.reduce((t, i) => t + (i.delta > 0 && boosted ? i.delta * REUNION_MULT : i.delta), 0), -MAX_REL_PER_GAME, MAX_REL_PER_GAME));
     const strength = round1(clamp(before.strength + delta, 0, 100));
     mates[personId] = { ...before, strength, lastGame: gameId };
-    moved.push({ personId, name: before.name, nameEn: before.nameEn, delta: round1(strength - before.strength), strength });
+    moved.push({ personId, name: before.name, nameEn: before.nameEn, delta: round1(strength - before.strength), strength, ...(boosted ? { reunion: true } : {}) });
   }
-  return { teamplay: { mates }, moved };
+  return { teamplay: { ...base, mates }, moved };
+}
+
+/**
+ * #11 S1 (?exp=glue): the shared game itself, recorded once per gameId. Call AFTER recordTeammateEvidence, once per game.
+ * Pure: returns the new `teamplay` and one line per teammate whose strength moved here (pass credit / decay).
+ *
+ *  - sharedTeam / sharedCourt / coop are REAL counts (Q7): games on the same roster, games both played minutes, successful
+ *    cooperations (a settled positive item, or a real assist-kind pass either way — the sim's own `pass` events, collected
+ *    by the driver). An entry is only created once a mate has actually shared the court or cooperated: a deep-bench mate
+ *    who never plays with the hero has no history to show, and an old save's entries read their missing counts as 0.
+ *  - pass credit (+0.2, at most once per mate per game) respects the same ±3/game cap: `settled` is this game's
+ *    recordTeammateEvidence `moved`, and the credit is cut to the headroom that is left.
+ *  - decay (Q3): a mate NOT on tonight's roster fades GLUE_DECAY_PER_GAME toward 50. His counts stay — history is kept
+ *    forever, only the current rapport fades. On-roster mates never decay.
+ *  - `teamId` is the hero's team tonight; roster mates get `lastTeam` stamped, which is how the driver spots a reunion.
+ */
+export function recordSharedGame(teamplay, gameId, { teamId, roster = [], court = [], passLinks = {}, items = [], settled = [] } = {}) {
+  const base = teamplay?.mates ? teamplay : { mates: {} };
+  if (base.lastSharedGame === gameId) return { teamplay: base, moved: [] };
+  // Copy every entry (and its kinds) up front: the caller's ledger is never mutated, only the returned one changes.
+  const mates = Object.fromEntries(Object.entries(base.mates).map(([k, v]) => [k, { ...v, kinds: { ...(v.kinds || {}) } }]));
+  const moved = [];
+  const ensure = (info) => {
+    if (!mates[info.personId]) {
+      mates[info.personId] = { name: info.name, nameEn: info.nameEn, pos: info.pos, strength: REL_START, lastGame: null, sharedTeam: 0, sharedCourt: 0, coop: 0, kinds: {}, lastTeam: null };
+    }
+    return mates[info.personId];
+  };
+  // Shared court first: it is what creates an entry (a roster mate who never plays has no shared history yet).
+  for (const info of court) {
+    const m = ensure(info);
+    m.sharedCourt = (m.sharedCourt || 0) + 1;
+  }
+  // Successful cooperation, by kind (settled positive items) and by real assist links (either direction).
+  for (const item of (items || []).filter((i) => i && i.delta > 0)) {
+    const m = mates[item.personId];
+    if (!m) continue;
+    m.coop = (m.coop || 0) + 1;
+    if (item.kind) m.kinds = { ...(m.kinds || {}), [item.kind]: (m.kinds?.[item.kind] || 0) + 1 };
+  }
+  const settledByMate = new Map((settled || []).map((m) => [m.personId, m.delta || 0]));
+  for (const [personId, link] of Object.entries(passLinks || {})) {
+    if (!link || !(link.count > 0)) continue;
+    const m = ensure(link);
+    m.coop = (m.coop || 0) + link.count;
+    const headroom = MAX_REL_PER_GAME - (settledByMate.get(personId) || 0);
+    const credit = Math.min(GLUE_PASS_CREDIT, headroom);
+    if (credit > 0) {
+      const before = m.strength;
+      m.strength = round1(clamp(before + credit, 0, 100));
+      if (m.strength !== before) moved.push({ personId, name: m.name, nameEn: m.nameEn, delta: round1(m.strength - before), strength: m.strength, reason: "passLink" });
+    }
+  }
+  // Shared team: every entry-holder on tonight's roster was on the team; stamp where he last shared it.
+  const rosterIds = new Set(roster.map((r) => r.personId));
+  for (const info of roster) {
+    const m = mates[info.personId];
+    if (!m) continue;
+    m.sharedTeam = (m.sharedTeam || 0) + 1;
+    m.lastTeam = teamId;
+  }
+  // Apart: off-roster mates fade toward 50, slowly. Counts are history and never fade.
+  for (const [personId, m] of Object.entries(mates)) {
+    if (rosterIds.has(personId) || m.strength === REL_START) continue;
+    const before = m.strength;
+    const next = before > REL_START ? Math.max(REL_START, round1(before - GLUE_DECAY_PER_GAME)) : Math.min(REL_START, round1(before + GLUE_DECAY_PER_GAME));
+    if (next !== before) {
+      mates[personId] = { ...m, strength: next };
+      moved.push({ personId, name: m.name, nameEn: m.nameEn, delta: round1(next - before), strength: next, reason: "apart" });
+    }
+  }
+  return { teamplay: { ...base, mates, lastSharedGame: gameId }, moved };
 }
 
 /**

@@ -171,6 +171,18 @@ export function gradeGoodContest(defender, { open = 0.4 } = {}) {
   bumpGrade(defender, open < 0.28 ? 1.15 : 0.75, "成功干扰");
 }
 
+/**
+ * How good a man is as a screener, the weight pickScreener ranks by (strength and IQ, bigs first). Exported for the
+ * chemistry slice (#11 S1): the glue tilt compares near-equal screeners by this same weight, never by a second formula.
+ */
+export function screenerWeight(p) {
+  const pos = p.playPos || p.pos;
+  let w = (p.strength || 50) + (p.iq || 50) * 0.35;
+  if (pos === "C") w += 28;
+  else if (pos === "PF") w += 18;
+  return w;
+}
+
 export function pickScreener(onCourt, handler, baller) {
   const pool = (onCourt || []).filter(
     (p) => p && p.id !== handler?.id && p.id !== baller?.id
@@ -181,10 +193,7 @@ export function pickScreener(onCourt, handler, baller) {
   let best = list[0];
   let bestW = -1;
   for (const p of list) {
-    const pos = p.playPos || p.pos;
-    let w = (p.strength || 50) + (p.iq || 50) * 0.35;
-    if (pos === "C") w += 28;
-    else if (pos === "PF") w += 18;
+    const w = screenerWeight(p);
     if (w > bestW) {
       bestW = w;
       best = p;

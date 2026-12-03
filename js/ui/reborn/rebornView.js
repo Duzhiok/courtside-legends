@@ -60,7 +60,7 @@ import { experimentOn } from "../../core/experiments.js";
 import { describeSurge } from "../../reborn/surge.js";
 import { buildOf, describeStatus, describeStatusChange, STATUS_MIN_GAMES, statusOf } from "../../reborn/tacticalStatus.js";
 import { describeOffenseFeedback } from "./offenseMovesView.js";
-import { describeAgencyFeedback, describeDefenseFeedback, describeSignatureFeedback, describeTeamplayFeedback, participationBarHtml } from "./agencyView.js";
+import { describeAgencyFeedback, describeDefenseFeedback, describeGlueFeedback, describeSignatureFeedback, describeTeamplayFeedback, gluePanelHtml, participationBarHtml } from "./agencyView.js";
 import { mirrorTeammatesToAccount, teamplayOf } from "../../reborn/teamplay.js";
 import { AUTONOMY_START, autonomyTier } from "../../reborn/agency.js";
 import { watchBracketLinks } from "../bracketLinks.js";
@@ -165,6 +165,7 @@ export function rebornIdentityHtml({ reborn, card, lang = "zh", mode = null, exp
     + (experiments.surge ? `<p class="reborn-hint" data-testid="exp-surge">${esc(L("实验玩法已开启：球星爆发。打得好能量槽就会充满，满了会问你要不要接管比赛——球在你手里，但会更累。（地址里加 ?exp=off 关闭）", "Experiment on: Star Surge. Play well and the meter fills; when it is full you are asked whether to take the game over: the ball is yours, and it tires you. (Add ?exp=off to the address to turn it off)", lang))}</p>` : "")
     + (experiments.milestones ? `<p class="reborn-hint" data-testid="exp-milestones">${esc(L("实验玩法已开启：里程碑。第一次、单场表现和生涯累积会记在这里，赛后立刻告诉你。（地址里加 ?exp=off 关闭）", "Experiment on: Milestones. Firsts, single-game marks and career totals are recorded here and told to you right after the game. (Add ?exp=off to the address to turn it off)", lang))}</p>` : "")
     + (experiments.status ? `<p class="reborn-hint" data-testid="exp-status">${esc(L("实验玩法已开启：战术地位。按你的打法打好比赛，球队会越来越围绕你打球——地位只决定球队怎么用你，不决定上场时间。（地址里加 ?exp=off 关闭）", "Experiment on: Tactical status. Play your game well and the team will run through you more and more — status only decides how the team uses you, never your minutes. (Add ?exp=off to the address to turn it off)", lang))}</p>` : "")
+    + (experiments.glue ? `<p class="reborn-hint" data-testid="exp-glue">${esc(L("实验玩法已开启：更衣室化学。一起打得越久、配合越顺，队友越愿意找你配合；换队后老队友的默契会慢慢淡去，重逢恢复得更快。（地址里加 ?exp=off 关闭）", "Experiment on: Locker-room chemistry. The longer you play together and the smoother the cooperation, the more teammates look for you; after a team change the old rapport slowly fades, and a reunion brings it back faster. (Add ?exp=off to the address to turn it off)", lang))}</p>` : "")
     + hintLine
     + `</section>`;
 }
@@ -295,6 +296,7 @@ export function rebornReportHtml({ report, lang = "zh" } = {}) {
     ...(takeover ? [`<p>${takeover}</p>`] : []),
     ...(report.agency ? [`<p class="reborn-agency-feedback" data-testid="agency-feedback">${describeAgencyFeedback(report.agency, lang)}</p>`] : []),
     ...describeTeamplayFeedback(report.teamplay, lang).map((l) => `<p class="reborn-teamplay-feedback" data-testid="teamplay-feedback">${l}</p>`),
+    ...describeGlueFeedback(report.glue, lang).map((l) => `<p class="reborn-teamplay-feedback" data-testid="glue-feedback">${l}</p>`),
     ...describeOffenseFeedback(report.offense, lang).map((l) => `<p class="reborn-teamplay-feedback" data-testid="offense-feedback">${l}</p>`),
     ...describeDefenseFeedback(report.defense, lang).map((l) => `<p class="reborn-teamplay-feedback" data-testid="defense-feedback">${l}</p>`),
     ...describeSignatureFeedback(report.signature, lang).map((l) => `<p class="reborn-teamplay-feedback" data-testid="signature-feedback">${l}</p>`),
@@ -499,7 +501,7 @@ export function createRebornView({ getLang, readRootSave, writeRootSave, show, g
         ? `<section class="reborn-ff"><p>${describeFastForwardEvent(ffState.event, lang())}</p><p>${L("模拟了", "Simmed ", lang)}${ffState.reports.length}${L(" 场", " games", lang)} · ${ffState.reports.filter((r) => r.won).length}${L("胜", "W", lang)}${ffState.reports.length - ffState.reports.filter((r) => r.won).length}${L("负", "L", lang)} · ${L("信任", "Trust", lang)} ${ffState.trustBefore} → ${reborn.player.coachTrust}</p></section>`
         : "";
     const html = [
-      rebornIdentityHtml({ reborn, card, lang: lang(), mode: readParticipation(), experiments: { surge: experimentOn("surge"), skilltree: experimentOn("skilltree"), milestones: experimentOn("milestones"), status: experimentOn("status") } }),
+      rebornIdentityHtml({ reborn, card, lang: lang(), mode: readParticipation(), experiments: { surge: experimentOn("surge"), skilltree: experimentOn("skilltree"), milestones: experimentOn("milestones"), status: experimentOn("status"), glue: experimentOn("glue") } }),
       customProfileHtml({ reborn, card, lang: lang() }),
       revealBanner,
       awakeningBannerHtml({ awakened: lastAwakened, lang: lang() }),
@@ -546,6 +548,7 @@ export function createRebornView({ getLang, readRootSave, writeRootSave, show, g
       // Right after the report in the DOM: both are in the play group of the arena layout, so it is read next, before the awakening panel.
       !done ? askHtml({ reborn, facts: askContext(reborn, { rows, year: season.year, week, card }), last: lastCoach, lang: lang() }) : "",
       !done && experimentOn("status") ? statusPanelHtml({ reborn, card, report: lastReport, lang: lang() }) : "",
+      !done && experimentOn("glue") ? gluePanelHtml({ reborn, lang: lang() }) : "",
       rivalryReportHtml({ report: lastReport, reborn, lang: lang() }),
       jerseyOffersHtml({ reborn, lang: lang() }),
       rivalsPanelHtml({ reborn, lang: lang() }),
@@ -578,6 +581,7 @@ export function createRebornView({ getLang, readRootSave, writeRootSave, show, g
         status: experimentOn("status"),
         skillTree: experimentOn("skilltree"),
         milestones: experimentOn("milestones"),
+        glue: experimentOn("glue"),
         trainingDone: reborn.player.training?.week === week,
       });
       if (!out) return;
@@ -628,6 +632,7 @@ export function createRebornView({ getLang, readRootSave, writeRootSave, show, g
         status: experimentOn("status"),
         skillTree: experimentOn("skilltree"),
         milestones: experimentOn("milestones"),
+        glue: experimentOn("glue"),
         trainingDone: reborn.player.training?.week === week,
       });
       if (!out) return;
@@ -662,6 +667,7 @@ export function createRebornView({ getLang, readRootSave, writeRootSave, show, g
         status: experimentOn("status"),
         skillTree: experimentOn("skilltree"),
         milestones: experimentOn("milestones"),
+        glue: experimentOn("glue"),
         // The second arg is the reborn state after that game: record the
         // awakening evidence live, so a skill fired mid-run is on the card
         // from the next simmed game on.

@@ -12,6 +12,7 @@ export const EXPERIMENTS = Object.freeze({
   skilltree: { zh: "技能树与打法", en: "Skill tree and Build" },
   milestones: { zh: "里程碑", en: "Milestones" },
   status: { zh: "战术地位", en: "Tactical status" },
+  glue: { zh: "更衣室化学", en: "Locker-room chemistry" },
 });
 
 const known = (names) => [...new Set(names.map((n) => String(n).trim()).filter((n) => Object.hasOwn(EXPERIMENTS, n)))];

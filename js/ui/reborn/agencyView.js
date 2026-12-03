@@ -11,6 +11,7 @@ import { DEFENSE_MOVES } from "../../reborn/activeSkills.js";
 import { autonomyTier } from "../../reborn/agency.js";
 import { cutLine, offenseOptionLabel, setScreenLine } from "./offenseMovesView.js";
 import { MODE_LABELS, MODE_PACING, PARTICIPATION_MODES, sanitizeMode } from "../../reborn/participation.js";
+import { glueCountsOf, glueStage, glueStyleOf, teamplayOf } from "../../reborn/teamplay.js";
 
 const T = (zh, en, lang) => (lang === "en" ? en : zh);
 /** A spoken line in quotes: the corner brackets are Chinese typography, the English panel uses plain ones. */
@@ -274,17 +275,19 @@ export function describeAgencyFeedback(agency, lang = "zh") {
 
 /** The lines after the game about the screens you called: what GameSim did, then who moved and by how much. Pure strings (HTML-escaped). */
 export function describeTeamplayFeedback(teamplay, lang = "zh") {
-  if (!teamplay?.items?.length) return [];
+  if (!teamplay || (!teamplay.items?.length && !teamplay.moved?.length)) return [];
   const nameOf = (x) => esc(lang === "en" ? x.nameEn || x.name : x.name);
-  const lines = teamplay.items.map((i) => {
+  const lines = (teamplay.items || []).map((i) => {
     const who = nameOf(i);
     if (i.kind === "feed") {
       if (i.reason === "scored") return T(`你把球交给了 ${who}，他打成了（${i.points} 分）。`, `You got the ball to ${who} and he finished it (${i.points} pts).`, lang);
+      if (i.reason === "turnover") return T(`你把球交给了 ${who}，这一回合出现了失误。`, `You got the ball to ${who}; the possession ended in a turnover.`, lang);
       if (i.reason === "missed") return T(`你把球交给了 ${who}，他没有投进，这个判断本身没有问题。`, `You got the ball to ${who}; it did not fall, but it was a fair read.`, lang);
       return T(`你把球交给了 ${who} 的位置，这一回合他没有拿到出手机会。`, `You went to ${who}; he did not get a shot off this possession.`, lang);
     }
     if (i.kind === "spot" && !i.rejected) {
       if (i.reason === "fed") return T(`你站好位置，${who} 把球给了你，打成了（${i.points} 分）。`, `You spotted up, ${who} found you and it fell (${i.points} pts).`, lang);
+      if (i.reason === "turnover") return T(`你要球的这一回合出现了失误。`, `The possession you asked for ended in a turnover.`, lang);
       if (i.reason === "shot") return T(`你要到了球，拿到出手机会，${i.made ? `打成了（${i.points} 分）` : "没有投进"}。`, `You got the ball and a shot${i.made ? ` (${i.points} pts)` : ", it did not fall"}.`, lang);
       return T("你站位要球，这一回合队友没有找到你。", "You spotted up; the team did not find you this possession.", lang);
     }
@@ -296,8 +299,49 @@ export function describeTeamplayFeedback(teamplay, lang = "zh") {
     return T(`和 ${who} 的挡拆没投进，配合本身没有问题。`, `The screen with ${who} did not fall, but the play itself was fine.`, lang);
   });
   const sign = (v) => (v > 0 ? `+${v}` : `${v}`);
-  for (const m of (teamplay.moved || []).filter((x) => x.delta)) lines.push(T(`你和 ${nameOf(m)} 的默契 ${sign(m.delta)}`, `Chemistry with ${nameOf(m)} ${sign(m.delta)}`, lang));
+  for (const m of (teamplay.moved || []).filter((x) => x.delta)) {
+    // #11 S1: why it moved, in plain words — a direct assist link, drifting apart, or a reunion (never a weight).
+    const why = m.reason === "passLink" ? T("（直接连线）", " (assist link)", lang) : m.reason === "apart" ? T("（分开淡去）", " (drifting apart)", lang) : m.reunion ? T("（久别重逢）", " (reunion)", lang) : "";
+    lines.push(T(`你和 ${nameOf(m)} 的默契 ${sign(m.delta)}${why}`, `Chemistry with ${nameOf(m)} ${sign(m.delta)}${why}`, lang));
+  }
   return lines;
+}
+
+/**
+ * #11 S1 (?exp=glue): tonight's chemistry context — a big game, the real assist links, reunions, and mates fading away.
+ * The moved lines themselves stay in describeTeamplayFeedback (with their reasons above); this adds what happened around them.
+ * Names ride in the glue report itself (the report's teamplay carries no mates map).
+ */
+export function describeGlueFeedback(glue, lang = "zh") {
+  if (!glue) return [];
+  const lines = [];
+  const nameOf = (x) => esc(lang === "en" ? x.nameEn || x.name : x.name);
+  if (glue.bigGame) lines.push(T("这场是大场面（季后赛/宿敌），打成的配合更算数。", "A big game (playoffs or a rival): cooperation tonight counts double.", lang));
+  for (const l of glue.links || []) lines.push(T(`和 ${nameOf(l)} 直接连线了 ${l.count} 次（助攻）。`, `${nameOf(l)}: ${l.count} direct assist connection(s) tonight.`, lang));
+  for (const x of glue.reunion || []) lines.push(T(`和 ${nameOf(x)} 久别重逢，默契恢复得更快。`, `Reunited with ${nameOf(x)}: chemistry comes back faster.`, lang));
+  for (const x of glue.decayed || []) lines.push(T(`和 ${nameOf(x)} 分开后，默契在慢慢淡去。`, `Apart from ${nameOf(x)}, the rapport is slowly fading.`, lang));
+  return lines;
+}
+
+/**
+ * The locker-room panel for chemistry (#11 S1, ?exp=glue): each teammate's stage, shared history and cooperation style.
+ * Stages and counts only — never an internal weight (Q5). Old saves show 0 for counts they never recorded.
+ */
+export function gluePanelHtml({ reborn, lang = "zh" } = {}) {
+  const mates = Object.values(teamplayOf(reborn).mates || {}).sort((a, b) => (b.strength || 50) - (a.strength || 50));
+  if (!mates.length) return "";
+  const en = lang === "en";
+  const lines = mates.slice(0, 8).map((m) => {
+    const name = esc(en ? m.nameEn || m.name : m.name);
+    const stage = glueStage(m.strength);
+    const c = glueCountsOf(m);
+    const style = glueStyleOf(m);
+    const bits = en
+      ? `${stage.en} · ${c.sharedTeam} games on the same team · ${c.sharedCourt} together on court · ${c.coop} cooperations${style ? ` · ${style.en}` : ""}`
+      : `${stage.zh} · 同队 ${c.sharedTeam} 场 · 同场 ${c.sharedCourt} 场 · 合作 ${c.coop} 次${style ? ` · ${style.zh}` : ""}`;
+    return `<p>${name} — ${bits}</p>`;
+  });
+  return `<section class="reborn-glue-panel" data-testid="glue-panel"><h3>${T("更衣室", "Locker room", lang)}</h3>${lines.join("")}</section>`;
 }
 
 /**
