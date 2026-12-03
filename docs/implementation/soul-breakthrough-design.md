@@ -83,7 +83,7 @@
    - **结算**：扣该人球魂、授技能、写卡状态、记永久记录一次内存修改 + 一次 `saveAccount`；已突破的卡再次结算返回已存结果、零扣费零赠技（防连点/刷新重结算）；突破前 `confirmAction` 展示将获得的技能、效果与消耗（Q3）。
    - **竞技隔离（S2 核对）**：Gold Challenge 是预算选秀（市场池现造卡，不走 `resolvePlayers`，无泄漏路径）；双人对决（`ownedDuelists` + `cardToDuelist` 双层剥离）与托管联赛（`hostedSquad`）解析时 `includeBreakthrough: false`；Reborn/在线不调用 `resolvePlayers`，无泄漏路径。My Team 内（含排位与 My Team 赛季）保留突破收益——与现有成长卡（升星/本命/训练）同一口径，今天没有任何成长卡剥离规则。
    - **验证**：`tests/soulBreakthrough.test.js` 14 项（档位价、资格三腿、培养任一即满足、球魂按人锁、专属/回落授技、原子幂等、跨赛季卡独立、Q7 叠加、旧存档、槽计数、竞技剥离、突破前展示、开关关=空）；聚焦 47/47（S2 + S1 读数 + gacha + ★5 赠技）；全套 5137/5137。变异检查：培养条件收紧（任一→须同时训练）杀死 9 项，传奇价 12→3 杀死 2 项，均已还原。Lint 未跑（本机无 eslint，CI 负责）；浏览器 QA 待 Mac。
-4. **S3 第三档**（Q3/Q4 已裁决 2026-12-03）：独立球魂招牌槽（不占 7 格）+ 三级招牌匹配（专属 → 风格共享 → 兼容池）+ 突破前展示将获得的技能、效果与消耗。
+4. **S3 第三档（已发 2026-12-03，`2b167e30`）**：三级招牌匹配（专属 → 风格共享 → 兼容池，赠技池只作最后兜底）+ Q7 已有招牌迁移（已拥有招牌转入突破槽并释放原普通槽；S2 卡在 resolve 时懒迁移，技能不丢失）+ 突破前完整展示（来源档位/效果/价格/突破后球魂/槽位说明/迁移提示，进 wall confirm 对话框）。风格匹配复用现有数据：`TRAIT_SKILLS` 经 `traitSkillsOf` 读取（本身是招牌的特质如 `teardrop`/`positionless`）+ 技能树六分支（树自带 T1 能力门槛，按 archetype → 门槛余量 → 位置平局裁决排序）；兼容池为现有 `SKILL_PACKS` 招牌按定义顺序（除 `god_mode`/`high_tower` 两 M4 专属外），绝不批量虚构专属技能。验证：`tests/soulBreakthroughS3.test.js` 11 项；聚焦 37/37（S3 + S2 + S1 读数），全套 5148/5148。变异检查：`traitSkillsOf` 导出失效杀死 tier-2a、迁移删除杀死 Q7 两项、档位顺序互换杀死 9 项，均已还原。Lint 未跑（本机无 eslint，CI 负责）；浏览器 QA 待 Mac。
 
 ## 6. S0 测量（已测，`scripts/measure/soul-breakthrough-s0.mjs`，两次运行逐字一致，校验和 2660262）
 
