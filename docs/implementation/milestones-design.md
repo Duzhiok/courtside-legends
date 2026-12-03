@@ -52,6 +52,7 @@ The player career records what happened but never tells the hero what it *meant*
 - **S1 — rules module. SHIPPED 2026-12-02 (first playable slice).** `js/reborn/milestones.js`: `careerTotals(reborn)` (pure sum over `seasonLog`), `milestonesFor(reborn)` (pure derive: firsts + single-game marks + career totals + team achievements), `settleMilestones(reborn)` (idempotent append + timeline events, mirroring `settlePlayoffSeason`; called per game from `playGame`, and again from `playPlayoffGame` after the bracket/honours settle). Standing is NOT in this module — later slice, independent evaluation per Q3.
 - **S2 — UI. SHIPPED 2026-12-02 (first playable slice).** Post-game report lines (`rebornReportHtml`, `describeMilestones`), career-timeline lines (`careerTimelineHtml` + `milestoneTimelineLine`), milestones panel on the Reborn screen (`milestonesPanelHtml`, grouped by tier, behind `?exp=milestones`), account-legacy mirror (`mirrorMilestonesToAccount`, `milestone` headline type in `legacyMuseumView.js`). `L()` copy, zh + en. No new screen.
 - **S3 — tests + QA. TESTS SHIPPED 2026-12-02 (first playable slice).** `tests/rebornMilestones.test.js` (12 tests): firsts fire on the right game and only once, repeats aggregate, idempotent settle (run twice, same record; reload settles nothing twice), old saves with partial logs show fewer, settle touches milestones + timeline only, playoff achievements (title only after the honour exists), account mirror idempotent, report/timeline/panel read the same records, real-game default-path fingerprint (off = bit-for-bit, on = milestones only). Browser QA on desktop + phone (museum section, timeline line, post-game report) still to do on the Mac — no Chromium on this VM.
+- **S4 — standing. S0 MEASURED 2026-12-03 (this run).** Scale proposal in §7; implementation waits on the owner approving the tier conditions. Rules + UI only, same mounts as S2, behind `?exp=milestones` (or its own switch — owner's call with the tier approval); no rating/trust/game effect, same line as milestones.
 
 ## 6. S0 results (measured 2026-12-02, Lychee; `scripts/measure/milestones-s0.mjs`, 6 full real seasons)
 
@@ -64,6 +65,110 @@ The player career records what happened but never tells the hero what it *meant*
 - **Career totals — seasons needed at the rookie rate:** 100 games ≈ 1.4–1.5 seasons; 250 games ≈ 3.5–3.7; 500 games ≈ 7.0–7.4; 1,000 pts ≈ 4.4–7.5; 2,500 pts ≈ 11.1–18.8; 5,000 pts ≈ 22.1–37.7; 10,000 pts ≈ 44.2–75.4; 1,000 reb ≈ 10.0–12.5; 1,000 ast ≈ 21.9–28.3. Only games-played and 1,000 points sit inside a plausible career at this rate.
 - **Q2 implication (owner's call, not decided here):** the proposed thresholds are a late-career chase, not a first-season feature. Retune candidates: (a) lower the first rungs — a "first 10-point game" Tier-1 first and a 15-point Tier-2 mark, which the measured maxima (7–17) suggest are actually reachable; (b) keep the 20/30/40 marks and accept that scoring milestones stay empty until the hero develops — but that needs the developed-hero rate measured first (see limitation); (c) make v1's early milestones firsts + games-played totals, with scoring marks as the long chase. Do not retune by inventing a higher scoring rate — the log is the log.
 - **S0 limitation, stated plainly:** first-season heroes only — a developed hero's scoring rate after seasons of training/OVR growth is **unmeasured**, so every threshold above the rookie rate is a guess until that run exists. Playoff milestones are also unmeasured (this harness plays no playoff games; design Q6).
+
+## 7. Standing S0 results (measured 2026-12-03, Lychee; `scripts/measure/standing-s0.mjs`, 30 full real seasons)
+
+6 hero-runs (3 seeds ms-s1..s3 × trust 25/80), 5 consecutive seasons each
+(playGame + the app's own season-end sequence: settleContract, then
+rolloverSeason). Logs in the goal `hidden_files/`
+(`standing-s0-2026-12-03-run1.log`, `-run2.log`). Checksum 874871, two runs identical.
+
+### The headline: starting trust washes out after one season, and careers are bimodal
+
+- **Trust converges, so the two arms are one trajectory per seed.** From
+  season 2 on, the same seed's trust-25 and trust-80 arms play
+  byte-identical seasons (same season points, OVR, trust, contract
+  outcome — e.g. ms-s3 seasons 2–5 are identical in both arms); only the
+  season-1 gap persists in the career totals (career games gap 3.6,
+  career points gap 93.3, exactly the season-1 gap, through season 5).
+  This confirms the #9 S0 convergence finding ("季末信任与起步几乎无
+  关"). Effective sample is 3 heroes, not 6 — and starting trust is not
+  a standing input.
+- **Two of three heroes never break out; one does, then collapses, then
+  comes back.** ms-s1 (UTA) and ms-s2 (BOS): OVR 44 → 41–43 over five
+  seasons, ~1–3 ppg every season, cut 5/5 seasons, ending at 288 games /
+  474 pts and 239 games / 214 pts. ms-s3 (LAC): OVR 52 → 58, rotation
+  by season 2 (9.4 ppg), 13.9 ppg in season 3 — then trust 69 → 16 and
+  a cut in season 4 (5.3 ppg in 61 games) — then starter at trust 99
+  with 21.5 ppg in season 5 (1,761 pts), ending at 383 games / 4,233
+  pts. Mean OVR across all heroes is flat (~46–49) all five seasons:
+  growth is minutes-gated, not a rising tide.
+- **Being cut is the norm, not the exception.** 12 cut / 3 resign per
+  arm over 15 season-ends (80% cut); all 3 resigns belong to the one
+  breakout hero (his seasons 2, 3, 5). The fringe heroes were cut every
+  season and kept playing — in this harness on the same team
+  (rolloverSeason keeps teamId; the app's tryout/free-agency move is a
+  UI path, not modelled here), so "cut" seasons are visible in the
+  numbers, not hidden.
+
+### What each rung actually takes (per arm, 3 heroes)
+
+| Rung | After S1 | After S2 | After S3 | After S4 | After S5 |
+|---|---|---|---|---|---|
+| 100 career games | 0/3 | 3/3 | 3/3 | 3/3 | 3/3 |
+| 250 career games | 0/3 | 0/3 | 0/3 | 2/3 | 2/3 |
+| 500 career games | 0/3 | 0/3 | 0/3 | 0/3 | 0/3 |
+| 500 career pts | 0/3 | 1/3 | 1/3 | 1/3 | 1/3 (2/3 in the trust-80 arm) |
+| 1,000 career pts | 0/3 | 1/3 | 1/3 | 1/3 | 1/3 |
+| 2,500 career pts | 0/3 | 0/3 | 0/3 | 0/3 | 1/3 |
+| 5,000 career pts | 0/3 | 0/3 | 0/3 | 0/3 | 0/3 |
+
+Career means after 5 seasons: 303 games / 1,640 pts (range 214–4,233);
+milestones 18.3 (range 13–26; breakout hero 26, fringe heroes 13–19).
+Firsts: 4–5 per hero (the 5th is first-start, only in the trust-80
+arm). The 1,000-point season and 500-rebound/assist single-season marks
+stay at 0/6 heroes' seasons except the breakout hero's later years —
+same shape as the milestones S0, just later.
+
+### Proposed standing scale (proposal for the owner, NOT decided here)
+
+Shape (Q3): highest tier whose conditions are all met; conditions built
+only from signals already derived today (`careerTotals`,
+`milestonesFor`, honours titles once the playoff harness exists). No new
+score, no `legacyScore` mirror. Mount: museum + career panel, the same
+mounts as milestones (Q5).
+
+| Owner ladder rung | Proposed condition | Who reaches it, when |
+|---|---|---|
+| First steps （起步） | 10 career games / first milestones | everyone, season 1 |
+| Foothold （立足） | 100 career games | 3/3 by season 2 |
+| Breakout （冒头） | 250 career games | 2/3 by season 4–5 |
+| Star （明星） | 1,000 career pts | 1/3 (the breakout hero), by season 2 |
+| Legend （传奇） | 2,500 career pts + a title | pts 1/3 by season 5; title unmeasured, proposed not priced |
+| Hall of Fame candidacy | 5,000+ career pts and/or multiple titles | beyond the 5-season window for everyone (0/3 at 5,000); lifetime chase, not priced here |
+
+Why games carry the low rungs and points carry the high ones: games are
+the universal currency (everyone reaches 100 by season 2, 250 by
+season 4–5), points are the separator (only the breakout hero passes
+1,000 in five seasons). A points-only scale would leave fringe heroes
+with nothing to show for five seasons of showing up; a games-only scale
+would call a 214-point career a "star".
+
+### Limitations, stated plainly
+
+- n=3 heroes (the trust arms collapse to one trajectory per seed after
+  season 1); all three are random-destiny heroes, no custom/star
+  archetype.
+- No playoffs/titles measured — the regular-season harness plays no
+  playoff games; title frequency needs the playoff harness (design Q6),
+  so any title condition in the scale is proposed, not priced.
+- Cut heroes stay on the same team (no tryout/free-agency movement);
+  in the app a cut hero's path differs, so the "cut 5/5 and kept
+  playing" shape is a harness shape.
+- 5 seasons only: 500 games and 5,000/10,000 points are beyond the
+  measured window for everyone — their reachability is extrapolated
+  from the breakout hero's rate, not measured.
+- Trust is volatile season to season (69 → 16 → 99 for the breakout
+  hero): standing must not read single-season trust, only career
+  totals and milestones.
+
+### §5 slice note to add
+
+- **S4 — standing. S0 MEASURED 2026-12-03 (this run).** Scale proposal
+  in §7; implementation waits on the owner approving the tier
+  conditions. Rules + UI only, same mounts as S2, behind
+  `?exp=milestones` (or its own switch — owner's call with the tier
+  approval); no rating/trust/game effect, same line as milestones.
 
 ## Owner rulings — 2026-12-02
 
