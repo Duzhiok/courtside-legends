@@ -23,7 +23,7 @@ import { gameScore } from "../engine/matchExplain.js";
 import { overall } from "../data/players.js";
 import { awakenedSkillIds } from "../career/player/signatureAwakening.js";
 import { treeSkillIds } from "./skillTree.js";
-import { shotLogOf } from "../engine/shotLog.js";
+import { createdOf, shotLogOf } from "../engine/shotLog.js";
 import { seededStream, hashSeed } from "../core/seededRandom.js";
 import { isWeekBoundary, GAMES_PER_WEEK } from "../career/calendar.js";
 import { roleForTrust, updateTrust, ROLE_MINUTES, TRUST_START } from "./trust.js";
@@ -673,6 +673,7 @@ export async function playGame(
     pf: stats.pf || 0,
     // Skills M1a: the engine's own shot-zone log (null when he never took a shot: nothing to count, not a fabricated zero).
     zones: shotLogOf(youSide.roster.find((p) => p.id === playerCard.id)),
+    created: createdOf(youSide.roster.find((p) => p.id === playerCard.id)), // AS9: the chances his passes made for teammates (null: none)
   };
   const gs = Math.round(gameScore(stats) * 10) / 10;
   const trustBefore = reborn.player.coachTrust;

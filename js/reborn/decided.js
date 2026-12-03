@@ -38,6 +38,7 @@ export function createDecidedTracker(sim, playerId) {
   const snapshot = () => {
     const p = me();
     const out = Object.fromEntries(COUNTS.map((k) => [k, Number(p?.stats?.[k]) || 0]));
+    out.created = Number(p?.created?.a) || 0; // AS9: chances created (shots teammates took off his pass): the playmaker's key-game evidence
     for (const z of ZONES) {
       out[`${z}Sa`] = Number(p?.shotLog?.[z]?.sa) || 0; // self-created attempts / makes: what the key-game rules read
       out[`${z}Sm`] = Number(p?.shotLog?.[z]?.sm) || 0;
@@ -64,7 +65,7 @@ export function createDecidedTracker(sim, playerId) {
     result() {
       const minutes = round1(decided.min);
       if (!(minutes > 0)) return null; // a sliver that rounds to nothing is not a stretch
-      const counts = { blk: decided.blk, reb: decided.oreb + decided.dreb, ast: decided.ast, tov: decided.tov };
+      const counts = { blk: decided.blk, reb: decided.oreb + decided.dreb, ast: decided.ast, tov: decided.tov, createdAtt: decided.created };
       for (const z of ZONES) {
         counts[`${z}SelfAtt`] = decided[`${z}Sa`];
         counts[`${z}SelfMade`] = decided[`${z}Sm`];

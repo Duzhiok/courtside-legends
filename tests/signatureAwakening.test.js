@@ -148,20 +148,24 @@ test("glass cleaner awakens on repeated rebounding plus a 14-board key game", ()
   assert.deepEqual(fired.map((f) => f.skillId), ["glass_cleaner"]);
 });
 
-test("dime dropper needs assists AND low turnovers — a sloppy passer does not qualify", () => {
-  // 4 assists but 4 turnovers: the quality gate (tov <= ast / 2) fails.
+test("dime dropper needs CHANCES CREATED and low turnovers - a sloppy passer does not qualify, assists alone are not the evidence, an old report is unknown", () => {
+  // AS9: chances created = shots his teammates took off a pass he ran, made or missed. 7 chances, 4 turnovers: the quality gate (tov <= a third of them) fails.
   const sloppy = play(createAwakeningState(1997), GUARD, [
-    ev(1, { min: 18, ast: 4, tov: 4 }),
-    ev(2, { min: 18, ast: 4, tov: 4 }),
-    ev(3, { min: 24, ast: 11, tov: 5 }),
+    ev(1, { min: 18, createdAtt: 7, tov: 4 }),
+    ev(2, { min: 18, createdAtt: 7, tov: 4 }),
+    ev(3, { min: 24, createdAtt: 13, tov: 5 }),
   ]);
   assert.deepEqual(sloppy.fired, []);
   const clean = play(createAwakeningState(1997), GUARD, [
-    ev(1, { min: 18, ast: 4, tov: 1 }), // 8.0 / 36
-    ev(2, { min: 12, ast: 3, tov: 1 }), // 9.0 / 36
-    ev(3, { min: 30, ast: 11, tov: 2 }), // 13.2 / 36 + key game
+    ev(1, { min: 18, createdAtt: 7, tov: 1 }), // 14.0 / 36
+    ev(2, { min: 12, createdAtt: 4, tov: 1 }), // 12.0 / 36
+    ev(3, { min: 30, createdAtt: 13, tov: 2 }), // 15.6 / 36 + key game (12+)
   ]);
   assert.deepEqual(clean.fired.map((f) => f.skillId), ["dime_dropper"]);
+  const dime = AWAKENING_RULES.find((r) => r.skillId === "dime_dropper");
+  assert.ok(!dime.qualifies(ev(1, { min: 30, ast: 14, tov: 0 })), "fourteen assists and no counter: assists are a roll in this engine, not the evidence, and an old report is unknown");
+  assert.ok(!dime.keyGame(ev(1, { min: 30, ast: 14, tov: 0 })));
+  assert.ok(dime.qualifies(ev(1, { min: 30, createdAtt: 10, ast: 0, tov: 0 })), "chances without a single assist count: the teammates missed, the passes were still good");
 });
 
 test("clutch killer needs three takeover makes plus a game-winner", () => {
@@ -215,9 +219,9 @@ test("cap: at most two awakenings per season; the third waits for next season", 
     skills: [],
   };
   const { state, fired } = play(createAwakeningState(1997), triple, [
-    ev(1, { min: 18, blk: 2, reb: 6, ast: 3, tov: 1 }),
-    ev(2, { min: 18, blk: 2, reb: 6, ast: 3, tov: 1 }),
-    ev(3, { min: 24, blk: 4, reb: 15, ast: 11, tov: 1 }),
+    ev(1, { min: 18, blk: 2, reb: 6, createdAtt: 7, tov: 1 }),
+    ev(2, { min: 18, blk: 2, reb: 6, createdAtt: 7, tov: 1 }),
+    ev(3, { min: 24, blk: 4, reb: 15, createdAtt: 13, tov: 1 }),
   ]);
   // Fixed firing order: rim, then glass. Dime completed too but waits.
   assert.deepEqual(fired.map((f) => f.skillId), ["rim_protector", "glass_cleaner"]);

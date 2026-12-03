@@ -1353,6 +1353,8 @@ export class GameSim {
       }
     }
 
+    // AS9: the man whose kick-out / hand-off / pick-and-roll pass this shot came from - he is credited with the CHANCE, made or missed (shotLog.created)
+    const creator = sideCtx.kickedOut && sideCtx.organizerId && sideCtx.organizerId !== baller.id ? (off.onCourt || []).find((p) => p.id === sideCtx.organizerId) || null : null;
     let sigOff = null;
     baller._sigMakeBoost = 0;
     baller._sigLabel = null;
@@ -1435,7 +1437,7 @@ export class GameSim {
     if (rnd() < blkChance) {
       baller.stats.fga += 1;
       if (shot.pts === 3) baller.stats.tpa += 1;
-      tallyShot(baller, shot.zone, { made: false, selfCreated: !sideCtx.kickedOut });
+      tallyShot(baller, shot.zone, { made: false, selfCreated: !sideCtx.kickedOut, creator });
       blocker.stats.blk += 1;
       gradeBlock(blocker);
       gradeMiss(baller, { pts: shot.pts, open });
@@ -1519,7 +1521,7 @@ export class GameSim {
       baller.stats.pts += pts;
       baller.stats.fgm += 1;
       baller.stats.fga += 1;
-      tallyShot(baller, shot.zone, { made: true, selfCreated: !sideCtx.kickedOut, sigId: sigOff?.id || null });
+      tallyShot(baller, shot.zone, { made: true, selfCreated: !sideCtx.kickedOut, sigId: sigOff?.id || null, creator });
       if (shot.pts === 3) {
         baller.stats.tpm += 1;
         baller.stats.tpa += 1;
@@ -1651,7 +1653,7 @@ export class GameSim {
       if (!fouled) {
         baller.stats.fga += 1;
         if (shot.pts === 3) baller.stats.tpa += 1;
-        tallyShot(baller, shot.zone, { made: false, selfCreated: !sideCtx.kickedOut });
+        tallyShot(baller, shot.zone, { made: false, selfCreated: !sideCtx.kickedOut, creator });
       }
       registerShotFeel(baller, false);
       gradeMiss(baller, { pts: shot.pts, open });

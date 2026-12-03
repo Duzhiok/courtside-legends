@@ -48,6 +48,8 @@ const per36 = (stat, min) => (min > 0 ? (stat / min) * 36 : 0);
 // AS6 bars (measured, see GAMEPLAY-EXPLORATION-PLAN.md section 16): what a rotation big really does per game, and what a man who sets screens on purpose really gets out of them.
 // (scripts/measure/skill-bars.mjs: rotation bigs with rebound >= 62 average 2.96 offensive boards per 36 and are over 4.0 in 22% of games, everybody who plays in 8%; a big who screens every time
 // he can sets about 11 screens a game and the team scores on 4.8 of them - so 3 is a man who sets them on purpose about half the time, and 6 a game he lived on screens.)
+/** AS9 bars for the playmaker (measured on real pass-qualified heroes, plan section 23): chances created per 36, the share of them a turnover may cost, and the key game. Mutable on purpose: the reach tool replays them. */
+export const DIME = { per36: 11, tovShare: 1 / 3, key: 12 };
 const OREB_PER36 = 4.0;
 const SCREEN_SCORED = 3;
 const SCREEN_KEY = 6;
@@ -163,13 +165,16 @@ export const AWAKENING_RULES = [
     window: "last5",
     unlocks: "解锁高级组织选择：助攻串联与空位创造更稳定",
     unlocksEn: "Unlocks advanced playmaking: steadier dimes and open looks created",
-    evidenceLabel: "单场助攻按 36 分钟 ≥ 6 且失误 ≤ 助攻一半（出场 ≥ 8 分钟），最近 5 场中 3 场达标 + 一场 10+ 助攻且失误 ≤ 2",
-    evidenceLabelEn: "≥ 6 assists per 36 min with turnovers ≤ half the assists (≥ 8 min played), 3 of the last 5 games + one 10-assist, ≤ 2-turnover game",
+    evidenceLabel: `单场创造的出手机会（你的传球让队友出手，不管进没进）按 36 分钟 ≥ ${DIME.per36} 且失误 ≤ 机会的三分之一（出场 ≥ 8 分钟），最近 5 场中 3 场达标 + 一场 ${DIME.key}+ 次机会且失误 ≤ 2`,
+    evidenceLabelEn: `≥ ${DIME.per36} chances created per 36 min (shots your teammates took off your pass, made or missed) with turnovers ≤ a third of them (≥ 8 min played), 3 of the last 5 games + one game with ${DIME.key}+ chances and ≤ 2 turnovers`,
     abilityMet: (card) => (card?.pass ?? 0) >= 60,
     abilityLabel: (card) => `传球 ${card?.pass ?? "?"} / 60`,
     abilityLabelEn: (card) => `Pass ${card?.pass ?? "?"} / 60`,
-    qualifies: (ev) => per36(ev.ast, ev.min) >= 6 && ev.tov <= ev.ast / 2,
-    keyGame: (ev) => ev.ast >= 10 && ev.tov <= 2,
+    // AS9: the evidence is the CHANCES he created (a teammate took a shot off a pass he ran), not assists: this engine rolls an assist on its own, independent of the kick-out
+    // (assists vs chances created: correlation 0.09), and it makes the passer's credit depend on whether the teammate then made it. A report from before the counter has no
+    // `createdAtt` at all: unknown, so no game counts - never a zero that qualifies and never the old assist rule filling in.
+    qualifies: (ev) => Number.isFinite(ev.createdAtt) && per36(ev.createdAtt, ev.min) >= DIME.per36 && ev.tov <= ev.createdAtt * DIME.tovShare,
+    keyGame: (ev) => Number.isFinite(ev.createdAtt) && ev.createdAtt >= DIME.key && ev.tov <= 2,
   },
   {
     id: "clutch",
@@ -305,6 +310,7 @@ function decidedKey(report) {
   if (!dec) return null;
   const line = report.line || {};
   const key = { blk: minus(line.blk, dec.blk), reb: minus(line.reb, dec.reb), ast: minus(line.ast, dec.ast), tov: minus(line.tov, dec.tov) };
+  if (line.created !== undefined) key.createdAtt = minus(line.created?.a, dec.createdAtt); // AS9: chances created in garbage time do not make the key game
   if (line.zones) {
     for (const z of ["paint", "mid", "three"]) {
       key[`${z}SelfMade`] = minus(line.zones[z]?.sm, dec[`${z}SelfMade`]);
@@ -347,6 +353,9 @@ export function evidenceFromReport(report) {
     // AS6: the screens he set on purpose (the Reborn move) and how many of those possessions the team scored on. The engine keeps no per-man screen stat: this is the possession's real result.
     screens: setScreens(report).length,
     screenScored: setScreens(report).filter((d) => d.points > 0 && !d.turnover).length,
+    // AS9: the shots his teammates took off a pass HE ran (kick-out / hand-off / pick and roll), made or missed. A report from before this counter has no `created` key at all:
+    // unknown, never a zero; a new report with null means "none".
+    ...(line.created !== undefined ? { createdAtt: line.created?.a ?? 0, createdMade: line.created?.m ?? 0 } : {}),
     // Skills M1a: self-created makes per zone. Absent (not zero) when the report has no shot log: an old report, or a game he never shot in.
     ...(decidedKey(report) ? { key: decidedKey(report) } : {}),
     ...(line.zones

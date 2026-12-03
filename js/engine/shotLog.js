@@ -24,8 +24,9 @@ function logOf(p) {
 }
 
 /** One resolved field-goal attempt. `sigId`: the signature move that fired on this shot, if any. */
-export function tallyShot(p, zone, { made = false, selfCreated = false, sigId = null } = {}) {
+export function tallyShot(p, zone, { made = false, selfCreated = false, sigId = null, creator = null } = {}) {
   if (!p || !SHOT_ZONES.includes(zone)) return;
+  if (creator) tallyCreated(creator, { made });
   const z = logOf(p)[zone];
   z.a += 1;
   if (selfCreated) z.sa += 1;
@@ -34,6 +35,24 @@ export function tallyShot(p, zone, { made = false, selfCreated = false, sigId = 
     if (selfCreated) z.sm += 1;
     if (sigId) tallySignature(p, sigId, { made: true });
   }
+}
+
+/**
+ * AS9: a teammate took a shot off the kick-out / hand-off / pick-and-roll pass THIS player ran: `p.created = { a, m }` (attempts / makes). The real fact behind "he creates
+ * chances" - unlike an assist (which this engine decides on its own roll, independent of the kick-out) it does not depend on whether the teammate then made it.
+ * Kept apart from the shot log on purpose: a passer who never shot must still have NO shot log (missing = unknown, a zero line would be a claim), and this counter exists
+ * only for a man who really set something up (no counter = none seen).
+ */
+export function tallyCreated(p, { made = false } = {}) {
+  if (!p) return;
+  const c = p.created || (p.created = { a: 0, m: 0 });
+  c.a += 1;
+  if (made) c.m += 1;
+}
+
+/** A plain-data copy of what a player created this game, or null when he set nothing up. */
+export function createdOf(p) {
+  return p?.created ? { a: p.created.a, m: p.created.m } : null;
 }
 
 /** A signature move fired (`made` false) or its shot went in (`made` true). */
