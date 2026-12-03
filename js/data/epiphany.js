@@ -21,6 +21,8 @@ export const MIN_MINUTES = 18;
 export const EPIPHANY_BASE_CHANCE = 0.4;
 export const EPIPHANY_MAX_CHANCE = 0.75;
 const TRAINING_WEIGHT = 1.5;
+/** Training the family also raises the chance to awaken AT ALL (measured: as only a tie-break weight it changed nothing, epiphany-rate.mjs, GAMEPLAY-EXPLORATION-PLAN §19). Still capped by EPIPHANY_MAX_CHANCE. */
+export const TRAINING_CHANCE_MULT = 1.25;
 export const MAX_EPIPHANY = 2;
 const FORM_KEEP = 5;
 
@@ -124,8 +126,9 @@ export function epiphanyCandidates(form, player, owned = new Set(), focus = null
     const options = learnableFrom(rule, player, owned);
     if (!options.length) continue;
     const strength = recent.reduce((sum, game) => sum + game[rule.stat] / rule.min, 0);
-    const weight = strength * (focus && RULE_FOCUS[rule.id] === focus ? TRAINING_WEIGHT : 1);
-    out.push({ rule, strength, weight, options });
+    const trained = !!focus && RULE_FOCUS[rule.id] === focus;
+    const weight = strength * (trained ? TRAINING_WEIGHT : 1);
+    out.push({ rule, strength, weight, options, trained });
   }
   return out;
 }
@@ -133,7 +136,7 @@ export function epiphanyCandidates(form, player, owned = new Set(), focus = null
 /** The chance to awaken at all: the further the best streak beat its bar, the likelier. */
 export function epiphanyChance(candidates) {
   if (!candidates.length) return 0;
-  const margin = Math.max(...candidates.map((c) => c.strength)) / STREAK;
+  const margin = Math.max(...candidates.map((c) => c.strength * (c.trained ? TRAINING_CHANCE_MULT : 1))) / STREAK;
   return Math.min(EPIPHANY_MAX_CHANCE, EPIPHANY_BASE_CHANCE * margin);
 }
 

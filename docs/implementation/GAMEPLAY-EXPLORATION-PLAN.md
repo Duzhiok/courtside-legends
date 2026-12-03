@@ -390,3 +390,5 @@
 **测试**：`tests/rebornTakeoverKind.test.js` 改了三处（`SHIPPED` 含 playmaking、Nash 现在是组织型、"未上线类型回落"改用护框型，爆发期间 `organizeCounted` 等于权重、用完清零）；`tests/rebornOrganizeQuality.test.js` 加"同一个 kick-out 在权重 4 时加成正好是 4 倍"；两个变异（权重被忽略、爆发不计入）被抓住。浏览器：`QA_KIND=playmaking node scripts/qa/reborn-surge.mjs`（新增的 KIND_RE）。
 
 **还没做**：护框型（引擎没有降低禁区得分的杠杆，B171 的结论不变）；无球型（缺"接球投篮命中"统计）；爆发类型目前只由球员评分决定，不开放玩家选择；组织型的 Heat 来源是助攻（取决于队友投进），和 §17 里 `dime_dropper` 的证据同一个问题。
+
+**§19 后续：训练加成已做（`TRAINING_CHANCE_MULT = 1.25`，`data/epiphany.js`）**：匹配训练方向的候选，`epiphanyChance` 里它的 strength 乘 1.25（仍受 0.75 上限；不训练、训练别的方向都和以前逐位相同）。同一批样本（8 队 × 2 季 × 82 场）：主力每季觉醒 0.93 → **1.01**（+9%），至少 1 个 53% → 57%，到上限 41% → 45%；投射 2 → 6 次。幅度不大，是故意的：它让训练"有意义"而不是"决定"。测试 `tests/epiphany.test.js` 加 1 个（变异：去掉加成 → 被抓），全量 5032/5032。**投射门槛（每场 ≥4 个三分）没改**，等你决定；这次训练加成顺带把投射从 2 提到 6，但仍然稀少。

@@ -7,6 +7,7 @@ import {
   EPIPHANY_BASE_CHANCE,
   EPIPHANY_MAX_CHANCE,
   STREAK,
+  TRAINING_CHANCE_MULT,
   epiphanyCandidates,
   epiphanyChance,
   formLine,
@@ -116,4 +117,16 @@ test("training focus tilts the weighted pick toward the trained family", () => {
     return shooter;
   };
   assert.ok(pickShare("shooting") > pickShare(null));
+});
+
+test("training the family raises the chance to awaken at all, not only which skill: untrained is exactly what it was, and the cap still holds", () => {
+  const form = [dimeGame, dimeGame, dimeGame].map(formLine);
+  const none = epiphanyChance(epiphanyCandidates(form, GUARD, new Set(), null));
+  const wrong = epiphanyChance(epiphanyCandidates(form, GUARD, new Set(), "defense"));
+  const right = epiphanyChance(epiphanyCandidates(form, GUARD, new Set(), "playmaking"));
+  assert.equal(wrong, none, "a different training focus changes nothing");
+  assert.ok(right > none, `playmaking training raises a playmaker's chance (${right} > ${none})`);
+  assert.ok(Math.abs(right - Math.min(EPIPHANY_MAX_CHANCE, none * TRAINING_CHANCE_MULT)) < 1e-9, "by exactly the multiple, capped");
+  const huge = [{ ...dimeGame, ast: 40 }, { ...dimeGame, ast: 40 }, { ...dimeGame, ast: 40 }].map(formLine);
+  assert.equal(epiphanyChance(epiphanyCandidates(huge, GUARD, new Set(), "playmaking")), EPIPHANY_MAX_CHANCE, "never above the cap");
 });
