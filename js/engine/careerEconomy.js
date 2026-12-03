@@ -201,6 +201,14 @@ export function buildAffordableShop(c, size = 12) {
   const gems = priced.filter((x) => isHiddenGem(x.p) && x.price <= budget * 1.2);
 
   const deficit = new Set(deficitPositions(c.team?.players));
+  // One position may supply at most half the shelf. The old deficit-first
+  // fill had no cap: when a single position was the only deficit (a roster
+  // full everywhere except PG), every price band filled from that one
+  // position and every refresh came back all-PG (user report 2026-12-02).
+  // The cap is a preference, not a wall: when the pool cannot fill the
+  // shelf without it (a homogeneous pool), the second pass relaxes it.
+  const posTaken = new Map();
+  const posCap = Math.ceil(size / 2);
   const pick = (arr, n) => {
     // Deficit positions first within each price band, sampled randomly
     // inside each group so refreshes still vary.
@@ -212,16 +220,32 @@ export function buildAffordableShop(c, size = 12) {
     // 一人一卡：一次 pick 内同一人只取一张，否则补货段（de-dupe 之后、无
     // 后续按人去重）会把同人两个赛季一起上架（R45 回归）。
     const pickedPeople = new Set();
-    for (const group of groups) {
-      const copy = [...group];
-      while (copy.length && out.length < n) {
-        const i = Math.floor(rand() * copy.length);
-        const [x] = copy.splice(i, 1);
+    const remaining = groups.map((g) => [...g]);
+    const takeOne = (list, allowOverCap) => {
+      const idxs = [];
+      for (let i = 0; i < list.length; i++) {
+        const x = list[i];
         if (x.p.bref && pickedPeople.has(x.p.bref)) continue;
-        if (x.p.bref) pickedPeople.add(x.p.bref);
-        out.push(x.p);
+        if (!allowOverCap && (posTaken.get(primaryPos(x.p)) || 0) >= posCap) continue;
+        idxs.push(i);
       }
+      if (!idxs.length) return false;
+      const i = idxs[Math.floor(rand() * idxs.length)];
+      const [x] = list.splice(i, 1);
+      if (x.p.bref) pickedPeople.add(x.p.bref);
+      posTaken.set(primaryPos(x.p), (posTaken.get(primaryPos(x.p)) || 0) + 1);
+      out.push(x.p);
+      return true;
+    };
+    for (const list of remaining) {
+      while (out.length < n && takeOne(list, false)) {}
       if (out.length >= n) break;
+    }
+    if (out.length < n) {
+      for (const list of remaining) {
+        while (out.length < n && takeOne(list, true)) {}
+        if (out.length >= n) break;
+      }
     }
     return out;
   };

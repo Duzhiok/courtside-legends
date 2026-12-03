@@ -97,6 +97,41 @@ test("buildAffordableShop: gap team sees its missing position in one refresh", (
   }
 });
 
+test("buildAffordableShop: a single deficit position cannot take over the whole shelf", () => {
+  const originalLength = PLAYERS.length;
+  // 60 cards per position so every price band has every position in stock.
+  const synthetic = [];
+  for (const pos of ["PG", "SG", "SF", "PF", "C"]) {
+    for (let i = 0; i < 60; i++) synthetic.push(synthCard(1000 + synthetic.length, pos, 1 + (i % 25)));
+  }
+  PLAYERS.push(...synthetic);
+  try {
+    // Roster full everywhere except PG: PG is the only deficit position.
+    // The old uncapped deficit-first fill returned 11–12/12 PGs on every
+    // refresh (user report 2026-12-02: gold-challenge market all PG).
+    const team = [];
+    for (const pos of ["SG", "SF", "PF", "C"]) team.push({ pos }, { pos });
+    for (let r = 0; r < 5; r++) {
+      const shop = buildAffordableShop(
+        { gold: 600, used: new Set(), shop: [], team: { players: team } },
+        12,
+      );
+      assert.equal(shop.length, 12);
+      const counts = {};
+      for (const p of shop) {
+        const pos = primaryPos(p);
+        counts[pos] = (counts[pos] || 0) + 1;
+      }
+      const most = Math.max(...Object.values(counts));
+      assert.ok(most <= 6, `refresh ${r + 1}: one position took ${most}/12`);
+      assert.ok(counts.PG >= 1, `refresh ${r + 1}: gap position PG missing`);
+      assert.ok(Object.keys(counts).length >= 2, `refresh ${r + 1}: single-position shelf`);
+    }
+  } finally {
+    PLAYERS.splice(originalLength);
+  }
+});
+
 test("careerRefreshCost: free while short-handed, base otherwise", () => {
   const short = { kind: "career", team: { players: Array(7).fill({}) } };
   const full = { kind: "career", team: { players: Array(8).fill({}) } };
