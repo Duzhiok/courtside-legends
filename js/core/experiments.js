@@ -9,6 +9,7 @@ export const EXP_KEY = "cls_exp_v1";
 export const EXPERIMENTS = Object.freeze({
   surge: { zh: "球星爆发能量槽", en: "Star Surge meter" },
   askills: { zh: "主动技能：持球压迫 / 补防篮下", en: "Active skills: press the ball / rim help" },
+  milestones: { zh: "里程碑", en: "Milestones" },
 });
 
 const known = (names) => [...new Set(names.map((n) => String(n).trim()).filter((n) => Object.hasOwn(EXPERIMENTS, n)))];

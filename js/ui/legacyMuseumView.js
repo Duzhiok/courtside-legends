@@ -47,6 +47,7 @@ const HEADLINE_TYPE = {
   "rivalry-game": ["宿敌对决", "Rivalry game"],
   championship: ["总冠军", "Champion"],
   finals: ["总决赛", "Finals"],
+  milestone: ["里程碑", "Milestone"],
 };
 
 /** What each title required — the rules from careerAchievements.js, not data. */

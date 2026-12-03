@@ -46,6 +46,7 @@ import { crashExecution, cutExecution, organizeExecution, playCrashPossession, p
 import { REL_START, acceptanceChance, playScreenPossession, playSpotPossession, recordTeammateEvidence, requestOpportunity, respondToRequest, roleInfluence, settleFeed, settleScreen, settleSpot, teamplayOf } from "./teamplay.js";
 import { rosterCode } from "./franchises.js";
 import { applyGameGrowth } from "./training.js";
+import { settleMilestones } from "./milestones.js";
 import { activeSpecialty, earnFromGame, fragmentLedger, intensiveMultiplier } from "./fragments.js";
 import { gameEvidenceId } from "./promiseEvidence.js";
 import {
@@ -464,7 +465,7 @@ export async function playGame(
   reborn,
   season,
   players,
-  { rng = null, onTakeover = null, trainingDone = false, game: gameOverride = null, participation = null, garbageTime = true, positional = true, surge = null, activeSkills = false } = {},
+  { rng = null, onTakeover = null, trainingDone = false, game: gameOverride = null, participation = null, garbageTime = true, positional = true, surge = null, activeSkills = false, milestones = false } = {},
 ) {
   // gameOverride: a playoff game (playoffs.js decides who plays whom next, so it is not in the season's list). It may carry `po`:
   // { round, series, n, titleGame } and is logged as a playoff game; `titleGame` = this game wins the championship if the player wins it.
@@ -659,7 +660,7 @@ export async function playGame(
       gs: Math.round(gameScore(p.stats) * 10) / 10,
     }));
 
-  const next = structuredClone(reborn);
+  let next = structuredClone(reborn);
   next.player.coachTrust = trustAfter;
   // One of the boosted games is used up (a game he was dressed for, whatever he did in it).
   if (tryoutBoost) next.player.tryout = { ...next.player.tryout, boostLeft: tryoutBoostLeft(reborn) - 1 };
@@ -735,6 +736,14 @@ export async function playGame(
     ptsFor: isHome ? sim.score.home : sim.score.away,
     ptsAgainst: isHome ? sim.score.away : sim.score.home,
   });
+  // Milestones (#13, ?exp=milestones): settle right after the game, from the log — the report carries what fired tonight, never a
+  // season review. Off, this block does not exist: the state and the report are bit-for-bit what they were.
+  let freshMilestones = [];
+  if (milestones) {
+    const before = new Set((reborn.milestones || []).map((m) => m.id));
+    next = settleMilestones(next);
+    freshMilestones = (next.milestones || []).filter((m) => !before.has(m.id));
+  }
   // C5b: a start review closes on its own last game (this game's ask-chance already counted down above; a pass sets the starter trial after it).
   const reviewOutcome = settleReview(next);
   // PR3: the game's XP converts into attribute gains under the current
@@ -812,6 +821,7 @@ export async function playGame(
       tryoutBoost: tryoutBoost ? { role, baseRole, left: tryoutBoostLeft(reborn) - 1 } : null, // played one tier up after a passed tryout
       askBoost: askBoost ? { role, baseRole, left: askBoostLeft(reborn) - 1 } : null, // ... or after the coach granted an ask
       review: reviewOutcome, // the start review that closed with this game: { status, result } or null
+      ...(freshMilestones.length ? { milestones: freshMilestones } : {}), // what fired tonight (only with ?exp=milestones)
       minutes: minutesShift ? { target: minutesShift.asked, baseline: defaultTargetOf(playerCard), delta: minutesShift.delta, moved: minutesShift.moved, shortfall: minutesShift.shortfall, moves: minutesShift.moves.map(({ name, from, to }) => ({ name, from, to })) } : null,
       revealedNow,
       growth: growthOut.entries,

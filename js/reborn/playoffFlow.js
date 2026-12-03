@@ -13,6 +13,7 @@ import { completeLeague, leagueStandings, simLeagueGame } from "./league.js";
 import { rosterCards } from "./rosters.js";
 import { playGame } from "./season.js";
 import { settlePlayoffSeason } from "./honors.js";
+import { settleMilestones } from "./milestones.js";
 import { nextUserGame, recordGame, seriesWins, settleOtherSeries, startPlayoffs } from "./playoffs.js";
 
 /** The regular-season games of a year in the log (the ones that count toward 82); playoff entries carry `po`. */
@@ -71,8 +72,12 @@ export async function playPlayoffGame(reborn, players, opts = {}) {
   recordGame(next.playoffs, game.seriesId, { n: game.n, homeId: home, awayId: away, homeScore: out.report.score.home, awayScore: out.report.score.away, gameId: out.report.gameId, user: true });
   settleOtherSeries(next.playoffs, otherGameSim(next, players, year));
   const settled = settlePlayoffSeason(next);   // the run just ended (title or out): honours and the timeline, once
-  const s = settled.playoffs.series.find((x) => x.id === game.seriesId);
+  // Milestones (#13): the bracket and the honours are settled above, so a series win or a title is visible to the settle now — it was
+  // not inside playGame, which ran before this game was recorded on its series. Off, this is a no-op.
+  const final = opts.milestones ? settleMilestones(settled) : settled;
+  const extraMilestones = final === settled ? [] : (final.milestones || []).filter((m) => !(settled.milestones || []).some((o) => o.id === m.id));
+  const s = final.playoffs.series.find((x) => x.id === game.seriesId);
   const userWins = seriesWins(s, reborn.player.teamId);
   const playoffs = { status: next.playoffs.status, seriesId: s.id, userWins, oppWins: s.games.length - userWins, seriesOver: !!s.winner, ...(s.winner ? { seriesWon: s.winner === reborn.player.teamId } : {}) };
-  return { reborn: settled, report: { ...out.report, playoffs } };
+  return { reborn: final, report: { ...out.report, playoffs, ...(extraMilestones.length ? { milestones: [...(out.report.milestones || []), ...extraMilestones] } : {}) } };
 }

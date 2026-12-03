@@ -63,6 +63,7 @@ import { AUTONOMY_START, autonomyTier } from "../../reborn/agency.js";
 import { watchBracketLinks } from "../bracketLinks.js";
 import { playoffReportLine, playoffsPanelHtml, playoffsTimelineLine, standingsHtml } from "./playoffsView.js";
 import { mirrorHonorsToAccount } from "../../reborn/honors.js";
+import { describeMilestones, milestonesFor, milestoneText, milestoneTimelineLine, mirrorMilestonesToAccount } from "../../reborn/milestones.js";
 import { enterPlayoffs, playPlayoffGame, regularGames } from "../../reborn/playoffFlow.js";
 import { chooseOffseason, toggleOffseasonAttribute } from "../../reborn/development.js";
 import { settleContract, rolloverSeason, seasonDevelopment, describeContract, seasonSummary, contractDecision, contractStatusLabel, nextSeasonCard } from "../../reborn/contract.js";
@@ -157,6 +158,7 @@ export function rebornIdentityHtml({ reborn, card, lang = "zh", mode = null, exp
     + autonomyLine(reborn, lang)
     + (mode ? participationBarHtml(mode, lang) : "")
     + (experiments.surge ? `<p class="reborn-hint" data-testid="exp-surge">${esc(L("实验玩法已开启：球星爆发。打得好能量槽就会充满，满了会问你要不要接管比赛——球在你手里，但会更累。（地址里加 ?exp=off 关闭）", "Experiment on: Star Surge. Play well and the meter fills; when it is full you are asked whether to take the game over: the ball is yours, and it tires you. (Add ?exp=off to the address to turn it off)", lang))}</p>` : "")
+    + (experiments.milestones ? `<p class="reborn-hint" data-testid="exp-milestones">${esc(L("实验玩法已开启：里程碑。第一次、单场表现和生涯累积会记在这里，赛后立刻告诉你。（地址里加 ?exp=off 关闭）", "Experiment on: Milestones. Firsts, single-game marks and career totals are recorded here and told to you right after the game. (Add ?exp=off to the address to turn it off)", lang))}</p>` : "")
     + hintLine
     + `</section>`;
 }
@@ -186,10 +188,32 @@ export function careerTimelineHtml({ reborn, lang = "zh" } = {}) {
     if (event.event === "playoffs") {
       return playoffsTimelineLine({ event, lang });
     }
+    if (event.event === "milestone") {
+      return milestoneTimelineLine({ event, lang });
+    }
     return "";
   }).filter(Boolean);
   if (!lines.length) return "";
   return `<section class="reborn-timeline"><h3>${L("生涯", "Career", lang)}</h3>${lines.join("")}</section>`;
+}
+
+/** The milestones panel: every milestone the log supports, grouped by kind — the same facts as the timeline and the museum. */
+export function milestonesPanelHtml({ reborn, lang = "zh" } = {}) {
+  const all = milestonesFor(reborn);
+  if (!all.length) return "";
+  const groups = [
+    ["first", L("首次", "Firsts", lang)],
+    ["game", L("单场表现", "Single-game", lang)],
+    ["career", L("生涯累积", "Career totals", lang)],
+    ["team", L("球队成就", "Team", lang)],
+  ];
+  const sections = groups.map(([kind, title]) => {
+    const items = all.filter((m) => m.kind === kind);
+    if (!items.length) return "";
+    return `<h4>${esc(title)}</h4><ul>${items.map((m) => `<li>${esc(milestoneText(m, lang))}</li>`).join("")}</ul>`;
+  }).filter(Boolean).join("");
+  if (!sections) return "";
+  return `<section class="reborn-milestones" data-testid="milestones"><h3>${L("里程碑", "Milestones", lang)}</h3>${sections}</section>`;
 }
 
 /** One settled game's report: the line, the trust change, the growth, the takeover. */
@@ -235,6 +259,7 @@ export function rebornReportHtml({ report, lang = "zh" } = {}) {
     ...describeOffenseFeedback(report.offense, lang).map((l) => `<p class="reborn-teamplay-feedback" data-testid="offense-feedback">${l}</p>`),
     ...describeDefenseFeedback(report.defense, lang).map((l) => `<p class="reborn-teamplay-feedback" data-testid="defense-feedback">${l}</p>`),
     ...describeSignatureFeedback(report.signature, lang).map((l) => `<p class="reborn-teamplay-feedback" data-testid="signature-feedback">${l}</p>`),
+    ...describeMilestones(report.milestones, lang).map((l) => `<p class="reborn-teamplay-feedback" data-testid="milestone-feedback">${esc(l)}</p>`),
   ];
   return `<section class="reborn-report">${lines.join("")}</section>`;
 }
@@ -342,11 +367,13 @@ export function createRebornView({ getLang, readRootSave, writeRootSave, show, g
     const jerseysAdded = mirrorJerseysToAccount(account, jerseyState(rebornState));
     // Titles and Finals losses: the run is the truth, the account's legacy gets an idempotent copy (deduped by id).
     const honorsAdded = mirrorHonorsToAccount(account, rebornState);
+    // Milestones: same rule — the run is the truth, the account's legacy gets an idempotent copy (deduped by id).
+    const milestonesAdded = mirrorMilestonesToAccount(account, rebornState);
     // Career honours redeemed with fragments: same rule, the run is the truth (deduped by id).
     const unlocksAdded = mirrorUnlocksToAccount(account, runUnlockIds(rebornState));
     const out = settleRebornPromises(account, rebornState);
     if (!out.settled.length) {
-      if (hasRivals || hasMates || jerseysAdded || honorsAdded || unlocksAdded) { try { saveAccount(account); } catch { /* guest */ } }
+      if (hasRivals || hasMates || jerseysAdded || honorsAdded || milestonesAdded || unlocksAdded) { try { saveAccount(account); } catch { /* guest */ } }
       return [];
     }
     if (out.reborn !== rebornState) {
@@ -431,7 +458,7 @@ export function createRebornView({ getLang, readRootSave, writeRootSave, show, g
         ? `<section class="reborn-ff"><p>${describeFastForwardEvent(ffState.event, lang())}</p><p>${L("模拟了", "Simmed ", lang)}${ffState.reports.length}${L(" 场", " games", lang)} · ${ffState.reports.filter((r) => r.won).length}${L("胜", "W", lang)}${ffState.reports.length - ffState.reports.filter((r) => r.won).length}${L("负", "L", lang)} · ${L("信任", "Trust", lang)} ${ffState.trustBefore} → ${reborn.player.coachTrust}</p></section>`
         : "";
     const html = [
-      rebornIdentityHtml({ reborn, card, lang: lang(), mode: readParticipation(), experiments: { surge: experimentOn("surge") } }),
+      rebornIdentityHtml({ reborn, card, lang: lang(), mode: readParticipation(), experiments: { surge: experimentOn("surge"), milestones: experimentOn("milestones") } }),
       customProfileHtml({ reborn, card, lang: lang() }),
       revealBanner,
       awakeningBannerHtml({ awakened: lastAwakened, lang: lang() }),
@@ -480,6 +507,7 @@ export function createRebornView({ getLang, readRootSave, writeRootSave, show, g
       jerseyOffersHtml({ reborn, lang: lang() }),
       rivalsPanelHtml({ reborn, lang: lang() }),
       careerTimelineHtml({ reborn, lang: lang() }),
+      experimentOn("milestones") ? milestonesPanelHtml({ reborn, lang: lang() }) : "",
       `<button type="button" class="btn" data-reset="1">${L("换一个身份（重新开始）", "New identity (restart)", lang)}</button>`,
     ].join("");
     body.innerHTML = html;
@@ -504,6 +532,7 @@ export function createRebornView({ getLang, readRootSave, writeRootSave, show, g
         participation: { getMode: readParticipation },
         surge: surgeOption(),
         activeSkills: experimentOn("askills"),
+        milestones: experimentOn("milestones"),
         trainingDone: reborn.player.training?.week === week,
       });
       if (!out) return;
@@ -551,6 +580,7 @@ export function createRebornView({ getLang, readRootSave, writeRootSave, show, g
         participation: { getMode: readParticipation },
         surge: surgeOption(),
         activeSkills: experimentOn("askills"),
+        milestones: experimentOn("milestones"),
         trainingDone: reborn.player.training?.week === week,
       });
       if (!out) return;
@@ -582,6 +612,7 @@ export function createRebornView({ getLang, readRootSave, writeRootSave, show, g
         participation: { getMode: readParticipation },
         surge: surgeOption(),
         activeSkills: experimentOn("askills"),
+        milestones: experimentOn("milestones"),
         // The second arg is the reborn state after that game: record the
         // awakening evidence live, so a skill fired mid-run is on the card
         // from the next simmed game on.

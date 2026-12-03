@@ -174,7 +174,7 @@ export async function fastForward(
   reborn,
   season,
   players,
-  { playOne = playGame, onTakeover = null, onGame = null, participation = null, surge = null, activeSkills = false } = {},
+  { playOne = playGame, onTakeover = null, onGame = null, participation = null, surge = null, activeSkills = false, milestones = false } = {},
 ) {
   let current = reborn;
   const reports = [];
@@ -205,6 +205,7 @@ export async function fastForward(
       // Star Surge (experimental): fast play asks nothing, so a full meter is used by the automatic rule (surge.js wantsSurge), never by a dialog.
       surge: surge ? { ...surge, onSurge: null } : null,
       activeSkills,
+      milestones,
     });
     if (!out) break;
     current = out.reborn;
