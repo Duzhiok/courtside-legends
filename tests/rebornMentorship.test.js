@@ -253,7 +253,9 @@ test("old saves with no mentorship record read as no mentor", () => {
 });
 
 test("a skill that awakens under a mentor study records provenance mentor, not awakened", () => {
-  const ev = (game) => ({ game, season: 1997, min: 30, ast: 12, tov: 1, pts: 10, reb: 3, stl: 0, blk: 0 });
+  // AS9: dime_dropper awakens on chances created (createdAtt), not assists —
+// a report without the counter counts for nothing, so the fixture carries it.
+  const ev = (game) => ({ game, season: 1997, min: 30, ast: 12, createdAtt: 12, tov: 1, pts: 10, reb: 3, stl: 0, blk: 0 });
   let state = {};
   let out = recordGame(state, { evidence: ev(1), card: hero, study: "dime_dropper", studyKind: "mentor" });
   out = recordGame(out.state, { evidence: ev(2), card: hero, study: "dime_dropper", studyKind: "mentor" });
