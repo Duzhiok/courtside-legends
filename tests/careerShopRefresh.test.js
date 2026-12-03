@@ -79,19 +79,40 @@ test("buildAffordableShop: at least two thirds affordable at low gold", () => {
   }
 });
 
-test("buildAffordableShop: gap team sees its missing position in one refresh", () => {
+test("buildAffordableShop: the shelf is random, not gap-weighted", () => {
   const originalLength = PLAYERS.length;
-  const guards = Array.from({ length: 11 }, (_, i) => synthCard(i, "PG", 10 + i));
-  const bigs = Array.from({ length: 12 }, (_, i) => synthCard(100 + i, "C", 4 + i));
-  PLAYERS.push(...guards, ...bigs);
+  const synthetic = [];
+  for (const pos of ["PG", "SG", "SF", "PF", "C"]) {
+    for (let i = 0; i < 60; i++) synthetic.push(synthCard(2000 + synthetic.length, pos, 1 + (i % 25)));
+  }
+  PLAYERS.push(...synthetic);
   try {
-    // Team of 11 PGs: C is a deficit position, so cheap-band picks take
-    // cheap centers before cheap guards — one refresh must surface a big.
-    const shop = buildAffordableShop(
-      { gold: 600, used: new Set(), shop: [], team: { players: guards } },
-      12,
-    );
-    assert.ok(shop.some((p) => primaryPos(p) === "C"), "gap-weighted shop has no center");
+    // Owner 2026-12-02: no gap-filling, fully random is more fun. The team
+    // no longer skews the shelf at all — a team of 11 PGs and an empty team
+    // both get mixed shelves, and the gap position is neither forced in nor
+    // kept out.
+    const guards = Array.from({ length: 11 }, (_, i) => synthCard(3000 + i, "PG", 10 + i));
+    const teams = [{ players: guards }, {}];
+    for (const team of teams) {
+      let sawPG = false;
+      for (let r = 0; r < 3; r++) {
+        const shop = buildAffordableShop(
+          { gold: 600, used: new Set(), shop: [], team },
+          12,
+        );
+        assert.equal(shop.length, 12);
+        const counts = {};
+        for (const p of shop) {
+          const pos = primaryPos(p);
+          counts[pos] = (counts[pos] || 0) + 1;
+        }
+        const most = Math.max(...Object.values(counts));
+        assert.ok(most <= 6, `one position took ${most}/12`);
+        assert.ok(Object.keys(counts).length >= 2, "single-position shelf");
+        if (counts.PG) sawPG = true;
+      }
+      assert.ok(sawPG, "gap position PG never appeared in 3 refreshes");
+    }
   } finally {
     PLAYERS.splice(originalLength);
   }
@@ -109,8 +130,11 @@ test("buildAffordableShop: a single deficit position cannot take over the whole 
     // Roster full everywhere except PG: PG is the only deficit position.
     // The old uncapped deficit-first fill returned 11–12/12 PGs on every
     // refresh (user report 2026-12-02: gold-challenge market all PG).
+    // The shop is fully random now (owner 2026-12-02), so this only pins
+    // the remaining guard: no position takes more than half the shelf.
     const team = [];
     for (const pos of ["SG", "SF", "PF", "C"]) team.push({ pos }, { pos });
+    let sawPG = false;
     for (let r = 0; r < 5; r++) {
       const shop = buildAffordableShop(
         { gold: 600, used: new Set(), shop: [], team: { players: team } },
@@ -124,9 +148,10 @@ test("buildAffordableShop: a single deficit position cannot take over the whole 
       }
       const most = Math.max(...Object.values(counts));
       assert.ok(most <= 6, `refresh ${r + 1}: one position took ${most}/12`);
-      assert.ok(counts.PG >= 1, `refresh ${r + 1}: gap position PG missing`);
       assert.ok(Object.keys(counts).length >= 2, `refresh ${r + 1}: single-position shelf`);
+      if (counts.PG) sawPG = true;
     }
+    assert.ok(sawPG, "gap position PG never appeared in 5 refreshes");
   } finally {
     PLAYERS.splice(originalLength);
   }

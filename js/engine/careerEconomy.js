@@ -200,52 +200,43 @@ export function buildAffordableShop(c, size = 12) {
   const stretch = priced.filter((x) => x.price > budget && x.price <= budget * 1.35);
   const gems = priced.filter((x) => isHiddenGem(x.p) && x.price <= budget * 1.2);
 
-  const deficit = new Set(deficitPositions(c.team?.players));
-  // One position may supply at most half the shelf. The old deficit-first
-  // fill had no cap: when a single position was the only deficit (a roster
-  // full everywhere except PG), every price band filled from that one
-  // position and every refresh came back all-PG (user report 2026-12-02).
-  // The cap is a preference, not a wall: when the pool cannot fill the
-  // shelf without it (a homogeneous pool), the second pass relaxes it.
+  // Fully random within each price band (owner 2026-12-02: no gap-filling —
+  // a shop that always patches the hole is predictable, random is more fun;
+  // the first eight on the shelf are random too, not gap-first).
+  // One guard stays: a single position may supply at most half the shelf,
+  // so the reported all-PG shelf (B173) can never come back by chance.
+  // The guard is a preference, not a wall: when the pool cannot fill the
+  // shelf without it (a homogeneous pool), a second pass relaxes it.
   const posTaken = new Map();
   const posCap = Math.ceil(size / 2);
-  const pick = (arr, n) => {
-    // Deficit positions first within each price band, sampled randomly
-    // inside each group so refreshes still vary.
-    const groups = [
-      arr.filter((x) => deficit.has(primaryPos(x.p))),
-      arr.filter((x) => !deficit.has(primaryPos(x.p))),
-    ];
+  const pick = (arr, n, strictCap = false) => {
     const out = [];
     // 一人一卡：一次 pick 内同一人只取一张，否则补货段（de-dupe 之后、无
     // 后续按人去重）会把同人两个赛季一起上架（R45 回归）。
     const pickedPeople = new Set();
-    const remaining = groups.map((g) => [...g]);
-    const takeOne = (list, allowOverCap) => {
+    const remaining = [...arr];
+    const takeOne = (allowOverCap) => {
       const idxs = [];
-      for (let i = 0; i < list.length; i++) {
-        const x = list[i];
+      for (let i = 0; i < remaining.length; i++) {
+        const x = remaining[i];
         if (x.p.bref && pickedPeople.has(x.p.bref)) continue;
         if (!allowOverCap && (posTaken.get(primaryPos(x.p)) || 0) >= posCap) continue;
         idxs.push(i);
       }
       if (!idxs.length) return false;
       const i = idxs[Math.floor(rand() * idxs.length)];
-      const [x] = list.splice(i, 1);
+      const [x] = remaining.splice(i, 1);
       if (x.p.bref) pickedPeople.add(x.p.bref);
       posTaken.set(primaryPos(x.p), (posTaken.get(primaryPos(x.p)) || 0) + 1);
       out.push(x.p);
       return true;
     };
-    for (const list of remaining) {
-      while (out.length < n && takeOne(list, false)) {}
-      if (out.length >= n) break;
-    }
-    if (out.length < n) {
-      for (const list of remaining) {
-        while (out.length < n && takeOne(list, true)) {}
-        if (out.length >= n) break;
-      }
+    while (out.length < n && takeOne(false)) {}
+    // A bonus prepend (hidden gems) never breaks the cap: if it cannot add
+    // an under-cap card it adds nothing — only the final rest-fill, the
+    // last resort that actually has to complete the shelf, may relax.
+    if (!strictCap) {
+      while (out.length < n && takeOne(true)) {}
     }
     return out;
   };
@@ -253,7 +244,7 @@ export function buildAffordableShop(c, size = 12) {
   // Mostly buyable: 7 cheap + 4 mid + 1 stretch tease; sometimes seed hidden gems
   let shop = [...pick(cheap, 7), ...pick(mid, 4), ...pick(stretch, 1)];
   if (gems.length && rand() < 0.62) {
-    shop = [...pick(gems, Math.min(2, gems.length)), ...shop];
+    shop = [...pick(gems, Math.min(2, gems.length), true), ...shop];
   }
   if (shop.length < size) {
     shop = shop.concat(pick(priced, size - shop.length));
