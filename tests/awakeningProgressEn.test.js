@@ -60,3 +60,28 @@ test("'Skills held' names every skill in English in English mode (a pack carries
   assert.ok(!/[\u4e00-\u9fff]/.test(held), `no Chinese in the English held list: ${held.replace(/<[^>]+>/g, " ").slice(0, 160)}`);
   assert.match(awakeningProgressHtml({ awakening: state, card, lang: "zh" }), /梦幻脚步/);
 });
+
+test("a rule whose own stat is over its line but whose athletic gate is not names the gate that blocks it (a 218cm centre: Steal 65 / 62, Speed 47 / 66)", async () => {
+  const { progressFor, createAwakeningState } = await import("../js/career/player/signatureAwakening.js");
+  const { unmetAthleticGates } = await import("../js/data/skills.js");
+  const slow = { id: "c", bref: "x01", team: "BOS", age: 20, heightCm: 218, speed: 47, stamina: 60, steal: 65, block: 76, defense: 65, rebound: 59, strength: 74, pass: 59 };
+  const gates = unmetAthleticGates(slow, "thief");
+  assert.ok(gates.some((g) => g.key === "speed" && g.have === 47 && g.need === 66), JSON.stringify(gates));
+  const row = progressFor(createAwakeningState(1996), slow).find((p) => p.ruleId === "thief");
+  assert.equal(row.abilityMet, false);
+  assert.match(row.abilityLabelEn, /Steal 65 \/ 62.* · Speed 47 \/ 66/);
+  assert.match(row.abilityLabel, /抢断 65 \/ 62.* · 速度 47 \/ 66/);
+  const quick = { ...slow, speed: 80, stamina: 80 };
+  assert.deepEqual(unmetAthleticGates(quick, "thief"), [], "a fast player is not blocked");
+  assert.doesNotMatch(progressFor(createAwakeningState(1996), quick).find((p) => p.ruleId === "thief").abilityLabelEn, / · /);
+  assert.deepEqual(unmetAthleticGates(slow, "no_such_skill"), []);
+});
+
+test("the gate note never shows a rounded-up number that looks met (53.6 is 53 / 54) and never repeats the block stat the rule's own label has", async () => {
+  const { progressFor, createAwakeningState } = await import("../js/career/player/signatureAwakening.js");
+  const { unmetAthleticGates } = await import("../js/data/skills.js");
+  const big = { id: "c", bref: "x02", team: "BOS", age: 20, heightCm: 218, speed: 47, stamina: 60, steal: 40, block: 76, defense: 65, rebound: 59, strength: 74, pass: 59 };
+  for (const g of unmetAthleticGates(big, "block_artist")) assert.ok(g.have < g.need, `${g.key} ${g.have}/${g.need} must read as not met`);
+  const label = progressFor(createAwakeningState(1996), big).find((p) => p.ruleId === "block_artist").abilityLabelEn;
+  assert.equal(label.match(/Block/g).length, 1, label);
+});

@@ -27,6 +27,7 @@
 import {
   isLearnableSkill,
   canRetainSkill,
+  unmetAthleticGates,
   skillSlotsFull,
 } from "../../data/skills.js";
 
@@ -429,6 +430,13 @@ export function skillSourceOf(card, awakening) {
 }
 
 /** Per-rule progress for the UI: qualifying count, key game, ability gate, status. */
+const GATE_NAME = { speed: ["速度", "Speed"], stamina: ["体能", "Stamina"], block: ["盖帽", "Block"], strength: ["力量", "Strength"], athleticism: ["运动能力", "Athleticism"], age: ["年龄", "Age"] };
+/** " · 速度 47 / 66" for each athletic gate that is the real blocker (the rule's own stat can already be over its line). */
+function gateNote(card, skillId, en) {
+  // block is the rule's own stat on every rule that gates on it (rim, block artist): already in the label, never twice
+  return unmetAthleticGates(card, skillId).filter((g) => g.key !== "block").map((g) => ` · ${GATE_NAME[g.key][en ? 1 : 0]} ${g.have} / ${g.max ? "≤" : ""}${g.need}`).join("");
+}
+
 export function progressFor(state, card = null, study = null) {
   const s = normalizeAwakeningState(state);
   const awakenedIds = new Set(s.awakened.map((a) => a.skillId));
@@ -461,8 +469,8 @@ export function progressFor(state, card = null, study = null) {
       keyGame,
       keyMet: keyGame != null,
       abilityMet: rule.abilityMet(card),
-      abilityLabel: rule.abilityLabel(card),
-      abilityLabelEn: rule.abilityLabelEn(card),
+      abilityLabel: rule.abilityLabel(card) + (card ? gateNote(card, rule.skillId, false) : ""),
+      abilityLabelEn: rule.abilityLabelEn(card) + (card ? gateNote(card, rule.skillId, true) : ""),
       status,
     };
   });

@@ -1335,6 +1335,27 @@ export function canRetainSkill(player, skillId) {
 }
 
 /**
+ * The athletic gates that keep `canRetainSkill` false, by name, so the screen can say WHICH one (a slow centre with Steal 65 / 62 was told
+ * "ability not met" and never why: the thief needs speed 66 too). [] when he can hold it. Same rules as canRetainSkill, only the reasons.
+ * Each: { key: "speed"|"stamina"|"block"|"strength"|"athleticism"|"age", have, need, max? } (age: `need` is the oldest allowed).
+ */
+export function unmetAthleticGates(player, skillId) {
+  if (!player || !SKILL_PACKS[skillId] || canRetainSkill(player, skillId)) return [];
+  const gate = SKILL_ATHLETE_GATES[skillId];
+  if (!gate) return [];
+  const out = [];
+  const age = Number(player.age) || 26;
+  if (gate.maxAge != null && age > gate.maxAge) out.push({ key: "age", have: age, need: gate.maxAge, max: true });
+  const need = (key, have, min) => { if (min != null && have < min) out.push({ key, have: Math.floor(have), need: min }); };
+  need("speed", player.speed || 50, gate.minSpeed);
+  need("stamina", player.stamina || 50, gate.minStamina);
+  need("block", player.block || 40, gate.minBlock);
+  need("strength", player.strength || 50, gate.minStrength);
+  need("athleticism", athleteScore(player), gate.minAth);
+  return out;
+}
+
+/**
  * 按年龄与身体素质剪掉已失灵的技能。写回 player.skills / skillsLost。
  */
 export function pruneAgedSkills(player) {
