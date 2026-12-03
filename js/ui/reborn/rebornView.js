@@ -56,6 +56,7 @@ import { levelUpBannerHtml, loadoutClick, loadoutHtml } from "./loadoutView.js";
 import { createSurgeHook, createTakeoverHook, describeTakeoverOutcome } from "./takeover.js";
 import { experimentOn } from "../../core/experiments.js";
 import { describeSurge } from "../../reborn/surge.js";
+import { buildOf, describeStatus, describeStatusChange, STATUS_MIN_GAMES, statusOf } from "../../reborn/tacticalStatus.js";
 import { describeOffenseFeedback } from "./offenseMovesView.js";
 import { describeAgencyFeedback, describeDefenseFeedback, describeSignatureFeedback, describeTeamplayFeedback, participationBarHtml } from "./agencyView.js";
 import { mirrorTeammatesToAccount, teamplayOf } from "../../reborn/teamplay.js";
@@ -156,9 +157,11 @@ export function rebornIdentityHtml({ reborn, card, lang = "zh", mode = null, exp
     + `<div class="reborn-trust-bar" role="progressbar" aria-valuenow="${trust}" aria-valuemin="0" aria-valuemax="100"><span style="width:${trust}%"></span></div>`
     + ladderLine
     + autonomyLine(reborn, lang)
+    + (experiments.status ? `<p class="reborn-status" data-testid="tactical-status">${esc(describeStatus(reborn, { card, lang }))}</p>` : "")
     + (mode ? participationBarHtml(mode, lang) : "")
     + (experiments.surge ? `<p class="reborn-hint" data-testid="exp-surge">${esc(L("实验玩法已开启：球星爆发。打得好能量槽就会充满，满了会问你要不要接管比赛——球在你手里，但会更累。（地址里加 ?exp=off 关闭）", "Experiment on: Star Surge. Play well and the meter fills; when it is full you are asked whether to take the game over: the ball is yours, and it tires you. (Add ?exp=off to the address to turn it off)", lang))}</p>` : "")
     + (experiments.milestones ? `<p class="reborn-hint" data-testid="exp-milestones">${esc(L("实验玩法已开启：里程碑。第一次、单场表现和生涯累积会记在这里，赛后立刻告诉你。（地址里加 ?exp=off 关闭）", "Experiment on: Milestones. Firsts, single-game marks and career totals are recorded here and told to you right after the game. (Add ?exp=off to the address to turn it off)", lang))}</p>` : "")
+    + (experiments.status ? `<p class="reborn-hint" data-testid="exp-status">${esc(L("实验玩法已开启：战术地位。按你的打法打好比赛，球队会越来越围绕你打球——地位只决定球队怎么用你，不决定上场时间。（地址里加 ?exp=off 关闭）", "Experiment on: Tactical status. Play your game well and the team will run through you more and more — status only decides how the team uses you, never your minutes. (Add ?exp=off to the address to turn it off)", lang))}</p>` : "")
     + hintLine
     + `</section>`;
 }
@@ -214,6 +217,39 @@ export function milestonesPanelHtml({ reborn, lang = "zh" } = {}) {
   }).filter(Boolean).join("");
   if (!sections) return "";
   return `<section class="reborn-milestones" data-testid="milestones"><h3>${L("里程碑", "Milestones", lang)}</h3>${sections}</section>`;
+}
+
+/** The per-Build unit the status window is judged in (the rate statusFacts computes). */
+const STATUS_RATE_UNIT = Object.freeze({
+  scorer: { zh: "分/36分钟", en: "pts/36" },
+  organizer: { zh: "助攻/36分钟", en: "ast/36" },
+  shooter: { zh: "三分命中/36分钟", en: "3PM/36" },
+  defender: { zh: "抢断+盖帽/36分钟", en: "stl+blk/36" },
+  rebounder: { zh: "篮板/36分钟", en: "reb/36" },
+  allround: { zh: "效率值/36分钟", en: "Game Score/36" },
+});
+
+/**
+ * The tactics panel for tactical status (#8, ?exp=status): the rung, the Build, what it buys, and the window it
+ * was earned on. Rendered only with the experiment on; the career card above carries the one-line version.
+ */
+export function statusPanelHtml({ reborn, card, report, lang = "zh" } = {}) {
+  const s = statusOf(reborn);
+  const build = s.build === "allround" && card ? buildOf(card) : s.build;
+  const unit = STATUS_RATE_UNIT[build] || STATUS_RATE_UNIT.allround;
+  const lines = [describeStatus(reborn, { card, lang })];
+  if (report?.status) {
+    lines.push(lang === "en"
+      ? `Window: ${report.status.games} judged games · ${unit.en} ${report.status.score}`
+      : `窗口：最近 ${report.status.games} 场有评分的比赛 · ${unit.zh} ${report.status.score}`);
+    const change = describeStatusChange(report.status, lang);
+    if (change) lines.push(change);
+  } else {
+    lines.push(lang === "en"
+      ? `The window opens after ${STATUS_MIN_GAMES} judged games.`
+      : `打满 ${STATUS_MIN_GAMES} 场有评分的比赛后开始评估。`);
+  }
+  return `<section class="reborn-status-panel" data-testid="tactical-status-panel"><h3>${L("战术地位", "Tactical status", lang)}</h3>${lines.map((l) => `<p>${esc(l)}</p>`).join("")}</section>`;
 }
 
 /** One settled game's report: the line, the trust change, the growth, the takeover. */
@@ -398,6 +434,7 @@ export function createRebornView({ getLang, readRootSave, writeRootSave, show, g
   function applyAwakening(rebornState, report) {
     if (!rebornState || !report) return [];
     // One settlement of the game's real evidence into awakening, loadout and proficiency (js/reborn/skillSettle.js).
+    // One settlement of the game's real evidence into awakening, loadout and proficiency (js/reborn/skillSettle.js).
     const out = settleSkills(rebornState, report, playerCardFor);
     if (out.levelUps.length) lastLeveled = [...lastLeveled, ...out.levelUps];
     if (out.awakened.length) {
@@ -458,7 +495,7 @@ export function createRebornView({ getLang, readRootSave, writeRootSave, show, g
         ? `<section class="reborn-ff"><p>${describeFastForwardEvent(ffState.event, lang())}</p><p>${L("模拟了", "Simmed ", lang)}${ffState.reports.length}${L(" 场", " games", lang)} · ${ffState.reports.filter((r) => r.won).length}${L("胜", "W", lang)}${ffState.reports.length - ffState.reports.filter((r) => r.won).length}${L("负", "L", lang)} · ${L("信任", "Trust", lang)} ${ffState.trustBefore} → ${reborn.player.coachTrust}</p></section>`
         : "";
     const html = [
-      rebornIdentityHtml({ reborn, card, lang: lang(), mode: readParticipation(), experiments: { surge: experimentOn("surge"), milestones: experimentOn("milestones") } }),
+      rebornIdentityHtml({ reborn, card, lang: lang(), mode: readParticipation(), experiments: { surge: experimentOn("surge"), milestones: experimentOn("milestones"), status: experimentOn("status") } }),
       customProfileHtml({ reborn, card, lang: lang() }),
       revealBanner,
       awakeningBannerHtml({ awakened: lastAwakened, lang: lang() }),
@@ -503,6 +540,7 @@ export function createRebornView({ getLang, readRootSave, writeRootSave, show, g
       rebornReportHtml({ report: lastReport, lang: lang() }),
       // Right after the report in the DOM: both are in the play group of the arena layout, so it is read next, before the awakening panel.
       !done ? askHtml({ reborn, facts: askContext(reborn, { rows, year: season.year, week, card }), last: lastCoach, lang: lang() }) : "",
+      !done && experimentOn("status") ? statusPanelHtml({ reborn, card, report: lastReport, lang: lang() }) : "",
       rivalryReportHtml({ report: lastReport, reborn, lang: lang() }),
       jerseyOffersHtml({ reborn, lang: lang() }),
       rivalsPanelHtml({ reborn, lang: lang() }),
@@ -532,6 +570,7 @@ export function createRebornView({ getLang, readRootSave, writeRootSave, show, g
         participation: { getMode: readParticipation },
         surge: surgeOption(),
         activeSkills: experimentOn("askills"),
+        status: experimentOn("status"),
         milestones: experimentOn("milestones"),
         trainingDone: reborn.player.training?.week === week,
       });
@@ -580,6 +619,7 @@ export function createRebornView({ getLang, readRootSave, writeRootSave, show, g
         participation: { getMode: readParticipation },
         surge: surgeOption(),
         activeSkills: experimentOn("askills"),
+        status: experimentOn("status"),
         milestones: experimentOn("milestones"),
         trainingDone: reborn.player.training?.week === week,
       });
@@ -612,6 +652,7 @@ export function createRebornView({ getLang, readRootSave, writeRootSave, show, g
         participation: { getMode: readParticipation },
         surge: surgeOption(),
         activeSkills: experimentOn("askills"),
+        status: experimentOn("status"),
         milestones: experimentOn("milestones"),
         // The second arg is the reborn state after that game: record the
         // awakening evidence live, so a skill fired mid-run is on the card

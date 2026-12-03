@@ -650,7 +650,11 @@ export function applyRecommendedDefaults(player, { force = false } = {}) {
 
   const recOrders = recommendPlayerOrders(player);
   player.ordersRecommended = { ...recOrders };
-  if (force || !player.ordersManual) {
+  // A hand-placed player keeps his orders (only missing keys are filled from the recommendation). A tactical-status
+  // player (?exp=status) keeps his the same way: the status system set them through applyStatusTilt, and the next
+  // auto-offense re-pick must not rebuild them away. (NOT ordersManual: that flag also opts the card out of the
+  // B76 shot-gate lift in shotGateLevel, which would starve a real-volume hero back to his raw aggression level.)
+  if (force || (!player.ordersManual && !player.statusTilt)) {
     player.orders = { ...recOrders };
   } else if (!player.orders) {
     player.orders = { ...recOrders };

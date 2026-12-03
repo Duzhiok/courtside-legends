@@ -19,8 +19,25 @@ So the product question #8 answers is not "should the hero get more shots" — i
 
 - **A third ladder, next to trust and autonomy.** Trust = minutes and the contract. Autonomy = being asked. **Tactical status = how the offense runs through you.** Proposed rungs (Q1 picks the set): 角色球员 → 轮换得分点 → 第二选择 → 第一选择 → 球队核心. It is shown on the career card, in the same words the role line uses — a status the player can read at a glance, not a hidden weight.
 - **Earned on evidence, never bought, never pinned by the role.** Status moves on a window of real games (usage share + efficiency + trust as a floor): a starter who shoots badly keeps the start and loses the status; a rotation man who feasts climbs it while still coming off the bench. That is the point of the slice — starter ≠ core must be *visible*, in both directions. A negotiated role (#9) buys minutes; status is the only thing that buys the ball, and it cannot be negotiated for.
-- **What status changes — only seams that already exist, held for a game instead of a possession.** (a) At 第一选择 and above, the hero is the standing `offenseFocusId` for the game (the ×2.05 lever, `setOffenseFocus` — today one-possession-only in Reborn; the auto-offense may still override it when chasing / hot, exactly as it does for its own focus man). (b) At 第二选择 and above, the decision panel offers the focus plays that fit him (iso_star / post_up / hunt_mismatch) as *his* calls, not only the coach's. (c) At 球队核心, his `orders` usage becomes "score" by default (the `scoreW 0.62` arm of `pickBallHandler`) unless the coach's orders say otherwise. No new engine number anywhere: the weights, the multipliers, and the caps are the ones the sim already uses. S0 prices (a) — §7 — before any of it is built.
-- **Status decays.** A slump costs status faster than it costs trust (trust is judged on Game Score vs the role expectation; status is judged on usage share actually delivered). A DNP hero keeps whatever status he had — he cannot lose touches he never had — but he cannot climb it from the bench either: no minutes, no evidence.
+- **What status changes — real tactical tilt, by Build, held for a game instead of a possession.** The S1 slice
+  (shipped 2026-12-02, `?exp=status`) delivers the tilt through minimal engine seams — the old "no sim.js" line
+  is superseded by the owner rulings below. (a) A standing weight tilt in the two weighted draws: at 战术支点
+  and above the hero's ball-handler weight (`pickBallHandler`) and kick-out weight (`kickToTeammate`) rise by
+  Build (scorer most, organizer / shooter / all-round less, defender / rebounder not at all — theirs is not the
+  ball). (b) At 战术核心 and above a ball Build holds the `offenseFocusId` for the game: `managedOffensePlan`
+  no longer re-picks the focus away from him (it still yields when the team needs a three and he is not the best
+  shooter on the floor). Measured on Pippen CHI 1996, 16 paired games (the S3 test pins these): a core scorer takes
+  +2.8 FGA (12.4 → 15.2), FGA share 15.4% → 18.8%, and holds the focus 73% of his on-court possessions (off: 3%
+  — the S0 finding, reproduced).
+  (c) At 战术核心 and above his `orders` become his Build's duties for the game (scorer → usage score at 球队核心;
+  organizer → pnr, then organize; shooter → spot; defender → deny, then onball; rebounder → crash / putback).
+  (d) Teammates accept his tactical requests more readily: +2.5pp a rung in `acceptanceChance` (+10pp at the top),
+  never a guarantee. The focus-play calls of the decision panel (§1(b) in the original draft) are NOT in S1 —
+  a follow-up, not a silent cut.
+- **Status decays.** A slump costs status slower than it costs trust, not faster: the rung is judged on a rolling
+  10-game window, moves at most one rung a game, and a fall needs two consecutive below-the-floor windows — one
+  bad game costs nothing. A DNP hero keeps whatever status he had — he cannot lose touches he never had — but he
+  cannot climb it from the bench either: no minutes, no evidence.
 - **No status for the opponent, no status for teammates in v1.** Only the hero carries a status. Teammates keep the engine's own focus logic (`managedOffensePlan` picks on scoring / heat). #11 chemistry is where a teammate's gravity would come in, and it depends on this slice.
 
 ## 2. How status is decided: evidence, not dice
@@ -57,9 +74,29 @@ So the product question #8 answers is not "should the hero get more shots" — i
 ## 6. Slices (for later runs, in order)
 
 - **S0 — measure first (no production code).** New `scripts/measure/tactical-status-s0.mjs`: (A) play full real seasons (`playGame`, real GameSim — the contract-negotiation S0 harness) at trust 25 and 80, and read hero FGA/36 + pts/game by role from the real `seasonLog` — is a starter's per-36 usage any higher than a rotation man's, or does the role buy minutes only; compared against the hero card's real FGA/36 (the `shotAppetite` source). (B) Paired direct-sim games (the takeover-playmaking pattern): the same game with the hero held as `offenseFocusId` for the whole game vs not — hero FGA, FGA share of team FGA, pts, team pts. (C) Paired full seasons, autonomy 0 vs 80, same seeds — hero usage; if identical, autonomy is ask-only by construction. Log to the goal `hidden_files/`.
-- **S1 — rules module.** New `js/reborn/tacticalStatus.js`: `statusFacts(reborn, { players })` (trailing window from `seasonLog` + trust floor), `assessStatus(facts)` (rung thresholds, pure, no dice), `applyStatus` (records `player.tacticalStatus`, sets the standing `offenseFocusId` / orders for the next game). Mirrors `ask.js`'s shape (facts → assess → apply).
-- **S2 — UI.** Career card status line + gameplan panel focus-play calls (`js/ui/reborn/`; `L()` copy, zh + en); the status line states what the rung buys, in the ask card's honest words.
-- **S3 — tests + QA.** Unit: rung thresholds from the S0 numbers, decay on a slump, no status change without minutes, old saves default to 角色球员, a held focus is exactly the existing `setOffenseFocus` (no new weight), status never changes minutes / role / contract. Mutation check per repo practice. Browser QA on desktop + phone (real season: climb to 第一选择 → next game runs through him; slump → status drops while the start stays). Full suite for the shared `season.js` touch (the mount point is shared UI; the engine seam is untouched).
+- **S1 — rules module (SHIPPED 2026-12-02, `?exp=status`).** `js/reborn/tacticalStatus.js`: `buildOf(card)` (the six
+  Builds, from ratings), `statusFacts(reborn, { card })` (trailing 10-game window from `seasonLog` + trust floor),
+  `assessStatus(facts, prev)` (rung thresholds per Build, pure, no dice; at most one rung a game; a fall needs two
+  consecutive below-the-floor windows), `applyStatus` via `player.tacticalStatus = { rung, build, since, slump }`.
+  Rungs as shipped: 角色球员 → 轮换支柱 → 战术支点 → 战术核心 → 球队核心. Role caps promotion only (garbage 1 /
+  bench 2 / rotation 3 / starter 4). Engine seams (minimal, `js/engine/sim.js` only): `sim.applyStatusTilt`
+  (arms the tilt + the Build's orders for the game), the weight tilt in `pickBallHandler` / `kickToTeammate`,
+  the focus lock in `managedOffensePlan`, and a `statusTilt` guard in `applyRecommendedDefaults` so the status
+  orders survive the auto-offense re-pick (NOT `ordersManual`: that flag opts the card out of the B76 shot-gate
+  lift and starves a real-volume hero — found by probe, 2026-12-02). Teammate acceptance: `acceptanceChance`
+  gains `status` (+2.5pp a rung). Wiring: `playGame({ status })` arms the tilt before the game and assesses
+  after it; `fastForward` passes it through; the view passes `experimentOn("status")` from all three play calls.
+  Default path (off) is bit-for-bit what it was: no tilt armed, no record written, no report field.
+- **S2 — UI (SHIPPED 2026-12-02, `?exp=status`).** Career card status line (`rebornIdentityHtml`, zh + en)
+  + tactics panel (`statusPanelHtml`: rung, Build, what it buys, the window rate, tonight's change) + the
+  experiment hint line, all behind the switch. The decision-panel focus-play calls are a follow-up, not in S1.
+- **S3 — tests + QA (SHIPPED 2026-12-02).** `tests/rebornTacticalStatus.test.js` (15 tests): Build classification,
+  rung thresholds, role caps, no-cliff decay, no evidence / no change, old-save default, acceptance bonus
+  (0.565 pinned), `applyStatusTilt` orders, the paired-sim tilt (16 games: +2.8 FGA, focus held 73% vs 3%),
+  playGame on/off + determinism, a real 12-game climb, and the card/panel copy. B172 is fixed separately (its
+  own commit + `tests/b172GeneratedOrders.test.js`); status never masks it. Browser QA still open (no Chromium
+  on this VM): real season with `?exp=status` — climb to 战术核心 → next game runs through him; slump → status
+  drops while the start stays.
 
 ## 7. S0 results (measured 2026-12-02, Lychee; `scripts/measure/tactical-status-s0.mjs`)
 

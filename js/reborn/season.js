@@ -44,6 +44,7 @@ import { DEFENSE_COOLDOWN, MIN_DEFENSE_STAKES, buildDefenseContext, defenseExecu
 import { DEFENSE_MOVES, createCooldowns, defenseMovesFor, offenseMovesFor } from "./activeSkills.js";
 import { crashExecution, cutExecution, organizeExecution, playCrashPossession, playCutPossession, playOrganizePossession, playSetScreenPossession, playSpacePossession, settleCut, settleSetScreen, spaceExecution } from "./offenseMoves.js";
 import { REL_START, acceptanceChance, playScreenPossession, playSpotPossession, recordTeammateEvidence, requestOpportunity, respondToRequest, roleInfluence, settleFeed, settleScreen, settleSpot, teamplayOf } from "./teamplay.js";
+import { assessStatus, buildOf, statusFacts, statusOf } from "./tacticalStatus.js";
 import { rosterCode } from "./franchises.js";
 import { applyGameGrowth } from "./training.js";
 import { settleMilestones } from "./milestones.js";
@@ -197,6 +198,7 @@ function playScreenChoice(sim, t, playerId, agency) {
       chemistry: agency?.mateStrength?.[offer.personId] ?? REL_START,
       opportunity: requestOpportunity(values, "screenAlt"),
       roleInfluence: roleInfluence(agency?.role),
+      status: agency?.status ?? 0,
       iq: offer.iq,
     });
     t.teammate = { offer, proposed, ...respondToRequest({ decisionId, chance }) };
@@ -218,6 +220,7 @@ function playSpotChoice(sim, t, playerId, agency) {
     chemistry: agency?.mateStrength?.[offer.personId] ?? REL_START,
     opportunity: requestOpportunity(values, "spot"),
     roleInfluence: roleInfluence(agency?.role),
+    status: agency?.status ?? 0,
     iq: offer.iq,
   });
   t.teammate = { offer, proposed: true, ...respondToRequest({ decisionId, chance }) };
@@ -465,7 +468,7 @@ export async function playGame(
   reborn,
   season,
   players,
-  { rng = null, onTakeover = null, trainingDone = false, game: gameOverride = null, participation = null, garbageTime = true, positional = true, surge = null, activeSkills = false, milestones = false } = {},
+  { rng = null, onTakeover = null, trainingDone = false, game: gameOverride = null, participation = null, garbageTime = true, positional = true, surge = null, activeSkills = false, milestones = false, status = false } = {},
 ) {
   // gameOverride: a playoff game (playoffs.js decides who plays whom next, so it is not in the season's list). It may carry `po`:
   // { round, series, n, titleGame } and is logged as a playoff game; `titleGame` = this game wins the championship if the player wins it.
@@ -565,6 +568,12 @@ export async function playGame(
   // the minutes a real blowout hands out. `garbageTime: false` is the old behaviour (measurement, tests).
   sim.garbageTimeQuiet = !!garbageTime;
 
+  // Tactical status (?exp=status): the standing tilt for this game, from the rung he carried in (his Build from
+  // tonight's card). Off, nothing is armed and the game is bit-for-bit what it was.
+  const statusBefore = status ? statusOf(reborn) : null;
+  const statusBuild = status ? buildOf(playerCard) : null;
+  if (status) sim.applyStatusTilt(playerCard.id, statusBuild, statusBefore.rung);
+
   // Enforcer egg: only in a rivalry game (a rival on tonight's opponent
   // roster). The egg rolls on its own seeded stream so the sim's dice
   // are untouched by the egg's existence.
@@ -585,6 +594,9 @@ export async function playGame(
     autonomy: autonomyBefore,
     // PA3: plain data (no functions) so a teammate's answer can read how close he is to you and how much you carry.
     role,
+    // Tactical status (?exp=status): the rung he carried into this game — teammates accept a core's requests
+    // more readily (a moderate effect, never a guarantee). Off, this is 0 and the chance is what it was.
+    status: status ? statusBefore.rung : 0,
     mateStrength: Object.fromEntries(Object.entries(teamplayOf(reborn).mates).map(([id, m]) => [id, m.strength])),
     signatureMoves, // Skills M1b: the offensive signature moves he owns (plain ids)
   };
@@ -744,6 +756,15 @@ export async function playGame(
     next = settleMilestones(next);
     freshMilestones = (next.milestones || []).filter((m) => !before.has(m.id));
   }
+  // Tactical status (#8, ?exp=status): earned after the game, from the rolling window in the log (the entry above
+  // is already in it). Status never touches minutes, the role, or the contract — it only records the rung, and
+  // the report carries what moved tonight. Off, the state and the report are bit-for-bit what they were.
+  let freshStatus = null;
+  if (status) {
+    freshStatus = assessStatus(statusFacts(next, { card: playerCard }), statusBefore);
+    const { changed, score, games, rate, role: _r, cap: _c, ...record } = freshStatus;
+    next.player.tacticalStatus = record;
+  }
   // C5b: a start review closes on its own last game (this game's ask-chance already counted down above; a pass sets the starter trial after it).
   const reviewOutcome = settleReview(next);
   // PR3: the game's XP converts into attribute gains under the current
@@ -822,6 +843,7 @@ export async function playGame(
       askBoost: askBoost ? { role, baseRole, left: askBoostLeft(reborn) - 1 } : null, // ... or after the coach granted an ask
       review: reviewOutcome, // the start review that closed with this game: { status, result } or null
       ...(freshMilestones.length ? { milestones: freshMilestones } : {}), // what fired tonight (only with ?exp=milestones)
+      ...(freshStatus ? { status: { rung: freshStatus.rung, build: freshStatus.build, changed: freshStatus.changed, score: freshStatus.score, games: freshStatus.games } } : {}), // the rung after tonight (only with ?exp=status)
       minutes: minutesShift ? { target: minutesShift.asked, baseline: defaultTargetOf(playerCard), delta: minutesShift.delta, moved: minutesShift.moved, shortfall: minutesShift.shortfall, moves: minutesShift.moves.map(({ name, from, to }) => ({ name, from, to })) } : null,
       revealedNow,
       growth: growthOut.entries,

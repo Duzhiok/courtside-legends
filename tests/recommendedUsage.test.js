@@ -27,9 +27,19 @@ test("a spot-up shooter who can really score is not a 'defend' role (Rice 81 / M
 });
 
 test("a genuinely low-scoring spot-up piece keeps the defend / low-aggression role", () => {
-  const o = recommendPlayerOrders(shooter(55, { defense: 70 }));
+  // B172: the piece must actually show a low tendency (shotTend 30 -> proxy ratio 0.5). A neutral shotTend (60)
+  // is league-average appetite under the one yardstick (shotAppetite.js), so the engine already treats him as
+  // a league-average shooter and the orders agree ("balanced") — a neutral tendency is not evidence he does
+  // not shoot, and the old "real numbers only" guard is what used to condemn him to defend on ratings alone.
+  const o = recommendPlayerOrders(shooter(55, { defense: 70, shotTend: 30 }));
   assert.equal(o.usage, "defend");
   assert.equal(o.aggression, "low");
+});
+
+test("B172: a low-scoring spot-up piece with a neutral tendency is no longer called a non-shooter", () => {
+  const o = recommendPlayerOrders(shooter(55, { defense: 70 }));
+  assert.notEqual(o.usage, "defend", "shotTend 60 is league-average appetite, not a non-shooter");
+  assert.equal(o.action, "spot");
 });
 
 test("an elite shooting scorer is still the first option (unchanged)", () => {

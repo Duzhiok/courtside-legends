@@ -217,6 +217,10 @@ export class GameSim {
     // Star Surge (Reborn, experimental): { playerId, left, makeBoost, fatigue } while a star has taken the game over, else null. See the possession
     // start. `_surgeLive` is the player whose possession THIS one is (set and cleared there, never saved).
     this.surge = null;
+    // Tactical status (Reborn, experimental ?exp=status): { playerId, build, rung } while the hero carries a standing
+    // status, else null. Set by the driver for one game (applyStatusTilt); the tilt itself lives on his roster copy
+    // (p.statusTilt, read by the two weighted draws) and this field is what managedOffensePlan reads to hold his focus.
+    this.statusTilt = null;
     this._surgeLive = null;
     /** M2b-1 clutch decision: armed by submitDecision(), consumed by your next offensive possession. */
     this.clutchDecision = null;
@@ -281,6 +285,7 @@ export class GameSim {
       _pendingQuarterStart: !!this._pendingQuarterStart,
       activeSignatureUses: this.activeSignatureUses || 0,
       surge: this.surge ? { ...this.surge } : null,
+      statusTilt: this.statusTilt ? { ...this.statusTilt } : null,
       speed: this.speed,
       timeouts: { ...this.timeouts },
       defensePlan: this.defensePlan
@@ -348,6 +353,7 @@ export class GameSim {
     sim._pendingQuarterStart = !!data._pendingQuarterStart;
     sim.activeSignatureUses = Number.isFinite(data.activeSignatureUses) ? data.activeSignatureUses : 0; // an older save has none: a fresh budget
     sim.surge = data.surge && Number.isFinite(data.surge.left) ? { ...data.surge } : null; // an older save has none
+    sim.statusTilt = data.statusTilt?.playerId ? { ...data.statusTilt } : null; // an older save has none
     sim.speed = clamp(Number(data.speed) || 1, 1, 3);
     sim.timeouts = data.timeouts || { home: 7, away: 7 };
     sim.defensePlan = data.defensePlan || { scheme: null, targetId: null };
@@ -421,6 +427,36 @@ export class GameSim {
     this.emit("coach", this.S(`持球发起：${p.name}${styleName ? ` · ${styleName}` : ""}`, `Initiator: ${p.name}${styleName ? ` · ${styleName}` : ""}`));
     t.chem = teamChemistry(t.onCourt, { primaryId: p.id });
     t.fit = lineupFit(t.onCourt, t.coach, t.tactic, { primaryId: p.id });
+    return true;
+  }
+
+  /**
+   * Tactical status (?exp=status, Reborn): arm this game's standing tilt for the hero. The tilt lives on his
+   * roster copy (`p.statusTilt`, read by pickBallHandler / kickToTeammate) and on the sim (managedOffensePlan
+   * holds his focus). The orders are the per-Build duties a rung buys, set through the public orders seam —
+   * all of them reuse levers the engine already measures (usage score, pnr / spot actions, defFocus onball,
+   * crash / putback boards). Rung 0-1 buys nothing yet. A hero on the bench still gets his orders and his
+   * tilt; the focus is picked up when he checks in. Never called outside Reborn, and never with the
+   * experiment off — the default game has no statusTilt anywhere.
+   */
+  applyStatusTilt(playerId, build, rung) {
+    const you = this.you();
+    const me = you?.roster?.find((p) => p.id === playerId);
+    this.statusTilt = { playerId, build, rung: Math.max(0, Math.min(4, Math.round(rung || 0))) };
+    if (!me) return false;
+    me.statusTilt = { build, rung: this.statusTilt.rung };
+    if (this.statusTilt.rung < 2) return true;
+    // The core's orders become his Build's duties; below the core the weight tilt below is the whole effect.
+    // Focus first (ball Builds at 战术核心 and above hold it; the auto-offense re-pick is suppressed for him in
+    // managedOffensePlan). A defender / rebounder never holds the ball-focus: his status is not the ball.
+    if (this.statusTilt.rung >= 3 && ["scorer", "organizer", "shooter", "allround"].includes(build)) {
+      this.setOffenseFocus(playerId);
+    }
+    if (build === "scorer" && this.statusTilt.rung >= 4) this.setPlayerOrders(playerId, { usage: "score" });
+    else if (build === "organizer" && this.statusTilt.rung >= 3) this.setPlayerOrders(playerId, { action: "pnr", ...(this.statusTilt.rung >= 4 ? { usage: "organize" } : {}) });
+    else if (build === "shooter" && this.statusTilt.rung >= 3) this.setPlayerOrders(playerId, { action: "spot" });
+    else if (build === "defender") this.setPlayerOrders(playerId, { defFocus: this.statusTilt.rung >= 3 ? "onball" : "deny" });
+    else if (build === "rebounder") this.setPlayerOrders(playerId, { action: "crash", attack: "putback" });
     return true;
   }
 
@@ -2375,8 +2411,16 @@ export class GameSim {
         (formTactical(a) * 0.5 + formConfidence(a) * 0.35 + (a.scoring || 0) * 0.4 + (a.hot || 0) * 4)
     )[0];
     const focusMan = threeAce || star;
-    // 领先时保留持球发起人（别清空核），只在追分/关键时强行指定
-    if (focusMan && (needThree || clutchChase || deficit >= 4 || formConfidence(focusMan) >= 68)) {
+    // Tactical status (?exp=status): at 战术核心 and above the hero's focus is the standing plan, not a suggestion
+    // the auto-offense re-picks away (S0: the hold survived only 2/80 games). It still yields when the team needs
+    // a three and he is not the best shooter on the floor. A defender / rebounder never holds the ball-focus.
+    const st = this.statusTilt;
+    const statusLocked = !!st && st.rung >= 3 && ["scorer", "organizer", "shooter", "allround"].includes(st.build)
+      && you.onCourt.some((p) => p.id === st.playerId);
+    if (statusLocked && !(needThree && threeAce && threeAce.id !== st.playerId)) {
+      if (this.offenseFocusId !== st.playerId) this.setOffenseFocus(st.playerId);
+    } else if (focusMan && (needThree || clutchChase || deficit >= 4 || formConfidence(focusMan) >= 68)) {
+      // 领先时保留持球发起人（别清空核），只在追分/关键时强行指定
       if (this.offenseFocusId !== focusMan.id) this.setOffenseFocus(focusMan.id);
     }
 
@@ -4197,6 +4241,25 @@ function applyPossessionFatigue(
 const BIG_MEN = new Set(["C", "PF"]);
 const BIG_INITIATION = 0.65;
 
+/**
+ * Tactical status (?exp=status): the standing tilt toward the team's core, by Build and rung. Rung 0-1 buys
+ * nothing. Defenders and rebounders get theirs through orders and boards, not the ball — so they are absent
+ * here. The focus ×2.05 above stacks on top for rung 3+ ball Builds (their focus is now actually held).
+ */
+const STATUS_BALL_MULT = Object.freeze({
+  scorer: Object.freeze({ 2: 1.18, 3: 1.32, 4: 1.5 }),
+  organizer: Object.freeze({ 2: 1.15, 3: 1.25, 4: 1.4 }),
+  shooter: Object.freeze({ 2: 1.12, 3: 1.22, 4: 1.35 }),
+  allround: Object.freeze({ 2: 1.12, 3: 1.22, 4: 1.35 }),
+});
+/** The same tilt on the catch: a kick-out finds the core in his own way (a shooter gets chances created for him). */
+const STATUS_KICK_MULT = Object.freeze({
+  scorer: Object.freeze({ 2: 1.15, 3: 1.3, 4: 1.5 }),
+  organizer: Object.freeze({ 2: 1.1, 3: 1.2, 4: 1.3 }),
+  shooter: Object.freeze({ 2: 1.25, 3: 1.5, 4: 1.75 }),
+  allround: Object.freeze({ 2: 1.15, 3: 1.25, 4: 1.4 }),
+});
+
 function pickBallHandler(off, focusPlay = null, offenseFocusId = null) {
   const autonomy = off.coach?.playerAutonomy ?? 40;
   const spark = off.coach?.sparkPotential ?? 40;
@@ -4288,6 +4351,14 @@ function pickBallHandler(off, focusPlay = null, offenseFocusId = null) {
     // 教练指定持球发起人：显著提高持球权重（仍会分球）
     if (offenseFocusId && p.id === offenseFocusId) w *= 2.05;
     else if (offenseFocusId && p.id !== offenseFocusId && (p.orders?.action || "auto") === "auto") w *= 0.88;
+    // Tactical status (?exp=status): the standing tilt toward the team's core, by Build. Only the hero carries one
+    // (p.statusTilt, armed by the driver for the game); rung 0-1 buys nothing, and a defender / rebounder gets
+    // his tilt through orders and boards, not the ball.
+    const st = p.statusTilt;
+    if (st && st.rung >= 2) {
+      const m = STATUS_BALL_MULT[st.build]?.[st.rung];
+      if (m) w *= m;
+    }
     // High hunt = green light: weak / defense-first players also attack when they see a window
     // Shout clamps rogue green-light freelancing back toward the scheme
     const huntScale = 1 - tacticHold * (locked ? 0.7 : 0.45);
@@ -4532,6 +4603,13 @@ function kickToTeammate(off, organizer, offenseFocusId = null, scheme = null, pn
     }
     w *= shotAppetite(p); // same appetite on the catch: a kick-out goes to someone who takes the shot
     if (offenseFocusId && p.id === offenseFocusId) w *= 1.5;
+    // Tactical status (?exp=status): the kick-out finds the core in his own way — a shooter gets catch-and-shoot
+    // chances created for him, a scorer gets the ball back to finish, an organizer relocates to run it again.
+    const kst = p.statusTilt;
+    if (kst && kst.rung >= 2) {
+      const m = STATUS_KICK_MULT[kst.build]?.[kst.rung];
+      if (m) w *= m;
+    }
     // 终场需要三分：分球几乎锁定最稳射手
     const clutchPick = off.temp?.clutchPick;
     const lateChase = off.temp?.lateChase;

@@ -13,6 +13,7 @@
  * Starting numbers, not calibrated.
  */
 import { clamp, hashSeed, seededStream } from "../core/seededRandom.js";
+import { STATUS_ACCEPTANCE_PER_RUNG } from "./tacticalStatus.js";
 import { recommendPnrPlan } from "../engine/pnrPlan.js";
 import { addRelationship, adjustRelationship, personById, recordPerson } from "../career/careerRelationships.js";
 import { selfPersonId } from "./rivalry.js";
@@ -96,10 +97,11 @@ export const roleInfluence = (role) => ROLE_INFLUENCE[role] ?? 25;
 /**
  * Will he go along with a request? The owner's sketch: autonomy 30, chemistry 50, opportunity 70, role influence 40 -> 56.5%.
  * Inputs are 0..100 except `iq` (the teammate's, 50 = neutral, worth at most ±10 points). Low autonomy is never a flat
- * refusal and high autonomy is never a flat yes: the result stays inside 5..95%.
+ * refusal and high autonomy is never a flat yes: the result stays inside 5..95%. Tactical status (?exp=status) adds a
+ * moderate effect on top: +2.5pp a rung, +10pp at 球队核心 — a core's requests land more often, never guaranteed.
  */
-export function acceptanceChance({ autonomy = 0, chemistry = REL_START, opportunity = 50, roleInfluence: role = 25, iq = 50 } = {}) {
-  const p = 0.075 + 0.25 * (autonomy / 100) + 0.25 * (chemistry / 100) + 0.3 * (opportunity / 100) + 0.2 * (role / 100) + (iq - 50) / 500;
+export function acceptanceChance({ autonomy = 0, chemistry = REL_START, opportunity = 50, roleInfluence: role = 25, iq = 50, status = 0 } = {}) {
+  const p = 0.075 + 0.25 * (autonomy / 100) + 0.25 * (chemistry / 100) + 0.3 * (opportunity / 100) + 0.2 * (role / 100) + (iq - 50) / 500 + STATUS_ACCEPTANCE_PER_RUNG * Math.max(0, Math.min(4, status || 0));
   return Math.round(clamp(p, 0.05, 0.95) * 1000) / 1000;
 }
 
