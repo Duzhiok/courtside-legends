@@ -41,6 +41,8 @@ export function createDecidedTracker(sim, playerId) {
     for (const z of ZONES) {
       out[`${z}Sa`] = Number(p?.shotLog?.[z]?.sa) || 0; // self-created attempts / makes: what the key-game rules read
       out[`${z}Sm`] = Number(p?.shotLog?.[z]?.sm) || 0;
+      out[`${z}A`] = Number(p?.shotLog?.[z]?.a) || 0; // all attempts / makes: fed = all - self-created (AS8, the catch-and-shoot evidence)
+      out[`${z}M`] = Number(p?.shotLog?.[z]?.m) || 0;
     }
     return out;
   };
@@ -66,6 +68,8 @@ export function createDecidedTracker(sim, playerId) {
       for (const z of ZONES) {
         counts[`${z}SelfAtt`] = decided[`${z}Sa`];
         counts[`${z}SelfMade`] = decided[`${z}Sm`];
+        counts[`${z}CatchAtt`] = decided[`${z}A`] - decided[`${z}Sa`];
+        counts[`${z}CatchMade`] = decided[`${z}M`] - decided[`${z}Sm`];
       }
       return { minutes, gameScore: round1(gameScore(decided)), counts };
     },

@@ -89,6 +89,17 @@ export const ZONE_MOVES = Object.freeze({
     evidenceEn: "≥ 1 SELF-CREATED three attempt (off the dribble, not a catch-and-shoot), 3 of the last 5 games + one game with 2+ attempts and one that falls",
     unlocks: "解锁后撤步：持球拉开空间的三分", unlocksEn: "Unlocks Step-Back: the off-the-dribble three that makes its own space",
   },
+  // AS8: the catch-and-shoot man. The mirror of the step-back: the evidence is the three he made when somebody ELSE created it (fed makes = made - self-created), and that is exactly the
+  // off-ball work he did to get there (the engine has no run-off-a-screen stat, so the fed make is the real fact). A man who can only make threes he creates never qualifies.
+  splash_spot: {
+    zone: "three", name: "水花接投", nameEn: "Splash Spot-Up",
+    on: "CatchMade", keyOn: "CatchMade", minCount: 1, minPer36: 0, keyMakes: 1, // measured (PLAYER-SKILLS / plan section 22): a real hero has a fed three in only 17% of his games, 2+ in 2%, so 1 is the habit; the key game is the same game
+    gate: (card) => (Number(card?.three) || 0) >= 64,
+    gateLabel: (card) => `三分 ${card?.three ?? "?"} / 64`, gateLabelEn: (card) => `Three ${card?.three ?? "?"} / 64`,
+    evidence: "单场至少 1 个接球三分命中（队友创造的机会，不是自己运球出来的），最近 5 场中 3 场达标",
+    evidenceEn: "≥ 1 CATCH-AND-SHOOT three make (a teammate made the shot, not you off the dribble) in 3 of the last 5 games",
+    unlocks: "解锁水花接投：无球跑出空位后瞬间出手的三分", unlocksEn: "Unlocks Splash Spot-Up: the instant catch-and-shoot three after running into space off the ball",
+  },
 });
 
 function zoneRules() {
@@ -101,7 +112,7 @@ function zoneRules() {
       // `on`: what makes a game count - his self-created MAKES, or (for the stepback, whose makes are rare) his self-created ATTEMPTS: the
       // habit of creating that shot. The key game is always a real make.
       qualifies: (ev) => count(ev, m.on) !== null && count(ev, m.on) >= m.minCount && per36(count(ev, m.on), ev.min) >= m.minPer36,
-      keyGame: (ev) => count(ev, "SelfMade") !== null && count(ev, "SelfMade") >= m.keyMakes && (!m.keyAtt || (count(ev, "SelfAtt") ?? 0) >= m.keyAtt),
+      keyGame: (ev) => count(ev, m.keyOn || "SelfMade") !== null && count(ev, m.keyOn || "SelfMade") >= m.keyMakes && (!m.keyAtt || (count(ev, "SelfAtt") ?? 0) >= m.keyAtt),
     };
   });
 }
@@ -285,6 +296,8 @@ export const MISSING_EVIDENCE = [];
  */
 const keyView = (ev) => (ev.key ? { ...ev, ...ev.key } : ev);
 const minus = (whole, part) => Math.max(0, (Number(whole) || 0) - (Number(part) || 0));
+/** AS8: the FED shots of a zone (a teammate created them: a catch-and-shoot, a fed finish) = everything that was not self-created. */
+const fed = (z) => ({ made: minus(z?.m, z?.sm), att: minus(z?.a, z?.sa) });
 
 /** The line minus the decided part, in the fields the key rules read. null when there was no decided time. */
 function decidedKey(report) {
@@ -296,6 +309,8 @@ function decidedKey(report) {
     for (const z of ["paint", "mid", "three"]) {
       key[`${z}SelfMade`] = minus(line.zones[z]?.sm, dec[`${z}SelfMade`]);
       key[`${z}SelfAtt`] = minus(line.zones[z]?.sa, dec[`${z}SelfAtt`]);
+      key[`${z}CatchMade`] = minus(fed(line.zones[z]).made, dec[`${z}CatchMade`]);
+      key[`${z}CatchAtt`] = minus(fed(line.zones[z]).att, dec[`${z}CatchAtt`]);
     }
   }
   return key;
@@ -338,6 +353,8 @@ export function evidenceFromReport(report) {
       ? {
           paintSelfMade: line.zones.paint?.sm ?? 0, midSelfMade: line.zones.mid?.sm ?? 0, threeSelfMade: line.zones.three?.sm ?? 0,
           paintSelfAtt: line.zones.paint?.sa ?? 0, midSelfAtt: line.zones.mid?.sa ?? 0, threeSelfAtt: line.zones.three?.sa ?? 0,
+          paintCatchMade: fed(line.zones.paint).made, midCatchMade: fed(line.zones.mid).made, threeCatchMade: fed(line.zones.three).made,
+          paintCatchAtt: fed(line.zones.paint).att, midCatchAtt: fed(line.zones.mid).att, threeCatchAtt: fed(line.zones.three).att,
         }
       : {}),
   };
