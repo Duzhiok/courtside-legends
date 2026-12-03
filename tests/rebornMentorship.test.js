@@ -82,8 +82,10 @@ test("eligibility: low IQ, no skills, no specialty, no direction fit, and the he
   assert.ok(finisherDir.includes("finisher"));
   assert.equal(mentorQualifies(veteran({ skills: ["paint_finisher"], paint: 70, strength: 70 }), finisherHero, { careerSeasons: 13, direction: finisherDir }), false);
   assert.equal(mentorQualifies(veteran({ skills: ["paint_finisher"], paint: 85, strength: 70 }), finisherHero, { careerSeasons: 13, direction: finisherDir }), true);
-  // Fit: owns only a shooter skill while the hero develops playmaker / rim / rebounder / thief.
-  assert.equal(mentorQualifies(veteran({ skills: ["rainmaker"], three: 90 }), hero, { careerSeasons: 13, direction }), false);
+  // Fit: owns only a scorer skill while the hero develops playmaker / rim / rebounder / thief / shooter
+  // (AS8 put splash_spot in the awakening rules, so shooter is in the direction now — a shooter-only
+  // mentor fits; a scorer-only one still does not). Mid 90 clears the specialty bar, so fit is the reason.
+  assert.equal(mentorQualifies(veteran({ skills: ["cold_mid"], mid: 90, scoring: 90 }), hero, { careerSeasons: 13, direction }), false);
   assert.equal(mentorQualifies(hero, hero, { careerSeasons: 13, direction }), false);
 });
 
