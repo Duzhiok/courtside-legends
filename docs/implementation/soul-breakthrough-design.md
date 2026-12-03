@@ -153,7 +153,7 @@
 | `SIGNATURE_SKILLS` | `skills.js:1011` | `bref → [skillId]`（84 人） | 第一优先：真实专属招牌 |
 | `SEASON_SIGNATURE_SKILLS` | `skills.js:1153` | `"bref:season" → [skillId]`（7 档） | 第一优先（赛季特化版） |
 | `AURA_HOLDERS` | `skills.js:1459` | `bref → [auraSkillId]`（20 人） | 第一优先的另一半（光环类招牌） |
-| `TRAIT_SKILLS` | `skills.js:1549` | `bref → [skillId]`，**模块私有，未导出** | 第二优先的风格匹配本可用它，但 S3 须先给它加一个导出读取口（或把匹配逻辑写进 skills.js 内）；S1 不碰 |
+| `TRAIT_SKILLS` | `skills.js:1549` | `bref → [skillId]`，模块私有，**S3 加了导出读取口 `traitSkillsOf(bref)`**（S3 前未导出） | 第二优先的风格匹配用它：其中本身就是招牌的特质（`teardrop`/`positionless`）作风格共享授予；其余特质不授技 |
 
 三张导出表合计覆盖 90/4393 人（2.0%，S0 §6）；其余 98% 的第二/三优先匹配须按“属性 + 位置 + 打法”从现有 `SKILL_PACKS` 里选——匹配函数本身是 S3 的新代码，S1 只读数、不匹配。
 

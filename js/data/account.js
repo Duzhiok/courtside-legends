@@ -256,6 +256,17 @@ export function deleteAccount(id) {
 export function applyCardMods(player, mod, fallbackSeed = null, { includeBreakthrough = true } = {}) {
   if (!player) return null;
   const p = clonePlayer(player);
+  // S3 Q7 lazy migration: a card that broke through under S2 may still
+  // carry its breakthrough skill in mod.skills (S2 stored the grant in
+  // both places). The breakthrough slot is the skill's only home now:
+  // drop it from the regular slot list so it is effective exactly once
+  // and so competitive resolves (includeBreakthrough: false) truly strip
+  // it. Idempotent — a second resolve finds nothing to move — and it
+  // never deletes the skill: the breakthrough branch below re-adds it
+  // whenever includeBreakthrough is on.
+  if (mod?.breakthroughSkill && Array.isArray(mod.skills) && mod.skills.includes(mod.breakthroughSkill)) {
+    mod.skills = mod.skills.filter((id) => id !== mod.breakthroughSkill);
+  }
   const asDrawn = { ...p };   // the card as its derived fields were made: stars, growth and camps move ratings, followRatings moves what the engine reads
   const merges = Math.min(MAX_STARS, Math.max(0, mod?.merges || 0));
   p.mergeLevel = merges;

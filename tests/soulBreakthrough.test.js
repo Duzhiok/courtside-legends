@@ -8,7 +8,7 @@ const { loadSampleRoster } = await import("./helpers/sampleRoster.js");
 const SAMPLE = await loadSampleRoster();
 const { overall } = await import("../js/data/players.js");
 const { resolvePlayers, applyCardMods } = await import("../js/data/account.js");
-const { skillSlotsFull, SKILL_PACKS, skillRarity } = await import("../js/data/skills.js");
+const { skillSlotsFull, SKILL_PACKS } = await import("../js/data/skills.js");
 const { STAR_SKILL_RARITIES } = await import("../js/data/accountGacha.js");
 const {
   BREAKTHROUGH_FALLBACK_RARITIES,
@@ -175,11 +175,16 @@ test("skill grant: real exclusive signature first, fresh over already-owned", ()
 });
 
 test("skill grant fallback: no signature -> ★5 gift pool only, deterministic", () => {
+  // S3 supersedes this: a card with no exclusive and no style match now
+  // takes tier 3 (compatible pool) before the gift pool — Willis keeps
+  // iron_lungs, the first retainable signature in SKILL_PACKS order.
+  // The gift pool itself only fires when nothing is retainable; that
+  // path is pinned in tests/soulBreakthroughS3.test.js.
   assert.deepEqual(exclusiveCandidates(WILLIS_1987), []);
   const willis = resolvePlayers([WILLIS_1987.id], account(), POOL)[0];
   const pick = chooseBreakthroughSkill(willis, { rng: RNG0 });
-  assert.equal(pick.source, "fallback");
-  assert.ok(BREAKTHROUGH_FALLBACK_RARITIES.has(skillRarity(pick.id)), pick.id);
+  assert.equal(pick.source, "compatible");
+  assert.equal(pick.id, "iron_lungs");
   assert.equal(chooseBreakthroughSkill(willis, { rng: RNG0 }).id, pick.id, "same rng, same grant");
   // The fallback pool is exactly the ★5 gift pool — pinned, not a second copy.
   assert.deepEqual([...BREAKTHROUGH_FALLBACK_RARITIES].sort(), [...STAR_SKILL_RARITIES].sort());

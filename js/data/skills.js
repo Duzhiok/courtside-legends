@@ -1634,6 +1634,17 @@ const TRAIT_SKILLS = {
   brookdi01: ["enforcer", "motor_engine", "corner_camp", "stopper_3d", "sticky_wrap"],
 };
 
+/**
+ * Read accessor for TRAIT_SKILLS (the table itself stays module-private):
+ * the person's recorded style traits, in table order, as a copy. The soul
+ * breakthrough's tier-2 style match reads it through here (S3) — a trait
+ * id that is itself a signature skill (e.g. `teardrop` for Isiah Thomas,
+ * `positionless` for Kukoc) is a style-shared grant, not a new skill.
+ */
+export function traitSkillsOf(bref) {
+  return [...(TRAIT_SKILLS[String(bref || "").toLowerCase()] || [])];
+}
+
 const STAR_TIERS = new Set(["star", "allstar", "superstar", "hof", "nba50"]);
 
 function hasSkill(p, id) {
