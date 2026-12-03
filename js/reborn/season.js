@@ -53,11 +53,15 @@ import { activeSpecialty, earnFromGame, fragmentLedger, intensiveMultiplier } fr
 import { gameEvidenceId } from "./promiseEvidence.js";
 import {
   DEFAULT_TAKEOVER_WINDOW,
+  duelGoalFor,
   headToHead,
   recordRivalryMeetings,
   rivalryLedger,
+  rivalrySeriesTiedEvent,
   rivalryTimelineEvent,
   rivalsOnRoster,
+  seasonHeadToHead,
+  settleDuel,
   takeoverWindowFor,
 } from "./rivalry.js";
 import { jerseyState, offersForGame } from "../collectibles/jerseyExchange.js";
@@ -411,7 +415,7 @@ export async function driveGame(sim, playerId, { onTakeover = null, window = DEF
   const autoSignatures = []; // moves the autopilot fired when he was not asked
   const decided = createDecidedTracker(sim, playerId); // the part of his line that came once the game was decided
   // Star Surge (experimental): `surge` = { onSurge, startLevel } switches the meter on; null (the default) means none of it exists in this game.
-  const meter = surge ? createSurgeMeter(sim, playerId, { startLevel: surge.startLevel, tuning: surge.tuning, kind: surge.kind }) : null;
+  const meter = surge ? createSurgeMeter(sim, playerId, { startLevel: surge.startLevel, tuning: surge.tuning, kind: surge.kind, rivalry: surge.rivalry || null }) : null;
   let guard = 0;
   while (sim.running && guard++ < 8000) {
     // Skills M1b: a possession nobody asked him about (Auto mode, a skipped question, an unanswered bubble): his move still gets
@@ -509,7 +513,7 @@ export async function playGame(
   reborn,
   season,
   players,
-  { rng = null, onTakeover = null, trainingDone = false, game: gameOverride = null, participation = null, garbageTime = true, positional = true, surge = null, activeSkills = false, skillTree = false, milestones = false, status = false, glue = false } = {},
+  { rng = null, onTakeover = null, trainingDone = false, game: gameOverride = null, participation = null, garbageTime = true, positional = true, surge = null, activeSkills = false, skillTree = false, milestones = false, status = false, glue = false, rivalry: rivalryExp = false } = {},
 ) {
   // gameOverride: a playoff game (playoffs.js decides who plays whom next, so it is not in the season's list). It may carry `po`:
   // { round, series, n, titleGame } and is logged as a playoff game; `titleGame` = this game wins the championship if the player wins it.
@@ -650,7 +654,7 @@ export async function playGame(
   // #11 S1: a big game (a playoff game, or a rival on the other side) builds the bond faster: successful cooperation in it
   // settles at the clutch rate. Computed before the game so the settlement below can read it.
   const bigGame = !!game.po || rivalsTonight.length > 0;
-  const { takeover, extras, egg: eggIncident, autoSignatures, decided, surge: surgeResult, passLinks: driveLinks } = await driveGame(sim, playerCard.id, { onTakeover, window: takeoverWindowFor(rivalryLedger(reborn), oppCards), egg: eggCtx, agency: agencyCtx, participation, surge: surge ? { ...surge, kind: surge.kind || takeoverKindOf(playerCard) } : null, activeSkills: activeSkills ? { skills: playerCard.skills || [] } : null, collectPasses: glue });
+  const { takeover, extras, egg: eggIncident, autoSignatures, decided, surge: surgeResult, passLinks: driveLinks } = await driveGame(sim, playerCard.id, { onTakeover, window: takeoverWindowFor(rivalryLedger(reborn), oppCards), egg: eggCtx, agency: agencyCtx, participation, surge: surge ? { ...surge, kind: surge.kind || takeoverKindOf(playerCard), ...(rivalryExp && rivalsTonight.length ? { rivalry: { rivalIds: rivalsTonight.map((r) => oppCards.find((c) => c.bref === r.bref)?.id).filter(Boolean) } } : {}) } : null, activeSkills: activeSkills ? { skills: playerCard.skills || [] } : null, collectPasses: glue });
 
   const youSide = sim.youSide === "home" ? sim.home : sim.away;
   const stats = youSide.roster.find((p) => p.id === playerCard.id)?.stats || {};
@@ -908,11 +912,27 @@ export async function playGame(
   const missed = rivalsOnRoster(rivalryLedger(reborn), oppCards)
     .filter((r) => !metBrefs.has(r.bref))
     .map((r) => ({ bref: r.bref, name: r.name, nameEn: r.nameEn, why: line.min <= 0 ? "you-dnp" : "he-dnp" }));
+  // #6 S1/S3 (?exp=rivalry): tonight's matchup goal, settled from the report's own numbers (pts/gs only), and the season
+  // series it leaves. Off, the goal is null, no duel is recorded, and the report is bit-for-bit what it was.
+  const duelGoal = rivalryExp ? duelGoalFor({ build: buildOf(playerCard), role }) : null;
+  const duels = rivalry
+    ? rivalry.met.map(({ rival, meeting }) => ({ ...settleDuel(duelGoal, meeting), season: seasonHeadToHead(rival, year) }))
+    : [];
   // Career fragments (decision 4): paid by this game's evidence only, once per gameId.
-  const fragments = earnFromGame(fragmentLedger(reborn), { gameId, min: line.min, gameScore: gs, role, rivalryWon: won && rivalry.met.length > 0 });
+  const fragments = earnFromGame(fragmentLedger(reborn), { gameId, min: line.min, gameScore: gs, role, rivalryWon: won && rivalry.met.length > 0, duelWon: rivalryExp && duels.some((d) => d.won) });
   next.player.fragments = fragments.ledger;
   if (rivalry.formed.length) {
     next.timeline = { ...(next.timeline || {}), events: [...(next.timeline?.events || []), ...rivalry.formed.map(rivalryTimelineEvent)] };
+  }
+  // #6 S3: a meeting that ties this season's series gets a timeline line. A replayed game records no meeting, so it ties nothing twice.
+  const tiedEvents = rivalryExp
+    ? rivalry.met.map(({ rival, meeting }, i) => {
+        const s = duels[i]?.season;
+        return s && s.wins > 0 && s.wins === s.losses ? rivalrySeriesTiedEvent(rival, s, meeting) : null;
+      }).filter(Boolean)
+    : [];
+  if (tiedEvents.length) {
+    next.timeline = { ...(next.timeline || {}), events: [...(next.timeline?.events || []), ...tiedEvents] };
   }
 
   return {
@@ -971,7 +991,7 @@ export async function playGame(
       jersey: { offers: jerseys.created.map((o) => ({ id: o.id, fromBref: o.fromBref, fromName: o.fromName, fromNameEn: o.fromNameEn, reasons: o.reasons, respect: o.respect })) },
       rivalry: {
         formed: rivalry.formed.map((r) => ({ bref: r.bref, name: r.name, nameEn: r.nameEn, origin: r.origin, reason: r.reason })),
-        met: rivalry.met.map(({ rival, meeting }) => ({ bref: rival.bref, name: rival.name, nameEn: rival.nameEn, ...meeting, ...headToHead(rival) })),
+        met: rivalry.met.map(({ rival, meeting }, i) => ({ bref: rival.bref, name: rival.name, nameEn: rival.nameEn, ...meeting, ...headToHead(rival), ...(rivalryExp ? { duel: { kind: duels[i].kind, build: duels[i].build, ...(duels[i].expected != null ? { expected: duels[i].expected } : {}), won: duels[i].won, tied: duels[i].tied }, season: duels[i].season } : {}) })),
         missed,
       },
     },

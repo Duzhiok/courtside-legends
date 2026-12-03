@@ -174,7 +174,7 @@ export async function fastForward(
   reborn,
   season,
   players,
-  { playOne = playGame, onTakeover = null, onGame = null, participation = null, surge = null, activeSkills = false, skillTree = false, milestones = false, status = false, glue = false } = {},
+  { playOne = playGame, onTakeover = null, onGame = null, participation = null, surge = null, activeSkills = false, skillTree = false, milestones = false, status = false, glue = false, rivalry = false } = {},
 ) {
   let current = reborn;
   const reports = [];
@@ -209,6 +209,7 @@ export async function fastForward(
       milestones,
       status,
       glue,
+      rivalry,
     });
     if (!out) break;
     current = out.reborn;

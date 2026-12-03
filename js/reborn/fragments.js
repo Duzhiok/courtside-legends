@@ -10,7 +10,7 @@
  *   reach a Reborn player would let gold buy competitive power. This ledger lives on the Reborn save, is only
  *   ever credited by `earnFromGame`, and nothing converts between the two.
  * - earning needs evidence from a real game (a standout line against the role's own expectation, a rivalry
- *   meeting won); each game pays at most MAX_PER_GAME and pays once (keyed by its gameId).
+ *   meeting won, a matchup duel won); each game pays at most MAX_PER_GAME and pays once (keyed by its gameId).
  * - spending, three things (no skill purchase, no OVR or shooting bonus, no new growth channel):
  *   - intensive training: this week's training XP x INTENSIVE_XP_MULTIPLIER through the existing awardGrowth
  *     (ceilings still apply), once per week, only on top of a focus already chosen;
@@ -85,11 +85,17 @@ export function seasonResetFragments(reborn) {
 }
 
 /** Why this game pays, from its evidence only. */
-function fragmentReasons({ min = 0, gameScore = 0, role = "bench", rivalryWon = false } = {}) {
-  const reasons = [];
+function fragmentReasons({ min = 0, gameScore = 0, role = "bench", rivalryWon = false, duelWon = false } = {}) {
+  let reasons = [];
   if (min > 0 && gameScore >= expectedGameScore(role) + STANDOUT_MARGIN) reasons.push("standout");
   if (rivalryWon) reasons.push("rivalry-win");
-  return reasons.slice(0, MAX_PER_GAME);
+  if (duelWon) reasons.push("duel-win"); // #6 S1: won the matchup itself, whether or not the team won
+  if (reasons.length > MAX_PER_GAME) {
+    // Q8: a team win and a duel win coexist under the same 2-a-game cap — when
+    // all three fire, the two rivalry reasons survive and the standout drops.
+    reasons = reasons.filter((r) => r !== "standout").slice(0, MAX_PER_GAME);
+  }
+  return reasons;
 }
 
 /**

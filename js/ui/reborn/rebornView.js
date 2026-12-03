@@ -173,6 +173,7 @@ export function rebornIdentityHtml({ reborn, card, lang = "zh", mode = null, exp
     + (experiments.offers ? `<p class="reborn-hint" data-testid="exp-offers">${esc(L("实验玩法已开启：球队报价。休赛期里，缺你这类球员、而你又打出了表现的球队会主动找你——接受就是球队的决定，不用再掷骰子。（地址里加 ?exp=off 关闭）", "Experiment on: Team offers. In the offseason, teams that lack what you do — and you proved it this season — will come to you. Accepting is the team's decision, no second roll. (Add ?exp=off to the address to turn it off)", lang))}</p>` : "")
     + (experiments.negotiate ? `<p class="reborn-hint" data-testid="exp-negotiate">${esc(L("实验玩法已开启：合同谈判。休赛期里，你可以跟球队谈起步角色和合同保障——谈成的是起步信任，不是保证首发；谈崩了原报价还在。（地址里加 ?exp=off 关闭）", "Experiment on: Contract negotiation. In the offseason you can haggle over your starting role and contract security — a deal buys starting trust, not a promised start, and a failed ask leaves the base offer standing. (Add ?exp=off to the address to turn it off)", lang))}</p>` : "")
     + (experiments.mentor ? `<p class="reborn-hint" data-testid="exp-mentor">${esc(L("实验玩法已开启：师徒传承。休赛期里，你可以拜一位同队老将为师——他会的招牌里，你能学的那些可以跟他学：占每周一次的专项训练名额，门槛不变。（地址里加 ?exp=off 关闭）", "Experiment on: Mentorship. In the offseason you can take a veteran teammate as your mentor — the signatures of his you can study, you can learn from him: it takes the week's one study slot, gates unchanged. (Add ?exp=off to the address to turn it off)", lang))}</p>` : "")
+    + (experiments.rivalry ? `<p class="reborn-hint" data-testid="exp-rivalry">${esc(L("实验玩法已开启：宿敌深化。宿敌之夜赛前会给你一个对位目标——按你的打法和角色定，得分、Game Score 或者超过角色预期；赢了对位有碎片，系列落后或打平时是复仇场或天王山。（地址里加 ?exp=off 关闭）", "Experiment on: Rivalry deepening. On a rivalry night the pre-game card sets you a matchup goal — picked for your Build and role: points, Game Score, or beating your role's expectation. Win the duel and it pays a fragment; a trailing or tied series makes it a revenge game or a pivotal one. (Add ?exp=off to the address to turn it off)", lang))}</p>` : "")
     + hintLine
     + `</section>`;
 }
@@ -523,7 +524,7 @@ export function createRebornView({ getLang, readRootSave, writeRootSave, show, g
         ? `<section class="reborn-ff"><p>${describeFastForwardEvent(ffState.event, lang())}</p><p>${L("模拟了", "Simmed ", lang)}${ffState.reports.length}${L(" 场", " games", lang)} · ${ffState.reports.filter((r) => r.won).length}${L("胜", "W", lang)}${ffState.reports.length - ffState.reports.filter((r) => r.won).length}${L("负", "L", lang)} · ${L("信任", "Trust", lang)} ${ffState.trustBefore} → ${reborn.player.coachTrust}</p></section>`
         : "";
     const html = [
-      rebornIdentityHtml({ reborn, card, lang: lang(), mode: readParticipation(), experiments: { surge: experimentOn("surge"), skilltree: experimentOn("skilltree"), milestones: experimentOn("milestones"), status: experimentOn("status"), glue: experimentOn("glue"), offers: experimentOn("offers"), negotiate: experimentOn("negotiate"), mentor: experimentOn("mentor") } }),
+      rebornIdentityHtml({ reborn, card, lang: lang(), mode: readParticipation(), experiments: { surge: experimentOn("surge"), skilltree: experimentOn("skilltree"), milestones: experimentOn("milestones"), status: experimentOn("status"), glue: experimentOn("glue"), offers: experimentOn("offers"), negotiate: experimentOn("negotiate"), mentor: experimentOn("mentor"), rivalry: experimentOn("rivalry") } }),
       customProfileHtml({ reborn, card, lang: lang() }),
       revealBanner,
       awakeningBannerHtml({ awakened: lastAwakened, lang: lang() }),
@@ -547,7 +548,7 @@ export function createRebornView({ getLang, readRootSave, writeRootSave, show, g
         : "",
       done ? "" : fragmentsPanelHtml({ reborn, week, card, year: season.year, lang: lang(), mentor: experimentOn("mentor") ? mentorStudyProps({ reborn, rows, year: season.year, card }) : null }),
       !done
-        ? rivalryPregameHtml({ reborn, rows, nextGame, year: season.year, lang: lang() })
+        ? rivalryPregameHtml({ reborn, rows, nextGame, year: season.year, lang: lang(), card, rivalry: experimentOn("rivalry") })
         : "",
       !done
         ? `<button type="button" class="btn" data-play="1" ${busy ? "disabled" : ""}>${L("打下一场", "Play next game", lang)}${nextGame ? ` (${nextGame.homeId === reborn.player.teamId ? L("主场", "Home", lang) : L("客场", "Away", lang)} vs ${clubCode(nextGame.homeId === reborn.player.teamId ? nextGame.awayId : nextGame.homeId, season.year)})` : ""}</button>`
@@ -604,6 +605,7 @@ export function createRebornView({ getLang, readRootSave, writeRootSave, show, g
         skillTree: experimentOn("skilltree"),
         milestones: experimentOn("milestones"),
         glue: experimentOn("glue"),
+        rivalry: experimentOn("rivalry"),
         trainingDone: reborn.player.training?.week === week,
       });
       if (!out) return;
@@ -655,6 +657,7 @@ export function createRebornView({ getLang, readRootSave, writeRootSave, show, g
         skillTree: experimentOn("skilltree"),
         milestones: experimentOn("milestones"),
         glue: experimentOn("glue"),
+        rivalry: experimentOn("rivalry"),
         trainingDone: reborn.player.training?.week === week,
       });
       if (!out) return;
@@ -690,6 +693,7 @@ export function createRebornView({ getLang, readRootSave, writeRootSave, show, g
         skillTree: experimentOn("skilltree"),
         milestones: experimentOn("milestones"),
         glue: experimentOn("glue"),
+        rivalry: experimentOn("rivalry"),
         // The second arg is the reborn state after that game: record the
         // awakening evidence live, so a skill fired mid-run is on the card
         // from the next simmed game on.

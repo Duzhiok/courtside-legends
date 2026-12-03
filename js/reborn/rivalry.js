@@ -31,6 +31,7 @@ import {
   recordPerson,
   recordRivalryGame,
 } from "../career/careerRelationships.js";
+import { expectedGameScore } from "./trust.js";
 
 /** A meeting only counts when both of you really played. */
 const MEETING_MIN_MINUTES = 12;
@@ -114,6 +115,106 @@ export function headToHead(rival) {
   const games = Array.isArray(rival?.games) ? rival.games : [];
   const wins = games.filter((g) => g.won).length;
   return { meetings: games.length, wins, losses: games.length - wins };
+}
+
+/** This season's series against one rival, derived from his meetings' `won` — pure derivation, no engine change (#6 S3). */
+export function seasonHeadToHead(rival, year) {
+  const games = (Array.isArray(rival?.games) ? rival.games : []).filter((g) => g?.year === year);
+  const wins = games.filter((g) => g.won).length;
+  return { meetings: games.length, wins, losses: games.length - wins };
+}
+
+// --- #6 S1/S3: the matchup goal (A 档) ---------------------------------------------------------------
+// The goal is chosen by Build and role (owner table, Q6: tiering is mandatory —
+// a one-size "outscore him" is unwinnable below starter, S0 §6C), and it is
+// settled ONLY from numbers the post-game report already carries (the meeting's
+// you/rival pts and gs, rivalry.js meetingRecord). What a Build's goal MEASURES
+// is its own stat direction, but the only scoreboard the report has for it is
+// Game Score — a playmaker's Game Score is his assists minus his turnovers, a
+// defender's is his steals and blocks, a rebounder's is his boards — so the
+// copy always names Game Score as the judge, never a stat the report does not
+// carry. A fringe bench player does not duel the rival at all: his goal is to
+// beat his own role's expectation (expectedGameScore, the same bar the
+// standout fragment rule uses).
+export function duelGoalFor({ build = "allround", role = "bench" } = {}) {
+  const fringe = role === "bench" || role === "garbage" || role === "dnp";
+  if (fringe) return { kind: "expectation", build, expected: expectedGameScore(role) };
+  if ((build === "scorer" || build === "shooter") && role === "starter") return { kind: "pts", build };
+  return { kind: "gs", build };
+}
+
+/** Settle a goal from the meeting's own numbers only. A tie is not a win. Returns { kind, build, expected?, won, tied }. */
+export function settleDuel(goal, meeting) {
+  const g = goal || { kind: "gs", build: "allround" };
+  const you = meeting?.you || {};
+  const rival = meeting?.rival || {};
+  if (g.kind === "pts") return { kind: "pts", build: g.build, won: (you.pts || 0) > (rival.pts || 0), tied: (you.pts || 0) === (rival.pts || 0) };
+  if (g.kind === "expectation") {
+    const expected = Number.isFinite(g.expected) ? g.expected : 0;
+    return { kind: "expectation", build: g.build, expected, won: (you.gs || 0) > expected, tied: (you.gs || 0) === expected };
+  }
+  return { kind: "gs", build: g.build, won: (you.gs || 0) > (rival.gs || 0), tied: (you.gs || 0) === (rival.gs || 0) };
+}
+
+/** The pre-game goal line: what tonight's duel is, and what judges it. */
+export function duelGoalText(goal, lang = "zh") {
+  const en = lang === "en";
+  if (!goal) return "";
+  if (goal.kind === "pts") return en ? "Tonight's duel: outscore him." : "今晚的对位：得分赢过他。";
+  if (goal.kind === "expectation") {
+    return en
+      ? `Tonight's duel: beat your role's expectation (Game Score over ${goal.expected}).`
+      : `今晚的对位：打出超过角色预期的表现（Game Score 超过 ${goal.expected}）。`;
+  }
+  if (goal.build === "organizer") return en ? "Tonight's duel: out-create him — Game Score decides." : "今晚的对位：用组织赢他——比 Game Score。";
+  if (goal.build === "defender") return en ? "Tonight's duel: out-defend him — Game Score decides." : "今晚的对位：用防守赢他——比 Game Score。";
+  if (goal.build === "rebounder") return en ? "Tonight's duel: out-rebound him — Game Score decides." : "今晚的对位：用篮板赢他——比 Game Score。";
+  return en ? "Tonight's duel: beat him on Game Score." : "今晚的对位：Game Score 赢过他。";
+}
+
+/** The post-game settlement sentence: won or lost the matchup, judged on the meeting's own numbers. */
+export function duelSettlementText(duel, meeting, lang = "zh") {
+  const en = lang === "en";
+  if (!duel) return "";
+  const you = meeting?.you || {};
+  const rival = meeting?.rival || {};
+  if (duel.kind === "pts") {
+    if (duel.tied) return en ? `duel tied: ${you.pts || 0} points each` : `对位打平：得分都是 ${you.pts || 0}`;
+    return en
+      ? `duel ${duel.won ? "won" : "lost"}: ${you.pts || 0} points to his ${rival.pts || 0}`
+      : `对位${duel.won ? "赢了" : "输了"}：得分 ${you.pts || 0} 比 ${rival.pts || 0}`;
+  }
+  if (duel.kind === "expectation") {
+    if (duel.tied) return en ? `met your role's expectation exactly: Game Score ${you.gs || 0}` : `刚好达到角色预期：Game Score ${you.gs || 0}`;
+    return en
+      ? `${duel.won ? "beat" : "missed"} your role's expectation: Game Score ${you.gs || 0} (expected ${duel.expected})`
+      : `${duel.won ? "超过了" : "没达到"}角色预期：Game Score ${you.gs || 0}（预期 ${duel.expected}）`;
+  }
+  if (duel.tied) return en ? `duel tied: Game Score ${you.gs || 0} each` : `对位打平：Game Score 都是 ${you.gs || 0}`;
+  return en
+    ? `duel ${duel.won ? "won" : "lost"}: Game Score ${you.gs || 0} to his ${rival.gs || 0}`
+    : `对位${duel.won ? "赢了" : "输了"}：Game Score ${you.gs || 0} 比 ${rival.gs || 0}`;
+}
+
+/**
+ * The pre-game stakes line for a season series (#6 S3): a revenge game when
+ * trailing it, a pivotal game when it is tied. Leading — or no meetings yet —
+ * gets no line: tonight is just another game. Pure copy, no mechanical effect.
+ */
+export function seriesStakesText(series, lang = "zh") {
+  const en = lang === "en";
+  if (!series || (series.meetings || 0) === 0) return null;
+  if (series.wins < series.losses) {
+    return en
+      ? `Revenge game: ${series.wins}-${series.losses} against him this season — take it back tonight.`
+      : `复仇场：本赛季对他 ${series.wins}胜${series.losses}负，今晚赢回来。`;
+  }
+  if (series.wins === series.losses) {
+    return en
+      ? `Pivotal game: ${series.wins}-${series.losses} this season — tonight decides it.`
+      : `天王山：本赛季对他 ${series.wins}胜${series.losses}负，今晚定胜负。`;
+  }
+  return null;
 }
 
 /**
@@ -233,6 +334,11 @@ export function challengeCandidates(ledger, report, limit = 3) {
 /** A timeline event per newly formed rival (the view appends them). */
 export function rivalryTimelineEvent(rival) {
   return { year: rival.since.year, event: "rivalry", origin: rival.origin, reason: rival.reason, bref: rival.bref, name: rival.name, nameEn: rival.nameEn, game: rival.since.game };
+}
+
+/** A timeline event for a season series this game just tied (#6 S3). */
+export function rivalrySeriesTiedEvent(rival, season, meeting) {
+  return { year: meeting?.year ?? rival?.since?.year, event: "rivalry", kind: "series-tied", bref: rival.bref, name: rival.name, nameEn: rival.nameEn, game: meeting?.game, wins: season.wins, losses: season.losses };
 }
 
 /** The run's own person id in the account store (fictional runs have no bref). */

@@ -36,8 +36,14 @@ export function chargeOf(d, kind = "scoring") {
 export const wantsSurge = (sim) => !isDecided(sim) && (sim.quarter >= 3 || Math.abs((sim.score?.home || 0) - (sim.score?.away || 0)) <= 12);
 
 /** `tuning` overrides the constants above for ONE meter: for measurement sweeps and tests, never set by the game. */
-export function createSurgeMeter(sim, playerId, { startLevel = 0, tuning = {}, kind = "scoring" } = {}) {
+export function createSurgeMeter(sim, playerId, { startLevel = 0, tuning = {}, kind = "scoring", rivalry = null } = {}) {
   if (!STRETCH[kind] && kind !== "scoring") kind = "scoring"; // an unknown kind is the Surge as it has always been
+  // #6 S2 (?exp=rivalry, inside ?exp=surge): `rivalry` = { rivalIds } — the sim ids of tonight's rivals. While one of them is on the
+  // floor, the meter charges double from what the hero really does. It is his own kind's charge table (a defender's steals still
+  // build a defender's stretch, never a scorer's), and the full-slot threshold, the effects and the engine rules are untouched.
+  const rivalIds = Array.isArray(rivalry?.rivalIds) ? rivalry.rivalIds.filter(Boolean) : [];
+  const oppSide = () => (sim.youSide === "home" ? sim.away : sim.home);
+  const rivalOnCourt = () => rivalIds.length > 0 && (oppSide().onCourt || []).some((p) => rivalIds.includes(p.id));
   const T = { full: SURGE_FULL, makeBoost: SURGE_MAKE_BOOST, fatigue: SURGE_FATIGUE, possessions: STRETCH[kind]?.possessions ?? SURGE_POSSESSIONS, ...tuning };
   // AS7: a scorer's stretch is `sim.surge` (the engine gives him the ball); every other kind is `sim.stretch`, driven from the outside (takeoverKind.js).
   const live_ = () => (kind === "scoring" ? sim.surge : sim.stretch);
@@ -74,8 +80,11 @@ export function createSurgeMeter(sim, playerId, { startLevel = 0, tuning = {}, k
     after() {
       if (before && !wasSurging) {
         const c = chargeOf(diff(snapshot(), before), kind);
-        if (c > 0) charged += c;
-        level = clamp(level + c, 0, T.full);
+        // #6 S2: a rivalry game charges double from real play while the rival is on the floor — the same charge, both ways,
+        // so a miss or a turnover against him drains double too. Off the floor, or without a rival, the charge is what it was.
+        const chargedNow = rivalOnCourt() ? c * 2 : c;
+        if (chargedNow > 0) charged += chargedNow;
+        level = clamp(level + chargedNow, 0, T.full);
       }
       if (cooldown > 0) cooldown -= 1;
       if (live && live_()) lastLeft = live_().left;
