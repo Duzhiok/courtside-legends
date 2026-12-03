@@ -18,6 +18,8 @@ import { askHtml } from "./askView.js";
 import { tradeClick, tradeHtml } from "./tradeView.js";
 import { offersClick, offersHtml } from "./offersView.js";
 import { negotiationClick, negotiationHtml } from "./negotiationView.js";
+import { mentorshipClick, mentorshipHtml, mentorStudyClick, mentorStudyProps } from "./mentorshipView.js";
+import { mentorshipRecord, mirrorMentorshipToAccount } from "../../reborn/mentorship.js";
 import { applyAsk, askContext, assessAsk } from "../../reborn/ask.js";
 import { applyStart } from "../../reborn/start.js";
 import { reviewOutcomeText } from "./reviewView.js";
@@ -170,6 +172,7 @@ export function rebornIdentityHtml({ reborn, card, lang = "zh", mode = null, exp
     + (experiments.glue ? `<p class="reborn-hint" data-testid="exp-glue">${esc(L("实验玩法已开启：更衣室化学。一起打得越久、配合越顺，队友越愿意找你配合；换队后老队友的默契会慢慢淡去，重逢恢复得更快。（地址里加 ?exp=off 关闭）", "Experiment on: Locker-room chemistry. The longer you play together and the smoother the cooperation, the more teammates look for you; after a team change the old rapport slowly fades, and a reunion brings it back faster. (Add ?exp=off to the address to turn it off)", lang))}</p>` : "")
     + (experiments.offers ? `<p class="reborn-hint" data-testid="exp-offers">${esc(L("实验玩法已开启：球队报价。休赛期里，缺你这类球员、而你又打出了表现的球队会主动找你——接受就是球队的决定，不用再掷骰子。（地址里加 ?exp=off 关闭）", "Experiment on: Team offers. In the offseason, teams that lack what you do — and you proved it this season — will come to you. Accepting is the team's decision, no second roll. (Add ?exp=off to the address to turn it off)", lang))}</p>` : "")
     + (experiments.negotiate ? `<p class="reborn-hint" data-testid="exp-negotiate">${esc(L("实验玩法已开启：合同谈判。休赛期里，你可以跟球队谈起步角色和合同保障——谈成的是起步信任，不是保证首发；谈崩了原报价还在。（地址里加 ?exp=off 关闭）", "Experiment on: Contract negotiation. In the offseason you can haggle over your starting role and contract security — a deal buys starting trust, not a promised start, and a failed ask leaves the base offer standing. (Add ?exp=off to the address to turn it off)", lang))}</p>` : "")
+    + (experiments.mentor ? `<p class="reborn-hint" data-testid="exp-mentor">${esc(L("实验玩法已开启：师徒传承。休赛期里，你可以拜一位同队老将为师——他会的招牌里，你能学的那些可以跟他学：占每周一次的专项训练名额，门槛不变。（地址里加 ?exp=off 关闭）", "Experiment on: Mentorship. In the offseason you can take a veteran teammate as your mentor — the signatures of his you can study, you can learn from him: it takes the week's one study slot, gates unchanged. (Add ?exp=off to the address to turn it off)", lang))}</p>` : "")
     + hintLine
     + `</section>`;
 }
@@ -419,6 +422,10 @@ export function createRebornView({ getLang, readRootSave, writeRootSave, show, g
     // Teammates (PA3): same rule, the run is the truth and the account's relationship ledger gets an idempotent integer copy.
     const hasMates = Object.keys(teamplayOf(rebornState).mates).length > 0;
     if (hasMates) mirrorTeammatesToAccount(account, rebornState);
+    // Mentorship (#7): same rule — the run's record is the truth; the account's ledger gets an idempotent copy
+    // with source tag "reborn-mentor" (shared with Academy). A paused mentor stays: history is never deleted.
+    const hasMentor = mentorshipRecord(rebornState) !== null;
+    if (hasMentor) mirrorMentorshipToAccount(account, rebornState);
     // Kept jerseys: the run is the truth, the account gets an idempotent copy (deduped by instance id).
     const jerseysAdded = mirrorJerseysToAccount(account, jerseyState(rebornState));
     // Titles and Finals losses: the run is the truth, the account's legacy gets an idempotent copy (deduped by id).
@@ -429,7 +436,7 @@ export function createRebornView({ getLang, readRootSave, writeRootSave, show, g
     const unlocksAdded = mirrorUnlocksToAccount(account, runUnlockIds(rebornState));
     const out = settleRebornPromises(account, rebornState);
     if (!out.settled.length) {
-      if (hasRivals || hasMates || jerseysAdded || honorsAdded || milestonesAdded || unlocksAdded) { try { saveAccount(account); } catch { /* guest */ } }
+      if (hasRivals || hasMates || hasMentor || jerseysAdded || honorsAdded || milestonesAdded || unlocksAdded) { try { saveAccount(account); } catch { /* guest */ } }
       return [];
     }
     if (out.reborn !== rebornState) {
@@ -465,7 +472,7 @@ export function createRebornView({ getLang, readRootSave, writeRootSave, show, g
           year: report.year,
           event: "awakening",
           skillId: a.skillId,
-          source: "awakened",
+          source: a.source || "awakened",
           game: a.game,
           evidence: a.evidence,
         });
@@ -516,7 +523,7 @@ export function createRebornView({ getLang, readRootSave, writeRootSave, show, g
         ? `<section class="reborn-ff"><p>${describeFastForwardEvent(ffState.event, lang())}</p><p>${L("模拟了", "Simmed ", lang)}${ffState.reports.length}${L(" 场", " games", lang)} · ${ffState.reports.filter((r) => r.won).length}${L("胜", "W", lang)}${ffState.reports.length - ffState.reports.filter((r) => r.won).length}${L("负", "L", lang)} · ${L("信任", "Trust", lang)} ${ffState.trustBefore} → ${reborn.player.coachTrust}</p></section>`
         : "";
     const html = [
-      rebornIdentityHtml({ reborn, card, lang: lang(), mode: readParticipation(), experiments: { surge: experimentOn("surge"), skilltree: experimentOn("skilltree"), milestones: experimentOn("milestones"), status: experimentOn("status"), glue: experimentOn("glue"), offers: experimentOn("offers"), negotiate: experimentOn("negotiate") } }),
+      rebornIdentityHtml({ reborn, card, lang: lang(), mode: readParticipation(), experiments: { surge: experimentOn("surge"), skilltree: experimentOn("skilltree"), milestones: experimentOn("milestones"), status: experimentOn("status"), glue: experimentOn("glue"), offers: experimentOn("offers"), negotiate: experimentOn("negotiate"), mentor: experimentOn("mentor") } }),
       customProfileHtml({ reborn, card, lang: lang() }),
       revealBanner,
       awakeningBannerHtml({ awakened: lastAwakened, lang: lang() }),
@@ -524,7 +531,7 @@ export function createRebornView({ getLang, readRootSave, writeRootSave, show, g
       promiseBannerHtml({ settled: lastPromises, lang: lang() }),
       loadoutHtml({ reborn, card, lang: lang() }),
       experimentOn("skilltree") ? skillTreeHtml({ reborn, card, lang: lang() }) : "",
-      awakeningProgressHtml({ awakening: reborn.player.awakening, card, lang: lang(), study: activeStudy(reborn, week)?.kind === "learn" ? activeStudy(reborn, week).skillId : null }),
+      awakeningProgressHtml({ awakening: reborn.player.awakening, card, lang: lang(), study: ["learn", "mentor"].includes(activeStudy(reborn, week)?.kind) ? activeStudy(reborn, week).skillId : null }),
       `<p>${L("赛季", "Season", lang)} ${season.year} · ${L("第", "Game ", lang)}${Math.min(season.index + 1, season.games.length)}/${season.games.length} ${L("场", "", lang)} · ${summary.wins}${L("胜", "W", lang)}${summary.games - summary.wins}${L("负", "L", lang)}</p>`,
       rebornOpportunityHtml({ report: lastReport, lang: lang() }),
       canTrain
@@ -538,7 +545,7 @@ export function createRebornView({ getLang, readRootSave, writeRootSave, show, g
       training && !done
         ? `<p>${L("本周训练：", "This week's training: ", lang)}${TRAINING_FOCUS_LABEL[training.focus][lang() === "en" ? "en" : "zh"]}</p>`
         : "",
-      done ? "" : fragmentsPanelHtml({ reborn, week, card, year: season.year, lang: lang() }),
+      done ? "" : fragmentsPanelHtml({ reborn, week, card, year: season.year, lang: lang(), mentor: experimentOn("mentor") ? mentorStudyProps({ reborn, rows, year: season.year, card }) : null }),
       !done
         ? rivalryPregameHtml({ reborn, rows, nextGame, year: season.year, lang: lang() })
         : "",
@@ -555,7 +562,7 @@ export function createRebornView({ getLang, readRootSave, writeRootSave, show, g
       // The summer's growth, recalled when the new season opens (the PREVIEW lives inside the contract card below, next to the button that applies it).
       developmentHtml({ last: !contractOutcome && season.index === 0 && reborn.player.development?.year === season.year ? reborn.player.development : null, lang: lang() }),
       contractOutcome
-        ? `<section class="reborn-contract"><p>${describeContract(contractOutcome, lang())}</p>${developmentHtml({ summer: seasonDevelopment(reborn, { year: season.year, players: rows }), plan: reborn.player.offseasonPlan, choose: true, lang: lang() })}${experimentOn("offers") ? offersHtml({ reborn, year: season.year, rows, card: tradeCard(), lang: lang() }) : ""}${experimentOn("negotiate") ? negotiationHtml({ reborn, year: season.year, rows, card: tradeCard(), ui: negotiationUi, offersOn: experimentOn("offers"), lang: lang() }) : ""}${tradeHtml({ reborn, year: season.year, rows, card: tradeCard(), ui: tradeUi, lang: lang() })}<button type="button" class="btn" data-rollover="1">${L("开始下赛季", "Start next season", lang)}</button></section>`
+        ? `<section class="reborn-contract"><p>${describeContract(contractOutcome, lang())}</p>${developmentHtml({ summer: seasonDevelopment(reborn, { year: season.year, players: rows }), plan: reborn.player.offseasonPlan, choose: true, lang: lang() })}${experimentOn("offers") ? offersHtml({ reborn, year: season.year, rows, card: tradeCard(), lang: lang() }) : ""}${experimentOn("negotiate") ? negotiationHtml({ reborn, year: season.year, rows, card: tradeCard(), ui: negotiationUi, offersOn: experimentOn("offers"), lang: lang() }) : ""}${experimentOn("mentor") ? mentorshipHtml({ reborn, year: season.year, rows, card: tradeCard(), lang: lang() }) : ""}${tradeHtml({ reborn, year: season.year, rows, card: tradeCard(), ui: tradeUi, lang: lang() })}<button type="button" class="btn" data-rollover="1">${L("开始下赛季", "Start next season", lang)}</button></section>`
         : "",
       ffSummary,
       standingsHtml({ reborn, year: season.year, lang: lang() }),
@@ -810,7 +817,8 @@ export function createRebornView({ getLang, readRootSave, writeRootSave, show, g
       if (tree) { reborn = tree; persist(); render(); return; }
       const bought = intensiveClick(event, reborn, currentWeek())
         || specializeClick(event, reborn, currentWeek(), playerCardFor(reborn, season.year))
-        || studyClick(event, reborn, currentWeek(), playerCardFor(reborn, season.year));
+        || studyClick(event, reborn, currentWeek(), playerCardFor(reborn, season.year))
+        || (experimentOn("mentor") ? mentorStudyClick(event, reborn, currentWeek(), playerCardFor(reborn, season.year), mentorStudyProps({ reborn, rows, year: season.year, card: playerCardFor(reborn, season.year) })?.mentorCard) : null);
       if (bought) { reborn = bought; persist(); render(); return; }
       const askBtn = event.target.closest("[data-ask]");
       if (askBtn && !busy && !askBtn.disabled) {
@@ -908,6 +916,16 @@ export function createRebornView({ getLang, readRootSave, writeRootSave, show, g
         if (neg.reborn) {
           reborn = neg.reborn;
           persist(); // a struck deal is an `offer_accepted` event (never a `trade` event) or a re-sign record: no promise evidence to mirror
+        }
+        render();
+        return;
+      }
+      const mentor = event.target.closest("[data-mentor-pick]") ? mentorshipClick(event, { reborn, year: season.year, rows, card: tradeCard() }) : null;
+      if (mentor) {
+        if (mentor.reborn) {
+          reborn = mentor.reborn;
+          syncAccount(reborn); // a new mentorship is a relationship-ledger event, mirrored like rivals and teammates
+          persist();
         }
         render();
         return;

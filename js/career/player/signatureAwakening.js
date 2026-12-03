@@ -505,8 +505,10 @@ export function studyableRules(state, card = null) {
  * Returns `{ state, awakened: [newly fired awakening records], progress }`.
  * Each fired record is `{ skillId, source: "awakened", game, season, evidence }`
  * — the evidence is what the player actually did, so the UI can name it.
+ * `studyKind: "mentor"` (a #7 mentor study) records a fired skill with
+ * source "mentor" instead: same evidence bar, a named teacher.
  */
-export function recordGame(state, { evidence = {}, card = null, study = null, canAwaken = null } = {}) {
+export function recordGame(state, { evidence = {}, card = null, study = null, canAwaken = null, studyKind = null } = {}) {
   const next = normalizeAwakeningState(state);
   const season = evidence.season ?? next.season;
   // A new season resets the form (like epiphany) but keeps what was learned.
@@ -557,7 +559,7 @@ export function recordGame(state, { evidence = {}, card = null, study = null, ca
       next.ready = next.ready.filter((r) => r.skillId !== rule.skillId);
       const record = {
         skillId: rule.skillId,
-        source: "awakened",
+        source: studyKind === "mentor" && study === rule.skillId ? "mentor" : "awakened",
         game: evidence.game ?? null,
         season,
         evidence: entry.evidence || completionEvidence(rule, next),

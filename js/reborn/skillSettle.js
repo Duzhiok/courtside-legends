@@ -2,7 +2,9 @@
  * Skills: settle ONE finished Reborn game into the skill record - the single place a game's real evidence becomes progress, so the
  * screen, the fast-forward and the tests all do exactly the same thing.
  *
- *  1. awakening evidence (recordGame), under this game's week of study when it was a "learn" week (M3a);
+ *  1. awakening evidence (recordGame), under this game's week of study when it was a "learn" week (M3a) — a
+ *     "mentor" week (#7) is a learn week with a teacher: the same fewer-games bar, and a skill that fires under
+ *     it is recorded with provenance "mentor" instead of "awakened";
  *  2. the loadout stays in step with what he now owns (M1c), and the game's real usage + proficiency XP are added once per game
  *     (M2), x STUDY_XP_MULTIPLIER on the one move he practised that week (M3a);
  *  3. what changed, for the screen to announce: the moves that awakened and the moves that gained a proficiency level.
@@ -29,7 +31,8 @@ export function settleSkills(reborn, report, cardFor, { skillTree = false } = {}
   const out = recordGame(reborn.player.awakening, {
     evidence: evidenceFromReport(report),
     card,
-    study: study?.kind === "learn" ? study.skillId : null,
+    study: study?.kind === "learn" || study?.kind === "mentor" ? study.skillId : null,
+    studyKind: study?.kind === "mentor" ? "mentor" : null,
     canAwaken: blocked ? (skillId) => !blocked.has(skillId) : null,
   });
   reborn.player.awakening = out.state;

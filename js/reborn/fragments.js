@@ -71,7 +71,7 @@ export function fragmentLedger(reborn) {
     specialSkill: typeof f?.specialSkill === "string" ? f.specialSkill : null,
     studyWeek: intOrNull(f?.studyWeek),
     studySkill: typeof f?.studySkill === "string" ? f.studySkill : null,
-    studyKind: f?.studyKind === "practice" || f?.studyKind === "learn" ? f.studyKind : null,
+    studyKind: f?.studyKind === "practice" || f?.studyKind === "learn" || f?.studyKind === "mentor" ? f.studyKind : null,
     history: Array.isArray(f?.history) ? f.history : [],
   };
 }

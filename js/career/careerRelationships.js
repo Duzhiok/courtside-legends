@@ -147,16 +147,25 @@ const relKey = (aId, bId, kind) => `${aId}::${bId}::${kind}`;
  * Add a relationship between two people. Idempotent: the same
  * (aId, bId, kind) pair returns the existing record. Direction does not
  * matter for lookup — (a, b) and (b, a) are the same relationship.
- * Returns the relationship record (or null on bad input).
+ * `source` is an optional provenance tag (e.g. "reborn-mentor" for a
+ * mentorship the Reborn run recorded, shared with Academy); a record
+ * created without one is tagged when a caller that knows the source
+ * mirrors it in. Returns the relationship record (or null on bad input).
  */
-export function addRelationship(account, { aId, bId, kind, strength = 50, season = null } = {}) {
+export function addRelationship(account, { aId, bId, kind, strength = 50, season = null, source = null } = {}) {
   if (!account || !isNonEmptyString(aId) || !isNonEmptyString(bId) || aId === bId) return null;
   if (!RELATIONSHIP_KINDS.includes(kind)) return null;
   const store = relationshipsStore(account);
   const existing = store.relationships.find(
     (r) => r.kind === kind && ((r.aId === aId && r.bId === bId) || (r.aId === bId && r.bId === aId)),
   );
-  if (existing) return existing;
+  if (existing) {
+    if (isNonEmptyString(source) && !isNonEmptyString(existing.source)) {
+      existing.source = source;
+      writeStore(account, store);
+    }
+    return existing;
+  }
   const rel = {
     id: relKey(aId, bId, kind),
     aId,
@@ -165,6 +174,7 @@ export function addRelationship(account, { aId, bId, kind, strength = 50, season
     strength: clamp100(strength),
     state: "active",
     ...(Number.isInteger(season) ? { sinceSeason: season } : {}),
+    ...(isNonEmptyString(source) ? { source } : {}),
     history: [],
   };
   store.relationships.push(rel);

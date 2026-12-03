@@ -8,6 +8,7 @@ import {
   buyUnlock, fragmentLedger, intensiveBlocker, legacyBlocker, specializableSkills, specializeBlocker, unlockBlocker,
 } from "../../reborn/fragments.js";
 import { STUDY_COST, STUDY_QUALIFYING, STUDY_XP_MULTIPLIER, activeStudy, buyStudy, studyBlocker, studyTargets } from "../../reborn/study.js";
+import { mentorStudyHtml } from "./mentorshipView.js";
 import { LEGACY_UNLOCKS, unlockLabel } from "../../collectibles/legacyCosmetics.js";
 import { SKILL_PACKS } from "../../data/skills.js";
 import { skillNameL } from "../../i18n.js";
@@ -67,15 +68,17 @@ const STUDY_BLOCKER = {
   "no-week": { zh: "赛季未开始", en: "No season yet" },
 };
 
-/** Skill study (M3a): sharpen a move he has, or go for one he could awaken. Nothing grants a move: the evidence still has to come from games. */
-function studyHtml(reborn, week, card, lang) {
+/** Skill study (M3a): sharpen a move he has, or go for one he could awaken. Nothing grants a move: the evidence still has to come from games. `mentor` (from mentorshipView) adds the "learn from the mentor" group — same slot, same cost, provenance "mentor". */
+function studyHtml(reborn, week, card, lang, mentor = null) {
   const { practice, learn } = studyTargets(reborn, card);
-  if (!practice.length && !learn.length) return "";
+  if (!practice.length && !learn.length && !mentor?.teachable?.length && !mentor?.paused) return "";
   // One line up front, the detail folded: the buttons are what the player came for (a 7-line wall pushed them off a phone screen).
   const head = `<h4>${L("技能专项训练", "Skill study", lang)}</h4><p class="tiny">${L(`每周一次，−${STUDY_COST} 碎片。不会直接给你技能，进度仍然要靠比赛。`, `Once a week, −${STUDY_COST} fragments. It never hands you a skill: progress still has to come from games.`, lang)}</p><details data-testid="study-rules"><summary>${L("两种专项训练分别做什么", "What the two kinds do", lang)}</summary><p class="tiny">${L(`练已有的动作：本周熟练度经验 ×${STUDY_XP_MULTIPLIER}。冲击新动作：本周觉醒只需 ${STUDY_QUALIFYING} 场达标（关键表现和能力门槛不变）。`, `Sharpen a move you have: this week its proficiency XP ×${STUDY_XP_MULTIPLIER}. Go for a new move: this week it needs only ${STUDY_QUALIFYING} qualifying games (the key performance and the ability gate are unchanged).`, lang)}</p></details>`;
   const on = activeStudy(reborn, week);
   if (on) {
-    const what = on.kind === "practice" ? L(`熟练度经验 ×${STUDY_XP_MULTIPLIER}`, `proficiency XP ×${STUDY_XP_MULTIPLIER}`, lang) : L(`觉醒只需 ${STUDY_QUALIFYING} 场达标`, `awakening needs only ${STUDY_QUALIFYING} qualifying games`, lang);
+    const what = on.kind === "practice" ? L(`熟练度经验 ×${STUDY_XP_MULTIPLIER}`, `proficiency XP ×${STUDY_XP_MULTIPLIER}`, lang)
+      : on.kind === "mentor" ? L(`觉醒只需 ${STUDY_QUALIFYING} 场达标（跟师傅学）`, `awakening needs only ${STUDY_QUALIFYING} qualifying games (learning from your mentor)`, lang)
+      : L(`觉醒只需 ${STUDY_QUALIFYING} 场达标`, `awakening needs only ${STUDY_QUALIFYING} qualifying games`, lang);
     return `${head}<p class="reborn-fragments-on" data-study-on="${esc(on.skillId)}" data-study-kind="${on.kind}">${L(`本周专项：${skillName(on.skillId, lang)}（${what}）`, `Studying this week: ${skillName(on.skillId, lang)} (${what})`, lang)}</p>`;
   }
   const group = (ids, title) => (ids.length ? `<p><small>${title}</small></p><div class="reborn-specialize">${ids.map((id) => {
@@ -83,7 +86,7 @@ function studyHtml(reborn, week, card, lang) {
     return `<button type="button" class="btn small" data-study="${esc(id)}" ${blocker ? "disabled" : ""} title="${esc(blocker ? pick(STUDY_BLOCKER, blocker, lang) : "")}">${esc(skillName(id, lang))}</button>`;
   }).join(" ")}</div>` : "");
   const blocker = studyBlocker(reborn, week, card, practice[0] || learn[0]);
-  return `${head}${group(practice, L("练熟已有的动作", "Sharpen a move you have", lang))}${group(learn, L("冲击新动作", "Go for a new move", lang))}${blocker && blocker !== "bad-target" ? `<small> ${pick(STUDY_BLOCKER, blocker, lang)}</small>` : ""}`;
+  return `${head}${group(practice, L("练熟已有的动作", "Sharpen a move you have", lang))}${group(learn, L("冲击新动作", "Go for a new move", lang))}${mentorStudyHtml({ reborn, week, card, mentor, lang })}${blocker && blocker !== "bad-target" ? `<small> ${pick(STUDY_BLOCKER, blocker, lang)}</small>` : ""}`;
 }
 
 /** The season's legacy jersey: the player's own jersey for the collection, once per season. */
@@ -108,15 +111,15 @@ function honoursHtml(reborn, lang) {
   return `<h4>${L("职业荣誉", "Career honours", lang)}</h4><p class="tiny">${L("称号要先在比赛里真的做到，碎片只负责兑换。纯外观，商城不卖。", "A title needs the real thing first; fragments only redeem it. Cosmetic, never sold in the Shop.", lang)}</p><ul class="reborn-honours">${rows}</ul>`;
 }
 
-/** Balance + what fragments buy. `week` is the current season week, `card` the player's current card, `year` the season. */
-export function fragmentsPanelHtml({ reborn, week, card = null, year = null, lang = "zh" } = {}) {
+/** Balance + what fragments buy. `week` is the current season week, `card` the player's current card, `year` the season. `mentor` is the mentorship study props from mentorshipView (null when the experiment is off or there is no mentor). */
+export function fragmentsPanelHtml({ reborn, week, card = null, year = null, lang = "zh", mentor = null } = {}) {
   const ledger = fragmentLedger(reborn);
   const blocker = intensiveBlocker(reborn, week);
   const on = ledger.intensiveWeek === week && reborn?.player?.training?.week === week;
   const status = on
     ? `<p class="reborn-fragments-on">${L(`本周强化训练已开启：训练经验 ×${INTENSIVE_XP_MULTIPLIER}（能力上限不变）`, `Intensive training on this week: training XP ×${INTENSIVE_XP_MULTIPLIER} (ceilings unchanged)`, lang)}</p>`
     : `<button type="button" class="btn" data-buy-intensive ${blocker ? "disabled" : ""} title="${blocker ? BLOCKER[blocker][lang === "en" ? "en" : "zh"] : ""}">${L(`强化训练（−${INTENSIVE_COST} 碎片，本周训练经验 ×${INTENSIVE_XP_MULTIPLIER}）`, `Intensive training (−${INTENSIVE_COST} fragments, this week's training XP ×${INTENSIVE_XP_MULTIPLIER})`, lang)}</button>${blocker ? `<small> ${BLOCKER[blocker][lang === "en" ? "en" : "zh"]}</small>` : ""}`;
-  return `<section class="reborn-fragments"><h3>${L("职业碎片", "Career fragments", lang)} <strong data-fragment-balance>${ledger.balance}</strong></h3><p>${L("只能靠比赛表现获得：高光表现、宿敌对决获胜。", "Earned only by play: standout games and rivalry wins.", lang)}</p>${status}${specializeHtml(reborn, week, card, lang)}${studyHtml(reborn, week, card, lang)}${legacyHtml(reborn, year, lang)}${honoursHtml(reborn, lang)}</section>`;
+  return `<section class="reborn-fragments"><h3>${L("职业碎片", "Career fragments", lang)} <strong data-fragment-balance>${ledger.balance}</strong></h3><p>${L("只能靠比赛表现获得：高光表现、宿敌对决获胜。", "Earned only by play: standout games and rivalry wins.", lang)}</p>${status}${specializeHtml(reborn, week, card, lang)}${studyHtml(reborn, week, card, lang, mentor)}${legacyHtml(reborn, year, lang)}${honoursHtml(reborn, lang)}</section>`;
 }
 
 /** Post-game lines: what this game paid and whether it trained intensively. */
@@ -130,7 +133,9 @@ export function fragmentsReportLines(report, lang = "zh") {
     lines.push(L(`本周技能专精：${skillName(report.specialty, "zh")}（训练升级投向${attrs}）`, `This week's specialisation: ${skillName(report.specialty, "en")} (training levels go to ${attrs})`, lang));
   }
   if (report?.study) {
-    const what = report.study.kind === "practice" ? L(`熟练度经验 ×${STUDY_XP_MULTIPLIER}`, `proficiency XP ×${STUDY_XP_MULTIPLIER}`, lang) : L(`觉醒只需 ${STUDY_QUALIFYING} 场达标`, `awakening needs only ${STUDY_QUALIFYING} qualifying games`, lang);
+    const what = report.study.kind === "practice" ? L(`熟练度经验 ×${STUDY_XP_MULTIPLIER}`, `proficiency XP ×${STUDY_XP_MULTIPLIER}`, lang)
+      : report.study.kind === "mentor" ? L(`觉醒只需 ${STUDY_QUALIFYING} 场达标（跟师傅学）`, `awakening needs only ${STUDY_QUALIFYING} qualifying games (learning from your mentor)`, lang)
+      : L(`觉醒只需 ${STUDY_QUALIFYING} 场达标`, `awakening needs only ${STUDY_QUALIFYING} qualifying games`, lang);
     lines.push(L(`本周技能专项：${skillName(report.study.skillId, "zh")}（${what}）`, `This week's skill study: ${skillName(report.study.skillId, "en")} (${what})`, lang));
   }
   if (report?.intensive) lines.push(L(`强化训练：本场训练经验 ×${INTENSIVE_XP_MULTIPLIER}`, `Intensive training: this game's training XP ×${INTENSIVE_XP_MULTIPLIER}`, lang));
