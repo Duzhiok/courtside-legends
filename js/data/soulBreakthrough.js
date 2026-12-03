@@ -20,9 +20,27 @@
  *
  * Tier mapping: PROPOSAL (design doc §9), not decided. Change
  * BREAKTHROUGH_TIERS only — the mapping is one table.
+ *
+ * S2 (shipped 2026-12-03): the breakthrough itself — per-card state in
+ * `cardMods[id].breakthrough` (+ `mod.breakthroughSkill`, the independent
+ * soul-signature slot), tiered soul cost, the cultivation condition, the
+ * skill grant, atomic + idempotent settlement, and the wall button behind
+ * the same `?exp=breakthrough` flag. No OVR change, no 6th star, no gold
+ * buys breakthrough. See the design doc §5.3 for the exact rules.
  */
 import { bandOf, MAX_STARS } from "./gacha.js";
-import { TL } from "../i18n.js";
+import { overall, PLAYERS } from "./players.js";
+import { resolvePlayers, saveAccount } from "./account.js";
+import { learnableSkills } from "./accountRecycle.js";
+import {
+  AURA_HOLDERS,
+  SEASON_SIGNATURE_SKILLS,
+  SIGNATURE_SKILLS,
+  SKILL_PACKS,
+  canRetainSkill,
+  skillDesc,
+} from "./skills.js";
+import { skillNameL, TL } from "../i18n.js";
 
 /** Owner's four tiers -> the existing gacha bands. PROPOSAL — see §9. */
 export const BREAKTHROUGH_TIERS = Object.freeze({
@@ -191,7 +209,12 @@ export function breakthroughFootHtml(account, card, { pool, ovrOf, on = false, l
   const line1 = `${t("突破", "Breakthrough")} · ${tierName} ${r.price}${t("球魂", " souls")}：${stars} · ${souls} · ${versions}`;
   const c = r.cultivation;
   let line2;
-  if (!c.hasRecord) {
+  const broken = breakthroughOf(account, card.id);
+  if (broken) {
+    const pack = SKILL_PACKS[broken.skillId];
+    const skillName = pack ? skillNameL(pack.name, lang) : broken.skillId;
+    line2 = t(`✦ 已突破 · 获得「${skillName}」`, `✦ Broken through · gained ${skillName}`);
+  } else if (!c.hasRecord) {
     line2 = t("培养：无记录（打排位、训练或设为本命会留下记录）", "Growth: no record yet (ranked games, training, or setting a favourite leaves one)");
   } else {
     const bits = [];
@@ -209,4 +232,243 @@ export function breakthroughFootHtml(account, card, { pool, ovrOf, on = false, l
     line2 = `${t("培养", "Growth")}：${bits.join(" · ")}`;
   }
   return `<div class="breakthrough-readout"><div>${line1}</div><div class="tiny">${line2}</div></div>`;
+}
+
+/* ------------------------------------------------------------------ */
+/* S2 — the breakthrough itself (design doc §5.3).                     */
+/*                                                                     */
+/* State (per CARD id, never per bref — one person's season cards each */
+/* carry their own breakthrough; old cards simply have no field, no    */
+/* backfill):                                                          */
+/*   cardMods[id].breakthrough = { at, skillId, tier, price }         */
+/*   cardMods[id].breakthroughSkill = skillId   (independent soul-     */
+/*     signature slot — see applyCardMods; never counted toward the    */
+/*     7 regular slots, never stored in mod.skills)                    */
+/*   account.breakthroughLog = [{ cardId, bref, skillId, tier, price, */
+/*     at }] — the permanent record; it survives the card being        */
+/*     recycled (recycling deletes cardMods[id], like the codex).      */
+/*                                                                     */
+/* Cultivation condition (EXACT rule, Q1/Q8): the card meets it iff   */
+/* ANY ONE of these verifiable records exists — a form record (last    */
+/* <=5 ranked games), a growth record (本命), a training record, or    */
+/* an epiphany record. That is exactly cultivationRecord().hasRecord.  */
+/* No per-role thresholds, no lifetime accumulator, no minimum games:  */
+/* the 5-game window is never used to fake lifetime totals, and a     */
+/* missing record is "no record", never zero history. Q8: every       */
+/* verifiable history is honoured, so a veteran can break through on  */
+/* day one. (Calibration note, design doc §9.2: the soul price alone   */
+/* does not carry the legend tier's chase — 172–958 souls banked at   */
+/* ★5 vs a 12-soul price — so for legend cards the cultivation        */
+/* condition is the chase, as the Q1 ruling intends; this slice does   */
+/* NOT invent a stricter grind gate to compensate.)                    */
+/*                                                                     */
+/* Skill grant (Q3/Q7): a real exclusive signature first — season     */
+/* signature, then the person's signature, then aura — else the ★5    */
+/* gift pool (learnable, common/rare/epic). Additive: the ★5 gift is  */
+/* kept, nothing already owned is overwritten or deleted, and the      */
+/* same skill never takes effect twice (applyCardMods dedupes). If     */
+/* the card already holds every candidate signature (named-kit cards  */
+/* are built with their signatures), the first candidate is still     */
+/* recorded as the breakthrough skill — it is already effective —     */
+/* and the Q7 stored-slot migration of an already-owned signature     */
+/* into this slot stays S3 work.                                       */
+/*                                                                     */
+/* Settlement is one in-memory mutation + one saveAccount call; a     */
+/* second call for the same card returns the stored result and spends  */
+/* nothing, so double-clicks and refresh/re-settle are safe.          */
+/* ------------------------------------------------------------------ */
+
+/** Same pool as the ★5 gift (accountGacha.js STAR_SKILL_RARITIES): common/rare/epic only. Pinned equal by test. */
+export const BREAKTHROUGH_FALLBACK_RARITIES = Object.freeze(new Set(["common", "rare", "epic"]));
+
+/** The card's breakthrough state, or null (old cards: absent, never backfilled). */
+export function breakthroughOf(account, cardId) {
+  const b = account?.cardMods?.[cardId]?.breakthrough;
+  return b && typeof b === "object" ? b : null;
+}
+
+/** The breakthrough skill id, or null. Reads the independent slot field first. */
+export function breakthroughSkillOf(account, cardId) {
+  return account?.cardMods?.[cardId]?.breakthroughSkill || breakthroughOf(account, cardId)?.skillId || null;
+}
+
+/**
+ * The person's real exclusive-signature candidates, in grant order:
+ * season signature, then person signature, then aura. Duo skills are
+ * never granted (they need a partner on the floor); unknown ids are
+ * skipped. TRAIT_SKILLS is deliberately NOT a source here — it is the
+ * style-matching原料 for S3's second tier, not a real exclusive.
+ */
+export function exclusiveCandidates(card) {
+  const bref = String(card?.bref || "").toLowerCase();
+  const season = Number(card?.season) || 0;
+  const ids = [
+    ...(SEASON_SIGNATURE_SKILLS[`${bref}:${season}`] || []),
+    ...(SIGNATURE_SKILLS[bref] || []),
+    ...(AURA_HOLDERS[bref] || []),
+  ];
+  const seen = new Set();
+  const out = [];
+  for (const id of ids) {
+    if (!id || seen.has(id) || !SKILL_PACKS[id] || SKILL_PACKS[id].duo) continue;
+    seen.add(id);
+    out.push(id);
+  }
+  return out;
+}
+
+/**
+ * The skill a breakthrough would grant, before any spend (Q3: the player
+ * must see the skill, its effect and the cost before confirming).
+ * `card` is the resolved card (applyCardMods output), so its skills already
+ * include mod.skills and the ★5 gift. Returns
+ * { id, name, nameZh, desc, source: "exclusive"|"fallback", alreadyOwned }
+ * or null when nothing can be granted.
+ */
+export function chooseBreakthroughSkill(card, { rng = Math.random, lang = "zh" } = {}) {
+  if (!card) return null;
+  const have = new Set(card.skills || []);
+  const cands = exclusiveCandidates(card).filter((id) => canRetainSkill(card, id));
+  const fresh = cands.find((id) => !have.has(id));
+  const pick = fresh || cands[0] || null;
+  if (pick) {
+    const pack = SKILL_PACKS[pick];
+    return { id: pick, name: skillNameL(pack.name, lang), nameZh: pack.name, desc: skillDesc(pack, lang), source: "exclusive", alreadyOwned: have.has(pick) };
+  }
+  const options = learnableSkills(card).filter((s) => BREAKTHROUGH_FALLBACK_RARITIES.has(s.rarity));
+  if (!options.length) return null;
+  const chosen = options[Math.floor(rng() * options.length)];
+  const pack = SKILL_PACKS[chosen.id];
+  return { id: chosen.id, name: skillNameL(pack.name, lang), nameZh: pack.name, desc: skillDesc(pack, lang), source: "fallback", alreadyOwned: false };
+}
+
+export const BREAKTHROUGH_REASONS = Object.freeze({
+  already: "already",
+  stars: "stars",
+  souls: "souls",
+  cultivation: "cultivation",
+  noSkill: "no-skill",
+  notOwned: "not-owned",
+  unknownCard: "unknown-card",
+});
+
+/** Human-readable reason for a failed eligibility check (alert text). */
+export function breakthroughReasonText(reason, { lang = "zh", price = 0, souls = 0 } = {}) {
+  const t = (zh, en) => TL(lang, zh, en);
+  switch (reason) {
+    case "already": return t("这张卡已经突破过了。", "This card already broke through.");
+    case "stars": return t("需要先升到 ★5。", "Reach ★5 first.");
+    case "souls": return t(`球魂不足（需要 ${price}，现在 ${souls}）。`, `Not enough souls (need ${price}, have ${souls}).`);
+    case "cultivation": return t("没有可验证的培养记录（打排位、训练或设为本命会留下记录）。", "No verifiable growth record yet (ranked games, training, or setting a favourite leaves one).");
+    case "no-skill": return t("没有可授予的技能。", "No skill available to grant.");
+    case "not-owned": return t("未拥有该卡。", "You don't own this card.");
+    default: return t("这张卡现在不能突破。", "This card can't break through yet.");
+  }
+}
+
+/**
+ * Full eligibility for one owned card. `resolved` is the applyCardMods
+ * output for the card when the caller already has it (the wall does);
+ * otherwise it is resolved here. The skill preview is always computed —
+ * the confirm dialog shows it before any spend.
+ */
+export function breakthroughEligibility(account, card, { pool = PLAYERS, ovrOf = overall, resolved = null, rng = Math.random, lang = "zh" } = {}) {
+  const r = breakthroughReadout(account, card, { pool, ovrOf });
+  const reasons = [];
+  if (breakthroughOf(account, card.id)) reasons.push(BREAKTHROUGH_REASONS.already);
+  if (!r.legs.stars) reasons.push(BREAKTHROUGH_REASONS.stars);
+  if (!r.legs.souls) reasons.push(BREAKTHROUGH_REASONS.souls);
+  if (!r.cultivation.hasRecord) reasons.push(BREAKTHROUGH_REASONS.cultivation);
+  const live = resolved || resolvePlayers([card.id], account, pool)[0] || null;
+  const skill = live ? chooseBreakthroughSkill(live, { rng, lang }) : null;
+  if (!skill) reasons.push(BREAKTHROUGH_REASONS.noSkill);
+  return { ...r, eligible: reasons.length === 0, reasons, skill, breakthrough: breakthroughOf(account, card.id) };
+}
+
+/**
+ * The pre-spend confirmation (Q3 hard requirement): skill, effect and
+ * cost, before anything is spent. Returns null when the card already
+ * broke through; throws (with alert text) when it is not eligible.
+ */
+export function breakthroughPreview(account, card, { pool = PLAYERS, ovrOf = overall, resolved = null, rng = Math.random, lang = "zh" } = {}) {
+  if (breakthroughOf(account, card.id)) return null;
+  if (!(account?.playerIds || []).includes(card.id)) throw new Error(breakthroughReasonText(BREAKTHROUGH_REASONS.notOwned, { lang }));
+  const elig = breakthroughEligibility(account, card, { pool, ovrOf, resolved, rng, lang });
+  if (!elig.eligible) {
+    throw new Error(breakthroughReasonText(elig.reasons[0], { lang, price: elig.price, souls: elig.souls }));
+  }
+  const t = (zh, en) => TL(lang, zh, en);
+  const name = lang === "en" ? card.nameEn || card.name : card.name;
+  const tierName = lang === "en" ? elig.tierLabel.en : elig.tierLabel.zh;
+  const sourceNote = elig.skill.source === "exclusive"
+    ? t("专属招牌", "exclusive signature")
+    : t("招牌（赠技池）", "signature (gift pool)");
+  return {
+    title: t("球魂突破", "Soul Breakthrough"),
+    acceptLabel: t("突破", "Break Through"),
+    message: t(
+      `突破 ${name}（${tierName} · ${elig.price} 球魂）？\n将获得${sourceNote}「${elig.skill.nameZh}」：${elig.skill.desc || ""}\n消耗 ${elig.price} 球魂（${name} 的球魂，突破后剩 ${elig.souls - elig.price}）。★5 赠技保留，同一技能不重复生效。`,
+      `Break through ${name} (${tierName} · ${elig.price} souls)?\nYou will gain ${sourceNote} ${elig.skill.name}: ${elig.skill.desc || ""}\nCosts ${elig.price} souls (souls of ${name}, ${elig.souls - elig.price} left after). The ★5 gift skill stays; the same skill never takes effect twice.`,
+    ),
+    skill: elig.skill,
+    price: elig.price,
+    tier: elig.tier,
+  };
+}
+
+/**
+ * Settle one breakthrough: deduct that person's souls only, grant the
+ * skill into the independent slot, write the card state, and append the
+ * permanent collection record — one mutation + one save. Idempotent: a
+ * card that already broke through returns its stored result and spends
+ * nothing. Throws (with alert text) when the card is not eligible.
+ * `save` is injectable for tests (defaults to saveAccount).
+ */
+export function performBreakthrough(account, playerId, { pool = PLAYERS, rng = Math.random, save = saveAccount, now = Date.now } = {}) {
+  if (!account) throw new Error("无账号");
+  const base = (pool || []).find((p) => p.id === playerId);
+  if (!base) throw new Error("卡牌不存在");
+  if (!(account.playerIds || []).includes(playerId)) throw new Error(breakthroughReasonText(BREAKTHROUGH_REASONS.notOwned, {}));
+  const existing = breakthroughOf(account, playerId);
+  if (existing) {
+    return { duplicate: true, cardId: playerId, bref: base.bref, skillId: existing.skillId, tier: existing.tier, price: existing.price, at: existing.at, soulsLeft: soulsOf(account, base.bref) };
+  }
+  const elig = breakthroughEligibility(account, base, { pool, ovrOf: overall, rng });
+  if (!elig.eligible) {
+    throw new Error(breakthroughReasonText(elig.reasons[0], { price: elig.price, souls: elig.souls }));
+  }
+  const skill = elig.skill;
+  const at = now();
+  // Atomic: every write below is in-memory; storage sees exactly one save.
+  const souls = { ...(account.gacha?.souls || {}) };
+  souls[base.bref] = soulsOf(account, base.bref) - elig.price;
+  account.gacha = { ...(account.gacha || {}), souls };
+  account.cardMods = account.cardMods || {};
+  const mod = account.cardMods[playerId] || (account.cardMods[playerId] = { merges: 0, skills: [] });
+  mod.breakthrough = { at, skillId: skill.id, tier: elig.tier, price: elig.price };
+  mod.breakthroughSkill = skill.id;
+  account.breakthroughLog = [
+    ...(account.breakthroughLog || []),
+    { cardId: playerId, bref: base.bref, skillId: skill.id, tier: elig.tier, price: elig.price, at },
+  ];
+  save(account);
+  return { duplicate: false, cardId: playerId, bref: base.bref, skillId: skill.id, skill, tier: elig.tier, price: elig.price, at, soulsLeft: souls[base.bref] };
+}
+
+/**
+ * Wall button for one card, or "" when the flag is off, the card is not
+ * ★5 yet (the readout above it already shows the progress), or it
+ * already broke through (the ✦ mark shows instead). Disabled with the
+ * reason left to the confirm step when souls/cultivation are short —
+ * the click still explains why instead of silently doing nothing.
+ */
+export function breakthroughButtonHtml(account, card, { pool = PLAYERS, ovrOf = overall, on = false, lang = "zh", resolved = null } = {}) {
+  if (!on) return "";
+  if (breakthroughOf(account, card.id)) return "";
+  if (starsOf(account, card.id) < MAX_STARS) return "";
+  const elig = breakthroughEligibility(account, card, { pool, ovrOf, resolved, lang });
+  const t = (zh, en) => TL(lang, zh, en);
+  const price = elig.price;
+  const label = t(`突破 · ${price}球魂`, `Breakthrough · ${price} souls`);
+  return `<button type="button" class="btn small" data-breakthrough="${card.id}" ${elig.eligible ? "" : "disabled"}>${label}</button>`;
 }

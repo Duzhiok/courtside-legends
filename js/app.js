@@ -32,7 +32,7 @@ import {
   starUpWithSouls,
 } from "./data/accountGacha.js";
 import { bannerStats, currentBanners, daysUntilRotation } from "./data/gacha.js";
-import { breakthroughFootHtml } from "./data/soulBreakthrough.js";
+import { breakthroughButtonHtml, breakthroughFootHtml, breakthroughPreview, performBreakthrough } from "./data/soulBreakthrough.js";
 import { applyRatingChanges } from "./data/prospectCard.js";
 import { readIdentity } from "./data/profile.js";
 import { searchPeople } from "./data/cardSearch.js";
@@ -3290,7 +3290,7 @@ function paintCollectionGrid(acc, players) {
           <div class="rot-attrs sub-attrs">${subAttrChipsHtml(p, lang)}</div>
           <div class="meta">${hiddenBadgesHtml(p, esc)}</div>
           ${skillChipsHtml(p, lang)}${breakthroughFootHtml(acc, p, { pool: PLAYERS, ovrOf: collectionContextMemo.ovrOf, on: breakthroughOn, lang })}
-          <div class="card-actions">${soulButtonHtml(p, souls[p.bref] || 0)}${favoriteControlHtml(p, acc.cardMods?.[p.id]?.growth, acc.favoriteId === p.id)}${recycleButtonHtml(p, { isFavorite: acc.favoriteId === p.id })}</div>`,
+          <div class="card-actions">${soulButtonHtml(p, souls[p.bref] || 0)}${breakthroughButtonHtml(acc, p, { pool: PLAYERS, ovrOf: collectionContextMemo.ovrOf, on: breakthroughOn, lang, resolved: p })}${favoriteControlHtml(p, acc.cardMods?.[p.id]?.growth, acc.favoriteId === p.id)}${recycleButtonHtml(p, { isFavorite: acc.favoriteId === p.id })}</div>`,
           });
         })
         .join("")
@@ -3477,6 +3477,11 @@ async function openCollection() {
         recycleWithConfirm(acc, [recycle.dataset.recycle]);
         return;
       }
+      const breakthrough = event.target.closest("[data-breakthrough]");
+      if (breakthrough) {
+        breakthroughWithConfirm(acc, breakthrough.dataset.breakthrough);
+        return;
+      }
       const button = event.target.closest("[data-soul-star]");
       if (!button) return;
       try {
@@ -3510,6 +3515,31 @@ function renderCollectionManage(acc, players) {
     { gold: 0, fragments: 0 }
   );
   box.innerHTML = manageBarHtml({ account: acc, codex: codexProgress(acc, PLAYERS), junk: { count: junk.length, ...total } });
+}
+
+/** Soul breakthrough with a pre-spend preview (Q3): the skill, its effect and the cost are shown before anything is spent. Idempotent — a double-click re-settles to the stored result and spends nothing. */
+async function breakthroughWithConfirm(acc, playerId) {
+  const card = PLAYERS.find((p) => p.id === playerId);
+  if (!card) return;
+  try {
+    const preview = breakthroughPreview(acc, card, { pool: PLAYERS, ovrOf: overall, lang: getLang() });
+    if (!preview) {
+      alert(L("这张卡已经突破过了。", "This card already broke through."));
+      openCollection();
+      return;
+    }
+    if (!(await confirmAction(preview.message, { title: preview.title, acceptLabel: preview.acceptLabel }))) return;
+    const result = performBreakthrough(acc, playerId, { pool: PLAYERS });
+    if (result.duplicate) {
+      alert(L("这张卡已经突破过了。", "This card already broke through."));
+    } else {
+      alert(L(`突破完成！获得「${result.skill.nameZh}」。`, `Breakthrough complete! Gained ${result.skill.name}.`));
+    }
+    openCollection();
+  } catch (error) {
+    alert(error.message);
+    openCollection();
+  }
 }
 
 /** Recycle with a confirm that names the value; risky cards get a second, specific warning. */

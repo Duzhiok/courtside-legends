@@ -2548,9 +2548,10 @@ export function grantSkillToPlayer(player, skillId) {
   return true;
 }
 
-/** 非组合技技能位占用数 */
+/** 非组合技技能位占用数 — the soul-breakthrough skill never counts: it lives in the independent soul-signature slot (mod.breakthroughSkill), not in one of the 7 regular slots. */
 function nonDuoSkillCount(player) {
-  return (player?.skills || []).filter((id) => !SKILL_PACKS[id]?.duo).length;
+  const breakthrough = player?.breakthroughSkill;
+  return (player?.skills || []).filter((id) => !SKILL_PACKS[id]?.duo && id !== breakthrough).length;
 }
 
 /** A card holds at most this many non-duo skills; past it a new one has to replace an old one. */

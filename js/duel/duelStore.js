@@ -65,17 +65,17 @@ export function cardToDuelist(card) {
     strength: num(card.strength),
     speed: num(card.speed),
     stamina: num(card.stamina),
-    skills: Array.isArray(card.skills) ? [...card.skills] : [],
+    skills: Array.isArray(card.skills) ? [...card.skills].filter((id) => id !== card.breakthroughSkill) : [],
     // Identity passthrough (not a rule change): the sprite builder reads
     // this for the jersey colours; the avatar profile has no team (null).
     team: card.team || null,
   };
 }
 
-/** Owned cards as duelists, best OVR first (challenger picker source). */
+/** Owned cards as duelists, best OVR first (challenger picker source). Breakthrough benefits never enter duels: the soul-signature slot is stripped at resolve time, and cardToDuelist drops it again defensively. */
 export function ownedDuelists(account) {
   if (!account) return [];
-  return resolvePlayers(account.playerIds || [], account)
+  return resolvePlayers(account.playerIds || [], account, PLAYERS, { includeBreakthrough: false })
     .map(cardToDuelist)
     .filter(Boolean)
     .sort((a, b) => b.ovr - a.ovr);

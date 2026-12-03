@@ -126,8 +126,10 @@ export function hiddenBadgesHtml(player, esc) {
   const roll = player.hiddenRoll;
   const stars = player.mergeLevel ? `<span class="tag-merge">★${player.mergeLevel}</span>` : "";
   const gem = scoutLabel(player);
+  const broken = player.breakthroughSkill ? `<span class="tag-breakthrough">✦突破</span>` : "";
   const parts = [
     stars,
+    broken,
     roll ? `<span class="roll-grade roll-${roll.grade}" title="成色">成色 ${roll.grade}</span>` : "",
     roll ? `<span class="tiny">隐藏能力 ${roll.rating}</span>` : "",
     gem ? `<span class="gem-tag">${esc(gem)}</span>` : "",

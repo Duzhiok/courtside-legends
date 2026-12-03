@@ -45,9 +45,9 @@ export function hostedOpponents(pool = PLAYERS) {
   return teams;
 }
 
-/** The account's squad as the sim wants it, or null when it cannot field a team (fewer than 5 distinct people). */
+/** The account's squad as the sim wants it, or null when it cannot field a team (fewer than 5 distinct people). Breakthrough benefits never enter hosted league play (same ban as duels). */
 export function hostedSquad(account, pool = PLAYERS) {
-  const owned = uniqueByPerson(resolvePlayers(account?.playerIds, account, pool));
+  const owned = uniqueByPerson(resolvePlayers(account?.playerIds, account, pool, { includeBreakthrough: false }));
   if (owned.length < 5) return null;
   const players = owned.sort((a, b) => overall(b) - overall(a)).slice(0, SQUAD_SIZE);
   return { name: "HOSTED", players, starterIds: bestStarters(players, overall).map((p) => p.id) };

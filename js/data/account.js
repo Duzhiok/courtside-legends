@@ -253,7 +253,7 @@ export function deleteAccount(id) {
  * learned skills, and the copy's 成色 roll on top of the historical intangibles.
  * `fallbackSeed` covers copies owned before 成色 existed.
  */
-export function applyCardMods(player, mod, fallbackSeed = null) {
+export function applyCardMods(player, mod, fallbackSeed = null, { includeBreakthrough = true } = {}) {
   if (!player) return null;
   const p = clonePlayer(player);
   const asDrawn = { ...p };   // the card as its derived fields were made: stars, growth and camps move ratings, followRatings moves what the engine reads
@@ -279,6 +279,21 @@ export function applyCardMods(player, mod, fallbackSeed = null) {
       }
     }
   }
+  // S2 soul breakthrough: the independent soul-signature slot
+  // (mod.breakthroughSkill) merges into the card's effective skills so the
+  // engine sees it, but it is NOT a regular slot — skillSlotsFull never
+  // counts it (skills.js nonDuoSkillCount). It adds no attribute and no
+  // OVR. Competitive resolvers pass includeBreakthrough: false, so the
+  // breakthrough benefit never enters duels / hosted league / online
+  // play; My Team (ranked, season) keeps it, like every other card
+  // growth, which has no stripping rule either.
+  if (includeBreakthrough && mod?.breakthroughSkill && SKILL_PACKS[mod.breakthroughSkill]) {
+    const have = new Set(p.skills || []);
+    if (!have.has(mod.breakthroughSkill)) {
+      p.skills = [...(p.skills || []), mod.breakthroughSkill];
+    }
+    p.breakthroughSkill = mod.breakthroughSkill;
+  }
   return applyHiddenRoll(p, mod?.roll || fallbackSeed);
 }
 
@@ -286,14 +301,14 @@ export function applyCardMods(player, mod, fallbackSeed = null) {
  * Resolve owned ids → upgraded cards. Without an account (onboarding offers)
  * no 成色 is applied: hidden values stay unrevealed until the card is owned.
  */
-export function resolvePlayers(ids, account = null, pool = PLAYERS) {
+export function resolvePlayers(ids, account = null, pool = PLAYERS, { includeBreakthrough = true } = {}) {
   const map = new Map(pool.map((p) => [p.id, p]));
   const mods = account?.cardMods || {};
   return (ids || [])
     .map((id) => map.get(id))
     .filter(Boolean)
     .map((p) =>
-      applyCardMods(p, mods[p.id], account ? legacyRollSeed(account.id, p.id) : null)
+      applyCardMods(p, mods[p.id], account ? legacyRollSeed(account.id, p.id) : null, { includeBreakthrough })
     );
 }
 

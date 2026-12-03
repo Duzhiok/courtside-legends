@@ -81,6 +81,7 @@ export function playerCardHtml(p, { ovr, lang = "zh", tag = "div", attrs = "", e
   const classes = [
     "player-card", "card-v2", rarityFrameClass(badge),
     badge.cardStyle ? "legend-season" : "",
+    p.breakthroughSkill ? "breakthrough-card" : "",
     selected ? "selected" : "", viewOnly ? "view-only" : "",
   ].filter(Boolean).join(" ");
   const styleAttr = badge.cardStyle ? ` style="${badge.cardStyle}"` : "";

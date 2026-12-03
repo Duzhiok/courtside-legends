@@ -17,7 +17,7 @@ export const EXPERIMENTS = Object.freeze({
   negotiate: { zh: "合同谈判", en: "Contract negotiation" },
   mentor: { zh: "师徒传承", en: "Mentorship" },
   rivalry: { zh: "宿敌深化", en: "Rivalry deepening" },
-  breakthrough: { zh: "球魂突破读数", en: "Soul breakthrough readout" },
+  breakthrough: { zh: "球魂突破", en: "Soul breakthrough" },
   academy: { zh: "球员基地（3D 训练中心）", en: "Player Academy (3D Training Center)" },
 });
 
