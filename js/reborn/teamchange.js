@@ -98,6 +98,8 @@ export const tradeBlocker = (reborn, { year }) => (reborn?.player?.tradeRequest?
 export function requestTrade(reborn, { players, year, card, motive, to }) {
   const blocker = tradeBlocker(reborn, { year });
   if (blocker) throw new Error(`trade request unavailable: ${blocker}`);
+  // One move per offseason (#10 Q5): an accepted offer already holds the slot, so a hero cannot hold a transfer in both directions.
+  if (reborn?.player?.teamOffer?.year === Number(year)) throw new Error("trade request unavailable: used");
   const team = tradeCandidates(reborn, { players, year, card, motive }).find((t) => t.teamId === to);
   if (!team) throw new Error(`${to} is not one of the teams offered for ${motive}`);
   const accepted = seededStream(hashSeed(`${reborn.seed}|${year}|trade|${to}`))() < team.p;

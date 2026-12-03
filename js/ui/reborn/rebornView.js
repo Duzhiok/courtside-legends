@@ -16,6 +16,7 @@ import { competitionHtml } from "./competitionView.js";
 import { recoveryHtml } from "./recoveryView.js";
 import { askHtml } from "./askView.js";
 import { tradeClick, tradeHtml } from "./tradeView.js";
+import { offersClick, offersHtml } from "./offersView.js";
 import { applyAsk, askContext, assessAsk } from "../../reborn/ask.js";
 import { applyStart } from "../../reborn/start.js";
 import { reviewOutcomeText } from "./reviewView.js";
@@ -166,6 +167,7 @@ export function rebornIdentityHtml({ reborn, card, lang = "zh", mode = null, exp
     + (experiments.milestones ? `<p class="reborn-hint" data-testid="exp-milestones">${esc(L("实验玩法已开启：里程碑。第一次、单场表现和生涯累积会记在这里，赛后立刻告诉你。（地址里加 ?exp=off 关闭）", "Experiment on: Milestones. Firsts, single-game marks and career totals are recorded here and told to you right after the game. (Add ?exp=off to the address to turn it off)", lang))}</p>` : "")
     + (experiments.status ? `<p class="reborn-hint" data-testid="exp-status">${esc(L("实验玩法已开启：战术地位。按你的打法打好比赛，球队会越来越围绕你打球——地位只决定球队怎么用你，不决定上场时间。（地址里加 ?exp=off 关闭）", "Experiment on: Tactical status. Play your game well and the team will run through you more and more — status only decides how the team uses you, never your minutes. (Add ?exp=off to the address to turn it off)", lang))}</p>` : "")
     + (experiments.glue ? `<p class="reborn-hint" data-testid="exp-glue">${esc(L("实验玩法已开启：更衣室化学。一起打得越久、配合越顺，队友越愿意找你配合；换队后老队友的默契会慢慢淡去，重逢恢复得更快。（地址里加 ?exp=off 关闭）", "Experiment on: Locker-room chemistry. The longer you play together and the smoother the cooperation, the more teammates look for you; after a team change the old rapport slowly fades, and a reunion brings it back faster. (Add ?exp=off to the address to turn it off)", lang))}</p>` : "")
+    + (experiments.offers ? `<p class="reborn-hint" data-testid="exp-offers">${esc(L("实验玩法已开启：球队报价。休赛期里，缺你这类球员、而你又打出了表现的球队会主动找你——接受就是球队的决定，不用再掷骰子。（地址里加 ?exp=off 关闭）", "Experiment on: Team offers. In the offseason, teams that lack what you do — and you proved it this season — will come to you. Accepting is the team's decision, no second roll. (Add ?exp=off to the address to turn it off)", lang))}</p>` : "")
     + hintLine
     + `</section>`;
 }
@@ -197,6 +199,16 @@ export function careerTimelineHtml({ reborn, lang = "zh" } = {}) {
     }
     if (event.event === "milestone") {
       return milestoneTimelineLine({ event, lang });
+    }
+    if (event.event === "offer_accepted") {
+      return lang === "en"
+        ? `<p>${event.year} offseason: accepted ${clubCode(event.to, event.year + 1)}'s offer</p>`
+        : `<p>${event.year} 休赛期：接受了 ${clubCode(event.to, event.year + 1)} 的报价</p>`;
+    }
+    if (event.event === "offer_declined") {
+      return lang === "en"
+        ? `<p>${event.year} offseason: turned down ${clubCode(event.to, event.year + 1)}'s offer</p>`
+        : `<p>${event.year} 休赛期：婉拒了 ${clubCode(event.to, event.year + 1)} 的报价</p>`;
     }
     return "";
   }).filter(Boolean);
@@ -501,7 +513,7 @@ export function createRebornView({ getLang, readRootSave, writeRootSave, show, g
         ? `<section class="reborn-ff"><p>${describeFastForwardEvent(ffState.event, lang())}</p><p>${L("模拟了", "Simmed ", lang)}${ffState.reports.length}${L(" 场", " games", lang)} · ${ffState.reports.filter((r) => r.won).length}${L("胜", "W", lang)}${ffState.reports.length - ffState.reports.filter((r) => r.won).length}${L("负", "L", lang)} · ${L("信任", "Trust", lang)} ${ffState.trustBefore} → ${reborn.player.coachTrust}</p></section>`
         : "";
     const html = [
-      rebornIdentityHtml({ reborn, card, lang: lang(), mode: readParticipation(), experiments: { surge: experimentOn("surge"), skilltree: experimentOn("skilltree"), milestones: experimentOn("milestones"), status: experimentOn("status"), glue: experimentOn("glue") } }),
+      rebornIdentityHtml({ reborn, card, lang: lang(), mode: readParticipation(), experiments: { surge: experimentOn("surge"), skilltree: experimentOn("skilltree"), milestones: experimentOn("milestones"), status: experimentOn("status"), glue: experimentOn("glue"), offers: experimentOn("offers") } }),
       customProfileHtml({ reborn, card, lang: lang() }),
       revealBanner,
       awakeningBannerHtml({ awakened: lastAwakened, lang: lang() }),
@@ -540,7 +552,7 @@ export function createRebornView({ getLang, readRootSave, writeRootSave, show, g
       // The summer's growth, recalled when the new season opens (the PREVIEW lives inside the contract card below, next to the button that applies it).
       developmentHtml({ last: !contractOutcome && season.index === 0 && reborn.player.development?.year === season.year ? reborn.player.development : null, lang: lang() }),
       contractOutcome
-        ? `<section class="reborn-contract"><p>${describeContract(contractOutcome, lang())}</p>${developmentHtml({ summer: seasonDevelopment(reborn, { year: season.year, players: rows }), plan: reborn.player.offseasonPlan, choose: true, lang: lang() })}${tradeHtml({ reborn, year: season.year, rows, card: tradeCard(), ui: tradeUi, lang: lang() })}<button type="button" class="btn" data-rollover="1">${L("开始下赛季", "Start next season", lang)}</button></section>`
+        ? `<section class="reborn-contract"><p>${describeContract(contractOutcome, lang())}</p>${developmentHtml({ summer: seasonDevelopment(reborn, { year: season.year, players: rows }), plan: reborn.player.offseasonPlan, choose: true, lang: lang() })}${experimentOn("offers") ? offersHtml({ reborn, year: season.year, rows, card: tradeCard(), lang: lang() }) : ""}${tradeHtml({ reborn, year: season.year, rows, card: tradeCard(), ui: tradeUi, lang: lang() })}<button type="button" class="btn" data-rollover="1">${L("开始下赛季", "Start next season", lang)}</button></section>`
         : "",
       ffSummary,
       standingsHtml({ reborn, year: season.year, lang: lang() }),
@@ -875,6 +887,15 @@ export function createRebornView({ getLang, readRootSave, writeRootSave, show, g
           reborn = trade.reborn;
           syncAccount(reborn); // an accepted request is a trade event, evidence for a "trade me" promise
           persist();
+        }
+        render();
+        return;
+      }
+      const offer = event.target.closest("[data-offer-accept], [data-offer-decline]") ? offersClick(event, { reborn, year: season.year, rows, card: tradeCard() }) : null;
+      if (offer) {
+        if (offer.reborn) {
+          reborn = offer.reborn;
+          persist(); // an accepted offer is an `offer_accepted` event, not a `trade` event: no promise evidence to mirror
         }
         render();
         return;

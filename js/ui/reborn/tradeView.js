@@ -2,7 +2,8 @@
 // the next season's real rosters, one request. The rules live in js/reborn/teamchange.js; this file only draws them and turns clicks into calls.
 import { esc } from "../../core/html.js";
 import { clubCode } from "../../reborn/clubLabel.js";
-import { TRADE_MOTIVES, interestLabel, requestTrade, tradeBlocker, tradeCandidates } from "../../reborn/teamchange.js";
+import { offerBlocker } from "../../reborn/teamOffers.js";
+import { TRADE_MOTIVES, interestLabel, requestTrade, tradeCandidates } from "../../reborn/teamchange.js";
 
 const L = (zh, en, lang) => (lang === "en" ? en : zh);
 const MOTIVE = {
@@ -11,10 +12,10 @@ const MOTIVE = {
   contender: { zh: ["争夺总冠军", "优先找阵容最强的球队"], en: ["A contender", "The strongest rosters"] },
 };
 const KIND = { scorer: ["得分", "scoring"], playmaker: ["组织", "playmaking"], defender: ["防守", "defending"], big: ["内线", "inside play"] };
-const CHANCE = { good: ["机会较大", "A good chance"], fair: ["机会一般", "A fair chance"], slim: ["机会渺茫", "A slim chance"] };
+export const CHANCE = { good: ["机会较大", "A good chance"], fair: ["机会一般", "A fair chance"], slim: ["机会渺茫", "A slim chance"] };
 
-/** The one line of fact behind a team, for the ask it was picked for. */
-function factLine(motive, t, lang) {
+/** The one line of fact behind a team, for the ask it was picked for. Shared with the offers card (offersView.js) — one copy of the wording. */
+export function factLine(motive, t, lang) {
   const kind = KIND[t.type] || KIND.scorer;
   if (motive === "minutes") {
     const r = t.facts.rival; // who is in his way: the same line the rotation panel of the home draws, not a sum of minutes
@@ -30,7 +31,12 @@ function factLine(motive, t, lang) {
 export function tradeHtml({ reborn, year, rows, card, ui, lang }) {
   const head = `<section class="reborn-ask reborn-trade" data-testid="trade"><h3>${esc(L("寻求交易", "Seek a trade", lang))}</h3>`;
   const last = reborn.player.tradeRequest;
-  if (tradeBlocker(reborn, { year }) === "used" && last) {
+  const offer = reborn.player.teamOffer;
+  // One move per offseason (#10 Q5): an accepted offer locks this card the same way a request does.
+  if (offerBlocker(reborn, { year }) === "used" && (last || offer)) {
+    if (offer?.year === Number(year)) {
+      return `${head}<p data-testid="trade-result">${esc(L(`${clubCode(offer.to, year + 1)} 向你报价，你接受了。下赛季开始时你会加入他们；你带着一部分地位过去，角色要重新争取，没有人保证你首发。`, `${clubCode(offer.to, year + 1)} offered, and you accepted. You join them when the next season starts; you bring part of your standing and earn the role again, and nobody promises you a start.`, lang))}</p></section>`;
+    }
     const from = reborn.player.transfer?.from || reborn.player.teamId;
     return `${head}<p data-testid="trade-result">${esc(last.accepted
       ? L(`${clubCode(last.to, year + 1)} 同意了。下赛季开始时你会加入他们；你带着一部分地位过去，角色要重新争取，没有人保证你首发。`, `${clubCode(last.to, year + 1)} said yes. You join them when the next season starts; you bring part of your standing and earn the role again, and nobody promises you a start.`, lang)
