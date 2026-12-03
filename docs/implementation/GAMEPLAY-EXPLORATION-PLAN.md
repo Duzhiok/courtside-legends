@@ -346,3 +346,5 @@
 **覆盖**：`tests/rebornTakeoverKind.test.js` 11 个，5 个故意写错的版本全被抓（无"哪一方的回合"规则、步后不清请求、倍率被忽略、playmaking 被放出、所有类型都起 surge）。真实浏览器：`QA_KIND=glass|perimeter node scripts/qa/reborn-surge.mjs`（`?surge-kind=` 是和 `?surge-start=` 同类的 QA 入口）桌面 + 手机 ALL PASS。全量 4897/4897。
 
 **已知限制**：stretch 不存档（得分型的 `sim.surge` 存）。一场 Reborn 比赛是一口气打完的，所以只有"在爆发进行中刷新页面"会丢，丢的是这一次爆发的剩余回合。没做 offball 型（没有"接球投篮命中"统计）。自然充满率（球星 85–100%、慢热型更低）没按 Reborn 新秀重新量，沿用 Surge 的 12。
+
+**AS7c（2026-12-02，补一条已试过的路）**：组织型 stretch 再加上 AS5d 的 `sim.organizeCounted`（组织质量计入），在 AS7b 的无球质量之上，两组各 100 场（Nash 2005）：助攻 +0.03 ±0.48 / −0.20 ±0.48，边际 +0.05 ±2.19 / +0.78 ±2.19。仍然测不出来，代码已还原，playmaking 继续不上线。下一个值得试的不是再叠已有杠杆，而是引擎里要有一个"他的传球让队友出手变好"的真杠杆（B171）。
