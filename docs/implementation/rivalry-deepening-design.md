@@ -2,6 +2,7 @@
 
 > 探索计划 §3 第 5 步轻量组（#10 → #9 · #8 · #13 · #7 · **#6**，轻量组最后一项）。
 > **状态：APPROVED WITH DECISIONS（2026-12-02，owner；P1）。** Q1–Q8 已裁决，见文末「Owner rulings — 2026-12-02」；实现不再等逐项确认。
+> **已发：first playable slice S1–S3 behind ?exp=rivalry（4fc560de，2026-12-03）：对位目标 + duel-win 碎片、宿敌场 Heat 充能 ×2（只在 ?exp=surge 内）、系列比分/复仇场文案 + 打平时间线；默认路径逐位不变，新测试 14/14，全套 5105/5106（唯一失败是 clean HEAD 上已有的 mentorship 溯源测试，与本片无关）。浏览器实测仍排 Mac。**
 
 ## 1. 这功能是干什么的
 
