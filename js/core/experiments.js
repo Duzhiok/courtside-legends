@@ -9,6 +9,7 @@ export const EXP_KEY = "cls_exp_v1";
 export const EXPERIMENTS = Object.freeze({
   surge: { zh: "球星爆发能量槽", en: "Star Surge meter" },
   askills: { zh: "主动技能：持球压迫 / 补防篮下", en: "Active skills: press the ball / rim help" },
+  skilltree: { zh: "技能树与打法", en: "Skill tree and Build" },
   milestones: { zh: "里程碑", en: "Milestones" },
   status: { zh: "战术地位", en: "Tactical status" },
 });

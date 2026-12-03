@@ -6,6 +6,9 @@
  *  2. the loadout stays in step with what he now owns (M1c), and the game's real usage + proficiency XP are added once per game
  *     (M2), x STUDY_XP_MULTIPLIER on the one move he practised that week (M3a);
  *  3. what changed, for the screen to announce: the moves that awakened and the moves that gained a proficiency level.
+ *  4. skill tree (S2/S3, behind `?exp=skilltree`): an awakening of a tree node is free AND still needs its chain
+ *     prerequisite owned (owner ruling) — the gate is passed into recordGame, so a gated rule cannot complete or
+ *     fire; a fired tree awakening is recorded in the tree ledger with provenance `evidence`.
  *
  * Mutates `reborn.player` (the caller hands it the working state, as the screen always did). `cardFor(reborn, year)` builds his card.
  * The study comes from the REPORT (`report.study`, set when the game was played), so a game is judged by the week it was played in.
@@ -15,16 +18,24 @@ import { loadoutOf, recordUsage, syncLoadout } from "./loadout.js";
 import { levelUps } from "./proficiency.js";
 import { signaturesOf } from "./signature.js";
 import { STUDY_XP_MULTIPLIER } from "./study.js";
+import { evidenceBlockedSkillIds, recordEvidenceUnlock } from "./skillTree.js";
 
-export function settleSkills(reborn, report, cardFor) {
+export function settleSkills(reborn, report, cardFor, { skillTree = false } = {}) {
   if (!reborn || !report) return { awakened: [], levelUps: [] };
   const study = report.study || null;
+  const card = cardFor(reborn, report.year);
+  // The tree gate only exists while the experiment is on: with it off the awakening path is bit-for-bit what it was.
+  const blocked = skillTree ? evidenceBlockedSkillIds(reborn, card) : null;
   const out = recordGame(reborn.player.awakening, {
     evidence: evidenceFromReport(report),
-    card: cardFor(reborn, report.year),
+    card,
     study: study?.kind === "learn" ? study.skillId : null,
+    canAwaken: blocked ? (skillId) => !blocked.has(skillId) : null,
   });
   reborn.player.awakening = out.state;
+  if (skillTree) {
+    for (const a of out.awakened) recordEvidenceUnlock(reborn, a.skillId, { game: a.game, season: a.season });
+  }
   const synced = syncLoadout(loadoutOf(reborn.player), signaturesOf(cardFor(reborn, report.year)));
   const boost = study?.kind === "practice" ? { skillId: study.skillId, multiplier: STUDY_XP_MULTIPLIER } : null;
   reborn.player.loadout = recordUsage(synced, report.gameId, report.line?.zones?.sig, boost);

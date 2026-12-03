@@ -489,7 +489,7 @@ export function studyableRules(state, card = null) {
  * Each fired record is `{ skillId, source: "awakened", game, season, evidence }`
  * — the evidence is what the player actually did, so the UI can name it.
  */
-export function recordGame(state, { evidence = {}, card = null, study = null } = {}) {
+export function recordGame(state, { evidence = {}, card = null, study = null, canAwaken = null } = {}) {
   const next = normalizeAwakeningState(state);
   const season = evidence.season ?? next.season;
   // A new season resets the form (like epiphany) but keeps what was learned.
@@ -510,8 +510,12 @@ export function recordGame(state, { evidence = {}, card = null, study = null } =
     if (evidence.clutchGameWinner === true) next.clutchGameWinner = evidence.game;
 
     // Completion: a rule that is not already awakened / ready / owned.
+    // `canAwaken` (skill tree, owner ruling): evidence awakening is free AND the prerequisite must still be
+    // satisfied — a rule whose chain head is not owned yet cannot complete, so its evidence keeps accumulating
+    // in the form window until the prerequisite is met. Absent, everything completes as before.
     for (const rule of AWAKENING_RULES) {
       if (awakenedIds.has(rule.skillId) || readyIds.has(rule.skillId) || owned.has(rule.skillId)) continue;
+      if (canAwaken && !canAwaken(rule.skillId)) continue;
       if (!ruleComplete(rule, next, study)) continue;
       next.ready.push({ skillId: rule.skillId, evidence: completionEvidence(rule, next) });
       readyIds.add(rule.skillId);
@@ -526,6 +530,7 @@ export function recordGame(state, { evidence = {}, card = null, study = null } =
       if (alreadyThisSeason + fired.length >= MAX_AWAKENED_PER_SEASON) break;
       const entry = next.ready.find((r) => r.skillId === rule.skillId);
       if (!entry) continue;
+      if (canAwaken && !canAwaken(rule.skillId)) continue;
       if (!card) continue;
       if (!isLearnableSkill(rule.skillId)) continue;
       if (!rule.abilityMet(card)) continue;

@@ -1,0 +1,67 @@
+/**
+ * Skill tree + Build — S3 view (js/ui/reborn/skillTreeView.js): branch view, node states, cost, unlock button,
+ * and the Build label on the identity card. HTML string assertions, same shape as loadout.test.js.
+ */
+import test from "node:test";
+import assert from "node:assert/strict";
+import { buildLabelHtml, skillTreeClick, skillTreeHtml } from "../js/ui/reborn/skillTreeView.js";
+import { unlock } from "../js/reborn/skillTree.js";
+import { createAwakeningState } from "../js/career/player/signatureAwakening.js";
+
+const ATHLETE = {
+  skills: [], age: 22, heightCm: 211, speed: 80, stamina: 85, steal: 65, block: 80, strength: 88,
+  paint: 72, mid: 68, three: 70, pass: 70, defense: 70, rebound: 72, handle: 70, offDribble: 70,
+  intangibles: { motor: 75 },
+};
+const card = (over = {}) => ({ ...ATHLETE, skills: [], ...over });
+const reborn = (balance = 0, extra = {}) => ({
+  player: { seasonYear: 1997, fragments: { balance, history: [] }, awakening: createAwakeningState(1997), loadout: { equipped: [] }, ...extra },
+});
+const click = (skill) => ({ target: { closest: (sel) => (sel === "[data-unlock-tree]" ? { dataset: { unlockTree: skill } } : null) } });
+const stateOf = (html, skill) => html.match(new RegExp(`data-skill="${skill}" data-state="(\\w+)"`))?.[1];
+
+test("tree panel: six branches, head nodes available when affordable, chained nodes locked with their reason", () => {
+  const html = skillTreeHtml({ reborn: reborn(2), card: card() });
+  assert.match(html, /data-testid="skill-tree"/);
+  for (const branch of ["paint", "mid", "three", "playmaking", "defense", "rebound"]) {
+    assert.match(html, new RegExp(`data-branch="${branch}"`), `${branch} branch renders`);
+  }
+  assert.equal(stateOf(html, "bully_step"), "available", "T1 head, gate met, 2 fragments in hand");
+  assert.equal(stateOf(html, "mountain_slam"), "locked", "T2 waits on its prerequisite");
+  assert.match(html, /先解锁霸王步/, "the lock names its prerequisite");
+  assert.match(html, /data-fragment-balance>2</, "the balance is on the panel");
+  const poor = skillTreeHtml({ reborn: reborn(1), card: card() });
+  assert.equal(stateOf(poor, "bully_step"), "locked", "1 fragment cannot buy a 2-fragment node");
+  assert.match(poor, /需要 2 个碎片/);
+  const weak = skillTreeHtml({ reborn: reborn(10), card: card({ three: 35 }) });
+  assert.equal(stateOf(weak, "splash_spot"), "locked");
+  assert.match(weak, /三分 35 \/ 45/, "the gate shows what he has against what it needs");
+});
+
+test("tree panel: an owned node reads owned, the panel shows the Build, and English renders", () => {
+  const owned = unlock(reborn(10), card(), "bully_step");
+  const html = skillTreeHtml({ reborn: owned, card: card() });
+  assert.equal(stateOf(html, "bully_step"), "owned");
+  assert.equal(stateOf(html, "mountain_slam"), "available", "owning T1 opens T2");
+  assert.match(html, /禁区巨兽/, "the Build name is on the panel");
+  const en = skillTreeHtml({ reborn: owned, card: card(), lang: "en" });
+  assert.match(en, /Paint Beast/);
+  assert.match(en, /Unlock \(−4 fragments\)/);
+  assert.match(en, /Unlock Mountain Slam first/);
+});
+
+test("unlock click: buys the node and spends the fragments; a blocked or foreign click changes nothing", () => {
+  const bought = skillTreeClick(click("bully_step"), reborn(6), card());
+  assert.equal(bought.player.fragments.balance, 4);
+  assert.deepEqual(bought.player.skillTree.unlocked.map((u) => u.skillId), ["bully_step"]);
+  assert.equal(skillTreeClick(click("mountain_slam"), reborn(6), card()), null, "prerequisite unmet: no spend");
+  assert.equal(skillTreeClick(click("bully_step"), reborn(1), card()), null, "short: no spend");
+  assert.equal(skillTreeClick({ target: { closest: () => null } }, reborn(6), card()), null, "not a tree click");
+});
+
+test("Build label: empty until the first node is owned, then the derived name in both languages", () => {
+  assert.equal(buildLabelHtml({ reborn: reborn(0), card: card() }), "");
+  const owned = unlock(reborn(10), card(), "board_man");
+  assert.match(buildLabelHtml({ reborn: owned, card: card() }), /篮板机器/);
+  assert.match(buildLabelHtml({ reborn: owned, card: card(), lang: "en" }), /Rebounding Machine/);
+});

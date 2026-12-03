@@ -1,0 +1,171 @@
+/**
+ * Skill tree + Build — S2 unlock rules (design docs/implementation/skill-tree-design.md, APPROVED P0 2026-12-02).
+ *
+ * Pure rules, no DOM, no dice, no sim.js. The tree lives on the Reborn save, per career
+ * (`reborn.player.skillTree = { version, unlocked: [{ skillId, source, season, game }] }`); an old save without
+ * one reads as empty and nothing is retro-granted.
+ *
+ * Ownership is by ANY path: a skill on the card (innate, or awakened by evidence) counts as owned for a
+ * prerequisite, exactly as the design's §2 says — the tree ledger is only the record of how it got there, with
+ * provenance `tree` (bought with fragments) / `evidence` (awakened free) / `mentor` (taught, fragment-free seam).
+ *
+ * `canUnlock` checks, in order: known node, not already owned, a real execution interface for T3, the chain
+ * prerequisite, the ability gate, retention (buildPlayerCard only carries a skill the player can retain — buying
+ * one he would immediately lose sells nothing), a free skill slot (buying must guarantee the skill lands on the
+ * card), and the fragment cost. `unlock` spends and records; it is idempotent (buying what is already owned
+ * changes nothing).
+ *
+ * Build is a derived-only label in v1: it gates nothing. `deriveBuild` counts owned tree nodes per branch; ties go
+ * to the branch holding the most equipped loadout moves, then to the `tryoutType` axis.
+ */
+import { BRANCHES, BRANCH_ORDER, BUILD_NAMES, SKILL_TREE, SKILL_TREE_BY_ID, SKILL_TREE_VERSION, TIER_COST } from "../data/skillTree.js";
+import { fragmentLedger } from "./fragments.js";
+import { loadoutOf } from "./loadout.js";
+import { canRetainSkill, isLearnableSkill, skillSlotsFull } from "../data/skills.js";
+import { tryoutType } from "./tryoutRules.js";
+
+export { BRANCHES, BRANCH_ORDER, BUILD_NAMES, SKILL_TREE, SKILL_TREE_BY_ID, TIER_COST };
+
+/** The tree ledger of a Reborn save (an old save without one reads as empty). */
+export function treeStateOf(reborn) {
+  const t = reborn?.player?.skillTree;
+  const unlocked = Array.isArray(t?.unlocked)
+    ? t.unlocked.filter((u) => u && typeof u.skillId === "string").map((u) => ({ skillId: u.skillId, source: u.source || "tree", season: u.season ?? null, game: u.game ?? null }))
+    : [];
+  return { version: SKILL_TREE_VERSION, unlocked };
+}
+
+/** Skill ids recorded in the tree ledger (any provenance). */
+export const treeSkillIds = (reborn) => treeStateOf(reborn).unlocked.map((u) => u.skillId);
+
+/**
+ * Everything this career owns of the tree: the card's skills (innate or awakened by evidence) plus the ledger.
+ * The card is the truth for ownership — a skill awakened before the tree existed still counts.
+ */
+export function ownedTreeSkillIds(reborn, card) {
+  return [...new Set([...(card?.skills || []).filter((id) => SKILL_TREE_BY_ID[id]), ...treeSkillIds(reborn)])];
+}
+
+const checkMet = (card, check) => {
+  if (check.any) return Math.max(...check.any.map((a) => Number(card?.[a]) || 0)) >= check.min;
+  return (Number(card?.[check.attr]) || 0) >= check.min;
+};
+
+/** Whether the card meets a node's ability gate (every check must pass). */
+export function gateMet(card, node) {
+  return (node?.gate || []).every((check) => checkMet(card, check));
+}
+
+/** The fragment cost of a node (0 when the path is free: evidence or mentorship). */
+export const nodeCost = (node, via = "tree") => (via === "tree" ? TIER_COST[node?.tier] ?? 0 : 0);
+
+/**
+ * Why `skillId` can't be unlocked right now (null when it can). `via` is the path: `tree` (pay fragments),
+ * `evidence` (awakening, free) or `mentor` (taught, free — seam only, no mentor data in v1). `nodes` overrides the
+ * table (tests use it to prove a T3 without a real interface stays locked).
+ */
+export function canUnlock(reborn, card, skillId, { via = "tree", nodes = SKILL_TREE } = {}) {
+  const byId = Array.isArray(nodes) ? Object.fromEntries(nodes.map((n) => [n.id, n])) : SKILL_TREE_BY_ID;
+  const node = byId[skillId];
+  if (!node) return "unknown";
+  const owned = new Set(ownedTreeSkillIds(reborn, card));
+  if (owned.has(skillId)) return "owned";
+  // T3 hooks to its own real execution interface; a T3 with none stays locked rather than being forced anywhere.
+  if (node.tier === 3 && !node.interface) return "no-interface";
+  if (node.requires && !owned.has(node.requires)) return "prerequisite";
+  if (!gateMet(card, node)) return "gate";
+  if (!isLearnableSkill(skillId)) return "unknown";
+  if (!canRetainSkill(card, skillId)) return "retain";
+  // buildPlayerCard only adds an extra skill while a slot is free: a full card (7) can take no more.
+  if (skillSlotsFull(card)) return "slots-full";
+  if (via === "tree" && fragmentLedger(reborn).balance < nodeCost(node, via)) return "short";
+  return null;
+}
+
+/**
+ * Unlock a node: spend its fragment cost (unless the path is free) and record the provenance. Returns the next
+ * reborn state; throws when blocked. Idempotent: unlocking what is already owned returns the input unchanged.
+ */
+export function unlock(reborn, card, skillId, { via = "tree", season = null, game = null } = {}) {
+  const blocker = canUnlock(reborn, card, skillId, { via });
+  if (blocker === "owned") return reborn;
+  if (blocker) throw new Error(`skill tree unlock unavailable: ${blocker}`);
+  const node = SKILL_TREE_BY_ID[skillId];
+  const cost = nodeCost(node, via);
+  const next = structuredClone(reborn);
+  const state = treeStateOf(next);
+  next.player.skillTree = { ...state, unlocked: [...state.unlocked, { skillId, source: via, season: Number.isInteger(season) ? season : reborn?.player?.seasonYear ?? null, game }] };
+  if (cost > 0) {
+    const ledger = fragmentLedger(next);
+    next.player.fragments = { ...ledger, balance: ledger.balance - cost };
+  }
+  return next;
+}
+
+/**
+ * Record an evidence awakening of a tree node (the settle path calls this after recordGame fires it). Free, and the
+ * prerequisite is enforced upstream — settleSkills only fires an awakening whose prerequisite is owned. Mutates
+ * `reborn.player.skillTree` in place, like settleSkills mutates the awakening ledger; returns the record, or null
+ * when the skill is not a tree node or is already recorded.
+ */
+export function recordEvidenceUnlock(reborn, skillId, { game = null, season = null } = {}) {
+  if (!reborn?.player || !SKILL_TREE_BY_ID[skillId]) return null;
+  const state = treeStateOf(reborn);
+  if (state.unlocked.some((u) => u.skillId === skillId)) return null;
+  const record = { skillId, source: "evidence", season: Number.isInteger(season) ? season : reborn.player.seasonYear ?? null, game };
+  reborn.player.skillTree = { ...state, unlocked: [...state.unlocked, record] };
+  return record;
+}
+
+/**
+ * The nodes whose prerequisite is NOT owned — the evidence gate: an awakening of one of these must not fire yet
+ * (owner ruling: evidence awakening is free AND the prerequisite must still be satisfied). settleSkills passes the
+ * complement to recordGame as `canAwaken`.
+ */
+export function evidenceBlockedSkillIds(reborn, card) {
+  const owned = new Set(ownedTreeSkillIds(reborn, card));
+  return new Set(SKILL_TREE.filter((n) => n.requires && !owned.has(n.requires)).map((n) => n.id));
+}
+
+// ---- Build (derived-only label, v1: gates nothing) ----------------------------------------------------------------
+
+/** The tryoutType axis as a branch, for the last tie-break (bigs are judged on the glass and the rim). */
+const AXIS_BRANCH = Object.freeze({ big: "paint", defender: "defense", playmaker: "playmaking", scorer: null });
+
+/**
+ * The career's Build: the branch with the most owned tree nodes, or null when none are owned yet.
+ * Tie → the tied branch holding the most equipped loadout moves; still tied → the tryoutType axis; still tied →
+ * branch order. Never stored: re-derived whenever the tree changes, so it can never go stale.
+ * @returns {{ branch, zh, en } | null}
+ */
+export function deriveBuild(reborn, card) {
+  const owned = ownedTreeSkillIds(reborn, card);
+  if (!owned.length) return null;
+  const counts = {};
+  for (const id of owned) counts[SKILL_TREE_BY_ID[id].branch] = (counts[SKILL_TREE_BY_ID[id].branch] || 0) + 1;
+  const best = Math.max(...Object.values(counts));
+  let tied = BRANCH_ORDER.filter((b) => counts[b] === best);
+  if (tied.length > 1) {
+    const equipped = loadoutOf(reborn?.player).equipped;
+    const equipCounts = {};
+    for (const id of equipped) {
+      const branch = SKILL_TREE_BY_ID[id]?.branch;
+      if (branch && tied.includes(branch)) equipCounts[branch] = (equipCounts[branch] || 0) + 1;
+    }
+    const equipBest = Math.max(0, ...Object.values(equipCounts));
+    const byEquip = tied.filter((b) => (equipCounts[b] || 0) === equipBest);
+    tied = byEquip.length ? byEquip : tied;
+  }
+  if (tied.length > 1) {
+    const axis = AXIS_BRANCH[tryoutType(card)];
+    if (axis && tied.includes(axis)) tied = [axis];
+    else if (tryoutType(card) === "scorer") {
+      // A scorer's axis is a scoring branch: the tied one his ratings back most (paint / mid / three).
+      const attr = { paint: "paint", mid: "mid", three: "three" };
+      const scored = tied.filter((b) => attr[b]).sort((a, b) => (Number(card?.[attr[b]]) || 0) - (Number(card?.[attr[a]]) || 0));
+      if (scored.length) tied = [scored[0]];
+    }
+  }
+  const branch = tied[0];
+  return { branch, zh: BUILD_NAMES[branch].zh, en: BUILD_NAMES[branch].en };
+}

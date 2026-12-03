@@ -22,6 +22,7 @@ import { GameSim } from "../engine/sim.js";
 import { gameScore } from "../engine/matchExplain.js";
 import { overall } from "../data/players.js";
 import { awakenedSkillIds } from "../career/player/signatureAwakening.js";
+import { treeSkillIds } from "./skillTree.js";
 import { shotLogOf } from "../engine/shotLog.js";
 import { seededStream, hashSeed } from "../core/seededRandom.js";
 import { isWeekBoundary, GAMES_PER_WEEK } from "../career/calendar.js";
@@ -468,7 +469,7 @@ export async function playGame(
   reborn,
   season,
   players,
-  { rng = null, onTakeover = null, trainingDone = false, game: gameOverride = null, participation = null, garbageTime = true, positional = true, surge = null, activeSkills = false, milestones = false, status = false } = {},
+  { rng = null, onTakeover = null, trainingDone = false, game: gameOverride = null, participation = null, garbageTime = true, positional = true, surge = null, activeSkills = false, skillTree = false, milestones = false, status = false } = {},
 ) {
   // gameOverride: a playoff game (playoffs.js decides who plays whom next, so it is not in the season's list). It may carry `po`:
   // { round, series, n, titleGame } and is logged as a playoff game; `titleGame` = this game wins the championship if the player wins it.
@@ -484,8 +485,9 @@ export async function playGame(
     growth: reborn.player.growth,
     season: year,
     // Signature Awakening (workstream D): skills awakened through real game
-    // performance ride on the card from the next game on.
-    extraSkills: awakenedSkillIds(reborn.player.awakening),
+    // performance ride on the card from the next game on. Skill tree (S2/S3,
+    // behind `?exp=skilltree`): unlocked nodes ride the same way.
+    extraSkills: [...awakenedSkillIds(reborn.player.awakening), ...(skillTree ? treeSkillIds(reborn) : [])],
   });
   // C1 (B160): a teammate who really missed this stretch of the season (history's games played, not an invented injury) is not on the
   // floor tonight, in either team; when that leaves his team short-handed and the missing man is a rotation player the hero can

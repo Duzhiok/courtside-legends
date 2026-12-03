@@ -53,6 +53,8 @@ import { readParticipation, writeParticipation } from "../../reborn/participatio
 import { settleSkills } from "../../reborn/skillSettle.js";
 import { activeStudy } from "../../reborn/study.js";
 import { levelUpBannerHtml, loadoutClick, loadoutHtml } from "./loadoutView.js";
+import { buildLabelHtml, skillTreeClick, skillTreeHtml } from "./skillTreeView.js";
+import { treeSkillIds } from "../../reborn/skillTree.js";
 import { createSurgeHook, createTakeoverHook, describeTakeoverOutcome } from "./takeover.js";
 import { experimentOn } from "../../core/experiments.js";
 import { describeSurge } from "../../reborn/surge.js";
@@ -158,6 +160,7 @@ export function rebornIdentityHtml({ reborn, card, lang = "zh", mode = null, exp
     + ladderLine
     + autonomyLine(reborn, lang)
     + (experiments.status ? `<p class="reborn-status" data-testid="tactical-status">${esc(describeStatus(reborn, { card, lang }))}</p>` : "")
+    + (experiments.skilltree ? buildLabelHtml({ reborn, card, lang }) : "")
     + (mode ? participationBarHtml(mode, lang) : "")
     + (experiments.surge ? `<p class="reborn-hint" data-testid="exp-surge">${esc(L("实验玩法已开启：球星爆发。打得好能量槽就会充满，满了会问你要不要接管比赛——球在你手里，但会更累。（地址里加 ?exp=off 关闭）", "Experiment on: Star Surge. Play well and the meter fills; when it is full you are asked whether to take the game over: the ball is yours, and it tires you. (Add ?exp=off to the address to turn it off)", lang))}</p>` : "")
     + (experiments.milestones ? `<p class="reborn-hint" data-testid="exp-milestones">${esc(L("实验玩法已开启：里程碑。第一次、单场表现和生涯累积会记在这里，赛后立刻告诉你。（地址里加 ?exp=off 关闭）", "Experiment on: Milestones. Firsts, single-game marks and career totals are recorded here and told to you right after the game. (Add ?exp=off to the address to turn it off)", lang))}</p>` : "")
@@ -427,15 +430,16 @@ export function createRebornView({ getLang, readRootSave, writeRootSave, show, g
       growth: rebornState.player.growth,
       season: year,
       // Signature Awakening (workstream D): awakened skills ride on the card.
-      extraSkills: awakenedSkillIds(rebornState.player.awakening),
+      // Skill tree (S2/S3, behind `?exp=skilltree`): unlocked nodes ride the same way.
+      extraSkills: [...awakenedSkillIds(rebornState.player.awakening), ...(experimentOn("skilltree") ? treeSkillIds(rebornState) : [])],
     });
   }
 
   function applyAwakening(rebornState, report) {
     if (!rebornState || !report) return [];
     // One settlement of the game's real evidence into awakening, loadout and proficiency (js/reborn/skillSettle.js).
-    // One settlement of the game's real evidence into awakening, loadout and proficiency (js/reborn/skillSettle.js).
-    const out = settleSkills(rebornState, report, playerCardFor);
+    // Skill tree (S2/S3): behind `?exp=skilltree` the awakening gate + evidence ledger apply; off, settle is as before.
+    const out = settleSkills(rebornState, report, playerCardFor, { skillTree: experimentOn("skilltree") });
     if (out.levelUps.length) lastLeveled = [...lastLeveled, ...out.levelUps];
     if (out.awakened.length) {
       const events = [...(rebornState.timeline?.events || [])];
@@ -495,13 +499,14 @@ export function createRebornView({ getLang, readRootSave, writeRootSave, show, g
         ? `<section class="reborn-ff"><p>${describeFastForwardEvent(ffState.event, lang())}</p><p>${L("模拟了", "Simmed ", lang)}${ffState.reports.length}${L(" 场", " games", lang)} · ${ffState.reports.filter((r) => r.won).length}${L("胜", "W", lang)}${ffState.reports.length - ffState.reports.filter((r) => r.won).length}${L("负", "L", lang)} · ${L("信任", "Trust", lang)} ${ffState.trustBefore} → ${reborn.player.coachTrust}</p></section>`
         : "";
     const html = [
-      rebornIdentityHtml({ reborn, card, lang: lang(), mode: readParticipation(), experiments: { surge: experimentOn("surge"), milestones: experimentOn("milestones"), status: experimentOn("status") } }),
+      rebornIdentityHtml({ reborn, card, lang: lang(), mode: readParticipation(), experiments: { surge: experimentOn("surge"), skilltree: experimentOn("skilltree"), milestones: experimentOn("milestones"), status: experimentOn("status") } }),
       customProfileHtml({ reborn, card, lang: lang() }),
       revealBanner,
       awakeningBannerHtml({ awakened: lastAwakened, lang: lang() }),
       levelUpBannerHtml({ levelUps: lastLeveled, lang: lang() }),
       promiseBannerHtml({ settled: lastPromises, lang: lang() }),
       loadoutHtml({ reborn, card, lang: lang() }),
+      experimentOn("skilltree") ? skillTreeHtml({ reborn, card, lang: lang() }) : "",
       awakeningProgressHtml({ awakening: reborn.player.awakening, card, lang: lang(), study: activeStudy(reborn, week)?.kind === "learn" ? activeStudy(reborn, week).skillId : null }),
       `<p>${L("赛季", "Season", lang)} ${season.year} · ${L("第", "Game ", lang)}${Math.min(season.index + 1, season.games.length)}/${season.games.length} ${L("场", "", lang)} · ${summary.wins}${L("胜", "W", lang)}${summary.games - summary.wins}${L("负", "L", lang)}</p>`,
       rebornOpportunityHtml({ report: lastReport, lang: lang() }),
@@ -571,6 +576,7 @@ export function createRebornView({ getLang, readRootSave, writeRootSave, show, g
         surge: surgeOption(),
         activeSkills: experimentOn("askills"),
         status: experimentOn("status"),
+        skillTree: experimentOn("skilltree"),
         milestones: experimentOn("milestones"),
         trainingDone: reborn.player.training?.week === week,
       });
@@ -620,6 +626,7 @@ export function createRebornView({ getLang, readRootSave, writeRootSave, show, g
         surge: surgeOption(),
         activeSkills: experimentOn("askills"),
         status: experimentOn("status"),
+        skillTree: experimentOn("skilltree"),
         milestones: experimentOn("milestones"),
         trainingDone: reborn.player.training?.week === week,
       });
@@ -653,6 +660,7 @@ export function createRebornView({ getLang, readRootSave, writeRootSave, show, g
         surge: surgeOption(),
         activeSkills: experimentOn("askills"),
         status: experimentOn("status"),
+        skillTree: experimentOn("skilltree"),
         milestones: experimentOn("milestones"),
         // The second arg is the reborn state after that game: record the
         // awakening evidence live, so a skill fired mid-run is on the card
@@ -777,6 +785,8 @@ export function createRebornView({ getLang, readRootSave, writeRootSave, show, g
       }
       const swapped = loadoutClick(event, reborn, playerCardFor(reborn, season.year));
       if (swapped) { reborn = swapped; persist(); render(); return; }
+      const tree = experimentOn("skilltree") ? skillTreeClick(event, reborn, playerCardFor(reborn, season.year)) : null;
+      if (tree) { reborn = tree; persist(); render(); return; }
       const bought = intensiveClick(event, reborn, currentWeek())
         || specializeClick(event, reborn, currentWeek(), playerCardFor(reborn, season.year))
         || studyClick(event, reborn, currentWeek(), playerCardFor(reborn, season.year));
