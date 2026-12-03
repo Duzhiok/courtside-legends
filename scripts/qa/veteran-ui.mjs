@@ -43,6 +43,7 @@ async function run(browser, { label, width, height, lang }) {
   const kept = await panelText(page);
   check(`${label}/${lang}: maintenance is pressed and says what it held back`, (await pressed(page, "maintain")) && /(held back part of the body|老将维护还挡住)/.test(kept), kept.replace(/\s+/g, " ").slice(0, 200));
   check(`${label}/${lang}: points kept for later or a slide held back are never called "at your potential"`, !/(at your potential|当前的潜力上限)/.test(kept), kept.replace(/\s+/g, " ").slice(0, 160));
+  check(`${label}/${lang}: the veteran is told what his legs will carry next season`, /(stamina about \d+, enough to carry about \d+ minutes a night|明年体能约 \d+：每晚大约能稳打 \d+ 分钟)/.test(kept), kept.replace(/\s+/g, " ").slice(-130));
   await shoot(page, `${OUT}/${label}-${lang}-maintain.png`);
   await page.click('[data-offseason="transition"]');
   const changed = await panelText(page);

@@ -108,14 +108,23 @@ Mentor and rehab options from the product sketch are NOT shown: they are not bui
 |---|---|---|---|
 | nothing special, AUTO | 68 / 71 / 60 | 63 / 65 / 57 | 60 / 61 / 55 |
 | maintenance | 68 / 74 / 60 | 64 / 70 / 57 | 61 / **68** / 55 |
-| transition, AUTO | 69 / 69 / 63 | 64 / 61 / 61 | 60 / 55 / 59 |
+| transition, AUTO | 69 / 69 / 63 | 64 / 61 / 61 | 60 / 55 / 60 |
 | transition, trains | 69 / 69 / 69 | 64 / 61 / 67 | 61 / 55 / **66** |
 | benched from 31 | 67 / 70 / 60 | 62 / 63 / 57 | 59 / 58 / 55 |
 
 - **Transition turns an athlete into a technician** (craft 62 to 66 while the body slides to 55) at the same OVR; training is what makes the craft really grow (AUTO transition only slows its fall). The automatic split never does this for him: a veteran's IQ does not grow by itself.
 - **Maintenance slows the body's decline, it does not stop it, and it hardly moves OVR** (61 against 60 at 38): scoring, paint and defence slide too and maintenance does not touch them. Three honest findings behind that: (1) a veteran's budget is 3-5 points a summer and the body loses about 10 a year, so points alone could not do it (the first version of maintenance was worth +1 body point in nine years); (2) the automatic split already puts most of a body-heavy man's points into the body (ageing pull plus his own play), so the plan matters mostly when his play points elsewhere; (3) so maintenance also holds back `MAINTENANCE_RELIEF` (30%) of the NEXT season's slide of the body, free of price, only what the curve is about to take, scaled by how much he played, never past a ceiling: +7 body points by 38. It never makes an old man better than he was.
+- **What maintenance really buys is minutes, not OVR.** The engine caps a man's target minutes by his stamina (`data/playerMinutes.js` `staminaMinuteCap`: 80+ carries 36, 70+ 32, 60+ 28, 50+ 24, below 20), and the hero's minutes are budgeted through it (`reborn/minutes.js`). The same careers, stamina / the minutes it carries (the measure script now logs 30 a night or what his legs allow, so an old man is not credited with minutes he could not play; the OVR table above moved by one cell):
+
+| from 29 | age 30 | age 33 | age 36 | age 38 |
+|---|---|---|---|---|
+| nothing special, AUTO | 79 / 32 | 71 / 32 | 63 / 28 | 58 / 24 |
+| maintenance | 81 / 36 | 75 / 32 | 69 / 28 | 66 / **28** |
+| transition | 79 / 32 | 69 / 28 | 58 / 24 | 51 / **24** |
+
+  So the three choices are three different old men: the maintained one keeps his workload (28 minutes at 38), the changed-game one is a technician who carries 24 and has to be efficient (he cannot be a 30-minute star), and the one who did nothing sits between. **"Reducing high-consumption play" needs no new lever**: the minutes cap and the stamina every active move costs (`activeSkills.js`, 5 each) already make a veteran's load smaller as his legs go. What was missing was telling him: the summer preview of a veteran now says "Next season: stamina about 58, enough to carry about 24 minutes a night" (`developOffseason().legs`, the stamina after what was bought and held and the year's slide, through the engine's own `staminaMinuteCap`; tested equal to the real next-season card across three bracket-crossing cases).
 - Sitting on the bench from 31 costs about 3 body points and 1 OVR by 38 against playing, a small penalty (the slide is mostly age).
-- Not done: "reduce high-consumption play" as a veteran lever (a minutes/fatigue rule, not an attribute rule); rehab as a growth boost source (section 8); extending a career in OVR terms (the numbers above say it is not extended much, by design).
+- Not done: rehab as a growth boost source (section 8); extending a career in OVR terms (the numbers above say it is not extended much, by design).
 
 **Registered, not built (P2)**: retirement, career review, hall of fame, a retired custom hero as an Academy mentor. See `docs/implementation/reborn-retirement.md` for the minimal design, so nothing built meanwhile blocks it.
 

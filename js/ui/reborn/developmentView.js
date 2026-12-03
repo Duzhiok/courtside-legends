@@ -99,8 +99,12 @@ export function developmentHtml({ summer = null, last = null, lang = "zh", plan 
   const veteran = dev.age >= VETERAN_AGE && ["auto", "maintain", "body", undefined].includes(dev.direction)   // not after he chose craft or his own abilities
     ? `<p>${esc(TL(lang, `你 ${dev.age} 岁了：这些点主要用来延缓身体的下滑，而不是学新东西。`, `At ${dev.age} these points mostly slow the decline of the body rather than build something new.`))}</p>`
     : "";
+  // What the choice is worth when the rating barely moves: how long his legs let him play (the engine caps a man's minutes by stamina).
+  const legs = summer && dev.legs && dev.age >= VETERAN_AGE
+    ? `<p class="reborn-legs">${esc(TL(lang, `明年体能约 ${dev.legs.stamina}：每晚大约能稳打 ${dev.legs.minutes} 分钟。`, `Next season: stamina about ${dev.legs.stamina}, enough to carry about ${dev.legs.minutes} minutes a night.`))}</p>`
+    : "";
   return `<section class="reborn-development" data-testid="development">`
-    + `<h3>${esc(title)}</h3>${summer ? stageHtml(dev.age, lang) : ""}<p>${esc(lead)}</p><p class="muted">${esc(basis)}</p>${priced}${holds}${planned}${hint}${veteran}`
+    + `<h3>${esc(title)}</h3>${summer ? stageHtml(dev.age, lang) : ""}<p>${esc(lead)}</p><p class="muted">${esc(basis)}</p>${priced}${holds}${planned}${hint}${veteran}${legs}`
     + (summer && choose ? planHtml({ plan, dev, lang }) : "")
     + `<p class="muted">${esc(TL(lang, "潜力是上限，不是承诺：出场、表现和训练决定你能走多远。", "Potential is a ceiling, not a promise: playing time, performance and training decide how far you get."))}</p>`
     + `</section>`;

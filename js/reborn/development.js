@@ -17,6 +17,7 @@
  * Pure and deterministic: no randomness, no storage. The same inputs give the same points, so the UI can preview exactly what the rollover will do.
  */
 import { overall } from "../data/players.js";
+import { staminaMinuteCap } from "../data/playerMinutes.js";
 import { completeProspectCard } from "../data/prospectCard.js";
 import { CUSTOM_ATTRIBUTES, attributeCap, stepCost } from "./customPlayer.js";
 import { AGING_CLASS, agingStep } from "./aging.js";
@@ -212,7 +213,7 @@ function apportion(total, shares) {
  * @param {{direction?: string, attributes?: string[]}} [args.plan] the summer plan (player.offseasonPlan)
  * @param {Object<string, number>} [args.bank] points banked toward an unaffordable step, from earlier summers
  * @param {number} [args.multiplier] combineGrowthBoosts(...): scales the budget, never the ceilings
- * @returns {{ points: number, spent: Object<string, number> (steps the points bought), held: Object<string, number> (decline held back by maintenance), deltas: Object<string, number> (both), bank: Object<string, number>, unspent: number, age: number, direction: string, factors: object }}
+ * @returns {{ points: number, legs: { stamina: number, minutes: number } (next season's stamina and the minutes it lets him carry), spent: Object<string, number> (steps the points bought), held: Object<string, number> (decline held back by maintenance), deltas: Object<string, number> (both), bank: Object<string, number>, unspent: number, age: number, direction: string, factors: object }}
  */
 export function developOffseason({ card, log, year, focus = [], plan = null, bank = {}, multiplier = 1 }) {
   const age = Number.isFinite(card?.age) ? card.age : 26;
@@ -266,8 +267,11 @@ export function developOffseason({ card, log, year, focus = [], plan = null, ban
   const deltas = Object.fromEntries(Object.entries(bought).filter(([, n]) => n > 0));
   const purchased = Object.fromEntries(Object.entries(deltas).map(([a, n]) => [a, n - (held[a] || 0)]).filter(([, n]) => n > 0));
   const banked = Object.fromEntries(CUSTOM_ATTRIBUTES.filter((a) => open(a) && pool[a] > 0).map((a) => [a, pool[a]]));
+  // What his legs will carry next season (the engine caps a man's target minutes at this, data/playerMinutes.js): the summer's stamina after what was bought and held, then the slide of the year.
+  const stamina = clamp(Math.round(value.stamina + agingStep("stamina", age + 1)), 1, 99);
+  const legs = { stamina, minutes: staminaMinuteCap({ ...card, stamina }) };
   return {
-    points, unspent, spent: purchased, held, deltas, bank: banked, age, direction: targets ? plan.direction : "auto",
+    points, unspent, spent: purchased, held, deltas, bank: banked, age, legs, direction: targets ? plan.direction : "auto",
     factors: { mpg: Math.round(evidence.mpg * 10) / 10, games: evidence.games, trained: Math.round(trained * 100) / 100, effort: Math.round(earned * 100) / 100 },
   };
 }

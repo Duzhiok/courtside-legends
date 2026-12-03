@@ -1,9 +1,10 @@
 // Can an athlete become a technician? A 24-year-old built on speed, stamina and the rim plays fifteen seasons through the REAL machinery (per-game growth,
 // the summer plan, aging with the per-attribute curves, followRatings), under different choices. Prints OVR and the attributes that matter at 30 / 33 / 36 / 38.
-// The season log is the same athletic one every year: what changes between the rows is only what the player CHOSE.
+// The season log is the same athletic one every year (30 minutes a night, less once his legs cap it): what changes between the rows is only what the player CHOSE.
 // Usage: node scripts/measure/veteran-career.mjs [seasons=15]
 import { readFileSync } from "node:fs";
 import { overall } from "../../js/data/players.js";
+import { staminaMinuteCap } from "../../js/data/playerMinutes.js";
 import { buildCareerSpanIndex } from "../../js/data/careerArc.js";
 import { createRebornFromChoice } from "../../js/ui/reborn/creation.js";
 import { newSpec } from "../../js/ui/reborn/customBuilder.js";
@@ -35,7 +36,8 @@ function career(profile) {
     let card = buildPlayerCard(reborn.identity, ROWS, { growth: reborn.player.growth, season: year });
     rows.push({ age: card.age, ovr: overall(card), card });
     const benched = profile.benchedFrom && card.age >= profile.benchedFrom;
-    const mpg = benched ? 1 : 30;
+    // He plays 30 a night, or what his legs let him carry (the engine caps a man's target at staminaMinuteCap): an old man with a 51 stamina does not log 30.
+    const mpg = benched ? 1 : Math.min(30, staminaMinuteCap(card));
     reborn.player.training = profile.trains ? { focus: "shooting", week: 1 } : undefined;
     const log = [];
     for (let g = 1; g <= 82; g += 1) {
@@ -56,8 +58,17 @@ const avg = (card, names) => Math.round(names.reduce((sum, a) => sum + card[a], 
 const BODY = ["speed", "stamina", "rebound", "steal"], CRAFT = ["three", "mid", "pass", "iq"];
 console.log("An athlete (speed 88, stamina 84, rim 80; three 46, mid 52, pass 52, iq 58) from age 24 (the oldest a custom hero may start). OVR / body avg (speed, stamina, rebound, steal) / craft avg (three, mid, pass, iq).");
 console.log(`${"".padEnd(31)}${[30, 33, 36, 38].map((age) => `age ${age}`.padEnd(15)).join("")}`);
-for (const [name, profile] of Object.entries(PROFILES)) {
-  const rows = career(profile);
+const careers = Object.fromEntries(Object.entries(PROFILES).map(([name, profile]) => [name, career(profile)]));
+for (const name of Object.keys(PROFILES)) {
+  const rows = careers[name];
   const at = (age) => rows.find((row) => row.age === age) || rows.at(-1);
   console.log(name + [30, 33, 36, 38].map((age) => { const r = at(age); return `${r.ovr} / ${avg(r.card, BODY)} / ${avg(r.card, CRAFT)}`.padEnd(15); }).join(""));
+}
+
+console.log("\nStamina / the minutes his legs let him carry a night (data/playerMinutes.js staminaMinuteCap: 80 -> 36, 70 -> 32, 60 -> 28, 50 -> 24, below -> 20):");
+console.log(`${"".padEnd(31)}${[30, 33, 36, 38].map((age) => `age ${age}`.padEnd(15)).join("")}`);
+for (const name of Object.keys(PROFILES)) {
+  const rows = careers[name];
+  const at = (age) => rows.find((row) => row.age === age) || rows.at(-1);
+  console.log(name + [30, 33, 36, 38].map((age) => { const c = at(age).card; return `${c.stamina} / ${staminaMinuteCap(c)} min`.padEnd(15); }).join(""));
 }

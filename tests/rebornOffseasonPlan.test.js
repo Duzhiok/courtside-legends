@@ -10,6 +10,8 @@ import {
 import { rolloverSeason, seasonDevelopment } from "../js/reborn/contract.js";
 import { stepCost, CUSTOM_ATTRIBUTES } from "../js/reborn/customPlayer.js";
 import { AGING_CLASS, agingStep } from "../js/reborn/aging.js";
+import { staminaMinuteCap } from "../js/data/playerMinutes.js";
+import { buildPlayerCard } from "../js/reborn/identity.js";
 import { createRebornFromChoice } from "../js/ui/reborn/creation.js";
 import { newSpec } from "../js/ui/reborn/customBuilder.js";
 import { developmentHtml } from "../js/ui/reborn/developmentView.js";
@@ -55,6 +57,44 @@ test("an unaffordable step is banked, not lost: points are conserved and the ban
   assert.ok(one.bank.pass > 0 || one.deltas.pass > 0, "pass either bought a step or banked toward it");
   const two = developOffseason({ card: { ...card, ...Object.fromEntries(Object.entries(one.deltas).map(([a, n]) => [a, card[a] + n])) }, log: logOf(2003), year: 2003, plan, bank: one.bank });
   assert.ok((one.deltas.pass || 0) + (two.deltas.pass || 0) >= 1, "within two summers the banked points became a step");
+});
+
+test("the preview of next season's legs is what the rollover really gives him, and the choice moves it (maintenance keeps his minutes)", () => {
+  const next = (plan, stamina) => {
+    let hero = custom();
+    hero.identity.generated.age = 33;
+    hero.identity.generated.stamina = stamina;
+    const year = hero.player.seasonYear;
+    hero.player.seasonLog = logOf(year);
+    hero = chooseOffseason(hero, plan);
+    const preview = seasonDevelopment(hero, { year, players: ROWS });
+    const rolled = rolloverSeason(hero, { year, players: ROWS }).reborn;
+    const card = buildPlayerCard(rolled.identity, ROWS, { growth: rolled.player.growth, season: rolled.player.seasonYear });
+    return { preview, card };
+  };
+  let mid;
+  // Three starting legs, so that somewhere the slide of the year carries him across a minutes bracket (a preview built on this year's stamina would be wrong there).
+  let crossed = 0, kept = 0;
+  for (const stamina of [61, 71, 81]) {
+    const results = Object.fromEntries(["auto", "maintain", "transition"].map((plan) => [plan, next(plan, stamina)]));
+    for (const [plan, { preview, card }] of Object.entries(results)) {
+      assert.equal(preview.legs.stamina, card.stamina, `${stamina}/${plan}: the stamina he is told is the stamina he gets`);
+      assert.equal(preview.legs.minutes, staminaMinuteCap(card), `${stamina}/${plan}: and the minutes it carries`);
+      if (staminaMinuteCap(card) !== staminaMinuteCap({ stamina })) crossed += 1;
+    }
+    // Never fewer; strictly more wherever there is room under his ceiling (at 81 this hero is already at his, and a ceiling is not crossed).
+    assert.ok(results.maintain.card.stamina >= results.transition.card.stamina, `${stamina}: maintenance never keeps fewer legs than the change of game`);
+    if (results.maintain.card.stamina > results.transition.card.stamina) kept += 1;
+    assert.ok(results.maintain.preview.legs.minutes >= results.transition.preview.legs.minutes, `${stamina}: so he carries at least as many minutes`);
+    if (stamina === 71) mid = results;
+  }
+  assert.ok(kept >= 2, "where there is room, maintenance keeps the legs the change of game gives up");
+  assert.ok(crossed > 0, "the cases do cross a minutes bracket, or this proves nothing about the projection");
+  const html = developmentHtml({ summer: mid.maintain.preview, lang: "en", choose: true });
+  assert.ok(html.includes(`stamina about ${mid.maintain.preview.legs.stamina}`) && html.includes(`${mid.maintain.preview.legs.minutes} minutes a night`), "the veteran is told");
+  assert.ok(developmentHtml({ summer: mid.maintain.preview, lang: "zh" }).includes("分钟"), "in Chinese too");
+  assert.ok(!developmentHtml({ summer: { ...mid.maintain.preview, age: 24 }, lang: "en" }).includes("minutes a night"), "a young man is not told about his legs");
+  assert.ok(!developmentHtml({ last: mid.maintain.preview, lang: "en" }).includes("minutes a night"), "last summer's record does not repeat it");
 });
 
 test("the bank is bounded for good: after any summer an attribute banks less than its next step costs, whole points, never at a ceiling, never created from nothing", () => {
