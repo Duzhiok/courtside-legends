@@ -50,9 +50,9 @@ export function teamChemistry(players, { primaryId = null } = {}) {
   if (fiery > 70 && avgTeam < 60) chem -= 8;
 
   // 化学反应核：暗属性，能力值看不出来
-  const magnets = avg(players.map((p) => p.intangibles?.chemistryMagnet || 50));
+  const magnets = avg(players.map((p) => p.intangibles?.chemistryMagnet ?? 50));
   chem += (magnets - 50) * 0.22;
-  const leaders = avg(players.map((p) => p.intangibles?.leadership || 50));
+  const leaders = avg(players.map((p) => p.intangibles?.leadership ?? 50));
   chem += (leaders - 50) * 0.1;
 
   // Position mismatch hurts chemistry a bit (James at C etc.)
@@ -64,7 +64,7 @@ export function teamChemistry(players, { primaryId = null } = {}) {
   const pointOrg = point ? Math.max(point.pass || 0, (point.raw?.apg || 0) * 8) : 0;
   if (point && pointOrg >= 72) {
     chem += 3 + Math.min(5, Math.round((pointOrg - 72) * 0.2));
-    chem += ((point.intangibles?.chemistryMagnet || 50) - 50) * 0.08;
+    chem += ((point.intangibles?.chemistryMagnet ?? 50) - 50) * 0.08;
   }
   // Two ball-handlers who actually share (pass+IQ) at 1/2
   const guards = players.filter((p) => ["PG", "SG"].includes(effPos(p)));
