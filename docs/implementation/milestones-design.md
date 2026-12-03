@@ -1,0 +1,66 @@
+# Milestones / historical standing — one-page design (exploration plan §3 step 5, #13 里程碑/历史地位)
+
+- **Status:** PROPOSED design, 2026-12-02, Lychee. **Implementation NOT approved** — the owner approves this design and Q1–Q8 first, like ADR-011. Rules + UI only; no engine change, no `sim.js`, no new currency, no rating/trust/game effect (the same line `honors.js` draws: "honours and history only").
+
+## 0. The gap (read from code, not assumed)
+
+The player career records what happened but never tells the hero what it *meant*.
+
+- **Honours exist, milestones do not.** `js/reborn/honors.js` settles exactly two things per season — a title (`champion:<year>`) or a Finals loss (`finalist:<year>`) — plus one timeline line and a playoff-stat derivation from the season log. Nothing marks a first start, a first 20-point game, a 1,000th point, or a 100th game. The timeline has only four event types (`season_start`, `rivalry`, `playoffs`, `contract`); the account legacy log only mirrors championships, Finals losses and rivalry games.
+- **The coach career already has the whole pattern.** `js/career/legacy.js` (`buildLegacy` + `legacyScore` + `LEGACY_TIERS`, hall-of-fame tier included, "the flag the future Hall-of-Fame speech (roadmap F3) keys off") summarises a whole coaching career from stints alone — pure and derived, no second copy. The player career has no equivalent: no career totals, no standing score, no tier. That asymmetry is the gap.
+- **Everything a milestone needs is already in the log.** A `seasonLog` entry (`js/reborn/season.js:710`) carries year, game, gameId, started, opp, home, min, pts, reb, ast, stl, blk, tov, pf, fgm, fga, gs, trust, takeovers, role, won, and `po: { round, series, n }` for playoff games. Career totals are a sum; firsts are a scan in order; single-game marks are a filter. No new field needs recording, and no old save is missing anything a milestone would read — a short log just honestly shows fewer milestones.
+- **What is NOT derivable, and stays out of v1.** Awards: there is no All-Star / MVP / DPOY anywhere in the player career (grep over `js/reborn/*.js` finds none), so no milestone may claim one. Playoff milestones (first playoff game, first series win, first title) are derivable from the same log via `playoffStats`/`settlePlayoffSeason`, but S0 measures regular-season play only — the playoff harness is a separate run (Q6).
+- **#13 is upstream, not downstream.** Plan §2 makes #12 (media/fame) depend on #13 — it reuses honors, seasonLog, rivalry — so milestones are the feedstock for fame, not a consumer of it.
+
+## 1. Shape: three tiers, derived at settle time, shown in the museum
+
+- **Tier 1 — firsts (once each).** First game with minutes, first start, first win, first 20-point game, first double-double (any two of pts/reb/ast ≥ 10), first triple-double, first playoff game. A first is the scan hitting it: the milestone records the game it happened in (year, game, opp), so the museum line can say "第 3 场对 …".
+- **Tier 2 — single-game / single-season marks.** Single game: 30 / 40 / 50 points, 15 rebounds, 15 assists, 5 steals, 5 blocks. Single season: 1,000 points in a season, 500 rebounds / assists, 82 games played, 50 team wins (proposed numbers — S0 measures whether they ever fire, Q2 retunes them). Repeats count: the museum shows "30+ 分 ×4" with the latest game, not four identical lines.
+- **Tier 3 — career totals + standing.** Games 100 / 250 / 500; points 1,000 / 2,500 / 5,000 / 10,000; rebounds / assists 1,000; steals / blocks 100 (proposed — S0 reports seasons-needed at the measured per-season rate, Q2 retunes). Standing mirrors the coach's `legacyScore`: titles × points + win-rate above .500 + seasons + a career-totals term, mapped onto player-flavoured tiers ending in a Hall-of-Fame tier (Q3: reuse the coach tier names or mint player ones). The standing is a label and a museum line, never a rating or a trust input.
+- **Settle like honors, not like a view.** New `js/reborn/milestones.js`: `settleMilestones(reborn)` scans the log once per season close, appends newly-crossed milestones (idempotent by id, `milestone:<kind>:<threshold>`) and one timeline event each — the same shape as `settlePlayoffSeason` (`honors.js:69`), which the codebase already trusts. Fully-derived-at-render was considered and rejected: the timeline is append-only, and a milestone's "when" is part of its meaning.
+- **Mount: the museum first, the timeline second.** Milestones render as a section in `js/ui/legacyMuseumView.js` (`legacyMuseumHtml`, account museum, reads `legacyMuseumFor(account)`) and as timeline events in `reborn.timeline.events`; a small "latest milestone" line on the season review is Q5. No new screen in v1.
+
+## 2. What a milestone must NOT promise
+
+- **No award it cannot verify.** No All-Star, MVP, or All-NBA line until such an award exists in the player career. A milestone only ever says what the log says.
+- **No competitive effect.** A 10,000th point changes no rating, no trust, no minutes, no game — same as a championship honour today. If a later slice wants milestones to feed #12 fame, that is a new design, not a side effect of this one.
+- **No retroactive invention.** Milestones fire only from games in the log. An old save with a partial log shows fewer milestones; nothing is back-filled from memory or from `seasonHistory` (which keeps only the playoff outcome, not the lines).
+- **No career end assumed.** No retirement rule exists in `js/reborn` (grep finds only rivalry dormancy mentioning "retired"), so v1 states reachability as "seasons needed at the measured rate" (S0) and never as "he will get there in year N". If the owner later adds a career end, the thresholds get a second pass.
+
+## 3. What this design does NOT do
+
+- No awards system (All-Star / MVP / DPOY) — that is a new feature, not a milestone display.
+- No playoff-milestone slice in v1 (Q6 may add it; it needs the playoff harness measured first).
+- No change to `honors.js`, `seasonLog`, `seasonHistory`, `legacyScore`, or the trust ladder. The milestone module reads them; it does not retune them.
+- No new save fields beyond one idempotent record per milestone (`reborn.milestones`, mirroring `reborn.honors`); milestones themselves are derived and are not stored twice.
+- No experiment-switch decision here: per exploration plan §6, gameplay slices ship behind `?exp=` until measured — the switch name (`?exp=milestones`) is Q8.
+
+## 4. Owner questions (decide before implementation)
+
+- **Q1.** Three tiers (firsts / single-game & single-season / career totals + standing) — approve the set? Or should v1 ship firsts + career totals only?
+- **Q2.** Proposed thresholds (§1) — approve? (S0 measures how often each fires and how many seasons each career total needs; the thresholds are the main tuning knob.)
+- **Q3.** Standing: mirror the coach's `legacyScore` formula and tier shape (with player-flavoured labels), or a separate player-only scale? Is "Hall of Fame" the top tier name?
+- **Q4.** Storage: idempotent settle at season close (honors pattern, stored + timeline event) — approve? Or fully derived at render with no stored record?
+- **Q5.** Mount: museum section + timeline events in v1 (§1) — approve? Or also a "latest milestone" line on the season review / player card?
+- **Q6.** Playoff milestones (first playoff game, first series win, first title as a milestone) in v1, or regular-season only first (playoff harness measured separately)?
+- **Q7.** Old saves: show only what their partial log supports, nothing back-filled (§2) — approve?
+- **Q8.** Ship behind `?exp=milestones` until measured, or straight to main?
+
+## 5. Slices (for later runs, in order)
+
+- **S0 — measure first (no production code).** New `scripts/measure/milestones-s0.mjs`: play full real seasons (`playGame`, real GameSim — the `reborn-fragments-season.mjs` harness) at trust 25 (fringe) and trust 80 (starter), and read each real `seasonLog` for: which firsts fire and when, how often each single-game mark fires, per-season totals, and seasons-needed for each career-total threshold at the measured rate. If a proposed threshold never fires for the heroes who should reach it (or fires in game 1 for everyone), the threshold in Q2 is wrong — retune the threshold, not the log. Log to the goal `hidden_files/`.
+- **S1 — rules module.** New `js/reborn/milestones.js`: `careerTotals(reborn)` (pure sum over `seasonLog`), `milestonesFor(reborn)` (pure derive: firsts + marks + totals + standing, reusing `playoffStats` and the coach `legacyScore` shape per Q3), `settleMilestones(reborn)` (idempotent append + timeline events, mirroring `settlePlayoffSeason`).
+- **S2 — UI.** Milestones section in `legacyMuseumView.js` (`legacyMuseumHtml`) + timeline event rendering; `L()` copy, zh + en. No new screen.
+- **S3 — tests + QA.** Unit: firsts fire on the right game and only once, repeats aggregate, idempotent settle (run twice, same record), old saves with partial logs show fewer, no rating/trust change from any milestone. Mutation check per repo practice. Browser QA on desktop + phone (museum section, timeline line, season review if Q5 adds it). Full suite for the shared `legacyMuseumView.js` touch.
+
+## 6. S0 results (measured 2026-12-02, Lychee; `scripts/measure/milestones-s0.mjs`, 6 full real seasons)
+
+6 seasons, 3 fixed seeds (ms-s1…s3) × trust 25 (fringe) / trust 80 (starter), real `playGame` + GameSim, 82 games each, 492 games total; checksum 60733, two runs identical. Logs in the goal `hidden_files/` (`milestones-s0-run1.log`, `milestones-s0-run2.log`). **The headline: no scoring milestone fires at all in a first season, at either trust level.**
+
+- **Scoring rate is tiny, and trust barely moves it.** Trust 25: 132.7 pts/season, 68.0 played games/season, 1.8 ppg; trust 80: 226.0 pts/season, 71.7 played, 3.0 ppg. Best single game across all 492 games: **17 points** (per-season maxima 7 / 7 / 11 at trust 25; 16 / 7 / 17 at trust 80). Minutes and role are not the binding constraint in season 1 — the hero's OVR/usage is.
+- **Firsts that fire:** played (game ~1–1.7), win (~1.3–1.7), start (game 1 at trust 80, 3/3; never at trust 25, 0/3). **Firsts that never fire:** 20-point game, double-double, triple-double — 0/6 seasons each.
+- **Single-game marks: all zero, all 6 seasons.** 20/30/40/50 points, 15 rebounds, 15 assists, 5 steals, 5 blocks, double-doubles, triple-doubles — 0.0 per season, every one. The proposed Tier-2 scoring marks would leave the milestones section empty of scoring for a whole season.
+- **Single-season marks: none fire.** Best season 237 pts (trust 25) / 427 pts (trust 80) — the 1,000-point season fires 0/6; best rebounds 122 / 135 and assists 55 / 59 — the 500 marks fire 0/6. Team wins (context for the proposed 50-win mark) vary by team, 32–76 per season; the 50-win mark fires in 2/6 seasons — team-dependent, not hero-dependent.
+- **Career totals — seasons needed at the rookie rate:** 100 games ≈ 1.4–1.5 seasons; 250 games ≈ 3.5–3.7; 500 games ≈ 7.0–7.4; 1,000 pts ≈ 4.4–7.5; 2,500 pts ≈ 11.1–18.8; 5,000 pts ≈ 22.1–37.7; 10,000 pts ≈ 44.2–75.4; 1,000 reb ≈ 10.0–12.5; 1,000 ast ≈ 21.9–28.3. Only games-played and 1,000 points sit inside a plausible career at this rate.
+- **Q2 implication (owner's call, not decided here):** the proposed thresholds are a late-career chase, not a first-season feature. Retune candidates: (a) lower the first rungs — a "first 10-point game" Tier-1 first and a 15-point Tier-2 mark, which the measured maxima (7–17) suggest are actually reachable; (b) keep the 20/30/40 marks and accept that scoring milestones stay empty until the hero develops — but that needs the developed-hero rate measured first (see limitation); (c) make v1's early milestones firsts + games-played totals, with scoring marks as the long chase. Do not retune by inventing a higher scoring rate — the log is the log.
+- **S0 limitation, stated plainly:** first-season heroes only — a developed hero's scoring rate after seasons of training/OVR growth is **unmeasured**, so every threshold above the rookie rate is a guess until that run exists. Playoff milestones are also unmeasured (this harness plays no playoff games; design Q6).
