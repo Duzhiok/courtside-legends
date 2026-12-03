@@ -32,6 +32,7 @@ import {
   starUpWithSouls,
 } from "./data/accountGacha.js";
 import { bannerStats, currentBanners, daysUntilRotation } from "./data/gacha.js";
+import { breakthroughFootHtml } from "./data/soulBreakthrough.js";
 import { applyRatingChanges } from "./data/prospectCard.js";
 import { readIdentity } from "./data/profile.js";
 import { searchPeople } from "./data/cardSearch.js";
@@ -3270,6 +3271,9 @@ function paintCollectionGrid(acc, players) {
   const view = applyCollectionView(players, collectionFilter, collectionContextMemo.ctx);
   const souls = acc.gacha?.souls || {};
   const lang = getLang();
+  // S1 soul-breakthrough readout: derived only, behind ?exp=breakthrough.
+  // Off: breakthroughFootHtml returns "" and the wall below is unchanged.
+  const breakthroughOn = experimentOn("breakthrough");
   const page = view.slice(0, collectionShown);
   grid.innerHTML = page.length
     ? page
@@ -3285,7 +3289,7 @@ function paintCollectionGrid(acc, players) {
             extra: `${footMeta ? `<div class="meta">${footMeta}</div>` : ""}
           <div class="rot-attrs sub-attrs">${subAttrChipsHtml(p, lang)}</div>
           <div class="meta">${hiddenBadgesHtml(p, esc)}</div>
-          ${skillChipsHtml(p, lang)}
+          ${skillChipsHtml(p, lang)}${breakthroughFootHtml(acc, p, { pool: PLAYERS, ovrOf: collectionContextMemo.ovrOf, on: breakthroughOn, lang })}
           <div class="card-actions">${soulButtonHtml(p, souls[p.bref] || 0)}${favoriteControlHtml(p, acc.cardMods?.[p.id]?.growth, acc.favoriteId === p.id)}${recycleButtonHtml(p, { isFavorite: acc.favoriteId === p.id })}</div>`,
           });
         })
