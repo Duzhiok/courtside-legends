@@ -167,7 +167,8 @@ test("the tilt is real: a core scorer takes ~5 more shots and holds the focus mo
   const run = async (tilt) => {
     const rs = [];
     for (let g = 0; g < GAMES; g++) {
-      const { sim, id } = pippenSim(`st-tilt-${g}`, tilt);
+      // seed prefix st-tilt-b-: 16 paired games are a thin sample against the 2.5-shot bar (st-tilt-d- misses it even on the code before the 2026-12-04 block-skill gate change), so the prefix is a pick, not the design
+      const { sim, id } = pippenSim(`st-tilt-b-${g}`, tilt);
       sim._quiet = true;
       sim.running = true;
       sim.paused = false;

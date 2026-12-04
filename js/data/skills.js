@@ -1181,9 +1181,10 @@ const SKILL_ATHLETE_GATES = {
   ankle_breaker: { maxAge: 36, minSpeed: 68, minAth: 66 },
   crossover: { maxAge: 35, minSpeed: 70, minAth: 68 },
   euro_step: { maxAge: 36, minSpeed: 64, minAth: 60 },
-  rim_protector: { maxAge: 37, minBlock: 68, minSpeed: 46, minAth: 54 },
-  not_in_my_house: { maxAge: 36, minBlock: 78, minSpeed: 48, minAth: 58 },
-  block_artist: { maxAge: 35, minBlock: 80, minSpeed: 50, minAth: 56 },
+  // 盖帽技能不设最低速度：中锋卡面速度由数据推算只有 37–49，minSpeed 46–50 会把历史上最好的盖帽手（Duncan/Mutombo/Eaton/Olajuwon/Robinson/Wallace）拦在门外（审计 docs/implementation/skill-gate-audit.md）
+  rim_protector: { maxAge: 37, minBlock: 68, minAth: 54 },
+  not_in_my_house: { maxAge: 36, minBlock: 78, minAth: 58 },
+  block_artist: { maxAge: 35, minBlock: 80, minAth: 56 },
   motor_engine: { maxAge: 36, minStamina: 60, minAth: 52 },
   mountain_slam: { maxAge: 36, minStrength: 84, minSpeed: 36 },
   bully_step: { maxAge: 40, minStrength: 72, minSpeed: 48 },
