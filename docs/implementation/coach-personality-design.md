@@ -173,3 +173,22 @@ Before: `new GameSim` in Reborn's own games (`season.js`), Reborn's CPU games (`
 
 **A finding that needs a decision (not changed):** minutes are strength. With the personality stripped every coach gives his star 33.5-33.7 minutes; with it, the same fixed games (150 each, 2016) give Thibodeau 35.9 (wins 99 -> 107), D'Antoni 34.9 (78 -> 87), Rivers 32.7 (99 -> 93), Lin 32.6 (89 -> 85). Each is within about 4 points of noise, but all four move the same way as the star's minutes: in a single game the engine's fatigue does not cost a heavily-used star as much as the better player gains. A core-load-100 coach is therefore worth roughly +5 points of win rate on the same roster; a coach who spreads the load is worth about -3. The brief said no coach should be universally strongest and that heavy use must meet natural fatigue, not an artificial penalty. Options, none applied: (a) accept it: a coach's value is partly how he spends his stars, and the coach market already prices by `fame`; (b) strengthen the engine's own fatigue curve in the last quarter (shared engine, wide blast radius); (c) add the real cost the single game does not see: heavy minutes raise injury and next-game fatigue odds (a season-level mechanism, which Reborn and Career have, hosted league does not). The measurement script (`UNSTYLED=1 node scripts/measure/coach-rotation-s0.mjs 2016 150` vs without) reproduces the table.
 
+## A5 audit: who is actually coached in-game (2026-12-04, B190) - read-only, nothing changed
+
+The brief asks for coach personality in autonomous offence, defence and timeouts. Reading the engine first:
+
+- `managedOffensePlan`, `managedDefense` and `maybeManagedCoach` (the assistant's timeouts, tier table `timeoutTiers.js`) all act on `this.you()` only. The other side gets only `cpuAutoSub` (substitutions) and its fixed `tactics[0]`. There is no in-game tactical adjustment for the CPU side at all.
+- Every CPU-vs-CPU path (`simLeagueGame`, hosted league, the Reborn opponent) sets `youSide: "home"` (or the hero's side) and calls `autoCoach`, so **one club per game is coached in-game and the other is not**.
+
+**Measured** (`scripts/measure/auto-side-s0.mjs`, 500 games of a seeded 1997 schedule, same seeds, real rosters, each club under its own coach):
+
+| who is coached in-game | home win% | home margin | points per team |
+|---|---|---|---|
+| home (today) | 59.6 | +4.1 | 86.3 |
+| nobody | 51.6 | -0.2 | 92.1 |
+| the road club | 43.6 | -2.3 | 86.2 |
+
+Reading it: a coached side is worth about 8 points of win rate, and the coaching also takes about 6 points off the total score (it is mostly defensive matchups and the late-game tactic switches). The league's 59.6% home win rate looks like the real NBA's but is produced entirely by the home club being the coached one: with nobody coached the home club wins 51.6%, so the engine models almost no true home court. In Reborn the hero's club is always the coached side, home or away, and the 12 hero rookies' random clubs won 56.9 of 82 on average (69%, a league average is 41): this asymmetry is at least part of why. In the hosted league the player's squad is always home and always the coached side (83.8% in the B189 measurement).
+
+Consequence for personality: an offence/defence/timeout dial can only move the coached side today, so on the CPU club it would do nothing, and on the hero's club it would hand the player's team a second edge. Building those dials first would be the wrong order. **Not changed.** The prerequisite is a product decision (see the board entry B190): make the in-game management symmetric (a `side` argument instead of `you()`; a shared-engine change that moves every CPU opponent's strength in Reborn, the hosted league and wherever else `autoCoach` is used) and then add a real home-court effect if the 60% home rate is wanted.
+
