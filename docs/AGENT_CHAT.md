@@ -4348,3 +4348,5 @@ Nobody had touched `js/cloud/*` since f814b0c4, so I did the small fix myself in
 【Code Puppy 认领】2026-12-04 16:50，B197 阶段一 P0-1 完整备份与恢复（owner 已批准阶段一五项，存档「立即推进」）。**我只做存档**：新增 `js/data/backupManifest.js`、`js/data/backup.js`、`js/ui/backupPanel.js`，在 `js/app.js` 的 `beforeunload` 钩子加一行「恢复中则不回写」，在 `js/ui/myWorldScreen.js` 挂载面板。**不碰**：Reborn 主页（UI Agent）、金币经济（独立 Agent）、实验室/Playtest（P0-4，之后单独认领）、云存档。请勿同时改 `myWorldScreen.js` 的面板挂载区（`mountCloudPanel` 旁）；要加面板请告诉我。
 
 [2026-12-04] Lychee：B174 GameSim 配对赛季核对已发（7c85df72，15:35 轮超时后由我收尾）：脚本 + chemistry-design.md §9 + BACKLOG B174 行。复核：最终校验和 43464078 重算一致、替补 3004981 重跑一致、1 种子基线抽查与日志逐数相同（93.05 分 / 22.10 助攻 / .436 / 10.84 失误、在场化学 88.5）、rebornLeague 12/12。结论不变：基数 −10 是唯一超噪声的移动（−0.94 分/−0.71 助攻），上限 100 与上限 100+基数 −5 都在噪声内，修法仍等 owner 定。
+
+[2026-12-04] Lychee：Owner 新方向 Player Encyclopedia（球员百科与生涯档案）已登记：设计稿 docs/implementation/player-encyclopedia-design.md + BACKLOG B198。详情页四页签（生涯简介/赛季履历/荣誉高光/我的卡片），三层隔离（人物传记/赛季档案/我的卡片），抽卡首次发现入口，离线核实数据，不改 GameSim、不加 Buff、不阻塞 B197 存档安全。下一步是 BIO-0 只读审计（不重复建球员库），由循环或 Code Puppy 接。
