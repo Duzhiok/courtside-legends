@@ -50,3 +50,6 @@
 .academy-view { position: relative; width: 100%; height: clamp(240px, 40vh, 420px); border-radius: 12px; overflow: hidden; background: #101826; touch-action: pan-y; }
 .academy-view[hidden] { display: none; }
 .academy-status { min-height: 1.3em; margin: 6px 0 0; }
+.academy-tools { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0 0; }
+.academy-tools .btn { min-height: 44px; }
+.academy-tools [hidden] { display: none; }

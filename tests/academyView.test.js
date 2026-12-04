@@ -5,7 +5,7 @@
  */
 import test from "node:test";
 import assert from "node:assert/strict";
-import { actionFor, countsLine, createAcademy } from "../js/ui/academyView.js";
+import { actionFor, areaLine, countsLine, createAcademy } from "../js/ui/academyView.js";
 import { createTrainingScreen } from "../js/ui/trainingView.js";
 import { EXPERIMENTS, activeExperiments } from "../js/core/experiments.js";
 
@@ -110,6 +110,91 @@ test("6. leaving while the scene is still loading: it is disposed, never kept, a
   t.academy.dispose();
   assert.equal(t.room.disposed, true);
   assert.equal(t.host.hidden, true);
+});
+
+/** A scene that records where the camera was told to go and runs the tour by hand (the real one steps on a timer). */
+function sceneWith() {
+  const log = [];
+  const room = { updates: [], area: "overview", touring: false, update(r) { this.updates.push(r); }, dispose() {},
+    focus(a) { this.area = a; log.push(["focus", a]); return a; },
+    stopTour() { this.touring = false; log.push(["stop"]); },
+    tour(o) { this.touring = true; this.hooks = o; log.push(["tour"]); } };
+  return { room, log };
+}
+const R = (activity, extra = {}) => ({ activity, cardId: `c${Math.random()}`, name: "P", ...extra });
+
+test("11. areaLine says what is REALLY in the area, in both languages, and what a tap does next", () => {
+  const res = [R("train", { camp: "shooting" }), R("train", { camp: "shooting" }), R("idle"), R("ready", { sessionId: "s1" })];
+  const n = (area, lang) => areaLine(area, res, lang);
+  const camps = res.filter((r) => r.activity === "train").length;
+  assert.match(n("shooting", "en"), new RegExp(`Shooting camp: ${camps} training now`));
+  assert.match(n("shooting", "zh"), new RegExp(`投篮训练营：${camps} 人正在训练`));
+  assert.match(n("defense", "en"), /nobody here now/, "an empty camp says so and what to do");
+  assert.match(n("dorm", "en"), /Dorm: 1 resting/);
+  assert.match(n("ready", "en"), /1 finished/);
+  assert.match(areaLine("ready", [], "en"), /Nothing to claim/);
+  assert.match(areaLine("dorm", [], "zh"), /宿舍里没人/);
+  assert.match(areaLine("overview", res, "en"), /^Overview/);
+  assert.match(areaLine("nonsense", res, "en"), /^Overview/, "an unknown area is the overview, never a camp");
+  assert.doesNotMatch(["shooting", "playmaking", "defense", "inside", "dorm", "ready", "overview"].map((a) => areaLine(a, res, "en")).join(" "), /[\u3000-\u303f\u3400-\u9fff\uff00-\uffef]/, "English has no Chinese");
+});
+
+test("12. a facility tap does the Training Center's action AND brings the camera closer; the overview button takes it back", async () => {
+  const { room, log } = sceneWith();
+  const t = academyWith({ made: room });
+  await t.academy.open();
+  t.opts.onFacility("shooting");
+  assert.deepEqual(t.calls, [["open", { campId: "shooting" }]], "the same single action as before");
+  assert.deepEqual(log, [["focus", "shooting"]]);
+  assert.match(t.els["[data-academy-status]"].textContent, /投篮训练营/, "and says what is there");
+  assert.doesNotMatch(t.els["[data-academy-tools]"].innerHTML, /data-academy-overview hidden/, "away from the overview the way back is shown");
+  t.academy.overview();
+  assert.deepEqual(log.slice(-2), [["stop"], ["focus", "overview"]]);
+  assert.match(t.els["[data-academy-tools]"].innerHTML, /data-academy-overview hidden/, "back at the overview the button hides");
+});
+
+test("12b. the page does NOT scroll away from a zoom: a camera that can zoom is the feedback (a tap that also scrolled to the form pushed the 3D view off a phone screen); without a zoom the old scroll stays", async () => {
+  const withZoom = academyWith({ made: sceneWith().room });
+  let scrolls = 0;
+  withZoom.els["[data-tc-form]"] = Object.assign(fakeEl(), { scrollIntoView: () => { scrolls += 1; } });
+  await withZoom.academy.open();
+  withZoom.opts.onFacility("shooting");
+  withZoom.opts.onFacility("dorm");
+  withZoom.opts.onFacility("ready");
+  assert.equal(scrolls, 0, "the camera zooms, the page stays where it is");
+  withZoom.opts.onSelect({ activity: "idle", cardId: "c2", name: "B" });
+  assert.equal(scrolls, 1, "a player tap (no zoom) still takes you to the form, as before");
+  const plain = academyWith();
+  let plainScrolls = 0;
+  plain.els["[data-tc-form]"] = Object.assign(fakeEl(), { scrollIntoView: () => { plainScrolls += 1; } });
+  await plain.academy.open();
+  plain.opts.onFacility("inside");
+  assert.equal(plainScrolls, 1, "no 3D camera: the facility tap scrolls to the form exactly as before");
+});
+
+test("13. the tour button starts the tour, says what each stop shows, and is its own stop: pressed while touring it ends it and returns to the overview", async () => {
+  const { room, log } = sceneWith();
+  const t = academyWith({ made: room, lang: "en" });
+  await t.academy.open();
+  assert.match(t.els["[data-academy-tools]"].innerHTML, /Tour the base/);
+  t.academy.tour();
+  assert.deepEqual(log, [["tour"]]);
+  t.room.hooks.onStep("dorm");
+  assert.match(t.els["[data-academy-status]"].textContent, /^The dorm is empty|^Dorm:/, "each stop is described");
+  t.academy.tour();
+  assert.deepEqual(log.slice(-2), [["stop"], ["focus", "overview"]], "pressing it again stops and returns");
+  assert.equal(t.room.touring, false);
+  assert.equal(t.calls.length, 0, "a tour is only looking: it never calls the Training Center");
+});
+
+test("14. without a scene (no WebGL) or a scene with no camera, the tools do nothing and never throw", async () => {
+  const none = academyWith({ made: null });
+  await none.academy.open();
+  assert.doesNotThrow(() => { none.academy.tour(); none.academy.overview(); });
+  const plain = academyWith();
+  await plain.academy.open();
+  assert.doesNotThrow(() => { plain.academy.tour(); plain.academy.overview(); plain.opts.onFacility("inside"); });
+  assert.deepEqual(plain.calls, [["open", { campId: "inside" }]], "a scene without focus still gets the camp preselect");
 });
 
 test("7. the flag: it exists, is named in both languages, and is off unless asked for", () => {

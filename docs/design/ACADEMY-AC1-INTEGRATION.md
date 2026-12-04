@@ -81,3 +81,12 @@ mechanic exists), a new nav bar.
 `node scripts/qa/academy-3d.mjs <out> <baseUrl>` covers the component on a real account (real sessions, idle / train / ready, pick,
 facility taps, onDue, focus, tour, dispose; desktop + mobile). The full loop (enter → schedule → leave → return → claim) is the
 page's acceptance once it exists.
+
+## 7. AC1b: look around (2026-12-04)
+
+Wibey's scene already had `focus(area)` and `tour()`; the page never used them. Now: a facility tap still does the Training Center's one action (preselect the camp) AND brings the camera to that area, with one sentence from the REAL residents (`areaLine`: "Shooting camp: 2 training now", "Dorm: 1 resting. Tap one to schedule", "Nothing to claim"). Two buttons under the view: **Tour the base** (it is also its own stop: pressed while touring it ends the tour and returns) and **Back to overview** (shown only once the camera has left it). A tour only looks: it never calls the Training Center.
+
+One thing the first browser pass got wrong and a screenshot caught: the facility tap also scrolled the page to the form (the AC1 behaviour), which on a phone pushed the 3D view completely off screen (0% visible; 41% on desktop) - the zoom was real in the DOM and invisible to the user. When the scene can zoom, the zoom is now the feedback and the page stays put; with no 3D (no WebGL) the old scroll stays. The QA now measures how much of the view is on screen after the tap, and was shown to fail on the old behaviour.
+
+Not done, and not mine: the close-ups carry no in-scene sign of which area they show (the status line says it) and the defense framing sits low in the frame (`AREAS.defense` in `academyCamera.js`, Wibey's lane). A training-progress popover per resident is not built: the status line after a resident tap already says what he is doing and the time left.
+

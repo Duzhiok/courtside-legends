@@ -147,6 +147,36 @@ for (const [tag, viewport] of [["desktop", { width: 1280, height: 800 }], ["mobi
   await page.waitForTimeout(400);
   check(`[${tag}] tapping the defense mat selects the defense camp`, (await page.$eval('[data-tc-camp="defense"]', (el) => el.classList.contains("on"))), "");
 
+  // 5b. AC1b: the facility tap also brought the camera closer, says what is there, and the tools take it back / tour the base (and stop the tour)
+  const areaNow = () => page.$eval("[data-academy-view]", (el) => el.dataset.academyArea);
+  const statusNow = () => page.$eval("[data-academy-status]", (el) => el.textContent.trim());
+  const inView = await page.$eval("[data-academy-view]", (el) => { const r = el.getBoundingClientRect(); return Math.max(0, Math.min(r.bottom, innerHeight) - Math.max(r.top, 0)) / r.height; });
+  check(`[${tag}] after the tap the 3D view is still on screen (a zoom nobody can see is no zoom)`, inView >= 0.9, `${Math.round(inView * 100)}% visible`);
+  check(`[${tag}] the defense mat tap zoomed the camera to the defense area`, (await areaNow()) === "defense", await areaNow());
+  check(`[${tag}] and the status line says what is in the defense camp`, /防守训练营|Defense camp/.test(await statusNow()), await statusNow());
+  const overviewBtn = page.locator("[data-academy-overview]");
+  check(`[${tag}] away from the overview, the way back is shown`, await overviewBtn.isVisible());
+  const tall = await page.$$eval("[data-academy-tools] .btn", (els) => els.filter((e) => !e.hidden).map((e) => Math.round(e.getBoundingClientRect().height)));
+  check(`[${tag}] the tool buttons are at least 44px tall`, tall.length >= 1 && tall.every((h) => h >= 44), tall.join(","));
+  await page.waitForTimeout(900); // the camera eases in; a screenshot inside the move is a blur
+  await page.screenshot({ path: `${OUT}/${tag}-zoom.png` });
+  await overviewBtn.click();
+  await page.waitForTimeout(300);
+  check(`[${tag}] "back to overview" returns the camera and hides itself`, (await areaNow()) === "overview" && !(await overviewBtn.isVisible()), await areaNow());
+  await page.click("[data-academy-tour]");
+  const seen = new Set();
+  for (let i = 0; i < 24 && !seen.has("moved"); i++) { await page.waitForTimeout(250); if ((await areaNow()) !== "overview") seen.add("moved"); }
+  check(`[${tag}] the tour moves the camera to an area that has someone, and the status line describes it`, seen.has("moved") && (await statusNow()).length > 0, `${await areaNow()} | ${await statusNow()}`);
+  await page.click("[data-academy-tour]");
+  await page.waitForTimeout(300);
+  check(`[${tag}] pressing the tour button again stops it and returns to the overview`, (await areaNow()) === "overview", await areaNow());
+  await page.waitForTimeout(4200);
+  check(`[${tag}] a stopped tour stays stopped (the camera does not wander off again)`, (await areaNow()) === "overview", await areaNow());
+  check(`[${tag}] looking around never touched the training (still no session, gold unchanged)`, (await account(page)).sessions === 0, JSON.stringify(await account(page)));
+  await page.screenshot({ path: `${OUT}/${tag}-tools.png` });
+  await page.mouse.click(mat.x, mat.y); // the camp is selected again after the tour (the tap that follows is the one the next step relies on)
+  await page.waitForTimeout(400);
+
   // 6. start the real training with the real button
   const startBtn = await page.$("[data-tc-start]:not([disabled])");
   const gold0 = (await account(page)).gold;
