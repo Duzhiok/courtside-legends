@@ -68,6 +68,17 @@ export function designOf(entry) {
   return out;
 }
 
+/**
+ * Reborn's four seeded coach archetypes (reborn/agency.js) are the coaches of every club with no real coach on record (170 of 174 team-seasons sampled),
+ * so they carry a personality too: the same six dials, all `inferred`, one per archetype.
+ */
+export const ARCHETYPE_STYLES = Object.freeze({
+  disciplinarian: { coreLoad: 60, depth: 40, fatigueTolerance: 60, foulCaution: 55, rookieTrust: 30, garbageMargin: 40 },
+  open: { coreLoad: 40, depth: 65, fatigueTolerance: 45, foulCaution: 45, rookieTrust: 70, garbageMargin: 60 },
+  tactician: { coreLoad: 50, depth: 55, fatigueTolerance: 45, foulCaution: 65, rookieTrust: 50, garbageMargin: 55 },
+  stubborn: { coreLoad: 65, depth: 35, fatigueTolerance: 65, foulCaution: 40, rookieTrust: 35, garbageMargin: 35 },
+});
+
 const BY_ID = new Map(COACH_STYLE_SOURCES.map((e) => [e.id, e]));
 
 /** Provenance of one dimension: "measured" (roster.json, plus any style offset), "style" or "inferred". */
@@ -84,7 +95,7 @@ export function provenance(id, dimension) {
  */
 export function coachStyleFor(coach) {
   const entry = coach?.id ? BY_ID.get(coach.id) : null;
-  if (!entry) return null;
+  if (!entry) return ARCHETYPE_STYLES[coach?.archetype] ?? null;
   const design = designOf(entry);
   return DIMENSIONS.every((d) => design[d] === NEUTRAL[d]) ? null : design;
 }

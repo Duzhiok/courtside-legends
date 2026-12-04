@@ -35,7 +35,7 @@ import { defaultTargetOf, reallocateMinutes, seatStarter } from "./minutes.js";
 import { tryoutBoostLeft } from "./tryoutRules.js";
 import { askBoostLeft } from "./ask.js";
 import { settleReview } from "./review.js";
-import { AUTONOMY_START, autoAnswer, buildDecisionContext, clampAutonomy, combineGrades, gradeTakeover, signatureOption, teamCoach } from "./agency.js";
+import { AUTONOMY_START, autoAnswer, buildDecisionContext, clampAutonomy, combineGrades, gradeTakeover, signatureOption, gameCoach, coachResolver } from "./agency.js";
 import { AUTO_MAX_REFUSALS, autoFires, signaturesLeft, signaturesOf } from "./signature.js";
 import { equippedOf, loadoutOf } from "./loadout.js";
 import { levelOf, levelsMap } from "./proficiency.js";
@@ -46,7 +46,6 @@ import { DEFENSE_MOVES, createCooldowns, defenseMovesFor, offenseMovesFor } from
 import { crashExecution, cutExecution, organizeExecution, playCrashPossession, playCutPossession, playOrganizePossession, playSetScreenPossession, playSpacePossession, settleCut, settleSetScreen, spaceExecution } from "./offenseMoves.js";
 import { REL_START, acceptanceChance, playScreenPossession, playSpotPossession, recordSharedGame, recordTeammateEvidence, requestOpportunity, respondToRequest, roleInfluence, settleFeed, settleScreen, settleSpot, teamplayOf } from "./teamplay.js";
 import { assessStatus, buildOf, statusFacts, statusOf } from "./tacticalStatus.js";
-import { rosterCode } from "./franchises.js";
 import { applyGameGrowth } from "./training.js";
 import { settleMilestones } from "./milestones.js";
 import { activeSpecialty, earnFromGame, fragmentLedger, intensiveMultiplier } from "./fragments.js";
@@ -513,7 +512,7 @@ export async function playGame(
   reborn,
   season,
   players,
-  { rng = null, onTakeover = null, trainingDone = false, game: gameOverride = null, participation = null, garbageTime = true, positional = true, surge = null, activeSkills = false, skillTree = false, milestones = false, status = false, glue = false, rivalry: rivalryExp = false } = {},
+  { rng = null, onTakeover = null, trainingDone = false, game: gameOverride = null, participation = null, coaches = true, garbageTime = true, positional = true, surge = null, activeSkills = false, skillTree = false, milestones = false, status = false, glue = false, rivalry: rivalryExp = false } = {},
 ) {
   // gameOverride: a playoff game (playoffs.js decides who plays whom next, so it is not in the season's list). It may carry `po`:
   // { round, series, n, titleGame } and is logged as a playoff game; `titleGame` = this game wins the championship if the player wins it.
@@ -598,9 +597,11 @@ export async function playGame(
   const simRng = rng || seededStream(hashSeed(`${reborn.seed}|${year}|${season.index}`));
   // #11 S1: the real assist links of this game come back from driveGame (read from the box score, never from the
   // event stream — the sim stays quiet). `onEvent` is the no-op it always was when nothing listens.
+  const coachFor = coachResolver(coaches);
   const sim = new GameSim({
-    home: { name: game.homeId, players: homeCards, starterIds: homeStarters },
-    away: { name: game.awayId, players: awayCards, starterIds: awayStarters },
+    // Both clubs' coaches (data/coachStyle.js personalities ride on them). `coaches: false` is the old coach-less game (measurement, tests).
+    home: { name: game.homeId, players: homeCards, starterIds: homeStarters, ...(coachFor ? { coach: coachFor(game.homeId, year) } : {}) },
+    away: { name: game.awayId, players: awayCards, starterIds: awayStarters, ...(coachFor ? { coach: coachFor(game.awayId, year) } : {}) },
     youSide: isHome ? "home" : "away",
     injuries: false,
     speed: 3,
@@ -635,7 +636,7 @@ export async function playGame(
   const gameId = gameEvidenceId(reborn.seed, year, season.index + 1);
   const autonomyBefore = reborn.player.autonomy ?? AUTONOMY_START;
   const agencyCtx = {
-    coach: teamCoach(rosterCode(teamId, year), year),
+    coach: gameCoach(teamId, year),
     iq: Number(playerCard.iq) || 50,
     decisionId: `${gameId}|takeover`,
     trust: reborn.player.coachTrust,

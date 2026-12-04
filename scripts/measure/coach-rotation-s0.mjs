@@ -33,6 +33,7 @@ for (const id of IDS) {
     const home = buildCpuTeamForYear(YEAR, a, new Set());
     const away = buildCpuTeamForYear(YEAR, b, new Set());
     home.coach = structuredClone(coach); home.assistant = null;
+    if (process.env.UNSTYLED) home.coach.id = `unstyled:${coach.id}`;   // same buffs, tactics and autonomy; no personality (data/coachStyle.js is keyed by id)
     const sim = new GameSim({ home, away, youSide: "home", injuries: false, speed: 3, rng });
     sim.autoOffense = true; sim.autoDefense = true; sim.autoRotation = true;
     sim.runFast();

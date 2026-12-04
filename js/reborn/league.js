@@ -16,6 +16,7 @@ import { GameSim } from "../engine/sim.js";
 import { hashSeed, seededStream } from "../core/seededRandom.js";
 import { leagueLayout } from "./franchises.js";
 import { autoCoach, bestFive, rosterCards } from "./rosters.js";
+import { coachResolver } from "./agency.js";
 
 const pack = (home, away) => home * 1000 + away;
 const unpack = (v) => [Math.floor(v / 1000), v % 1000];
@@ -44,11 +45,12 @@ function leagueDataComplete(players, year, layout = leagueLayout(year)) {
 }
 
 /** One CPU-vs-CPU game, exactly as the player's games are built (best five start, automatic coaching), seeded by its slot only. */
-export function simLeagueGame({ cards, game, seed, year }) {
+export function simLeagueGame({ cards, game, seed, year, coaches = true }) {
   const home = cards(game.homeId), away = cards(game.awayId);
+  const coachFor = coachResolver(coaches);
   const sim = autoCoach(new GameSim({
-    home: { name: game.homeId, players: home, starterIds: bestFive(home) },
-    away: { name: game.awayId, players: away, starterIds: bestFive(away) },
+    home: { name: game.homeId, players: home, starterIds: bestFive(home), ...(coachFor ? { coach: coachFor(game.homeId, year) } : {}) },
+    away: { name: game.awayId, players: away, starterIds: bestFive(away), ...(coachFor ? { coach: coachFor(game.awayId, year) } : {}) },
     youSide: "home",
     injuries: false,
     speed: 3,

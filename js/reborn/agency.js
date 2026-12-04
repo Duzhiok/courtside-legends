@@ -13,6 +13,7 @@
  * Starting numbers, not calibrated; tune after fixed-seed seasons.
  */
 import { COACHES } from "../data/coaches.js";
+import { rosterCode } from "./teamCodes.js";
 import { clamp, hashSeed, seededStream } from "../core/seededRandom.js";
 import { APPLIES, moveValue } from "./activeSkills.js";
 import { CUT_DELTA, MAX_OPTIONS, SET_SCREEN_DELTA, organizeValue, SPACE_DELTA, crashOffer, cutOffer, offenseFacts, organizeOffer, setScreenOffer, spaceOffer } from "./offenseMoves.js";
@@ -69,6 +70,15 @@ export function teamCoach(teamCode, season) {
   const a = COACH_ARCHETYPES[hashSeed(`coach|${teamCode}|${season}`) % COACH_ARCHETYPES.length];
   return { id: `archetype:${teamCode}:${season}`, name: `主教练（${a.zh}）`, nameEn: `Head coach (${a.en})`, ...a };
 }
+
+/** The coach a Reborn club hands to the engine in `year`: the real one on record, else the seeded archetype (and its personality, data/coachStyle.js). */
+export const gameCoach = (teamId, year) => teamCoach(rosterCode(teamId, year), year);
+
+/**
+ * The `coaches` option of a Reborn game: true = every club's own coach (gameCoach), false = the old coach-less game, a function = the caller's own
+ * resolver `(teamId, year) => coach` (measurement). Returns the resolver, or null for coach-less.
+ */
+export const coachResolver = (coaches) => (coaches === true ? gameCoach : typeof coaches === "function" ? coaches : null);
 
 /** Late and not ahead with a timeout left: the coach stops play and draws one up. Ahead, he lets you play. */
 export function coachCallsPlay(sim, coach) {

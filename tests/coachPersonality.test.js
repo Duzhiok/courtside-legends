@@ -224,3 +224,61 @@ test("the stored measurements are still what roster.json says (a stale number wo
     assert.ok(Math.abs(mean(lg.map((x) => x.deep)) - e.measured.leagueDeepMen) < 0.06, `${e.id} league deep`);
   }
 });
+
+// ---------------------------------------------------------------- the wiring: every mode that plays a game hands its clubs their coaches
+import { coachResolver, gameCoach } from "../js/reborn/agency.js";
+import { opponentCoach, hostedSquad } from "../js/data/hostedPlay.js";
+import { simLeagueGame } from "../js/reborn/league.js";
+import { rosterCards } from "../js/reborn/rosters.js";
+import { resolveCoach } from "../js/data/account.js";
+
+test("a Reborn club's coach is the real one on record, else its seeded archetype, and the archetypes have personalities", () => {
+  assert.equal(gameCoach("CHI", 1996).id, "phil-1996-chi", "the real coach where there is one");
+  const seeded = gameCoach("CHI", 1997);
+  assert.ok(seeded.archetype && seeded.id.startsWith("archetype:"));
+  assert.ok(coachStyleFor(seeded), "an archetype coach is not neutral");
+  assert.deepEqual(gameCoach("CHI", 1997), gameCoach("CHI", 1997), "seeded: the same club and year always get the same coach");
+  const seen = new Set(["CHI", "LAL", "SEA", "UTA", "MIA", "HOU", "PHO", "POR", "SAS", "ATL"].map((t) => gameCoach(t, 1997).archetype));
+  assert.ok(seen.size >= 3, "the archetypes are spread over the clubs");
+});
+
+test("the coaches option: true = every club's coach, false = none, a function = the caller's own (and it is asked for both clubs of the game)", () => {
+  assert.equal(coachResolver(true), gameCoach);
+  assert.equal(coachResolver(false), null);
+  assert.equal(coachResolver(undefined), null);
+  const fn = () => null;
+  assert.equal(coachResolver(fn), fn);
+  const season = 1997;
+  const asked = [];
+  const cards = (id) => rosterCards(ROWS, id, season);
+  const game = { homeId: "CHI", awayId: "SEA", ordinal: 0 };
+  const probe = simLeagueGame({ cards, game, seed: "wire", year: season, coaches: (id, y) => { asked.push([id, y]); return { id: `probe:${id}`, buffs: {}, specialTactics: [], preferred: [] }; } });
+  assert.deepEqual(asked, [["CHI", season], ["SEA", season]]);
+  assert.equal(probe.sim.home.coach.id, "probe:CHI");
+  assert.equal(simLeagueGame({ cards, game, seed: "wire", year: season, coaches: false }).sim.home.coach, null, "false: the old coach-less game");
+  assert.ok(simLeagueGame({ cards, game, seed: "wire", year: season }).sim.home.coach?.id, "the default hands the club its coach");
+});
+
+test("hosted league: the squad plays under the coach the player hired, a real opponent under the coach on record", () => {
+  const account = { coachId: "kerr-2016-gsw", playerIds: [] };
+  assert.equal(resolveCoach(account.coachId).id, "kerr-2016-gsw");
+  assert.equal(opponentCoach("GSW|2016").id, "kerr-2016-gsw");
+  assert.ok(opponentCoach("CHI|1997").archetype, "a season with no coach on record gets the seeded one");
+  assert.equal(hostedSquad({ playerIds: [] }), null, "no squad, no game");
+});
+
+test("a Reborn hero's own minute target survives any coach: the personality never reshapes his contract", () => {
+  const hero = (age) => ({ ...seasonToCard(ROWS.find((r) => r.bref === "garneke01" && r.season === 2004)), age, rebornClone: true, targetMinutes: 24 });
+  const others = [["paulch01", 2015], ["bryanko01", 2009], ["jamesle01", 2013], ["duncati01", 2003], ["goberru01", 2019], ["nashst01", 2007], ["allenra02", 2008]]
+    .map(([b, y]) => seasonToCard(ROWS.find((r) => r.bref === b && r.season === y)));
+  const target = (coach) => {
+    const h = hero(20);
+    const sim = new GameSim({ home: { players: [h, ...others], starterIds: others.slice(0, 5).map((p) => p.id), coach }, away: { players: others, starterIds: others.slice(0, 5).map((p) => p.id) }, youSide: "home", injuries: false, speed: 3, onEvent: () => {}, onTick: () => {}, onEnd: () => {} });
+    return sim.home.roster.find((p) => p.id === h.id).targetMinutes;
+  };
+  const harsh = { id: "x", archetype: "stubborn", buffs: {}, specialTactics: [], preferred: [] };   // rookieTrust 35: would cut a rookie
+  const kind = { id: "y", archetype: "open", buffs: {}, specialTactics: [], preferred: [] };        // rookieTrust 70: would raise one
+  assert.equal(target(harsh), 24);
+  assert.equal(target(kind), 24);
+  assert.equal(target(null), 24);
+});

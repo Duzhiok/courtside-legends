@@ -4,11 +4,12 @@
  * historical team-season, with the game's RNG fixed by the settle seed. No UI, no save writes: it only plays.
  */
 import { PLAYERS, overall } from "./players.js";
-import { resolvePlayers, uniqueByPerson } from "./account.js";
+import { resolveCoach, resolvePlayers, uniqueByPerson } from "./account.js";
 import { GameSim } from "../engine/sim.js";
 import { bestStarters } from "../engine/lineupSlots.js";
 import { seededStream } from "../core/seededRandom.js";
 import { autoCoach } from "../reborn/rosters.js";
+import { teamCoach } from "../reborn/agency.js";
 
 export const OPPONENT_MIN_SEASON = 1985;
 const SQUAD_SIZE = 10;
@@ -50,11 +51,15 @@ export function hostedSquad(account, pool = PLAYERS) {
   const owned = uniqueByPerson(resolvePlayers(account?.playerIds, account, pool, { includeBreakthrough: false }));
   if (owned.length < 5) return null;
   const players = owned.sort((a, b) => overall(b) - overall(a)).slice(0, SQUAD_SIZE);
-  return { name: "HOSTED", players, starterIds: bestStarters(players, overall).map((p) => p.id) };
+  // The coach the player hired is part of the squad: hiring one is the player's own management decision, so his style plays here.
+  return { name: "HOSTED", players, starterIds: bestStarters(players, overall).map((p) => p.id), coach: resolveCoach(account?.coachId) };
 }
 
 /** Can a hosted day be played right now? (Needs a squad and the roster pool loaded.) */
 export const hostedReady = (account, pool = PLAYERS) => !!hostedSquad(account, pool) && hostedOpponents(pool).length > 0;
+
+/** The coach of a real opponent team-season ("CHI|1996"): the one on record, else a seeded archetype, like Reborn's clubs. */
+export const opponentCoach = (name) => { const [team, season] = String(name).split("|"); return teamCoach(team, Number(season)); };
 
 /** `playGame({ seed }) -> { won, score, opponent }` for settleHosted. Same seed, same game, always. */
 export function createHostedPlayGame(account, { pool = PLAYERS } = {}) {
@@ -65,7 +70,7 @@ export function createHostedPlayGame(account, { pool = PLAYERS } = {}) {
     const opponent = opponents[seed % opponents.length];
     const sim = autoCoach(new GameSim({
       home: mine,
-      away: { name: opponent.name, players: opponent.players, starterIds: opponent.starterIds },
+      away: { name: opponent.name, players: opponent.players, starterIds: opponent.starterIds, coach: opponentCoach(opponent.name) },
       youSide: "home",
       injuries: false,
       speed: 3,
