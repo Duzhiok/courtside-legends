@@ -77,7 +77,12 @@ const rungName = RUNG_EN[s.st?.rung ?? 0];
 if (LANG === "en") check("the career line names the saved rung", new RegExp(`Tactical status: ${rungName}`).test(l || ""), `${l} | saved ${JSON.stringify(s.st)}`);
 else check("the career line shows a status", /战术地位：/.test(l || ""), l || "");
 const p = await panel();
-check("the panel shows a window of judged games", /(Window: \d+ judged games|窗口：最近 \d+ 场)/.test(p || ""), p);
+// (2026-12-04) the panel says where he stands: the next rung, his form against its bar as "x / y", every condition met or not, and the line to hold
+const bar = /(\d+\.\d\d) \/ (\d+\.\d\d)/.exec(p || "");
+check("the panel names the next rung, or says it is the top", /(Next: |下一阶段：|Already the top rung|已是最高档)/.test(p || ""), p);
+check("the panel shows his form against the bar as x / y (or says there are no judged games yet)", !!bar || /(No judged games yet|还没有评分的比赛)/.test(p || ""), p);
+check("the panel lists the conditions a climb needs, each marked", (await page.$$eval('[data-testid="tactical-status-panel"] [data-met]', (els) => els.length)) >= 3, p);
+check("the panel keeps the technical name out of its headline lines", !/Game Score|效率值/.test(await page.$$eval('[data-testid="tactical-status-panel"] p:not(.tiny)', (els) => els.map((e) => e.textContent).join(" "))), p);
 if (LANG === "en") check("English has no Chinese or full-width punctuation", !CJK.test(`${l} ${p}`));
 if (LANG === "en") {
   // the whole Reborn screen, not just this panel: a neighbour's hard-coded Chinese parenthesis was found by a screenshot, not by a check

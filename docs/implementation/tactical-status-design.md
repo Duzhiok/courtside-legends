@@ -164,3 +164,16 @@ What the real runs showed: the climb works end to end (30 games, one hero: rungs
 
 Two things a screenshot found that no assertion had: the panel's window line says `Game Score/36 6.98` with no hint of what is needed for the next rung (jargon, and no sense of distance), and the English career screen carried three hard-coded Chinese marks in neighbouring panels (the rivalry challenge buttons `（15 pts）`, the rivals list `（VAN）`, and the signature feedback's closing `。`). The marks are fixed (a per-language parenthesis in `rivalryView.js`, the full stop in `agencyView.js`; `tests/englishPunctuation.test.js`, 3 tests, 2 mutants caught) and the QA now checks the WHOLE Reborn screen for full-width punctuation in English, not only its own panel. The jargon line is not changed: it is a copy decision, listed for the owner.
 
+## Panel copy (2026-12-04, B195; owner approved, the status algorithm is untouched)
+
+The panel used to say `Window: 10 judged games · Game Score/36 6.98`: a technical number with no meaning to a player and no sense of distance. It now answers four questions from the rules `assessStatus` really applies (`statusProgress` / `describeProgress` in `tacticalStatus.js`, pure):
+
+1. How does the coach see me: the current rung and Build, and what the team does with me at this rung.
+2. How far is the next rung: `Recent form 9.37 / 12.00, 2.63 short of the bar for the next rung`. The bar is the Build's own `up[rung]`; the form is `statusFacts().rate`.
+3. What else does a climb need, each marked met / not yet: the form reaches the bar; at least `STATUS_MIN_GAMES` judged games in the window; and **the rung his CURRENT role allows** (`ROLE_STATUS_CAP`: a bench role tops out at 2, a rotation role at 3, a starter at 4). The third was invisible before: a benched player with great numbers could not climb and nothing said why.
+4. What to do, and will I drop: one piece of advice from the FIRST unmet condition (role cap, then too few games, then the gap; never "meet the number and you climb"), and the line to hold (`down[rung-1]`, a fall needs `STATUS_SLUMP_LIMIT` consecutive assessments below it, with the count so far). A shooter under 30% from three is told that term counts at half.
+
+The technical name of the number (Game Score/36, pts/36, ...) is only in the last small line. No threshold was changed, and no condition was invented: `tests/rebornTacticalStatus.test.js` runs a property over 400 generated logs showing that "every condition the panel lists is met" is exactly "`assessStatus` promotes" (and that the run covered all three reasons for not promoting). `statusFacts` returns one new field, `halved`, the fact the 30% rule already used.
+
+What the first screenshots showed: the conditions were indistinguishable (now an unmet one is gold, bold and marked, the met ones recede; the marks are CSS so the words stay "Met" / "Not yet"); the same gap and the long metric name were said three times (the form line is now just the numbers); and two punctuation slips (nested full-width parentheses in the all-round detail line, a full-width colon in the English panel) that the tests, not the eyes, caught.
+

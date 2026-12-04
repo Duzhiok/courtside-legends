@@ -9,7 +9,7 @@
  * Shape (mirrors ask.js): statusFacts -> assessStatus -> the driver records player.tacticalStatus and arms
  * the tilt (sim.applyStatusTilt). Pure, no dice: the only randomness in the room is the games already played.
  */
-import { MIN_JUDGED_MINUTES, roleForTrust } from "./trust.js";
+import { MIN_JUDGED_MINUTES, ROLE_LABEL, roleForTrust } from "./trust.js";
 
 /** The five rungs, 0-4. Names fit non-scorers: Rodman can be a 球队核心 without being the first scoring option. */
 export const STATUS_RUNGS = Object.freeze(["role", "rotation", "hub", "core", "teamcore"]);
@@ -128,8 +128,9 @@ export function statusFacts(reborn, { card = null } = {}) {
   const ev = BUILD_EVIDENCE[build];
   // A shooter bricking his threes is not earning status: under 30% from three the rate counts half.
   let rate = totals.min > 0 ? ev.rate(totals) : 0;
-  if (build === "shooter" && totals.tpa >= 10 && totals.tpm / totals.tpa < 0.3) rate *= 0.5;
-  return { build, role, trust, cap: ROLE_STATUS_CAP[role] ?? 0, games: window.length, min: Math.round(totals.min * 10) / 10, rate: Math.round(rate * 100) / 100, logLength: log.length };
+  const halved = build === "shooter" && totals.tpa >= 10 && totals.tpm / totals.tpa < 0.3;
+  if (halved) rate *= 0.5;
+  return { build, role, trust, cap: ROLE_STATUS_CAP[role] ?? 0, halved, games: window.length, min: Math.round(totals.min * 10) / 10, rate: Math.round(rate * 100) / 100, logLength: log.length };
 }
 
 /**
@@ -203,3 +204,99 @@ export function describeStatusChange(reportStatus, lang = "zh") {
       ? `Tactical status fell to ${rung} — the team leans on you less until the window turns.`
       : `战术地位降至「${rung}」，球队暂时没那么倚重你，等最近的表现回暖再说。`;
 }
+
+/** What each Build's rate is called in plain words, and its unit (the technical name stays in the detail line). */
+export const RATE_NAME = Object.freeze({
+  scorer: { zh: "每 36 分钟得分", en: "points per 36 minutes" },
+  organizer: { zh: "每 36 分钟助攻", en: "assists per 36 minutes" },
+  shooter: { zh: "每 36 分钟三分命中", en: "threes made per 36 minutes" },
+  defender: { zh: "每 36 分钟抢断+盖帽", en: "steals + blocks per 36 minutes" },
+  rebounder: { zh: "每 36 分钟篮板", en: "rebounds per 36 minutes" },
+  allround: { zh: "每 36 分钟综合比赛贡献", en: "all-round game contribution per 36 minutes" },
+});
+export const RATE_UNIT = Object.freeze({
+  scorer: { zh: "分/36分钟", en: "pts/36" },
+  organizer: { zh: "助攻/36分钟", en: "ast/36" },
+  shooter: { zh: "三分命中/36分钟", en: "3PM/36" },
+  defender: { zh: "抢断+盖帽/36分钟", en: "stl+blk/36" },
+  rebounder: { zh: "篮板/36分钟", en: "reb/36" },
+  allround: { zh: "效率值 Game Score/36", en: "Game Score/36" },
+});
+
+const round2 = (v) => Math.round(v * 100) / 100;
+
+/**
+ * Where he stands against the rules assessStatus really applies, as numbers (pure; reads the run, changes nothing): the bar for the next rung
+ * and the gap to it, the other conditions a climb needs (a minimum of judged games; the rung his CURRENT role allows), and the line he must hold
+ * (a rung falls only after STATUS_SLUMP_LIMIT consecutive assessments below it). A card is needed for his Build; without one it is the all-round reading.
+ */
+export function statusProgress(reborn, { card = null } = {}) {
+  const s = statusOf(reborn);
+  const facts = statusFacts(reborn, { card });
+  const ev = BUILD_EVIDENCE[facts.build];
+  const rung = s.rung;
+  const need = rung < 4 ? ev.up[rung] : null;
+  return {
+    rung, build: facts.build, role: facts.role, rate: facts.rate, games: facts.games, minGames: STATUS_MIN_GAMES, halved: facts.halved,
+    next: rung < 4 ? rung + 1 : null, need, gap: need == null ? 0 : Math.max(0, round2(need - facts.rate)),
+    cap: facts.cap, capBlocks: rung < 4 && rung + 1 > facts.cap,
+    hold: rung > 0 ? ev.down[rung - 1] : null, slump: s.slump, slumpLimit: STATUS_SLUMP_LIMIT,
+  };
+}
+
+const num = (v) => Number(v).toFixed(2);
+
+/**
+ * The panel's words, from statusProgress: what the coach sees now, the next rung, the performance against its bar, every condition (met or not), one piece of
+ * advice from the FIRST unmet condition (never a promise: "meeting the bar" alone does not climb), the line to hold, and the technical name last.
+ */
+export function describeProgress(p, lang = "zh") {
+  const en = lang === "en";
+  const t = (zh, e) => (en ? e : zh);
+  const label = (i) => RUNG_LABEL[STATUS_RUNGS[i]][en ? "en" : "zh"];
+  const name = RATE_NAME[p.build][en ? "en" : "zh"];
+  const unit = RATE_UNIT[p.build][en ? "en" : "zh"];
+  const roleName = ROLE_LABEL[p.role]?.[en ? "en" : "zh"] ?? p.role;
+  const out = { now: `${label(p.rung)} · ${BUILD_LABEL[p.build][en ? "en" : "zh"]}`, effect: null, next: null, performance: null, conditions: [], advice: null, hold: null, notes: [], detail: null };
+  out.detail = t(`统计口径：${name}（${unit}），取最近 ${STATUS_WINDOW} 场里有评分的比赛。`, `Measured as: ${name} (${unit}), over the last ${STATUS_WINDOW} games you were judged in.`);
+  out.effect = p.rung >= 2
+    ? t(`球队现在这样用你：${BUILD_EFFECT[p.build].zh}。`, `How the team uses you now: ${BUILD_EFFECT[p.build].en}.`)
+    : t("还没有固定的战术倾斜。", "No standing tilt yet.");
+  if (p.halved) out.notes.push(t("三分命中率低于 30% 时，这一项只按一半计。", "Under 30% from three, this counts at half."));
+  if (p.rung > 0) {
+    out.hold = t(
+      `保级线 ${num(p.hold)}：连续 ${p.slumpLimit} 次评估低于它才会降到「${label(p.rung - 1)}」（现在已有 ${p.slump}/${p.slumpLimit} 次）。一场糟糕的比赛不会让你掉档。`,
+      `Line to hold: ${num(p.hold)}. Only ${p.slumpLimit} assessments in a row below it drop you to ${label(p.rung - 1)} (${p.slump}/${p.slumpLimit} so far). One bad game never costs a rung.`,
+    );
+  }
+  if (p.next == null) {
+    out.next = t("已是最高档。", "Already the top rung.");
+    out.advice = t("保持稳定的比赛贡献，就能留住球队核心的地位。", "Keep the contribution steady and the team-core status stays.");
+    out.performance = t(`近期表现 ${num(p.rate)}`, `Recent form ${num(p.rate)}`);
+    return out;
+  }
+  out.next = t(`下一阶段：${label(p.next)}`, `Next: ${label(p.next)}`);
+  out.performance = p.games === 0
+    ? t(`还没有评分的比赛。下一档的表现要求是 ${num(p.need)}（${name}）。`, `No judged games yet. The bar for the next rung is ${num(p.need)} (${name}).`)
+    : t(
+    `近期表现 ${num(p.rate)} / ${num(p.need)}${p.gap > 0 ? `，距离下一档的表现要求还差 ${num(p.gap)}` : "，表现要求已达到"}。`,
+    `Recent form ${num(p.rate)} / ${num(p.need)}${p.gap > 0 ? `, ${num(p.gap)} short of the bar for the next rung` : ", the bar for the next rung is met"}.`,
+  );
+  const capName = label(Math.max(0, p.cap));
+  out.conditions = [
+    { met: p.gap === 0, text: t(`表现达到 ${num(p.need)}（现在 ${num(p.rate)}）`, `Form reaches ${num(p.need)} (now ${num(p.rate)})`) },
+    { met: p.games >= p.minGames, text: t(`至少 ${p.minGames} 场有评分的比赛（现在 ${p.games} 场）`, `At least ${p.minGames} judged games (now ${p.games})`) },
+    { met: !p.capBlocks, text: t(`出场角色允许（现在是「${roleName}」，最高可到「${capName}」）`, `Your role allows it (now ${roleName}; it tops out at ${capName})`) },
+  ];
+  if (p.capBlocks) {
+    out.advice = t(`你现在的出场角色（${roleName}）最高只能到「${capName}」。表现再好也要先争取教练信任和更多出场，才能继续往上走。`, `Your role (${roleName}) tops out at ${capName}. Even great numbers need more of the coach's trust and minutes before the next rung opens.`);
+  } else if (p.games < p.minGames) {
+    out.advice = t(`再打 ${p.minGames - p.games} 场有评分的比赛，评估才会开始。`, `Play ${p.minGames - p.games} more judged game${p.minGames - p.games === 1 ? "" : "s"} and the assessment starts.`);
+  } else if (p.gap > 0) {
+    out.advice = t(`继续做你这类球员该做的事：把「${name}」提高 ${num(p.gap)}。`, `Keep doing what your kind of player does: raise ${name} by ${num(p.gap)}.`);
+  } else {
+    out.advice = t("条件都已满足，下一场评估时升档。", "Every condition is met: the next assessment moves you up.");
+  }
+  return out;
+}
+

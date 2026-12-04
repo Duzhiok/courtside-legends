@@ -129,3 +129,13 @@
 .reborn-skill-tree .skill-reason { margin-top: 4px; }
 .reborn-skill-tree [data-testid="skill-prep-help"] { margin: 6px 0 10px; }
 .reborn-skill-tree [data-testid="skill-prep-help"] summary { cursor: pointer; min-height: 32px; display: flex; align-items: center; }
+
+/* Tactical status panel (#8, ?exp=status): the conditions a climb needs, one per row; the unmet one stands out (mark + weight + the theme gold), the met ones recede.
+   The marks are CSS, not text, so the words stay "Met" / "Not yet" for a screen reader and a text search. */
+.reborn-status-conditions { list-style: none; margin: 8px 0; padding: 0; display: grid; gap: 6px; }
+.reborn-status-conditions li { position: relative; padding-left: 1.5em; line-height: 1.35; }
+.reborn-status-conditions li::before { position: absolute; left: 0; top: 0; }
+.reborn-status-conditions li[data-met="true"] { opacity: 0.75; }
+.reborn-status-conditions li[data-met="true"]::before { content: "\2713"; }
+.reborn-status-conditions li[data-met="false"] { font-weight: 700; color: var(--gold); }
+.reborn-status-conditions li[data-met="false"]::before { content: "\2717"; }

@@ -65,7 +65,7 @@ import { treeSkillIds } from "../../reborn/skillTree.js";
 import { createSurgeHook, createTakeoverHook, describeTakeoverOutcome } from "./takeover.js";
 import { experimentOn } from "../../core/experiments.js";
 import { describeSurge } from "../../reborn/surge.js";
-import { buildOf, describeStatus, describeStatusChange, STATUS_MIN_GAMES, statusOf } from "../../reborn/tacticalStatus.js";
+import { describeProgress, describeStatus, describeStatusChange, statusProgress } from "../../reborn/tacticalStatus.js";
 import { describeOffenseFeedback } from "./offenseMovesView.js";
 import { describeAgencyFeedback, describeDefenseFeedback, describeGlueFeedback, describeSignatureFeedback, describeTeamplayFeedback, gluePanelHtml, participationBarHtml } from "./agencyView.js";
 import { mirrorTeammatesToAccount, teamplayOf } from "../../reborn/teamplay.js";
@@ -282,37 +282,31 @@ export function reputationPanelHtml({ reborn, lang = "zh" } = {}) {
   return `<section class="reborn-reputation-panel" data-testid="reputation-panel"><h3>${L("声望", "Reputation", lang)}</h3>${sections.join("")}</section>`;
 }
 
-/** The per-Build unit the status window is judged in (the rate statusFacts computes). */
-const STATUS_RATE_UNIT = Object.freeze({
-  scorer: { zh: "分/36分钟", en: "pts/36" },
-  organizer: { zh: "助攻/36分钟", en: "ast/36" },
-  shooter: { zh: "三分命中/36分钟", en: "3PM/36" },
-  defender: { zh: "抢断+盖帽/36分钟", en: "stl+blk/36" },
-  rebounder: { zh: "篮板/36分钟", en: "reb/36" },
-  allround: { zh: "效率值/36分钟", en: "Game Score/36" },
-});
-
 /**
- * The tactics panel for tactical status (#8, ?exp=status): the rung, the Build, what it buys, and the window it
- * was earned on. Rendered only with the experiment on; the career card above carries the one-line version.
+ * The tactics panel for tactical status (#8, ?exp=status): how the coach sees him now, the next rung, his form against its bar, EVERY condition a climb
+ * needs (met or not), one piece of advice from the first unmet one, and the line he must hold; the technical name of the number comes last. All of it from
+ * statusProgress, i.e. from the rules assessStatus really applies. Rendered only with the experiment on; the career card above carries the one-line version.
  */
 export function statusPanelHtml({ reborn, card, report, lang = "zh" } = {}) {
-  const s = statusOf(reborn);
-  const build = s.build === "allround" && card ? buildOf(card) : s.build;
-  const unit = STATUS_RATE_UNIT[build] || STATUS_RATE_UNIT.allround;
-  const lines = [describeStatus(reborn, { card, lang })];
-  if (report?.status) {
-    lines.push(lang === "en"
-      ? `Window: ${report.status.games} judged games · ${unit.en} ${report.status.score}`
-      : `窗口：最近 ${report.status.games} 场有评分的比赛 · ${unit.zh} ${report.status.score}`);
-    const change = describeStatusChange(report.status, lang);
-    if (change) lines.push(change);
-  } else {
-    lines.push(lang === "en"
-      ? `The window opens after ${STATUS_MIN_GAMES} judged games.`
-      : `打满 ${STATUS_MIN_GAMES} 场有评分的比赛后开始评估。`);
-  }
-  return `<section class="reborn-status-panel" data-testid="tactical-status-panel"><h3>${L("战术地位", "Tactical status", lang)}</h3>${lines.map((l) => `<p>${esc(l)}</p>`).join("")}</section>`;
+  const d = describeProgress(statusProgress(reborn, { card }), lang);
+  const L2 = (zh, en) => L(zh, en, lang);
+  const change = describeStatusChange(report?.status, lang);
+  const conditions = d.conditions.length
+    ? `<ul class="reborn-status-conditions">${d.conditions.map((c) => `<li data-met="${c.met}">${esc(`${c.met ? L2("已满足", "Met") : L2("未满足", "Not yet")}${L2("：", ": ")}${c.text}`)}</li>`).join("")}</ul>`
+    : "";
+  const lines = [
+    `<p class="reborn-status-now"><strong>${esc(d.now)}</strong></p>`,
+    `<p>${esc(d.effect)}</p>`,
+    d.next ? `<p>${esc(d.next)}</p>` : "",
+    `<p>${esc(d.performance)}</p>`,
+    conditions,
+    d.advice ? `<p>${esc(d.advice)}</p>` : "",
+    d.hold ? `<p class="tiny">${esc(d.hold)}</p>` : "",
+    ...d.notes.map((n) => `<p class="tiny">${esc(n)}</p>`),
+    change ? `<p>${esc(change)}</p>` : "",
+    `<p class="tiny">${esc(d.detail)}</p>`,
+  ].filter(Boolean);
+  return `<section class="reborn-status-panel" data-testid="tactical-status-panel"><h3>${L2("战术地位", "Tactical status")}</h3>${lines.join("")}</section>`;
 }
 
 /** One settled game's report: the line, the trust change, the growth, the takeover. */

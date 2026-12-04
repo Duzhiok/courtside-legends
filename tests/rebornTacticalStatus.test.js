@@ -12,7 +12,7 @@ import { experimentOn } from "../js/core/experiments.js";
 import { acceptanceChance, roleInfluence } from "../js/reborn/teamplay.js";
 import {
   BUILDS, RUNG_LABEL, STATUS_RUNGS, assessStatus, buildOf, describeStatus, describeStatusChange,
-  defaultStatus, effectLabel, statusFacts, statusOf,
+  defaultStatus, describeProgress, effectLabel, statusFacts, statusOf, statusProgress,
 } from "../js/reborn/tacticalStatus.js";
 import { buildSeason, playGame, REBORN_GAMES_PER_WEEK } from "../js/reborn/season.js";
 import { createRebornState, buildPlayerCard } from "../js/reborn/identity.js";
@@ -264,10 +264,122 @@ test("?exp=status switches the slice on, and the card + tactics panel show the r
   const panel = statusPanelHtml({ reborn, card, report: { status: { rung: 2, build: "scorer", changed: 1, score: 14.7, games: 4 } }, lang: "zh" });
   assert.match(panel, /战术支点/);
   assert.match(panel, /升至/);
-  assert.match(panel, /分\/36分钟 14.7/);
+  assert.match(panel, /下一阶段：战术核心/, "the next rung is named");
   const en = statusPanelHtml({ reborn, card, report: null, lang: "en" });
   assert.match(en, /Tactical status/);
   assert.match(en, /Tactical hub/);
   assert.equal(describeStatusChange({ rung: 2, build: "scorer", changed: 0 }, "zh"), "", "no change, no line");
   assert.match(describeStatus({ player: {} }, { lang: "zh" }), /角色球员/);
 });
+
+// --------------------------------------------------------------------------- the panel's words (2026-12-04): where he stands against the REAL rules
+
+const logOf = (n, g = {}) => Array.from({ length: n }, (_, i) => ({ min: 30, pts: 15, ast: 2, tpm: 1, tpa: 3, stl: 1, blk: 0, reb: 5, gs: 12, game: i + 1, ...g }));
+const CARD = { scoring: 80, pass: 60, three: 60, defense: 60, rebound: 50, steal: 50, block: 50, iq: 60 }; // a scorer
+const runWith = (log, { rung = 0, slump = 0, trust = 80, build = "scorer" } = {}) => ({ player: { seasonLog: log, coachTrust: trust, tacticalStatus: { rung, build, since: 0, slump } } });
+const TECH = /Game Score|pts\/36|效率值|分\/36|stl\+blk|3PM/;
+
+test("statusProgress: the bar, the gap and the other conditions are the ones assessStatus really applies (a property over generated logs, never a made-up condition)", () => {
+  const rnd = seededStream(hashSeed("progress-property"));
+  let promoted = 0;
+  let blockedByRole = 0;
+  let tooFew = 0;
+  for (let i = 0; i < 400; i++) {
+    const n = Math.floor(rnd() * 12);
+    const log = Array.from({ length: n }, (_, k) => ({ min: 4 + rnd() * 34, pts: rnd() * 40, ast: rnd() * 12, tpm: rnd() * 6, tpa: rnd() * 12, stl: rnd() * 4, blk: rnd() * 4, reb: rnd() * 16, gs: rnd() * 30, game: k + 1 }));
+    const rung = Math.floor(rnd() * 5);
+    const trust = [5, 20, 35, 50, 70, 90][Math.floor(rnd() * 6)];
+    const build = BUILDS[Math.floor(rnd() * BUILDS.length)];
+    const card = { scoring: 50, pass: 50, three: 50, defense: 50, rebound: 50, steal: 50, block: 50, iq: 50, ...{ scorer: { scoring: 90 }, organizer: { pass: 95, iq: 90, handle: 90 }, shooter: { three: 92, threeTend: 85 }, defender: { defense: 92, steal: 90 }, rebounder: { rebound: 96 }, allround: {} }[build] };
+    const reborn = runWith(log, { rung, trust, build: buildOf(card) });
+    const p = statusProgress(reborn, { card });
+    const facts = statusFacts(reborn, { card });
+    const after = assessStatus(facts, reborn.player.tacticalStatus);
+    assert.equal(p.rate, facts.rate);
+    assert.equal(p.games, facts.games);
+    if (rung === 4) { assert.equal(p.next, null); assert.equal(after.changed === 1, false); continue; }
+    const allMet = p.gap === 0 && p.games >= p.minGames && !p.capBlocks;
+    assert.equal(allMet, after.changed === 1, `"every condition met" must be exactly "assessStatus climbs" (rung ${rung}, ${p.games} games, rate ${p.rate}, need ${p.need}, cap ${p.cap})`);
+    if (allMet) promoted += 1;
+    if (p.capBlocks) blockedByRole += 1;
+    if (p.games < p.minGames) tooFew += 1;
+    if (rung > 0) assert.ok(p.hold != null && p.hold < p.need, "the line to hold sits below the bar to climb");
+  }
+  assert.ok(promoted > 5 && blockedByRole > 5 && tooFew > 5, `the property covered all three reasons (promoted ${promoted}, role-blocked ${blockedByRole}, too few games ${tooFew})`);
+});
+
+test("describeProgress: the next rung, form against its bar, every condition, advice from the first unmet one, the line to hold - zh and en", () => {
+  const p = statusProgress(runWith(logOf(10, { pts: 11 }), { rung: 1 }), { card: CARD }); // 11 pts in 30 min = 13.2 per 36; bar 14 to reach rung 2
+  assert.equal(p.next, 2);
+  assert.equal(p.need, 14);
+  assert.equal(p.gap, 0.8);
+  const zh = describeProgress(p, "zh");
+  assert.equal(zh.now, "轮换支柱 · 得分手");
+  assert.equal(zh.next, "下一阶段：战术支点");
+  assert.match(zh.performance, /^近期表现 13\.20 \/ 14\.00，距离下一档的表现要求还差 0\.80。$/);
+  assert.deepEqual(zh.conditions.map((c) => c.met), [false, true, true]);
+  assert.match(zh.advice, /把「每 36 分钟得分」提高 0\.80/, "the plain name of the number lives in the advice, where it tells him what to raise");
+  assert.doesNotMatch(zh.performance, /每 36 分钟/, "the form line is just the numbers");
+  assert.match(zh.hold, /保级线 8\.00：连续 2 次评估低于它才会降到「角色球员」（现在已有 0\/2 次）。一场糟糕的比赛不会让你掉档/);
+  assert.match(zh.detail, /统计口径：每 36 分钟得分（分\/36分钟）/);
+  const en = describeProgress(p, "en");
+  assert.equal(en.next, "Next: Tactical hub");
+  assert.match(en.performance, /^Recent form 13\.20 \/ 14\.00, 0\.80 short of the bar for the next rung\.$/);
+  assert.match(en.hold, /Line to hold: 8\.00\. Only 2 assessments in a row below it drop you to Role player \(0\/2 so far\)\. One bad game never costs a rung/);
+  assert.doesNotMatch(JSON.stringify(en), /[\u3400-\u9fff\u3000-\u303f\uff00-\uffef]/, "English has no Chinese");
+});
+
+test("describeProgress: the advice follows the FIRST unmet condition - the role cap, then too few games, then the gap; never 'meet the number and you climb'", () => {
+  // 1. great numbers, but a bench role: capped at rung 2, he is on rung 2, so rung 3 is shut by his ROLE
+  const capped = describeProgress(statusProgress(runWith(logOf(10, { pts: 20 }), { rung: 2, trust: 30 }), { card: CARD }), "zh");
+  assert.deepEqual(capped.conditions.map((c) => c.met), [true, true, false], "the form is there, the role is not");
+  assert.match(capped.advice, /出场角色（轮换末端）最高只能到「战术支点」.*先争取教练信任和更多出场/);
+  const cappedEn = describeProgress(statusProgress(runWith(logOf(10, { pts: 20 }), { rung: 2, trust: 30 }), { card: CARD }), "en");
+  assert.match(cappedEn.advice, /Your role \(End of bench\) tops out at Tactical hub/);
+  // 2. too few judged games
+  const few = describeProgress(statusProgress(runWith(logOf(1, { pts: 20 }), { rung: 0 }), { card: CARD }), "zh");
+  assert.match(few.advice, /再打 2 场有评分的比赛/);
+  assert.equal(few.conditions[1].met, false);
+  assert.match(describeProgress(statusProgress(runWith(logOf(2), { rung: 0 }), { card: CARD }), "en").advice, /Play 1 more judged game and/);
+  // 3. no games at all: no fake "0.00 / 10.00" form line
+  const none = describeProgress(statusProgress(runWith([], { rung: 0 }), { card: CARD }), "en");
+  assert.match(none.performance, /^No judged games yet\. The bar for the next rung is 10\.00/);
+  // 4. the top rung has no next
+  const top = describeProgress(statusProgress(runWith(logOf(10, { pts: 25 }), { rung: 4 }), { card: CARD }), "zh");
+  assert.equal(top.next, "已是最高档。");
+  assert.deepEqual(top.conditions, []);
+});
+
+test("describeProgress: a slump that is already one assessment deep is shown; a shooter bricking threes is told it counts at half; the technical name is only in the detail line", () => {
+  const hurt = describeProgress(statusProgress(runWith(logOf(10, { pts: 5 }), { rung: 2, slump: 1 }), { card: CARD }), "zh");
+  assert.match(hurt.hold, /现在已有 1\/2 次/);
+  const shooterCard = { ...CARD, scoring: 68, three: 92, threeTend: 85 };
+  const bricks = describeProgress(statusProgress(runWith(logOf(10, { tpm: 1, tpa: 5 }), { rung: 0, build: "shooter" }), { card: shooterCard }), "en");
+  assert.deepEqual(bricks.notes, ["Under 30% from three, this counts at half."]);
+  assert.equal(describeProgress(statusProgress(runWith(logOf(10, { tpm: 3, tpa: 6 }), { rung: 0, build: "shooter" }), { card: shooterCard }), "en").notes.length, 0, "no note when he is not bricking");
+  for (const lang of ["zh", "en"]) {
+    for (const b of BUILDS) {
+      const d = describeProgress(statusProgress(runWith(logOf(10), { rung: 1, build: b }), { card: { scorer: CARD, organizer: { ...CARD, scoring: 50, pass: 95, iq: 90, handle: 90 }, shooter: shooterCard, defender: { ...CARD, scoring: 50, defense: 92, steal: 90 }, rebounder: { ...CARD, scoring: 50, rebound: 96 }, allround: { scoring: 60, pass: 60, three: 60, defense: 60, rebound: 60, steal: 50, block: 50, iq: 60 } }[b] }), lang);
+      const front = [d.now, d.effect, d.next, d.performance, ...d.conditions.map((c) => c.text), d.advice].join(" ");
+      assert.doesNotMatch(front, TECH, `${b}/${lang}: no technical metric name in the headline lines`);
+      assert.match(d.detail, /36/, `${b}/${lang}: the technical name lives in the detail line`);
+      assert.doesNotMatch(d.detail, /[（(][^）)]*[（(]/, `${b}/${lang}: no parenthesis nested inside a parenthesis in the detail line`);
+    }
+  }
+});
+
+test("statusPanelHtml: renders every line, marks each condition met or not, escapes, and says how the rung moved", () => {
+  const reborn = runWith(logOf(10, { pts: 11 }), { rung: 1 });
+  const html = statusPanelHtml({ reborn, card: CARD, report: { status: { rung: 1, build: "scorer", changed: -1 } }, lang: "en" });
+  assert.match(html, /data-testid="tactical-status-panel"/);
+  assert.match(html, /Rotation pillar · Scorer/);
+  assert.doesNotMatch(html, /[\u3000-\u303f\uff00-\uffef]/, "an English panel has no full-width punctuation (the colon after Met / Not yet used to be one)");
+  assert.match(html, /Next: Tactical hub/);
+  assert.equal((html.match(/data-met="true"/g) || []).length, 2);
+  assert.equal((html.match(/data-met="false"/g) || []).length, 1);
+  assert.match(html, /Not yet: Form reaches 14\.00 \(now 13\.20\)/);
+  assert.match(html, /Met: At least 3 judged games \(now 10\)/);
+  assert.match(html, /fell to Rotation pillar/, "the way the rung moved is still said");
+  assert.doesNotMatch(statusPanelHtml({ reborn, card: CARD, lang: "zh" }), /Game Score\/36 \d/, "the old jargon-first window line is gone");
+});
+
