@@ -173,7 +173,7 @@ Before: `new GameSim` in Reborn's own games (`season.js`), Reborn's CPU games (`
 
 **A finding that needs a decision (not changed):** minutes are strength. With the personality stripped every coach gives his star 33.5-33.7 minutes; with it, the same fixed games (150 each, 2016) give Thibodeau 35.9 (wins 99 -> 107), D'Antoni 34.9 (78 -> 87), Rivers 32.7 (99 -> 93), Lin 32.6 (89 -> 85). Each is within about 4 points of noise, but all four move the same way as the star's minutes: in a single game the engine's fatigue does not cost a heavily-used star as much as the better player gains. A core-load-100 coach is therefore worth roughly +5 points of win rate on the same roster; a coach who spreads the load is worth about -3. The brief said no coach should be universally strongest and that heavy use must meet natural fatigue, not an artificial penalty. Options, none applied: (a) accept it: a coach's value is partly how he spends his stars, and the coach market already prices by `fame`; (b) strengthen the engine's own fatigue curve in the last quarter (shared engine, wide blast radius); (c) add the real cost the single game does not see: heavy minutes raise injury and next-game fatigue odds (a season-level mechanism, which Reborn and Career have, hosted league does not). The measurement script (`UNSTYLED=1 node scripts/measure/coach-rotation-s0.mjs 2016 150` vs without) reproduces the table.
 
-## A5 audit: who is actually coached in-game (2026-12-04, B190) - read-only, nothing changed
+## A5 audit: who is actually coached in-game (2026-12-04, B194) - read-only, nothing changed
 
 The brief asks for coach personality in autonomous offence, defence and timeouts. Reading the engine first:
 
@@ -192,7 +192,7 @@ Reading it: a coached side is worth about 8 points of win rate, and the coaching
 
 Consequence for personality: an offence/defence/timeout dial can only move the coached side today, so on the CPU club it would do nothing, and on the hero's club it would hand the player's team a second edge. Building those dials first would be the wrong order. **Not changed.** The prerequisite is a product decision (see the board entry B190): make the in-game management symmetric (a `side` argument instead of `you()`; a shared-engine change that moves every CPU opponent's strength in Reborn, the hosted league and wherever else `autoCoach` is used) and then add a real home-court effect if the 60% home rate is wanted.
 
-## A5 audit: offence and defence tendencies, read-only (2026-12-04, B190)
+## A5 audit: offence and defence tendencies, read-only (2026-12-04, B194)
 
 Question: which levers does the engine already have for "how a coach plays", and how much of each survives the automatic coaching? Measured with `scripts/measure/tactic-levers-s0.mjs` (a coach whose only special tactic is T, no buffs, no personality; 2016, 100 fixed-seed games each, same rosters and opponents; shared builder `scripts/measure/lib/coachGames.mjs`).
 
