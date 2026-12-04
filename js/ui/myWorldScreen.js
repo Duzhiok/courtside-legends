@@ -4,6 +4,8 @@
  * and every action is delegated to the app's existing flows (resume career, open collection, accounts).
  */
 import { claimLevelReward, levelSnapshot } from "../data/accountLevel.js";
+import { experimentOn } from "../core/experiments.js";
+import { rpLine, rpReadout } from "../reborn/reputationPoints.js";
 import { saveAccount } from "../data/account.js";
 import { readLook, saveLook, sanitizeLook } from "../data/avatarLook.js";
 import { withFacePart } from "../data/avatarFace.js";
@@ -130,7 +132,19 @@ export function createMyWorld({
     const hometown = hometownHtml({ identity, state: readHometownState(account), lang, names: hometownNames(account), challengeAvailable: hometownChallengeAvailable(account) });
     const frameKey = account ? equippedFrameId(account) : null;
     const honours = account ? { title: unlockLabel(equippedTitle(account), lang) || null, list: ownedUnlocks(account, frameKey) } : null;
-    el.innerHTML = myWorldHtml({ title: honours?.title || null, honours: honours?.list || null, jerseys: account ? { list: listOwnedJerseys(account), equipped: equippedJerseyKey(account) } : null, identity, games: visibleGames(account, lang), legacy: legacyFromAccount(account), frames, look: readLook(account), portrait: portraitFor(account), level: levelSnapshot(account, lang), furniture: ownedFurnitureIds(account), homeLayout: account?.homeLayout ?? null, frame: equippedFrameClassKey(account), ownedOutfits: ownedOutfitIds(account), owned: ownedShopSummary(account), hometown }, lang);
+    const games = visibleGames(account, lang);
+    const level = levelSnapshot(account, lang);
+    // B115④ S1 (?exp=rp): the derived hall-points readout — level + title,
+    // coach legacy tier, gold-challenge titles, finished Reborn careers.
+    // The coach comes from the career root only when that save is visible to
+    // this account (games.career non-null) — another account's career never
+    // lends its legacy here. The archive is the one visibleGames already
+    // read, so the title count and the History list can never disagree.
+    // Flag off leaves this page exactly as it was.
+    const rp = experimentOn("rp")
+      ? rpLine(rpReadout({ level, account, archive: games.archive, coach: games.career ? readRootSave()?.coach ?? null : null }), lang)
+      : null;
+    el.innerHTML = myWorldHtml({ title: honours?.title || null, honours: honours?.list || null, jerseys: account ? { list: listOwnedJerseys(account), equipped: equippedJerseyKey(account) } : null, identity, games, legacy: legacyFromAccount(account), frames, look: readLook(account), portrait: portraitFor(account), level, rp, furniture: ownedFurnitureIds(account), homeLayout: account?.homeLayout ?? null, frame: equippedFrameClassKey(account), ownedOutfits: ownedOutfitIds(account), owned: ownedShopSummary(account), hometown }, lang);
     mountCloudPanel(el, lang); // no-op unless the cloud feature flag is on
     if (parked) adoptViewer(parked, kit);
     else mountShowcaseViewer();

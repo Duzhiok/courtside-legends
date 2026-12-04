@@ -178,6 +178,7 @@ export function identityCardHtml(identity, lang, portrait = null, frame = null, 
         </div>
         ${stats}
         ${levelHtml(extras.level, lang)}
+        ${extras.rp ? `<p class="mw-rp" data-testid="rp-readout">${esc(extras.rp)}</p>` : ""}
         ${extras.champion ? championBandHtml(extras.champion, lang) : ""}
         <p class="mw-bio">${identity.bio ? esc(identity.bio) : TL(lang, "还没有个人简介。写一句话介绍你的篮球人生。", "No bio yet. Write one line about your basketball life.")}</p>
         <div class="mw-hero-actions btn-row">${editButtons}</div>
@@ -477,7 +478,7 @@ export function levelHtml(snapshot, lang) {
   </div>`;
 }
 
-export function myWorldHtml({ jerseys = null, title = null, honours = null, identity, games, journey, legacy, frames, look, portrait = null, level = null, furniture = [], homeLayout = null, frame = null, ownedOutfits = null, owned = null, hometown = "" }, lang) {
+export function myWorldHtml({ jerseys = null, title = null, honours = null, identity, games, journey, legacy, frames, look, portrait = null, level = null, rp = null, furniture = [], homeLayout = null, frame = null, ownedOutfits = null, owned = null, hometown = "" }, lang) {
   // `journey` alone = the player's own career (kept so callers/tests that predate ownership read the same).
   const g = games ?? { career: journey ? { journey, state: "mine" } : null, session: null, canClaim: !identity?.guest };
   const ownedCareer = g.career?.state === "mine" ? g.career.journey : null; // trophies only from a career that is yours
@@ -485,7 +486,7 @@ export function myWorldHtml({ jerseys = null, title = null, honours = null, iden
   const stats = legacy ? { titles, cards: legacy.cards, rankedWins: legacy.rankedWins } : null; // a guest has no collection or ranked record
   const champion = championCelebration(legacy, ownedCareer?.trophies?.length || 0, lang);
   return `<div class="mw-top"><span class="mw-kicker">${TL(lang, "我的世界", "MY WORLD")}</span></div>
-    ${identityCardHtml(identity, lang, portrait, frame, { level, stats, champion, look, title, editorHtml: lookPanelHtml(look, identity?.name, lang, portrait, ownedOutfits) })}
+    ${identityCardHtml(identity, lang, portrait, frame, { level, stats, champion, look, title, rp, editorHtml: lookPanelHtml(look, identity?.name, lang, portrait, ownedOutfits) })}
     <div class="mw-grid">${gamesHtml(g, lang)}${legacyHtml(legacy, ownedCareer, lang)}</div>
     ${hometown}
     ${homeSceneHtml({ identity, frames, trophyCount: titles, furniture, layout: homeLayout, portrait }, lang)}

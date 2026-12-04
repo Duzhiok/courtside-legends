@@ -19,6 +19,7 @@ export const EXPERIMENTS = Object.freeze({
   rivalry: { zh: "宿敌深化", en: "Rivalry deepening" },
   rep: { zh: "声望", en: "Reputation" },
   endorse: { zh: "代言", en: "Endorsement" },
+  rp: { zh: "殿堂积分", en: "Hall Points" },
   estate: { zh: "置业中心", en: "Estate" },
   breakthrough: { zh: "球魂突破", en: "Soul breakthrough" },
   academy: { zh: "球员基地（3D 训练中心）", en: "Player Academy (3D Training Center)" },

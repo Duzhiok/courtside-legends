@@ -172,6 +172,16 @@ export function retireCareer(reborn, { players, year } = {}) {
 /** The account's retired heroes (the collection room), oldest first. */
 export const legendsOf = (account) => (Array.isArray(account?.rebornLegends) ? account.rebornLegends : []);
 
+/**
+ * How many retired heroes the account holds — or null when the account has
+ * never recorded one (the field exists only after a first retirement).
+ * `legendsOf` erases that distinction (absent reads as []), but a derived
+ * readout must not: no record is "no record", never a fabricated zero.
+ * Read-only: this is the accessor other modules use instead of touching
+ * the store directly (see the guard in tests/rebornRetirement.test.js).
+ */
+export const retiredCount = (account) => (Array.isArray(account?.rebornLegends) ? account.rebornLegends.length : null);
+
 /** Give the account its copy of a retired run's record (deduped by id) and one legacy line. Returns 1 when added, else 0. */
 export function mirrorRetirementToAccount(account, reborn) {
   if (!account || !isRetired(reborn)) return 0;
