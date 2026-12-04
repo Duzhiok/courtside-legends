@@ -94,9 +94,7 @@ So the product question #8 answers is not "should the hero get more shots" — i
   rung thresholds, role caps, no-cliff decay, no evidence / no change, old-save default, acceptance bonus
   (0.565 pinned), `applyStatusTilt` orders, the paired-sim tilt (16 games: +2.8 FGA, focus held 73% vs 3%),
   playGame on/off + determinism, a real 12-game climb, and the card/panel copy. B172 is fixed separately (its
-  own commit + `tests/b172GeneratedOrders.test.js`); status never masks it. Browser QA still open (no Chromium
-  on this VM): real season with `?exp=status` — climb to 战术核心 → next game runs through him; slump → status
-  drops while the start stays.
+  own commit + `tests/b172GeneratedOrders.test.js`); status never masks it. Browser QA: done 2026-12-04, see below.
 
 ## 7. S0 results (measured 2026-12-02, Lychee; `scripts/measure/tactical-status-s0.mjs`)
 
@@ -157,3 +155,12 @@ Rodman can be an irreplaceable core without being the first scoring option; Stoc
 ### Engine-seam note (owner)
 
 The old line in this doc ("no engine change, no `sim.js`") is **NOT a hard product constraint**. Minimal engine seams are allowed where status needs to genuinely move the ball.
+
+## Browser QA (2026-12-04, `scripts/qa/reborn-status.mjs`)
+
+The open item from S3, now closed. Real Reborn games through the UI, with the trust set high so a rung can be earned (the save is edited for trust only; no statistic is touched): the career line and the panel agree with what is saved; a rung change is announced exactly once and is the saved rung; at most one rung a game; a reload keeps it; English has no Chinese; no overflow; and with the switch OFF (control) none of it appears and nothing is saved. Passed in zh and en, desktop and mobile, on and off.
+
+What the real runs showed: the climb works end to end (30 games, one hero: rungs `0,0,0,0,0,0,0,0,0,0,0,0,1,1,2,2,3,3,3,3,3,4,4,4,4,4,4,4,3,3`, five moves, all announced, the fall after two slump windows as designed). A second hero flickered `2,2,1,2,2` around a threshold in games 18-21: a fall and an immediate rise back. That is inside the rules (a fall needs two low windows, a rise needs one good one) but it reads as noise to a player; if it turns out to matter, a short cooldown after a fall is the fix, not a threshold change. Not changed: it is one observation.
+
+Two things a screenshot found that no assertion had: the panel's window line says `Game Score/36 6.98` with no hint of what is needed for the next rung (jargon, and no sense of distance), and the English career screen carried three hard-coded Chinese marks in neighbouring panels (the rivalry challenge buttons `（15 pts）`, the rivals list `（VAN）`, and the signature feedback's closing `。`). The marks are fixed (a per-language parenthesis in `rivalryView.js`, the full stop in `agencyView.js`; `tests/englishPunctuation.test.js`, 3 tests, 2 mutants caught) and the QA now checks the WHOLE Reborn screen for full-width punctuation in English, not only its own panel. The jargon line is not changed: it is a copy decision, listed for the owner.
+

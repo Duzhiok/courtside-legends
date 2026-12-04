@@ -355,7 +355,7 @@ export function describeSignatureFeedback(signature, lang = "zh") {
     if (!r.fired) return T(`「${nm(r.id)}」这次没能发动（球没到你手里），次数没扣。`, `"${nm(r.id)}" could not be fired (the ball never reached you); nothing was spent.`, lang);
     const how = r.auto ? T("这一回合没问你，自动用了", "Nobody asked you this possession; the autopilot used", lang) : T("你发动了", "You fired", lang);
     const result = r.made ? T(`，打成了（${r.points} 分）`, `, and it fell (${r.points} pts)`, lang) : T("，没有投进，次数照扣", ", it did not fall, and the use is spent", lang);
-    return `${how}${lang === "en" ? ` "${nm(r.id)}"` : `「${nm(r.id)}」`}${result}。`;
+    return `${how}${lang === "en" ? ` "${nm(r.id)}"` : `「${nm(r.id)}」`}${result}${lang === "en" ? "." : "。"}`;
   });
   if (!lines.length && signature.left > 0) lines.push(T(`本场没有用招牌动作（${signature.left}/${SIGNATURE_BUDGET}）。没用的次数不会带到下一场。`, `No signature move this game (${signature.left}/${SIGNATURE_BUDGET}). Unused uses do not carry over.`, lang));
   return lines;

@@ -23,6 +23,8 @@ import { eggCopy } from "../../reborn/enforcerEgg.js";
 import { esc } from "../../core/html.js";
 
 const L = (zh, en, lang) => (lang === "en" ? en : zh);
+/** A parenthesis in the language's own form: full-width in Chinese, a space and ASCII in English (an English screen must carry no full-width punctuation). */
+const paren = (text, lang) => (lang === "en" ? ` (${text})` : `（${text}）`);
 const nameOf = (r, lang) => esc(lang === "en" ? r.nameEn || r.name : r.name);
 const record = (r, lang) => {
   const h = headToHead(r);
@@ -72,7 +74,7 @@ export function rivalryPregameHtml({ reborn, rows, nextGame, year, lang = "zh", 
 export function rivalsPanelHtml({ reborn, lang = "zh" } = {}) {
   const rivals = rivalryLedger(reborn).rivals;
   if (!rivals.length) return "";
-  const items = rivals.map((r) => `<li>${nameOf(r, lang)}（${r.team || "—"}）· ${L(...(ORIGIN[r.origin] || ORIGIN.auto), lang)} · ${record(r, lang)}</li>`);
+  const items = rivals.map((r) => `<li>${nameOf(r, lang)}${paren(r.team || "—", lang)} · ${L(...(ORIGIN[r.origin] || ORIGIN.auto), lang)} · ${record(r, lang)}</li>`);
   return `<section class="reborn-rivals" data-testid="rivals-panel"><h3>${L("宿敌", "Rivals", lang)}</h3><ul>${items.join("")}</ul></section>`;
 }
 
@@ -115,7 +117,7 @@ export function rivalryReportHtml({ report, reborn, lang = "zh" } = {}) {
   }
   const candidates = challengeCandidates(rivalryLedger(reborn), report);
   if (candidates.length) {
-    const buttons = candidates.map((o) => `<button type="button" class="btn" data-rival-challenge="${o.bref}">${L(`向 ${esc(o.name)} 下战书`, `Challenge ${esc(o.nameEn || o.name)}`, lang)}（${o.pts} ${L("分", "pts", lang)}）</button>`);
+    const buttons = candidates.map((o) => `<button type="button" class="btn" data-rival-challenge="${o.bref}">${L(`向 ${esc(o.name)} 下战书`, `Challenge ${esc(o.nameEn || o.name)}`, lang)}${paren(`${o.pts} ${L("分", "pts", lang)}`, lang)}</button>`);
     lines.push(`<div class="reborn-rival-challenge"><p class="tiny">${L("今晚谁让你不服？", "Who got under your skin tonight?", lang)}</p>${buttons.join("")}</div>`);
   }
   return lines.length ? `<section class="reborn-rivalry" data-testid="rivalry-report">${lines.join("")}</section>` : "";
