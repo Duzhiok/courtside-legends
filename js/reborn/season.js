@@ -386,6 +386,19 @@ function collectAssistLinks(sim) {
   return { links, restore: () => { sim.step = rawStep; } };
 }
 
+/**
+ * S3a, one of their possessions: the defence question's own wiring, as a pure step. The ask-interval cooldown and the skills' own
+ * cooldowns only run while he is on the floor (a possession he sat out cools nothing down), a move still cooling down is not
+ * offered, and the question may only be built once the ask interval has run out. Apart from the cooldowns object it is handed
+ * (the same one the game loop keeps), this touches nothing: it returns the moves the question may offer, whether the interval
+ * has run out, and the new ask-interval value for the caller to keep.
+ */
+export function stepDefenseAsk({ defenseCooldown, cooldowns, ownedMoves, onCourt }) {
+  if (defenseCooldown > 0 && onCourt) defenseCooldown -= 1;
+  if (onCourt) cooldowns.tick(); // one of their possessions with him on the floor: the ordinary skills cool down
+  return { defenseCooldown, moves: ownedMoves.filter((m) => cooldowns.ready(m.move)), mayAsk: onCourt && defenseCooldown === 0 };
+}
+
 export async function driveGame(sim, playerId, { onTakeover = null, window = DEFAULT_TAKEOVER_WINDOW, egg = null, agency = null, participation = null, surge = null, activeSkills = null, collectPasses = false } = {}) {
   // #11 S1: the assist links are read from the box score (collectAssistLinks, above) — never by flipping `_quiet`.
   // The driver is a fast sim: `_quiet` stays true exactly as it was for every Reborn game before this slice
@@ -471,10 +484,9 @@ export async function driveGame(sim, playerId, { onTakeover = null, window = DEF
       // S3a: THEIR possession. One shared gate with the offense, so a game's total questions still obey the mode's cap.
       const onCourt = youSide().onCourt?.some((p) => p.id === playerId);
       const importance = importanceOf(sim);
-      if (defenseCooldown > 0 && onCourt) defenseCooldown -= 1;
-      if (onCourt) cooldowns.tick(); // one of their possessions with him on the floor: the ordinary skills cool down
-      const moves = ownedMoves.filter((m) => cooldowns.ready(m.move));
-      const built = onCourt && defenseCooldown === 0 && (auto || gate.mode() !== "auto") ? buildDefenseContext(sim, playerId, { ...agency, decisionId: `${agency.decisionId}|d${extras.length + 1}`, importance, moves }) : null;
+      const ask = stepDefenseAsk({ defenseCooldown, cooldowns, ownedMoves, onCourt });
+      defenseCooldown = ask.defenseCooldown;
+      const built = ask.mayAsk && (auto || gate.mode() !== "auto") ? buildDefenseContext(sim, playerId, { ...agency, decisionId: `${agency.decisionId}|d${extras.length + 1}`, importance, moves: ask.moves }) : null;
       const context = built ? { ...built, tier: askTier({ importance }) } : null; // a style choice is never a clutch moment: L2 when the game is close and late, else a bubble
       if (context && defenseStakes(context.values) >= MIN_DEFENSE_STAKES && pace.ask({ onCourt, importance, opportunity: defenseStakes(context.values) })) {
         defenseCooldown = DEFENSE_COOLDOWN;

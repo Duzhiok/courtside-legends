@@ -8,9 +8,9 @@ import { readFileSync } from "node:fs";
 import { GameSim } from "../js/engine/sim.js";
 import { createRebornState } from "../js/reborn/identity.js";
 import { AWAKENING_RULES, evidenceFromReport, normalizeAwakeningState } from "../js/career/player/signatureAwakening.js";
-import { CHOICE_IDS, buildSeason, playGame } from "../js/reborn/season.js";
+import { CHOICE_IDS, buildSeason, playGame, stepDefenseAsk } from "../js/reborn/season.js";
 import { ACTIVE_DEFENSE, APPLIES, BASE_BOOST, DEFENSE_MOVES, boxFactor, createCooldowns, defenseMovesFor, defenseMovesOf, fatigueAfter, moveValue, requestFor } from "../js/reborn/activeSkills.js";
-import { buildDefenseContext, defenseExecution, defenseStakes, playMovePossession } from "../js/reborn/defense.js";
+import { DEFENSE_COOLDOWN, buildDefenseContext, defenseExecution, defenseStakes, playMovePossession } from "../js/reborn/defense.js";
 import { agencyBubbleHtml, describeDefenseFeedback } from "../js/ui/reborn/agencyView.js";
 import { takeoverDialogHtml as dialogHtml } from "../js/ui/reborn/takeover.js";
 
@@ -250,7 +250,8 @@ test("10. a real game: off, no skill option is ever offered; on, a lockdown defe
   // Seed re-picked 2026-12-04 (was "ad-t10"); "ad-t10-5" held before and after the coach reached the engine. The cooldown check below is CONDITIONAL, and in a real game it
   // usually has nothing to check: questions come 25-70 of their possessions apart (they must clear the stakes line), the press cools down in 8, so a second question inside one
   // cooldown is rare (none in 16 seeds). When it does happen (coolingPairs) it is exact; the cooldown itself is pinned deterministically above (createCooldowns, and
-  // playMovePossession starting it only for a press that really reached him). The season-loop wiring (a tick per possession of theirs, the ready filter) has no deterministic test yet.
+  // playMovePossession starting it only for a press that really reached him), and the season-loop wiring (a tick per possession of theirs, the ready filter, the ask
+  // interval) is pinned deterministically in test 20 below (stepDefenseAsk).
   const seed = "ad-t10-5";
   const on = await game(seed, { skills: ["lockdown"], activeSkills: true, answer: (c) => (c.options.includes("press") ? "press" : "stay") });
   const off = await game(seed, { skills: ["lockdown"], activeSkills: false, answer: () => "stay" });
@@ -505,4 +506,38 @@ test("19. every option the defence question can show is a legal answer (the view
   assert.deepEqual(ids, ["press", "rim", "box", "gamble", "stay"]);
   for (const id of ids) assert.ok(CHOICE_IDS.includes(id), `${id} is a legal answer`);
   for (const id of Object.keys(DEFENSE_MOVES)) assert.ok(CHOICE_IDS.includes(id), `${id}: a new basic move is a legal answer the moment it exists`);
+});
+
+// ---- the season loop's wiring, pinned deterministically (B193's open item: test 10's real-game check cannot see it) ----
+test("20. the season loop's wiring: a tick per opponent possession only while he is on the floor, the ready filter, and the ask interval", () => {
+  const moves = defenseMovesFor(["thief", "block_artist"]); // press (skill) + rim (skill) + box (basic), in offer order
+  const ids = (ms) => ms.map((m) => m.move);
+  // a press he just used: 8 of their possessions before it is offered again
+  const cd = createCooldowns();
+  cd.start("press");
+  let s = stepDefenseAsk({ defenseCooldown: 0, cooldowns: cd, ownedMoves: moves, onCourt: true });
+  assert.deepEqual(ids(s.moves), ["rim", "box"], "cooling down: not offered");
+  assert.equal(s.mayAsk, true, "the ask interval itself has run out");
+  for (let i = 0; i < DEFENSE_MOVES.press.cooldown - 2; i++) s = stepDefenseAsk({ defenseCooldown: 0, cooldowns: cd, ownedMoves: moves, onCourt: true });
+  assert.deepEqual(ids(s.moves), ["rim", "box"], "one possession short");
+  s = stepDefenseAsk({ defenseCooldown: 0, cooldowns: cd, ownedMoves: moves, onCourt: true });
+  assert.deepEqual(ids(s.moves), ["press", "rim", "box"], "the eighth possession frees it");
+  // possessions he sat out cool nothing down
+  const cd2 = createCooldowns();
+  cd2.start("press");
+  for (let i = 0; i < DEFENSE_MOVES.press.cooldown; i++) s = stepDefenseAsk({ defenseCooldown: 2, cooldowns: cd2, ownedMoves: moves, onCourt: false });
+  assert.equal(cd2.left("press"), DEFENSE_MOVES.press.cooldown, "eight benched possessions, still a full cooldown");
+  assert.equal(s.defenseCooldown, 2, "and the ask interval did not move either");
+  assert.equal(s.mayAsk, false, "benched: no question is built at all");
+  // the ask interval: one question every DEFENSE_COOLDOWN of their possessions, on the floor only
+  const cd3 = createCooldowns();
+  s = stepDefenseAsk({ defenseCooldown: DEFENSE_COOLDOWN, cooldowns: cd3, ownedMoves: moves, onCourt: true });
+  assert.equal(s.defenseCooldown, DEFENSE_COOLDOWN - 1);
+  assert.equal(s.mayAsk, false);
+  for (let i = 0; i < DEFENSE_COOLDOWN - 2; i++) s = stepDefenseAsk({ defenseCooldown: s.defenseCooldown, cooldowns: cd3, ownedMoves: moves, onCourt: true });
+  assert.equal(s.defenseCooldown, 1);
+  assert.equal(s.mayAsk, false, "one possession short");
+  s = stepDefenseAsk({ defenseCooldown: s.defenseCooldown, cooldowns: cd3, ownedMoves: moves, onCourt: true });
+  assert.equal(s.defenseCooldown, 0);
+  assert.equal(s.mayAsk, true, "the fourth possession frees the question");
 });
