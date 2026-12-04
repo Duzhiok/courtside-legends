@@ -8,11 +8,11 @@
 | Move | Where | What it is |
 |---|---|---|
 | `feed`（队友要球） | `js/reborn/agency.js:156` `feedOffer` | 只有 C/PF 大个子、在低位错位（`margin > 0` 且 `inside >= mine.own + 0.1`）时才要球；执行是 `setFocusPlay("post_up") + setOffenseFocus(target)`（`js/reborn/season.js:270` `playFeedChoice`）。翼侧球员不提供——注释写明实测翼侧要球约等于零。 |
-| `setup`（自己叫战术） | `agency.js:129` `bestSetup` + `AUDIBLE_AT = 40` | 自主权 ≥40 解锁：把球给当下预期得分最高的队友（三分/内线二选一）；与 `feed` 同一人时只留一个按钮。执行与教练指令同一接缝。 |
-| `follow`（执行教练） | `agency.js:117` `coachInstruction` | 教练的叫法：三分手 / 低位大个 / 队内头号得分手三选一；只在末节不领先且有暂停时才叫（`coachCallsPlay`）。 |
-| `organize`（组织进攻） | `js/reborn/offenseMoves.js:214` `organizeOffer` + `playOrganizePossession`；`js/engine/organizePlan.js:9` `organizeQuality` | 英雄持球、引擎自己的分球路径（`sim.requestedOrganize`，`sim.js:1065`）；分球质量按传球/IQ/控球计分，好传球手 +0.05 命中率，差传球手扣分。`dime_dropper` 起步 +0.4（`organizePlan.js:11`）。 |
+| `setup`（自己叫战术） | `agency.js:126` `bestSetup` + `AUDIBLE_AT = 40` | 自主权 ≥40 解锁：把球给当下预期得分最高的队友（三分/内线二选一）；与 `feed` 同一人时只留一个按钮。执行与教练指令同一接缝。 |
+| `follow`（执行教练） | `agency.js:110` `coachInstruction` | 教练的叫法：三分手 / 低位大个 / 队内头号得分手三选一；只在末节不领先且有暂停时才叫（`coachCallsPlay`）。 |
+| `organize`（组织进攻） | `js/reborn/offenseMoves.js:237` `organizeOffer` + `playOrganizePossession`；`js/engine/organizePlan.js:16` `organizeQuality` | 英雄持球、引擎自己的分球路径（`sim.requestedOrganize`，`sim.js:1065`）；分球质量按传球/IQ/控球计分，好传球手 +0.05 命中率，差传球手扣分。`dime_dropper` 起步 +0.4（`organizePlan.js:10`）。 |
 | `spot`（要球接应） | `js/reborn/teamplay.js:187` `spotOffer` | 向场上最佳传球手要球；英雄接球占比实测 14.7% → 19.6%（`agency.js` 注释）。 |
-| `cut` / `space`（无球跑位） | `offenseMoves.js:125` `cutOffer`、`offenseMoves.js:171` `spaceOffer`；`js/engine/pnrPlan.js:37,144`（`cutKick: 1.8`，`offBallQuality`） | `cut`：最佳控卫打挡拆、英雄空切，接球权重 ×1.8；`space`：最佳控卫打挡拆、英雄拉开接球。实测：`cut` 球更多到英雄手里、球队得分持平；好 `space` +0.068/回合。 |
+| `cut` / `space`（无球跑位） | `offenseMoves.js:141` `cutOffer`、`offenseMoves.js:195` `spaceOffer`；`js/engine/pnrPlan.js:37,133`（`cutKick: 1.8`，`offBallQuality`） | `cut`：最佳控卫打挡拆、英雄空切，接球权重 ×1.8；`space`：最佳控卫打挡拆、英雄拉开接球。实测：`cut` 球更多到英雄手里、球队得分持平；好 `space` +0.068/回合。 |
 | 引擎自己的突破分球 | `js/engine/sim.js:1032` `kickChance`、`sim.js:1065`、`sim.js:4571` `kickToTeammate`、`sim.js:4946,5118`（`drive_kick` 加成 +0.055 / 开放度 +0.1） | 持球人突分概率由传球/攻击欲/包夹/`drive_kick` 方案决定；分球对象按射手权重挑（`pnr`/`drive_kick` 时射手 ×1.55），无需玩家决策。`pnr_master` 是挡拆发起方技能（`js/data/skills.js:952`）。 |
 
 **Dialog budget（关键约束）**：`buildDecisionContext`（`agency.js`）里，`organize/cut/space/setscreen/crash` 只有在无 `feed` 且无 `setup` 时才上桌，且 `core + extra + 2 <= 8`（`MAX_OPTIONS`），按 `setscreen → organize → crash → cut → space` 顺序只取一个。
