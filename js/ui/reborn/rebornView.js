@@ -13,6 +13,7 @@
 import { mountScreen } from "../screenShell.js";
 import { esc } from "../../core/html.js";
 import { competitionHtml } from "./competitionView.js";
+import { highlightsHtml } from "./highlightView.js";
 import { recoveryHtml } from "./recoveryView.js";
 import { askHtml } from "./askView.js";
 import { tradeClick, tradeHtml } from "./tradeView.js";
@@ -604,6 +605,7 @@ export function createRebornView({ getLang, readRootSave, writeRootSave, show, g
         : "",
       !done ? recoveryHtml({ reborn, year: season.year, week, card, report: lastTryout?.week === week && lastTryout?.year === season.year ? lastTryout : null, lang: lang() }) : "",
       !done ? competitionHtml({ reborn, rows, year: season.year, card, season, lang: lang() }) : "",
+      highlightsHtml({ reborn, card, lang: lang() }),
       training && !done
         ? `<p>${L("本周训练：", "This week's training: ", lang)}${TRAINING_FOCUS_LABEL[training.focus][lang() === "en" ? "en" : "zh"]}</p>`
         : "",

@@ -55,3 +55,22 @@ Types in the first slice are only those the box score can prove: scoring burst, 
 2. **Reborn:** store highlights for the hero and his teammates, or the hero only (his `seasonLog` already holds per-game rows)? Proposal: the hero's team, same component.
 3. **The label.** The form system has a rule that its label is not shown as a verdict. Highlights are facts ("18 rebounds, 7 offensive"), not a grade; proposal: show facts first, the type name second, never a grade.
 4. **Engine counters** for the richer types (per-quarter points, signature/takeover counts) touch `sim.js`, a shared hot file. Do them as a second slice after the box-score types ship.
+
+## First slice shipped (B183, 2026-12-04): the hero's last five games, derived
+
+The owner had not answered the four questions; the slice took a conservative default for each (all reversible), and one of them is SMALLER than the proposal:
+1. **Whose games?** The Reborn hero only. His teammates' lines are not kept after a game, and the hero's per-game rows already exist.
+2. **Reborn?** Hero only (the proposal said "the hero's team"); the same component can serve a roster later.
+3. **The label?** Facts first, the type's name second, never a grade (checked in the DOM: the name is the last element and has digits before it).
+4. **Engine counters?** Not in this slice. No `sim.js` change, so no engine fingerprint to protect.
+
+**It stores nothing.** `seasonLog` already holds one full row per game (DNP included: `min 0`), so `highlightOf(card, row)` is computed when the panel is read. No new save field (the 385 KB question disappears), a language switch re-renders every old row, and it is idempotent by construction (no `gameId` guard needed). Where the design said "one recorder, a new `p.highlights`", the derived version is leaner; a stored copy only becomes necessary for players whose rows are NOT kept (teammates, the league).
+
+**One classifier.** `formRating.js` `gameNote` is split into `gameType(r)` (a stable id) plus a lookup to the old Chinese label; `gameNote` returns exactly what it did. Checked by a fuzz of 60,000 random ratings against the old function (0 mismatches, all 18 labels reached) and a pinned hand-built rating per type.
+
+**Honest about what it cannot say.** A log row from before the line was complete (no steals, blocks, turnovers, field goals) is shown as the line it has, unclassified ("older game: basic line only"), never with the missing fields read as zero; a DNP row from that era is still "did not play". Quiet types (steady, limited, DNP, a bad night) carry no second story; at most two secondary stories otherwise, never repeating the main one.
+
+**Code**: `js/engine/highlights.js` (pure), `js/ui/reborn/highlightView.js` (bilingual render), one line in `rebornView.js`, and the panel reuses the rotation panel's `arena.css` rules (selector added, not copied). 10 tests; 9 mutants all caught (two survived the first pass: a DNP special-case that old rows need, and "quiet nights get a second story"; the tests were strengthened until both died). Browser (`scripts/qa/reborn-highlights.mjs`): zh/en x desktop/mobile, real games through the UI, order and numbers match the saved log, six games leave five lines, survives a reload, no Chinese in English, no overflow. A screenshot review found the expand chevron missing (my `display:flex` removed it) and a DNP line without the dash; both fixed.
+
+**Not done**: teammates and the league (needs a stored copy and a settlement point per mode: Career `app.js`, hosted, tournament), the player card / My Team / Academy readers, and the richer types that need an engine counter first (fourth-quarter bursts, go-ahead plays, signature and takeover moments, 3PM/3PA - `seasonLog` does not keep threes).
+

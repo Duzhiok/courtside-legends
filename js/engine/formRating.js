@@ -134,22 +134,36 @@ export function rateGame(player, stats = {}) {
 export const NEGATIVE_NOTES = ["进攻哑火", "传导不顺", "表现低迷", "高产低效"];
 
 /** One label per game; mixed nights keep a mixed label instead of a blanket negative. */
-export function gameNote(r) {
-  if (!r.rated) return r.min > 0 ? "出场有限" : "未出场";
+/**
+ * The one classifier, as a stable type id (B183: a highlight is `type + facts`, rendered per language, never a stored sentence).
+ * `gameNote` below is the same decision as its Chinese label, kept for saves and the form system; there are no second thresholds.
+ */
+export function gameType(r) {
+  if (!r.rated) return r.min > 0 ? "limited" : "dnp";
   const { scoring, playmaking, rebounding, rimProtection, perimeter, offense, defense, total } = r;
-  if (total >= 10 && scoring >= 4 && (playmaking >= 3 || defense >= 3)) return "全能爆发";
-  if (scoring >= 6 && defense <= -4) return "攻强守弱";
-  if (scoring >= 8) return "得分大火";
-  if (playmaking >= 8) return "组织统治";
-  if (rebounding + rimProtection >= 5) return rimProtection > rebounding ? "护框统治" : "篮板统治";
-  if (perimeter >= 4) return "防守锁死";
-  if (offense <= -4 && defense >= 3) return "攻弱守强";
-  if (r.pts >= 20 && r.efficiency <= -4) return "高产低效";
-  if (scoring >= 4) return "进攻高效";
-  if (playmaking >= 4) return "串联出色";
-  if (defense >= 3) return "防守尽责";
-  if (offense <= -6) return "进攻哑火";
-  if (playmaking <= -5) return "传导不顺";
-  if (total <= -6) return "表现低迷";
-  return "平稳";
+  if (total >= 10 && scoring >= 4 && (playmaking >= 3 || defense >= 3)) return "all_round";
+  if (scoring >= 6 && defense <= -4) return "offense_only";
+  if (scoring >= 8) return "scoring_hot";
+  if (playmaking >= 8) return "orchestrator";
+  if (rebounding + rimProtection >= 5) return rimProtection > rebounding ? "rim" : "glass";
+  if (perimeter >= 4) return "lockdown";
+  if (offense <= -4 && defense >= 3) return "defense_only";
+  if (r.pts >= 20 && r.efficiency <= -4) return "volume_inefficient";
+  if (scoring >= 4) return "efficient";
+  if (playmaking >= 4) return "connector";
+  if (defense >= 3) return "defensive_duty";
+  if (offense <= -6) return "cold";
+  if (playmaking <= -5) return "sloppy";
+  if (total <= -6) return "poor";
+  return "steady";
+}
+
+const NOTE_OF_TYPE = Object.freeze({
+  limited: "出场有限", dnp: "未出场", all_round: "全能爆发", offense_only: "攻强守弱", scoring_hot: "得分大火", orchestrator: "组织统治", rim: "护框统治",
+  glass: "篮板统治", lockdown: "防守锁死", defense_only: "攻弱守强", volume_inefficient: "高产低效", efficient: "进攻高效", connector: "串联出色",
+  defensive_duty: "防守尽责", cold: "进攻哑火", sloppy: "传导不顺", poor: "表现低迷", steady: "平稳",
+});
+
+export function gameNote(r) {
+  return NOTE_OF_TYPE[gameType(r)];
 }
