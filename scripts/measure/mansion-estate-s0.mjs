@@ -36,7 +36,6 @@
 //
 // Usage: node scripts/measure/mansion-estate-s0.mjs [gamesPerArm=200]
 // Deterministic: same args print the same totals (checksum at the end).
-import { readFileSync } from "node:fs";
 import { realTeam } from "../../tests/helpers/realGame.js";
 import { GameSim } from "../../js/engine/sim.js";
 import { hashSeed, seededStream } from "../../js/core/seededRandom.js";

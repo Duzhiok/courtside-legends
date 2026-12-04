@@ -275,7 +275,6 @@ let boards = 0;
 let sleeperTopMid = 0;
 let sleeperTopMidStrict = 0;
 let sleeperRangeOverlapsBoth = 0;
-let sleeperBestMid = 0;
 for (let year = 1980; year <= 2020; year++) {
   for (const seed of ["p1", "p2"]) {
     const board = sleeperCandidates({ year, seed: `draft-clock-s0|${seed}`, players: POOL });
@@ -293,7 +292,6 @@ for (let year = 1980; year <= 2020; year++) {
     if (sleeper.mid >= topMid) sleeperTopMid++;
     if (sleeper.mid > Math.max(...decoys.map((c) => c.mid))) sleeperTopMidStrict++;
     if (sleeper.low <= Math.max(...decoys.map((c) => c.high)) && sleeper.high >= Math.min(...decoys.map((c) => c.low))) sleeperRangeOverlapsBoth++;
-    if (sleeper.best >= Math.max(...withBest.map((c) => c.best ?? 0))) sleeperBestMid++;
   }
 }
 console.log(`  D3 prophecy boards (1980–2020 x 2 seeds): ${boards} boards; sleeper has the highest memory midpoint (ties count) ${sleeperTopMid}/${boards} (${pct1(sleeperTopMid, boards)}%), strictly highest ${sleeperTopMidStrict}/${boards} (${pct1(sleeperTopMidStrict, boards)}%) vs 33.3% random — the blurred range does NOT hide the sleeper: a player who just picks the highest midpoint is right on every board in this sample, because sleepers peak ≥78 and decoys peak ≤70 while the memory shift is only ±5`);

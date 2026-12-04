@@ -43,7 +43,6 @@ import { execSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { cardForRow, overall } from "../../js/data/players.js";
-import { playerPrice } from "../../js/data/intangibles.js";
 import {
   SEASON_APRON,
   SEASON_SALARY_CAP,
@@ -76,7 +75,6 @@ const pct = (xs, q) => {
   return s[Math.min(s.length - 1, Math.floor(q * s.length))];
 };
 const share = (xs, pred) => (xs.length ? xs.filter(pred).length / xs.length : 0);
-const f1 = (v) => (Math.round(v * 10) / 10).toFixed(1);
 const pc = (v) => `${Math.round(v * 100)}%`;
 // FNV-1a over the canonical results JSON (no wall clock inside).
 function checksum(obj) {
@@ -166,7 +164,6 @@ console.log(
 
 // ---- (B1) ¤ salary distribution across all measured cards ----
 const sals = allCards.map((c) => playerSalary(c));
-const ovrs = allCards.map((c) => overall(c));
 results.salaries = {
   n: sals.length,
   min: Math.min(...sals),
