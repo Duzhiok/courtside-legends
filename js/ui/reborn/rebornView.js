@@ -71,6 +71,7 @@ import { watchBracketLinks } from "../bracketLinks.js";
 import { playoffReportLine, playoffsPanelHtml, playoffsTimelineLine, standingsHtml } from "./playoffsView.js";
 import { mirrorHonorsToAccount } from "../../reborn/honors.js";
 import { describeMilestones, milestonesFor, milestoneText, milestoneTimelineLine, mirrorMilestonesToAccount } from "../../reborn/milestones.js";
+import { reputationLine, reputationReadout } from "../../reborn/reputation.js";
 import { enterPlayoffs, playPlayoffGame, regularGames } from "../../reborn/playoffFlow.js";
 import { chooseOffseason, toggleOffseasonAttribute } from "../../reborn/development.js";
 import { settleContract, rolloverSeason, seasonDevelopment, describeContract, seasonSummary, contractDecision, contractStatusLabel, nextSeasonCard } from "../../reborn/contract.js";
@@ -164,6 +165,7 @@ export function rebornIdentityHtml({ reborn, card, lang = "zh", mode = null, exp
     + ladderLine
     + autonomyLine(reborn, lang)
     + (experiments.status ? `<p class="reborn-status" data-testid="tactical-status">${esc(describeStatus(reborn, { card, lang }))}</p>` : "")
+    + (experiments.rep ? `<p class="reborn-reputation" data-testid="reputation">${esc(reputationLine(reborn, lang))}</p>` : "")
     + (experiments.skilltree ? buildLabelHtml({ reborn, card, lang }) : "")
     + (mode ? participationBarHtml(mode, lang) : "")
     + (experiments.surge ? `<p class="reborn-hint" data-testid="exp-surge">${esc(L("实验玩法已开启：球星爆发。打得好能量槽就会充满，满了会问你要不要接管比赛——球在你手里，但会更累。（地址里加 ?exp=off 关闭）", "Experiment on: Star Surge. Play well and the meter fills; when it is full you are asked whether to take the game over: the ball is yours, and it tires you. (Add ?exp=off to the address to turn it off)", lang))}</p>` : "")
@@ -174,6 +176,7 @@ export function rebornIdentityHtml({ reborn, card, lang = "zh", mode = null, exp
     + (experiments.negotiate ? `<p class="reborn-hint" data-testid="exp-negotiate">${esc(L("实验玩法已开启：合同谈判。休赛期里，你可以跟球队谈起步角色和合同保障——谈成的是起步信任，不是保证首发；谈崩了原报价还在。（地址里加 ?exp=off 关闭）", "Experiment on: Contract negotiation. In the offseason you can haggle over your starting role and contract security — a deal buys starting trust, not a promised start, and a failed ask leaves the base offer standing. (Add ?exp=off to the address to turn it off)", lang))}</p>` : "")
     + (experiments.mentor ? `<p class="reborn-hint" data-testid="exp-mentor">${esc(L("实验玩法已开启：师徒传承。休赛期里，你可以拜一位同队老将为师——他会的招牌里，你能学的那些可以跟他学：占每周一次的专项训练名额，门槛不变。（地址里加 ?exp=off 关闭）", "Experiment on: Mentorship. In the offseason you can take a veteran teammate as your mentor — the signatures of his you can study, you can learn from him: it takes the week's one study slot, gates unchanged. (Add ?exp=off to the address to turn it off)", lang))}</p>` : "")
     + (experiments.rivalry ? `<p class="reborn-hint" data-testid="exp-rivalry">${esc(L("实验玩法已开启：宿敌深化。宿敌之夜赛前会给你一个对位目标——按你的打法和角色定，得分、Game Score 或者超过角色预期；赢了对位有碎片，系列落后或打平时是复仇场或天王山。（地址里加 ?exp=off 关闭）", "Experiment on: Rivalry deepening. On a rivalry night the pre-game card sets you a matchup goal — picked for your Build and role: points, Game Score, or beating your role's expectation. Win the duel and it pays a fragment; a trailing or tied series makes it a revenge game or a pivotal one. (Add ?exp=off to the address to turn it off)", lang))}</p>` : "")
+    + (experiments.rep ? `<p class="reborn-hint" data-testid="exp-rep">${esc(L("实验玩法已开启：声望。你打出来的故事会被外面记住——角色、总冠军、里程碑和宿敌拼成一句“他现在是谁”，只展示，不影响任何比赛。（地址里加 ?exp=off 关闭）", "Experiment on: Reputation. The story you play your way into is remembered outside — your role, titles, milestones and rivals add up to one line about who you are now. Display only; it changes no game. (Add ?exp=off to the address to turn it off)", lang))}</p>` : "")
     + hintLine
     + `</section>`;
 }
@@ -239,6 +242,38 @@ export function milestonesPanelHtml({ reborn, lang = "zh" } = {}) {
   }).filter(Boolean).join("");
   if (!sections) return "";
   return `<section class="reborn-milestones" data-testid="milestones"><h3>${L("里程碑", "Milestones", lang)}</h3>${sections}</section>`;
+}
+
+/**
+ * The reputation panel: the same derived readout as the identity line,
+ * broken out — honours, milestones, rivals. Empty sections are omitted; a
+ * run with nothing yet but a role shows no panel (the identity line already
+ * carries the role). Pure render of reputationReadout, no stored state.
+ */
+export function reputationPanelHtml({ reborn, lang = "zh" } = {}) {
+  const r = reputationReadout(reborn);
+  const en = lang === "en";
+  const sections = [];
+  if (r.championships.length || r.finalsLosses.length) {
+    const lines = [];
+    for (const h of r.championships) lines.push(en ? `${h.year} champion` : `${h.year} 年总冠军`);
+    for (const h of r.finalsLosses) lines.push(en ? `${h.year} Finals loss` : `${h.year} 年总决赛落败`);
+    sections.push(`<h4>${esc(L("荣誉", "Honours", lang))}</h4><ul>${lines.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>`);
+  }
+  if (r.firsts.length || r.totals.games > 0) {
+    const lines = r.firsts.map((m) => milestoneText(m, lang));
+    if (r.totals.games > 0) lines.push(en ? `${r.totals.games} career games · ${r.totals.pts} points` : `生涯 ${r.totals.games} 场 · ${r.totals.pts} 分`);
+    sections.push(`<h4>${esc(L("里程碑", "Milestones", lang))}</h4><ul>${lines.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>`);
+  }
+  if (r.rivals.length) {
+    const lines = r.rivals.map((v) => {
+      const name = en ? v.nameEn : v.name;
+      return en ? `${name} — ${v.wins}-${v.losses} in ${v.meetings} meetings` : `${name}——${v.meetings} 次交手 ${v.wins}胜${v.losses}负`;
+    });
+    sections.push(`<h4>${esc(L("宿敌", "Rivals", lang))}</h4><ul>${lines.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>`);
+  }
+  if (!sections.length) return "";
+  return `<section class="reborn-reputation-panel" data-testid="reputation-panel"><h3>${L("声望", "Reputation", lang)}</h3>${sections.join("")}</section>`;
 }
 
 /** The per-Build unit the status window is judged in (the rate statusFacts computes). */
@@ -524,7 +559,7 @@ export function createRebornView({ getLang, readRootSave, writeRootSave, show, g
         ? `<section class="reborn-ff"><p>${describeFastForwardEvent(ffState.event, lang())}</p><p>${L("模拟了", "Simmed ", lang)}${ffState.reports.length}${L(" 场", " games", lang)} · ${ffState.reports.filter((r) => r.won).length}${L("胜", "W", lang)}${ffState.reports.length - ffState.reports.filter((r) => r.won).length}${L("负", "L", lang)} · ${L("信任", "Trust", lang)} ${ffState.trustBefore} → ${reborn.player.coachTrust}</p></section>`
         : "";
     const html = [
-      rebornIdentityHtml({ reborn, card, lang: lang(), mode: readParticipation(), experiments: { surge: experimentOn("surge"), skilltree: experimentOn("skilltree"), milestones: experimentOn("milestones"), status: experimentOn("status"), glue: experimentOn("glue"), offers: experimentOn("offers"), negotiate: experimentOn("negotiate"), mentor: experimentOn("mentor"), rivalry: experimentOn("rivalry") } }),
+      rebornIdentityHtml({ reborn, card, lang: lang(), mode: readParticipation(), experiments: { surge: experimentOn("surge"), skilltree: experimentOn("skilltree"), milestones: experimentOn("milestones"), status: experimentOn("status"), glue: experimentOn("glue"), offers: experimentOn("offers"), negotiate: experimentOn("negotiate"), mentor: experimentOn("mentor"), rivalry: experimentOn("rivalry"), rep: experimentOn("rep") } }),
       customProfileHtml({ reborn, card, lang: lang() }),
       revealBanner,
       awakeningBannerHtml({ awakened: lastAwakened, lang: lang() }),
@@ -577,6 +612,7 @@ export function createRebornView({ getLang, readRootSave, writeRootSave, show, g
       rivalsPanelHtml({ reborn, lang: lang() }),
       careerTimelineHtml({ reborn, lang: lang() }),
       experimentOn("milestones") ? milestonesPanelHtml({ reborn, lang: lang() }) : "",
+      experimentOn("rep") ? reputationPanelHtml({ reborn, lang: lang() }) : "",
       `<button type="button" class="btn" data-reset="1">${L("换一个身份（重新开始）", "New identity (restart)", lang)}</button>`,
     ].join("");
     body.innerHTML = html;
