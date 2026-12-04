@@ -49,7 +49,7 @@ export function retirementHtml({ record, lang = "zh", actions = "" } = {}) {
   if (!record) return "";
   const rec = record;
   const titles = rec.honors.filter((h) => h.type === "champion");
-  const finals = rec.honors.filter((h) => h.type === "finals");
+  const finals = rec.honors.filter((h) => h.type === "finalist");
   const span = spanOf(rec);
   const honors = [
     titles.length ? `<li>${L("总冠军", "Champion", lang)} ×${titles.length}: ${titles.map((h) => seasonLabel(h.year)).join(", ")}</li>` : "",

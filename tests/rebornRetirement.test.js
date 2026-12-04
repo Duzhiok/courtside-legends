@@ -13,6 +13,7 @@ import { overall } from "../js/data/players.js";
 import { validateReborn } from "../js/data/saveRoot.js";
 import { legacyOf } from "../js/career/careerRelationships.js";
 import { isRetired, legendsOf, mirrorRetirementToAccount, retireCareer, seasonLines, teamsByYear } from "../js/reborn/retirement.js";
+import { retirementHtml } from "../js/ui/reborn/legacyView.js";
 
 const ROWS = JSON.parse(readFileSync(new URL("../js/data/roster.json", import.meta.url), "utf8")).players;
 
@@ -89,6 +90,28 @@ test("teams per season follow the timeline's moves", () => {
   assert.equal(lines[1].team, "SEA");
   assert.equal(lines[1].gp, 0, "a dressed DNP is not a game played");
   assert.equal(lines[1].playoffs.pts, 9, "playoff games are kept apart");
+});
+
+test("the career review shows a Finals loss: career honours are 'finalist', not 'finals'", () => {
+  // The verification repro: champion 1998 + runner-up 1999 showed only the title row.
+  const record = {
+    id: "legacy-finalist-test",
+    identity: { name: "Wang Cai", nameEn: "Wang Cai" },
+    seasons: [
+      { year: 1998, team: "CHI", gp: 82, pts: 1640, reb: 410, ast: 410 },
+      { year: 1999, team: "CHI", gp: 82, pts: 1700, reb: 400, ast: 400 },
+    ],
+    seasonsPlayed: 2, retiredYear: 1999, age: 34, teams: ["CHI"],
+    totals: { pts: 3340, reb: 810, ast: 810, games: 164 },
+    ovr: { peak: 88, peakYear: 1998, retire: 85, unknownSeasons: [] },
+    honors: [{ type: "champion", year: 1998 }, { type: "finalist", year: 1999 }],
+    skills: [], milestones: [], rivals: [], mentor: null, look: null, sandbox: false,
+  };
+  const zh = retirementHtml({ record });
+  assert.ok(zh.includes("总冠军 ×1: 1997–98"), "the title row is shown");
+  assert.ok(zh.includes("总决赛落败 ×1: 1998–99"), "the Finals-loss row is shown");
+  const en = retirementHtml({ record, lang: "en" });
+  assert.ok(en.includes("Finals loss ×1: 1998–99"), "the Finals-loss row is shown in English too");
 });
 
 test("no competitive mode reads the retired heroes: only the retirement module touches the store", () => {
