@@ -1,5 +1,6 @@
 import { TACTICS, coachTactics, composeStaff, isQualityPasser } from "../data/coaches.js";
-import { coreMinutesDelta, fatigueShift } from "../data/coachStyle.js";
+import { coachStyleFor } from "../data/coachStyle.js";
+import { fatigueShift, foulLimit, garbageMargin, perfFloorShift, shapeMinutes } from "./coachBehavior.js";
 import { shotAppetite } from "./shotAppetite.js";
 import { isFloorShooter, isMidHandler } from "./shooterType.js";
 import { runningFit, scaleTempoCosts, chasePaceMult } from "./paceFit.js";
@@ -55,7 +56,6 @@ import {
   ensurePlayerOrders,
   ensureRoles,
   fitMinuteBudget,
-  applyCoreLoad,
   FOCUS_PLAYS,
   getTempoDef,
   isAllOutDefense,
@@ -792,9 +792,7 @@ export class GameSim {
       recoverFatigue(side, isHalf ? "half" : "quarter");
       this.forceOutInjured(side);
       this.forceOutFouled(side);
-      if (side.coach?.style?.includes("防守")) { // Thibodeau's old `id.includes("thibs")` was redundant: his style is 防守铁血; his heavy minutes are fatigueTolerance now
-        for (const p of side.onCourt) p.fatigue = Math.min(100, p.fatigue + 2);
-      }
+      for (const p of side.roster) p._foulSat = false;   // a foul sit (protectFouls) lasts one quarter
       // CPU / instant-sim: rotate both sides between periods
       if (this._quiet || side !== this.you()) {
         this.cpuAutoSub(side, { aggressive: isHalf });
@@ -1940,13 +1938,18 @@ export class GameSim {
     if (!this.garbageTimeQuiet) {
       // A live game: only the LEADING side's starters sit, exactly as it always was.
       const oppSide = team.side === "home" ? "away" : "home";
-      return (this.score?.[team.side] || 0) - (this.score?.[oppSide] || 0) >= GARBAGE_MARGIN;
+      return (this.score?.[team.side] || 0) - (this.score?.[oppSide] || 0) >= garbageMargin(team.profile, GARBAGE_MARGIN);
     }
     // Reborn's own games (the opt-in): a decided game is decided for BOTH benches, so the trailing side clears its starters too, and
     // it is a STATE with a way out: on at a 20-point gap, off only once the gap is back to 14 or less (not flapping around 20), at
     // which point the rested starters come back through the ordinary paths below (they refuse only while this holds).
     const gap = Math.abs((this.score?.home || 0) - (this.score?.away || 0));
-    this._decidedOn = gap >= GARBAGE_MARGIN || (this._decidedOn === true && gap > GARBAGE_EXIT_MARGIN);
+    // One state per margin: the neutral margin is the one shared state it always was; a coach with his own margin has his own.
+    const margin = garbageMargin(team.profile, GARBAGE_MARGIN);
+    const exit = margin - (GARBAGE_MARGIN - GARBAGE_EXIT_MARGIN);
+    this._decidedBy = this._decidedBy || {};
+    this._decidedBy[margin] = gap >= margin || (this._decidedBy[margin] === true && gap > exit);
+    this._decidedOn = this._decidedBy[margin];
     return this._decidedOn;
   }
 
@@ -1980,8 +1983,8 @@ export class GameSim {
       this.emit(
         "coach",
         this.S(
-          `垃圾时间：${label}已领先 20 分以上，主力下场休息，替补接管比赛`,
-          `Garbage time: ${labelEn} up 20+, starters sit — bench takes over`
+          `垃圾时间：${label}已领先 ${garbageMargin(team.profile, GARBAGE_MARGIN)} 分以上，主力下场休息，替补接管比赛`,
+          `Garbage time: ${labelEn} up ${garbageMargin(team.profile, GARBAGE_MARGIN)}+, starters sit — bench takes over`
         )
       );
     }
@@ -2011,7 +2014,7 @@ export class GameSim {
       const overHard = tired.stats.min - hardCap;
       const need = aggressive ? 2.5 : 4;
       const mustSit = overHard >= 0;
-      if (!mustSit && overPace < need && (tired.fatigue || 0) < (aggressive ? 58 : 72)) break;
+      if (!mustSit && overPace < need && (tired.fatigue || 0) < (aggressive ? 58 : 72) + fatigueShift(team.profile)) break;
       const fresh = [...team.bench]
         .filter((p) => availableBody(p))
         .filter((p) => (p.stats.min || 0) < (p.targetMinutes ?? 22) + 1)
@@ -2222,6 +2225,7 @@ export class GameSim {
   autoSubsByFatigue() {
     const you = this.you();
     if (!you?.onCourt?.length || !you.bench?.length) return;
+    if (this.protectFouls(you)) return;
     const healthyBench = you.bench.filter((p) => availableBody(p));
     if (!healthyBench.length) return;
 
@@ -2243,7 +2247,7 @@ export class GameSim {
     }
 
     const tired = [...you.onCourt]
-      .filter((p) => (p.fatigue || 0) >= ROTATION_FATIGUE_OUT)
+      .filter((p) => (p.fatigue || 0) >= ROTATION_FATIGUE_OUT + fatigueShift(you.profile))
       .sort((a, b) => (b.fatigue || 0) - (a.fatigue || 0))[0];
     if (!tired) return;
     const fresh = [...healthyBench].sort((a, b) => nearestToSlot(tired)(a, b) || (a.fatigue || 0) - (b.fatigue || 0))[0];
@@ -2450,6 +2454,7 @@ export class GameSim {
   /** Swap gassed starters for fresher / better bench pieces. */
   cpuAutoSub(team, { aggressive = false, protectLead = false } = {}) {
     if (!team?.onCourt?.length || !team.bench?.length) return;
+    if (this.protectFouls(team)) return;
     const bench = team.bench.filter((p) => availableBody(p));
     if (!bench.length) return;
     // 垃圾时间：候选只能是替补，休息好的主力也不能被换回来
@@ -2463,10 +2468,8 @@ export class GameSim {
     )[0];
     if (!tired) return;
     // 领先保核：疲劳阈值抬高，避免半场就换下球星
-    // A coach's fatigueTolerance (data/coachStyle.js) moves both lines; a neutral coach moves them by exactly 0.
-    const shift = fatigueShift(team.coach);
-    const thresh = (protectLead ? 78 : aggressive ? 52 : 62) + shift.thresh;
-    const perfFloor = (protectLead ? 0.86 : aggressive ? 0.94 : 0.9) + shift.floor;
+    const thresh = (protectLead ? 78 : aggressive ? 52 : 62) + fatigueShift(team.profile);
+    const perfFloor = (protectLead ? 0.86 : aggressive ? 0.94 : 0.9) + perfFloorShift(team.profile);
     const gassed =
       (tired.fatigue || 0) >= thresh || fatiguePerfMult(tired) <= perfFloor;
     if (!gassed) return;
@@ -2550,6 +2553,30 @@ export class GameSim {
       } else break;
     }
     return n;
+  }
+
+  /**
+   * A cautious coach (profile foulCaution above neutral) sits a man in early foul trouble: he comes off at the coach's count for this quarter and
+   * stays off until the next one. Only the sides the engine coaches ever reach here (the CPU, quiet sims, a human's auto-rotation); a coach who is
+   * not cautious, or any coach in the last two minutes of a close game, plays him on, so the engine is exactly as before. Returns true when it subbed.
+   */
+  protectFouls(team) {
+    const limit = foulLimit(team.profile, this.quarter);
+    if (limit == null) return false;
+    if (this.quarter >= 4 && this.clock <= 120) {
+      for (const p of team.roster) p._foulSat = false;   // crunch time: nobody is held back
+      return false;
+    }
+    const pool = (team.bench || []).filter((b) => availableBody(b) && (b.stats.pf || 0) < limit);
+    if (!pool.length) return false;
+    const risky = [...team.onCourt].filter((p) => (p.stats.pf || 0) >= limit && (p.stats.pf || 0) < 6)
+      .sort((a, b) => (b.stats.pf || 0) - (a.stats.pf || 0))[0];
+    if (!risky) return false;
+    const sub = [...pool].sort((a, b) => nearestToSlot(risky)(a, b) || overall(b) - overall(a))[0];
+    if (!this.substitute(risky.id, sub.id, team.side)) return false;
+    risky._foulSat = true;
+    this.emit("coach", this.S(`${risky.name} 已有 ${risky.stats.pf} 次犯规，教练让他先坐一会儿，${sub.name} 上场`, `${risky.name} has ${risky.stats.pf} fouls — the coach sits him for now, ${sub.name} checks in`));
+    return true;
   }
 
   /**
@@ -3222,8 +3249,10 @@ function wrapTeam(team, side) {
   }
   // 巨星队超额订分钟 → 按首发/OVR 排出真实轮换（只改本场副本）
   fitMinuteBudget(roster, { starterIds: onCourt.map((p) => p.id), rank: overall });
+  // Coach personality: the coach's profile reshapes the minute targets of this game's copies (a Reborn hero's own target is his contract, not a mood).
+  const profile = coachStyleFor(team.coach);
+  shapeMinutes(roster, profile, { starterIds: onCourt.map((p) => p.id), rank: overall, protectedPlayer: (p) => !!p.rebornClone });
   const coach = composeStaff(team.coach, team.assistant);
-  applyCoreLoad(roster, coreMinutesDelta(coach), overall); // B186: a coach who rides his star (no-op for a neutral coach)
   if (coach && Number(team.staffBonus?.shot)) coach.staffShot = Number(team.staffBonus.shot);
   const tactics = coach ? coachTactics(coach) : [TACTICS.balanced];
   const tactic = tactics[0];
@@ -3234,6 +3263,7 @@ function wrapTeam(team, side) {
     onCourt,
     bench,
     coach,
+    profile,
     tactic,
     lineupPacks: team.lineupPacks || null,
     // A copy, not the caller's object: live overrides (setTempo, setOffenseFocus, autopilot) belong to this match.
@@ -3548,7 +3578,7 @@ function relinkCourtToRoster(team) {
 
 /** Healthy and still allowed to check in. */
 function availableBody(p) {
-  return !!p && !(p.injuredGames > 0) && !fouledOut(p);
+  return !!p && !(p.injuredGames > 0) && !fouledOut(p) && !p._foulSat;   // _foulSat: a coach sat him for foul trouble, for the rest of the quarter
 }
 
 function addMinutes(off, def, used) {

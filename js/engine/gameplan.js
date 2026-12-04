@@ -802,21 +802,6 @@ export function fitMinuteBudget(players, { starterIds = [], rank = (p) => p.ovr 
   return players;
 }
 
-/**
- * A coach's `coreLoad` (B186, data/coachStyle.js): the team's best player gets `delta` more (or fewer) minutes of target. Only the target moves - the rotation rules that
- * read it are untouched - and a gain never goes past the stamina ceiling the role rules already allow (cap + 3, inside ensureRoles' own cap + 4 tolerance) or lowers a target
- * that is already above it. A zero delta changes nothing, not even a rounding. Only a game copy should be passed (it rewrites targetMinutes).
- */
-export function applyCoreLoad(players, delta, rank = (p) => p.ovr || 0) {
-  if (!delta) return players;
-  const best = (players || []).filter((p) => !(p.injuredGames > 0)).sort((a, b) => rank(b) - rank(a))[0];
-  if (!best) return players;
-  const target = best.targetMinutes ?? 22;
-  const moved = Math.round(target + delta);
-  best.targetMinutes = delta > 0 ? Math.max(target, Math.min(moved, staminaMinuteCap(best) + 3)) : Math.max(8, moved);
-  return players;
-}
-
 /** How many default starters a team can have. */
 const MAX_STARTERS = 5;
 

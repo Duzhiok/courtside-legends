@@ -1,5 +1,7 @@
 # Coach Personality 2.0: A0 audit, measured, and the first slice
 
+Status 2026-12-04: **A2/A3 built** (data + six dials in the engine's automatic coaching); owner rulings of 2026-12-04 applied (see "What was built" at the end). Autonomous offence/defence, timeouts and the all-modes wiring of Reborn / hosted league are the next slices.
+
 Owner brief (2026-12-03): a coach should decide *how* a team is coached (rotation, who gets the ball, pace, risk), independently of how *good* he is.
 Nothing here is built yet. Everything below was read from the code or measured (`scripts/measure/coach-rotation-s0.mjs`, `coach-real-rotation.mjs`).
 
@@ -79,7 +81,7 @@ So the owner's four controls already map: offense, defense, rotation, and timeou
 
 ## Proposal (nothing decided; marked where the owner must decide)
 
-**CoachProfile**: data, `js/data/coachProfiles.js`, keyed by coach id, 0-100 per dimension, neutral = 50, with `source` ("data": measured from roster.json, "inferred": a template) and a short note. Not on `sim.js`, no per-coach branches.
+**CoachProfile**: data, `js/data/coachStyle.js`, keyed by coach id, 0-100 per dimension, neutral = 50, with `source` ("data": measured from roster.json, "inferred": a template) and a short note. Not on `sim.js`, no per-coach branches.
 Dimensions (first slice only; the rest of the brief's fifteen wait for real levers):
 
 | dimension | what it changes | neutral equals today |
@@ -125,3 +127,30 @@ The owner had not answered the four questions; the slice took the proposal's con
 
 **Not done**: pace / shot mix (the data's biggest real difference: D'Antoni 50% threes against a 34% league; needs a lever, the planned second slice), rotation depth, foul caution, the fictional-coach generator, Reborn and the hosted league handing their teams a coach, any UI that shows a coach's style.
 
+## What was built (A2/A3, 2026-12-04, B185)
+
+Owner rulings applied: history is the base but not the ceiling (a labelled style offset is allowed), all six dials in the first slice, the Thibodeau string rule removed, measured values kept apart from design values.
+
+- **Data** `js/data/coachStyle.js`: one entry per coach id (all 20). A named coach has `measured` (his team-season vs his league, from `roster.json`), a modest `style` offset (at most 20) and `inferred` values for the dials the repo has no data for. `design = fromMeasured(measured) + style`. `provenance(id, dial)` says `measured`, `measured+style` or `inferred`. The nine generic coaches keep their ability and autonomy and get a personality template (developer, disciplinarian, steward, ball-movement, talent-eye, analyst, veteran, physical), all `inferred`.
+- **Behaviour** `js/engine/coachBehavior.js` (pure, one dial -> one number): `shapeMinutes` (core load, depth, rookie trust move the per-game minute targets; the rotation bench absorbs it, so a team's minutes stay one budget), `fatigueShift`, `foulLimit`, `garbageMargin`.
+- **Engine** `sim.js`, small and shared by every mode that passes a coach: `wrapTeam` reshapes minute targets and carries `side.profile`; `cpuAutoSub` / `autoRotateByMinutes` / `autoSubsByFatigue` add `fatigueShift`; `protectFouls` (new, called from `cpuAutoSub` and `autoSubsByFatigue`, so only where the engine already coaches a side) sits a man in early foul trouble for the rest of the quarter and never in the last two minutes; `isGarbageTime` reads the coach's margin.
+- **Control boundary:** a human's manual rotation is untouched (the new code is reachable only through the paths that already belong to the engine: the CPU, a quiet sim's light auto-coach, and a human's auto-rotation). A Reborn hero's own minute target is never shaped (`rebornClone`): his minutes are his coach-trust contract, not a coach's mood.
+- **Removed (approved behaviour change, recorded here):** the `style.includes("防守") || id.includes("thibs")` rule that added 2 fatigue to the floor each quarter. Only Thibodeau matched it. His fatigue now comes from what his dials do: the star plays more, and the engine's own fatigue rules do the rest. His stamina buff (-6) is kept: not yet measured as a double count, so not touched.
+
+**Neutral is exact.** Three fixed-seed 6-game checksums recorded on `main` before the change (no coach, a coach with no profile, no autopilot) are asserted in `tests/coachPersonality.test.js` and did not move. A coach without a profile plays the old game.
+
+**Measured** (`scripts/measure/coach-rotation-s0.mjs`, same rosters and seeds, only the home coach differs, 2016, 120 games each, both sides auto-coached):
+
+| coach | star min | top-5 min | 6th man | men >= 10 | age<=22 min | wins |
+|---|---|---|---|---|---|---|
+| Thibodeau | 35.9 | 32.7 | 19.5 | 9.2 | 69.8 | 85 |
+| D'Antoni | 34.8 | 31.9 | 19.6 | 9.3 | 70.5 | 67 |
+| Popovich | 33.6 | 30.8 | 20.6 | 9.5 | 70.9 | 79 |
+| Jackson (1996) | 33.5 | 31.0 | 20.7 | 9.5 | 70.1 | 80 |
+| Kerr | 33.3 | 30.6 | 20.6 | 9.5 | 72.8 | 72 |
+| Rookie Lin (developer) | 32.5 | 30.0 | 20.9 | 9.6 | 72.6 | 64 |
+
+Before (A0 table): top-5 minutes 30.8-31.0 under every coach (the star's own minutes were not recorded then). Now the top-5 spans 2.7 minutes (30.0-32.7) and the star 3.4 (32.5-35.9) (history: Thibodeau +2.5 over the league; the engine gives him +2.4 over the 33.5 near-neutral Jackson), and the short-rotation coaches (Thibodeau, D'Antoni) play a shorter bench. No coach is better everywhere: the developer (Lin) wins less (64) because his star sits more, which is the trade the brief asks for; whether that is the right price is for the experience pass, not for this table (a win count is also strength: buffs are unchanged).
+Not claimed: that wins differ because of the personality alone. Buffs and tactics are untouched and travel with the coach.
+
+**Not built yet:** autonomous offence and defence tendencies, timeout appetite, in-game adjustments; the shot mix lever (the largest real difference: D'Antoni 50% threes vs league 34%); Reborn's own games and league games, and the hosted league, still pass no coach to the engine, so none of this reaches them until that wiring is done and measured on its own.

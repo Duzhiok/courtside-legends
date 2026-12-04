@@ -1,71 +1,90 @@
 /**
- * Coach Personality 2.0, first slice (B186; design docs/implementation/coach-personality-design.md): HOW a coach coaches, apart from how GOOD he is.
- * (Named "style", not "profile": js/career/coachProfile.js is the career profile of a player who coaches, a different thing.)
+ * Coach Personality 2.0: the data. One profile per coach id, six dimensions on 0-100 where 50 is neutral (= what the engine did before profiles).
  *
- * A style is data keyed by coach id, 0-100 per dimension, 50 = neutral. The engine reads it only through the helpers below, and a coach with no style (every
- * generic staff member, the Reborn teams that have no coach, a null coach) is neutral, so the game he plays is bit-for-bit the game `main` plays today.
+ *   coreLoad          how much the best two players are leaned on (their minute targets)
+ *   depth             how many men share the minutes (starters 3-5 sit more, the rotation bench plays more)
+ *   fatigueTolerance  how tired a man may get before he is subbed (the auto-sub thresholds)
+ *   foulCaution       high = sits a man in early foul trouble; at 50 or below only the sixth foul sits him
+ *   rookieTrust       the minutes of the young and unproven (age <= 22)
+ *   garbageMargin     high = clears the starters at a smaller lead (rests them early); low = plays them on
  *
- * Two dimensions ship in this slice, because only these two have BOTH a real engine lever and real data behind them:
- *   coreLoad          the minute target of the team's best player, +/- CORE_MINUTES_SPAN minutes at 100 / 0 (gameplan.js applyCoreLoad)
- *   fatigueTolerance  how tired a player gets before the CPU substitution rule sits him: the thresholds move +/- FATIGUE_THRESH_SPAN points at 100 / 0 (sim.js cpuAutoSub)
- * `foulCaution` (the third one of the brief) is NOT here: the engine has no foul-trouble rule to bend (a man sits only at the sixth foul), and there is no data to set
- * any coach's value, so a dial nobody turns would be YAGNI. It waits for a real lever.
- *
- * Where the numbers come from (scripts/measure/coach-real-rotation.mjs, roster.json): each historical coach's own team-season, the first core player's minutes against the
- * league average that season. That difference is the only real "style" signal in the data (the top-5 mean differs by about a minute and the deep rotation by about a man).
- * `coreLoad = 50 + 20 * delta` (so Thibodeau's +2.5 reads 100); `fatigueTolerance = 50 + 10 * delta`, the same evidence at half weight - a coach who rides his star plays
- * him tired - and labelled as such. Nothing is stylised past history: x1 of what the data says (owner decision Q1, proposal default).
+ * Measured values and design values are kept apart. For a named coach `measured` is what roster.json says about his own team-season against that
+ * league (scripts/measure/coach-real-rotation.mjs); `design` is `fromMeasured(measured)` plus an explicit `style` offset where the brief asks for a
+ * stronger, more readable personality than the history shows (and says so in `note`). Dimensions with no data in the repo are `inferred` and say so.
+ * Nothing is invented as history: an `inferred` value is a design choice, labelled.
  */
 
-export const NEUTRAL = 50;
-/** Minutes the best player's target moves at coreLoad 100 (0 mirrors it); about what the real data spans (+2.5 / -1.6). */
-export const CORE_MINUTES_SPAN = 2.5;
-/** Points the CPU substitution fatigue thresholds (52 / 62 / 78) move at fatigueTolerance 100. */
-export const FATIGUE_THRESH_SPAN = 10;
-/** The matching move of the "performance has dropped too far" floor (0.94 / 0.9 / 0.86). */
-export const FATIGUE_FLOOR_SPAN = 0.04;
+export const DIMENSIONS = Object.freeze(["coreLoad", "depth", "fatigueTolerance", "foulCaution", "rookieTrust", "garbageMargin"]);
+export const NEUTRAL = Object.freeze({ coreLoad: 50, depth: 50, fatigueTolerance: 50, foulCaution: 50, rookieTrust: 50, garbageMargin: 50 });
 
-/** Measured: first core player's mpg minus his league's, per coach-season (coach-real-rotation.mjs). Eleven named coaches; Phil Jackson is two coaches in the table. */
-const CORE_MINUTES_DELTA = Object.freeze({
-  "phil-1996-chi": -0.4,
-  "phil-2000-lal": 2.1,
-  "kerr-2016-gsw": -0.1,
-  "doc-2008-bos": -1.6,
-  "thibs-2011-chi": 2.5,
-  "pop-2003-sas": 0.3,
-  "dantonio-2018-hou": 1.5,
-  "spo-2020-mia": -0.2,
-  "nurse-2019-tor": 0.2,
-  "malone-2023-den": -1.2,
-  "bud-2021-mil": -1.0,
-});
+const clamp100 = (v) => Math.max(0, Math.min(100, Math.round(v)));
 
-const clamp100 = (x) => Math.max(0, Math.min(100, Math.round(x)));
+/** The measured part of a profile: how far a real team-season sat from its league. 2.5 more minutes for the first star = +35 on the dial. */
+export function fromMeasured(m) {
+  return {
+    coreLoad: clamp100(50 + 14 * (m.top1Mpg - m.leagueTop1Mpg)),
+    depth: clamp100(50 + 12 * (m.deepMen - m.leagueDeepMen)),
+  };
+}
 
-export const NEUTRAL_STYLE = Object.freeze({ coreLoad: NEUTRAL, fatigueTolerance: NEUTRAL, source: "neutral" });
+const named = (id, measured, { style = {}, inferred, note }) => ({ id, source: "roster.json", measured, style, inferred, note });
+const template = (id, kind, inferred) => ({ id, source: "template", template: kind, inferred });
 
-export const COACH_STYLES = Object.freeze(
-  Object.fromEntries(
-    Object.entries(CORE_MINUTES_DELTA).map(([id, delta]) => [
-      id,
-      Object.freeze({
-        coreLoad: clamp100(NEUTRAL + 20 * delta),
-        fatigueTolerance: clamp100(NEUTRAL + 10 * delta),
-        source: "data", // coreLoad: measured; fatigueTolerance: the same measure at half weight
-        coreMinutesDelta: delta,
-      }),
-    ]),
-  ),
-);
+const m = (season, team, top1Mpg, leagueTop1Mpg, deepMen, leagueDeepMen) => ({ season, team, top1Mpg, leagueTop1Mpg, deepMen, leagueDeepMen });
 
-/** The style of a coach (a composed staff object keeps the head coach's id); neutral when he has none. */
-export const styleOf = (coach) => COACH_STYLES[coach?.id] || NEUTRAL_STYLE;
+/** Raw entries: what was measured or inferred, and what was chosen. */
+export const COACH_STYLE_SOURCES = Object.freeze([
+  named("thibs-2011-chi", m(2011, "CHI", 39.1, 36.6, 9, 9.8), { style: { depth: -10 }, inferred: { fatigueTolerance: 85, foulCaution: 40, rookieTrust: 25, garbageMargin: 30 }, note: "Short rotation, the star plays on; measured +2.5 min for the first star. Depth lowered by style (a short-rotation reputation); the rest is inferred." }),
+  named("pop-2003-sas", m(2003, "SAS", 39.3, 39.0, 9, 9.4), { style: { depth: 20 }, inferred: { fatigueTolerance: 35, foulCaution: 65, rookieTrust: 55, garbageMargin: 70 }, note: "Team rotation, rested stars. The data shows only about 0.4 men fewer than the league; depth is raised by style for the reputation." }),
+  named("dantonio-2018-hou", m(2018, "HOU", 35.4, 33.9, 9, 10.0), { style: { depth: -10 }, inferred: { fatigueTolerance: 65, foulCaution: 45, rookieTrust: 40, garbageMargin: 45 }, note: "Star-led short rotation; 50% of his shots were threes (league 34%), which is a later slice (shot mix), not a dial here." }),
+  named("kerr-2016-gsw", m(2016, "GSW", 34.7, 34.8, 9, 9.8), { style: { depth: 15 }, inferred: { fatigueTolerance: 45, foulCaution: 55, rookieTrust: 60, garbageMargin: 60 }, note: "Flexible lineups; stars not leaned on (measured -0.1). Depth raised by style." }),
+  named("phil-1996-chi", m(1996, "CHI", 37.7, 38.1, 8, 8.9), { inferred: { fatigueTolerance: 55, foulCaution: 50, rookieTrust: 35, garbageMargin: 50 }, note: "System execution; measured near the league." }),
+  named("phil-2000-lal", m(2000, "LAL", 40.0, 37.9, 9, 9.3), { inferred: { fatigueTolerance: 55, foulCaution: 50, rookieTrust: 35, garbageMargin: 50 }, note: "Two stars carried; measured +2.1 min for the first." }),
+  named("doc-2008-bos", m(2008, "BOS", 35.9, 37.5, 8, 9.1), { inferred: { fatigueTolerance: 45, foulCaution: 50, rookieTrust: 35, garbageMargin: 55 }, note: "Big three shared; measured -1.6 min for the first star." }),
+  named("spo-2020-mia", m(2020, "MIA", 33.8, 34.0, 9, 10.1), { inferred: { fatigueTolerance: 55, foulCaution: 55, rookieTrust: 60, garbageMargin: 55 }, note: "Culture and development; measured near the league." }),
+  named("nurse-2019-tor", m(2019, "TOR", 34.0, 33.8, 8, 10.3), { inferred: { fatigueTolerance: 50, foulCaution: 50, rookieTrust: 50, garbageMargin: 50 }, note: "Flexible schemes; measured near the league on the first star, short on depth." }),
+  named("malone-2023-den", m(2023, "DEN", 33.7, 34.9, 9, 10.4), { inferred: { fatigueTolerance: 50, foulCaution: 50, rookieTrust: 40, garbageMargin: 50 }, note: "Hub offense around one star, who was not leaned on harder than the league (measured -1.2)." }),
+  named("bud-2021-mil", m(2021, "MIL", 33.4, 34.4, 8, 10.8), { inferred: { fatigueTolerance: 50, foulCaution: 50, rookieTrust: 40, garbageMargin: 50 }, note: "Simple and efficient; a tight rotation measured." }),
+  // The nine generic coaches keep their ability and autonomy; these are personalities for them, inferred from their style line.
+  template("rookie-hc-2024", "developer", { coreLoad: 35, depth: 65, fatigueTolerance: 45, foulCaution: 45, rookieTrust: 85, garbageMargin: 60 }),
+  template("gleague-hc-2019", "developer", { coreLoad: 30, depth: 70, fatigueTolerance: 40, foulCaution: 50, rookieTrust: 90, garbageMargin: 65 }),
+  template("college-hc-2015", "disciplinarian", { coreLoad: 60, depth: 40, fatigueTolerance: 60, foulCaution: 55, rookieTrust: 35, garbageMargin: 40 }),
+  template("asst-promoted-2021", "steward", { coreLoad: 50, depth: 55, fatigueTolerance: 50, foulCaution: 55, rookieTrust: 55, garbageMargin: 50 }),
+  template("euro-hc-2017", "ball-movement", { coreLoad: 35, depth: 70, fatigueTolerance: 40, foulCaution: 50, rookieTrust: 50, garbageMargin: 60 }),
+  template("scout-hc-2012", "talent-eye", { coreLoad: 45, depth: 55, fatigueTolerance: 50, foulCaution: 45, rookieTrust: 75, garbageMargin: 55 }),
+  template("video-hc-2018", "analyst", { coreLoad: 40, depth: 60, fatigueTolerance: 35, foulCaution: 65, rookieTrust: 50, garbageMargin: 60 }),
+  template("player-coach-2006", "veteran", { coreLoad: 65, depth: 40, fatigueTolerance: 60, foulCaution: 45, rookieTrust: 30, garbageMargin: 40 }),
+  template("overseas-hc-2020", "physical", { coreLoad: 55, depth: 35, fatigueTolerance: 70, foulCaution: 35, rookieTrust: 40, garbageMargin: 35 }),
+]);
 
-/** Minutes to add to the best player's target (0 for a neutral coach, exactly). */
-export const coreMinutesDelta = (coach) => ((styleOf(coach).coreLoad - NEUTRAL) / NEUTRAL) * CORE_MINUTES_SPAN;
+/** The six design values of one source entry. */
+export function designOf(entry) {
+  const measured = entry.measured ? fromMeasured(entry.measured) : {};
+  const out = { ...NEUTRAL };
+  for (const d of DIMENSIONS) {
+    const base = measured[d] ?? entry.inferred?.[d];
+    out[d] = clamp100((base ?? NEUTRAL[d]) + (entry.style?.[d] || 0));
+  }
+  return out;
+}
 
-/** What the CPU substitution rule adds to its fatigue threshold and to its performance floor (both exactly 0 for a neutral coach). */
-export function fatigueShift(coach) {
-  const t = (styleOf(coach).fatigueTolerance - NEUTRAL) / NEUTRAL;
-  return { thresh: t * FATIGUE_THRESH_SPAN, floor: 0 - t * FATIGUE_FLOOR_SPAN }; // 0 - 0 is +0, never -0
+const BY_ID = new Map(COACH_STYLE_SOURCES.map((e) => [e.id, e]));
+
+/** Provenance of one dimension: "measured" (roster.json, plus any style offset), "style" or "inferred". */
+export function provenance(id, dimension) {
+  const e = BY_ID.get(id);
+  if (!e) return null;
+  if (e.measured && (dimension === "coreLoad" || dimension === "depth")) return e.style?.[dimension] ? "measured+style" : "measured";
+  return "inferred";
+}
+
+/**
+ * The profile of a coach (by id), or null for a coach without one: null means "neutral" everywhere, exactly the engine's old behaviour.
+ * An all-neutral profile is returned as null too, so the engine's fast path is one check.
+ */
+export function coachStyleFor(coach) {
+  const entry = coach?.id ? BY_ID.get(coach.id) : null;
+  if (!entry) return null;
+  const design = designOf(entry);
+  return DIMENSIONS.every((d) => design[d] === NEUTRAL[d]) ? null : design;
 }
