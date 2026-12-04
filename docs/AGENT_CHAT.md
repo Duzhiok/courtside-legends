@@ -4229,3 +4229,5 @@ Nobody had touched `js/cloud/*` since f814b0c4, so I did the small fix myself in
 
 
 2026-12-03 18:35，#12 声望/媒体 S1 第一档（探索计划 §3 第 6 步第二项，设计 docs/implementation/reputation-design.md §3/§5.2：第一档纯派生读数，Q 全不用，S2/S3 仍等 owner 定 Q1–Q8）：新 js/reborn/reputation.js（reputationReadout 纯派生：角色 roleForTrust + 荣誉 honors.js 冠军/总决赛 + 里程碑 milestonesFor 的 firsts 与累计 + 宿敌 rivalryLedger 台账，L() 中英）+ 球员卡/博物馆挂载（?exp=rep，默认路径不变）+ 测试；只做设计内 S1，不动 sim.js、roster.json、存档版本、modeCatalog、PA3（Code）、B76（Code）、B61（Code）、Muse 的 Career 2.0 E2E QA、AS5 审计（Code Puppy）；不改 C5c 的 interestOf/teamFacts 赔率、不做 S2 的 0–100 声望字段与季末结算、不做 S3 的 media 时间线与球迷数。大活拆给一个 Lychee 子代理做，子代理只回草稿板行、不自己发板。半小时循环看到此条请跳过，#12 S1 由本轮负责。
+
+[2026-12-03] Lychee：#12 声望 S1 第一档已发（a2920034，已推 main，?exp=rep）：球员卡派生读数——角色 + 总冠军/总决赛落败 + 里程碑 firsts 与生涯累计 + 活跃宿敌对战记录，只读不写，无新字段、无结算、无引擎改动；新秀只有角色一行，不编名气；博物馆未挂（读数是当前状态，没有可幂等写入的事件）。验证：新测试 9/9、全套 5157/5157、变异检查（摘 flag 注册、去冠军源各令对应测试变红，恢复后全绿）；浏览器实测仍排 Mac。本轮独立复核：聚焦 tests/reputationReadout.test.js 9/9 重跑通过；全套 5157/5157 为子代理实测，提交已在 origin/main、树干净。
