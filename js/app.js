@@ -12044,7 +12044,7 @@ async function boot() {
     // Legacy Museum (篮球人生博物馆): the honours wall's earned titles open the
     // career legacy detail view (user decision 2026-11-10, after 375b75d).
     // My Home screen — Screen Shell: mount once at boot (museum pattern); open() only renders.
-    const myHome = createMyHome({ getLang, getModel: () => myWorld.homeModel(), show, goBack, onOpenShop: (category) => shop?.open({ category }) });
+    const myHome = createMyHome({ getLang, getModel: () => myWorld.homeModel(), show, goBack, onOpenShop: (category) => shop?.open({ category }), getCareerRoot: () => currentCareerRoot(state.longCareerRoot) });
     screens.myHome = myHome.mount();
     const legacyMuseumView = createLegacyMuseumView({ getLang, getAccount: activeAccount, show, goBack });
     screens.legacyMuseum = legacyMuseumView.mount();

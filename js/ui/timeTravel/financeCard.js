@@ -5,6 +5,8 @@
  */
 import { ensureCoachProfile } from "../../career/coachProfile.js";
 import { INVESTMENT_STAKE } from "../../career/balance.js";
+import { netWorthLine, netWorthReadout } from "../../career/netWorth.js";
+import { experimentOn } from "../../core/experiments.js";
 import {
   availableAssetClasses, buyHouse, canAffordHouse, canAffordInvestment, currentCoachSalary, houseTiers,
   financeRng, investmentForecast, placeInvestment,
@@ -15,7 +17,14 @@ import { paintFinance, paintKpis } from "./paint.js";
 import { kpiModel } from "./viewModel.js";
 import { TL } from "../../i18n.js";
 
-export function financeModel(root, l) {
+/**
+ * The pure "what does the card show" model. `opts.estate` (B115① S1,
+ * ?exp=estate) adds the one-line derived net-worth readout — house +
+ * furniture + coach cash, read-only; `opts.account` is the My Team account
+ * the furniture leg is priced from (null reads as no furniture). Flag off:
+ * `netWorth` is null and the card is exactly as it was.
+ */
+export function financeModel(root, l, { estate = false, account = null } = {}) {
   const coach = ensureCoachProfile(root);
   const tiers = houseTiers();
   const divergence = root.story?.timelineDivergence ?? 0;
@@ -28,6 +37,7 @@ export function financeModel(root, l) {
     cash: Math.round(coach.cash ?? 0),
     salary: currentCoachSalary(root),
     housingLabel: tiers[coach.housing] ? houseName(coach.housing) : "",
+    netWorth: estate ? netWorthLine(netWorthReadout(coach, account), l) : null,
     houses: Object.entries(tiers).map(([id, tier]) => ({
       id, label: houseName(id), cost: tier.cost, moodBonus: tier.moodBonus,
       owned: coach.housing === id, affordable: canAffordHouse(coach, id),
@@ -43,12 +53,15 @@ export function financeModel(root, l) {
   };
 }
 
-export function createFinanceCard({ lang, commit, currentRootState }) {
+export function createFinanceCard({ lang, commit, currentRootState, getAccount = () => null }) {
+  /** The card model for a root: the estate flag is asked here once and handed down, so the pure model stays testable. */
+  const modelFor = (root) => financeModel(root, lang(), { estate: experimentOn("estate"), account: getAccount?.() ?? null });
+
   function financeAction(build, failure) {
     try {
       const root = currentRootState();
       commit({ ...root, coach: build(ensureCoachProfile(root), root) }, failure, { full: false });
-      paintFinance(financeModel(currentRootState(), lang()), lang());
+      paintFinance(modelFor(currentRootState()), lang());
       paintKpis(kpiModel(currentRootState()), lang());
     } catch (error) {
       alert(error?.message || failure);
@@ -56,7 +69,7 @@ export function createFinanceCard({ lang, commit, currentRootState }) {
   }
 
   function render(root) {
-    paintFinance(financeModel(root, lang()), lang());
+    paintFinance(modelFor(root), lang());
   }
 
   function wire() {

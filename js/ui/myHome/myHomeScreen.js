@@ -8,6 +8,9 @@ import { mountScreen } from "../screenShell.js";
 import { HOME_GRID, WALL_SLOTS, getHomeLayout, movePiece, resetHomeLayout, resolveHome, rotatePiece, saveHomeLayout } from "../../data/homeLayout.js";
 import { ownedFurnitureIds } from "../../data/shop.js";
 import { SHOP_ITEMS, itemName } from "../../data/shopCatalog.js";
+import { ensureCoachProfile } from "../../career/coachProfile.js";
+import { netWorthLine, netWorthReadout } from "../../career/netWorth.js";
+import { experimentOn } from "../../core/experiments.js";
 import { renderIsoRoom } from "./isoRoom.js";
 import { mountHomeCourt3D, warmupFive } from "./homeCourt3d.js";
 import { playersReady } from "../../data/players.js";
@@ -51,7 +54,7 @@ const REASONS = {
   guest: ["访客不能保存布局，请先创建账号", "Guests cannot save a layout — create an account first"],
 };
 
-export function createMyHome({ getLang, getModel, show, goBack, onOpenShop } = {}) {
+export function createMyHome({ getLang, getModel, show, goBack, onOpenShop, getCareerRoot = () => null } = {}) {
   const lang = () => (typeof getLang === "function" ? getLang() : "zh");
   let el = null;
   let body = null;
@@ -106,6 +109,16 @@ export function createMyHome({ getLang, getModel, show, goBack, onOpenShop } = {
     const { m, ids, placed } = state();
     const room = renderIsoRoom({ placed, trophyCount: m.trophyCount, cards: m.cards, portrait: m.portrait?.src || null, name: m.name, lang: l, interactive: true, selectedId: selected, label: TL(l, "我的篮球房间（可点选家具并摆放）", "My basketball room (select a piece and place it)") });
     const hint = selected ? TL(l, `已选中「${pieceName(selected, l)}」：点地板格子或墙上的挂钩来移动。`, `“${pieceName(selected, l)}” selected: click a floor tile or a wall hook to move it.`) : TL(l, "先在「我的家具」里点选一件，再点房间的地板格子或墙上的挂钩。", "Pick a piece under “My furniture”, then click a floor tile or a wall hook in the room.");
+    // B115① S1 (?exp=estate): one net-worth line — house + furniture + coach
+    // cash, all derived. No career in hand reads furniture-only, never a
+    // fabricated coach; the flag off leaves this screen exactly as it was.
+    // The My World preview card (myWorldView homeSceneHtml) does NOT carry
+    // it: the preview has no career in hand, so a furniture-only figure
+    // there would disagree with this screen's total.
+    const career = typeof getCareerRoot === "function" ? getCareerRoot() : null;
+    const netWorth = experimentOn("estate")
+      ? netWorthLine(netWorthReadout(career ? ensureCoachProfile(career) : null, m.account), l)
+      : null;
     const court = courtCard;
     if (court) court.remove();
     body.innerHTML = `<div data-mh-court-slot></div><div class="mh-layout">
@@ -116,6 +129,7 @@ export function createMyHome({ getLang, getModel, show, goBack, onOpenShop } = {
           <div><b>${Math.min(m.cards.length, 3)}/3</b><span>${TL(l, "展示球员卡", "Framed cards")}</span></div>
           <div><b>${ids.length}</b><span>${TL(l, "家具", "Furniture")}</span></div>
         </div>
+        ${netWorth ? `<p class="mh-networth" data-testid="net-worth">${esc(netWorth)}</p>` : ""}
         <h3>${TL(l, "我的家具", "My furniture")}</h3>
         ${trayHtml(placed, l)}
         ${controlsHtml(placed, l)}

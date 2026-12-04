@@ -97,6 +97,12 @@ export function paintFinance(model, lang) {
     `现金 ¤${model.cash} · 年薪 ¤${model.salary} · 住房：${model.housingLabel || "暂无"}`,
     `Cash ¤${model.cash} · Salary ¤${model.salary} · Housing: ${model.housingLabel || "none"}`,
   );
+  // B115① S1 (?exp=estate): the derived net-worth line; hidden when the flag is off (model.netWorth null).
+  const netWorthEl = $("#time-travel-net-worth");
+  if (netWorthEl) {
+    netWorthEl.hidden = !model.netWorth;
+    netWorthEl.textContent = model.netWorth || "";
+  }
   $("#time-travel-house-list").innerHTML = model.houses.map((house) => houseRowHtml(house, model.cash, lang)).join("");
   const houseButtons = $("#time-travel-house-list").querySelectorAll("button");
   model.houses.forEach((house, index) => { houseButtons[index].dataset.house = house.id; });

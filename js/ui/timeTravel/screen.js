@@ -303,7 +303,7 @@ export function createTimeTravelScreen({
   }
 
   const poachCard = createPoachCard({ state, lang, setStatus, commit, currentRootState, renderScreen });
-  const financeCard = createFinanceCard({ lang, commit, currentRootState });
+  const financeCard = createFinanceCard({ lang, commit, currentRootState, getAccount });
   // Negotiator changes the salary line, so the finance card repaints with it.
   // A perk point changes more than the card: the salary line (finance card) and the "N points" badge in the HQ header.
   const perkCard = createPerkCard({
