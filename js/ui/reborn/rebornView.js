@@ -26,6 +26,8 @@ import { reviewOutcomeText } from "./reviewView.js";
 import { playTryout } from "../../reborn/tryout.js";
 import { tryoutBlocker } from "../../reborn/tryoutRules.js";
 import { confirmAction } from "../confirmModal.js";
+import { isRetired, legendsOf, mirrorRetirementToAccount, retireCareer } from "../../reborn/retirement.js";
+import { legendsRoomHtml, retirementHtml } from "./legacyView.js";
 import { buildPlayerCard } from "../../reborn/identity.js";
 import { creationHtml, createRebornFromChoice, seedFromSearch, newCustomSpec, lookSnapshotFor } from "./creation.js";
 import { actionFromTarget, reduceBuilder, refreshBuilder } from "./customBuilder.js";
@@ -437,6 +439,16 @@ export function createRebornView({ getLang, readRootSave, writeRootSave, show, g
     writeRootSave(rootWithReborn(options));
   }
 
+  /** Give the account its copy of a retired run (idempotent). True once the account holds it. */
+  function keepLegend() {
+    const account = getAccount();
+    if (!account || !isRetired(reborn)) return false;
+    if (mirrorRetirementToAccount(account, reborn)) {
+      try { saveAccount(account); } catch { return false; }
+    }
+    return legendsOf(account).some((r) => r.id === reborn.retired.id);
+  }
+
   /**
    * Signature Awakening (workstream D): feed one settled game's report into
    * the awakening ledger. The card is rebuilt from the post-game state so
@@ -539,7 +551,18 @@ export function createRebornView({ getLang, readRootSave, writeRootSave, show, g
         destiny: creating.destiny,
         pickedBref: creating.pickedBref,
         customSpec: creating.custom,
-      });
+      }) + legendsRoomHtml({ legends: legendsOf(getAccount()), lang: lang() });
+      const viewed = creating.viewLegend && legendsOf(getAccount()).find((r) => r.id === creating.viewLegend);
+      if (viewed) {
+        body.innerHTML = retirementHtml({ record: viewed, lang: lang(), actions: `<button type="button" class="btn" data-reborn-legend-close="1">${L("返回", "Back", lang)}</button>` });
+        avatarSlot.mountInto(body, viewed.look);
+      }
+      return;
+    }
+    // A retired run is read-only: its review, and the way to the next career (the account already holds the record).
+    if (isRetired(reborn)) {
+      body.innerHTML = retirementHtml({ record: reborn.retired, lang: lang(), actions: `<div class="reborn-legacy-actions"><button type="button" class="btn" data-reborn-new-career="1">${L("开始新的职业生涯", "Start a new career", lang)}</button></div>` });
+      avatarSlot.mountInto(body, reborn.retired.look);
       return;
     }
     const card = playerCardFor(reborn, season.year);
@@ -616,6 +639,7 @@ export function createRebornView({ getLang, readRootSave, writeRootSave, show, g
       careerTimelineHtml({ reborn, lang: lang() }),
       experimentOn("milestones") ? milestonesPanelHtml({ reborn, lang: lang() }) : "",
       experimentOn("rep") ? reputationPanelHtml({ reborn, lang: lang() }) : "",
+      `<button type="button" class="btn" data-retire="1" ${busy ? "disabled" : ""}>${L("选择退役", "Retire", lang)}</button>`,
       `<button type="button" class="btn" data-reset="1">${L("换一个身份（重新开始）", "New identity (restart)", lang)}</button>`,
     ].join("");
     body.innerHTML = html;
@@ -788,6 +812,12 @@ export function createRebornView({ getLang, readRootSave, writeRootSave, show, g
         const builderAction = event.target.closest("button") && creating.custom ? actionFromTarget(event.target) : null;
         if (builderAction) {
           creating.custom = reduceBuilder(creating.custom, builderAction);
+          render();
+          return;
+        }
+        const legendBtn = event.target.closest("[data-reborn-legend]");
+        if (legendBtn || event.target.closest("[data-reborn-legend-close]")) {
+          creating.viewLegend = legendBtn ? legendBtn.dataset.rebornLegend : null;
           render();
           return;
         }
@@ -1007,6 +1037,24 @@ export function createRebornView({ getLang, readRootSave, writeRootSave, show, g
         render();
         return;
       }
+      if (event.target.closest("[data-retire]") && !busy && !isRetired(reborn)) {
+        if (!(await confirmAction(L("确定退役？这段职业生涯会在这里结束，并永久保存为退役档案。退役后不能回来继续这段生涯。", "Retire now? This career ends here and is kept for good as a retired record. A retired career cannot be resumed.", lang())))) return;
+        reborn = retireCareer(reborn, { players: rows, year: season.year });   // idempotent: a second click returns the same run
+        persist();
+        keepLegend();
+        render();
+        el.scrollTo?.(0, 0);
+        return;
+      }
+      if (event.target.closest("[data-reborn-new-career]") && isRetired(reborn)) {
+        // The record must be in the account before the run slot is freed; a guest (no account store) is told it will be lost.
+        if (!keepLegend() && !(await confirmAction(L("这个账号无法保存退役档案，开始新生涯后它会丢失。继续？", "This account cannot keep the retired record; it will be lost when a new career starts. Continue?", lang())))) return;
+        const root = readRootSave() || {};
+        delete root.reborn;
+        writeRootSave(root);
+        await open(true);
+        return;
+      }
       if (event.target.closest("[data-reset]")) {
         if (!(await confirmAction(L("确定换一个身份？现在的重生进度会被清除。", "Start over with a new identity? Current progress will be cleared.", lang())))) return;
         const root = readRootSave() || {};
@@ -1053,6 +1101,7 @@ export function createRebornView({ getLang, readRootSave, writeRootSave, show, g
     }
     creating = null;
     reborn = root.reborn;
+    if (isRetired(reborn)) keepLegend();   // a retirement whose account write was lost (closed tab) is healed here, once
     if (typeof reborn.player.coachTrust !== "number") reborn.player.coachTrust = TRUST_START;
     rebuildSeason();
     // Re-opening a settled season shows the rollover button, not settle again.
