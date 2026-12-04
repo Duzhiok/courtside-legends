@@ -192,3 +192,29 @@ Reading it: a coached side is worth about 8 points of win rate, and the coaching
 
 Consequence for personality: an offence/defence/timeout dial can only move the coached side today, so on the CPU club it would do nothing, and on the hero's club it would hand the player's team a second edge. Building those dials first would be the wrong order. **Not changed.** The prerequisite is a product decision (see the board entry B190): make the in-game management symmetric (a `side` argument instead of `you()`; a shared-engine change that moves every CPU opponent's strength in Reborn, the hosted league and wherever else `autoCoach` is used) and then add a real home-court effect if the 60% home rate is wanted.
 
+## A5 audit: offence and defence tendencies, read-only (2026-12-04, B190)
+
+Question: which levers does the engine already have for "how a coach plays", and how much of each survives the automatic coaching? Measured with `scripts/measure/tactic-levers-s0.mjs` (a coach whose only special tactic is T, no buffs, no personality; 2016, 100 fixed-seed games each, same rosters and opponents; shared builder `scripts/measure/lib/coachGames.mjs`).
+
+| tactic | threeRate | pace | 3PA/FGA | possessions | points | tactic standing at the buzzer |
+|---|---|---|---|---|---|---|
+| balanced | 1.00 | 1.00 | 27.2% | 102 | 91.9 | balanced 100 |
+| pace_space | 1.30 | 1.15 | 27.6% | 105 | 97.1 | balanced 55 / pace_space 45 |
+| five_out | 1.22 | 1.08 | 26.6% | 103 | 94.7 | five_out 52 / balanced 48 |
+| smallball | 1.25 | 1.12 | 26.8% | 103 | 98.3 | balanced 56 / smallball 44 |
+| motion | 1.10 | 1.05 | 28.1% | 102 | 95.8 | balanced 70 / motion 30 |
+| grind | 0.90 | 0.88 | 27.0% | 96 | 87.5 | grind 100 |
+| corner, transition, post_up, paint_attack, twin_towers | 0.72-1.18 | 0.90-1.18 | 26.9-27.5% | 99-103 | 91.6-94.9 | **balanced 100 (never engaged)** |
+
+Findings:
+
+1. **Pace is a working lever; shot mix is not, and should not become a dial.** Possessions move 96 -> 105 with the tactic, but the three-point share stays 26.6-28.1% whatever `threeRate` says. That is by design, not a bug: `sim.js` anchors each shooter's final three-point share to his own real 3PA share (`THREE_SHARE_ANCHOR`), and `tacticPull` damps the tactic further. The real D'Antoni 2018 Rockets' 50% threes is therefore mostly the roster (it was a roster of real high-volume shooters), not the coach alone. A "shot mix" personality dial would fight a deliberate calibration and misattribute roster to coach: not built.
+2. **Five coaches' own tactics are dead under the autopilot.** `managedOffensePlan` swaps the standing tactic only among the candidate lists written in its branches (`pace_space`, `smallball`, `five_out`, `motion`, `pnr_spam`, `iso_heavy`, `grind`, `princeton`, `triangle`, `horns`, `balanced`). `corner`, `transition`, `post_up`, `paint_attack`, `twin_towers` (and `flex`, `crash_boards`, `second_chance`, by reading) appear in no list, so a coach whose identity is one of them plays "balanced" for the whole game in every auto-coached mode (CPU, hosted, quick sim, Reborn league). The neutral branch (`motion`, `pnr_spam`, `balanced`, `horns`) is also the same for every coach: a coach's own special tactics only matter when the situation branch happens to name them.
+3. **Defence has one hidden coin:** `managedDefense` follows `suggestDefenseScheme` but turns a `bump` advice into `focus` 60% of the time, for every coach alike. That constant is the only per-coach-free defensive "aggression" in the autopilot and a candidate dial; not yet measured, so not proposed as a number.
+4. **Timeouts:** the only appetite is the engine's own (`timeoutTier`); no data, no dial yet.
+
+Proposed next slice (needs no new product decision; all three use controls that already exist), in order of evidence:
+(a) *own-tactics-first*: in the autopilot's neutral branches, a coach's own special tactics are tried first, and the five dead tactics get a branch where they make sense (corner/transition/post_up/paint_attack/twin_towers by roster: wing shooters, athletic open floor, a real post scorer, a rim-heavy lineup, two bigs). Fixes finding 2 and gives every coach his identity back, measured by the same table (tactic standing at the buzzer, possessions, points) and by Reborn's three-arm test;
+(b) *tempo lean*: the starting tempo (push / normal / grind) from the coach's pace tactics (there is no real pace data in `roster.json`, so it would be `inferred` and labelled so), since pace is the lever that survives;
+(c) *bump rate*: the 40% coin becomes a defensive-aggression dial, once measured.
+
