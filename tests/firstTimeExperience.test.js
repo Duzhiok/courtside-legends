@@ -159,3 +159,71 @@ test("B98 ④: persistent-mode result summary is unchanged", () => {
   assert.ok(appSource.includes("本场表现已写入自信/战术地位："), "persistent summary form note must stay");
   assert.ok(appSource.includes("本场表现会带入下一场：打得好更敢投、队友更愿意喂球。"), "persistent summary no-notes fallback must stay");
 });
+
+// B98 ⑤ — auto-rotation is invisible to a first-time player. In a live
+// game with autopilot off the player's side never auto-subs:
+// maybeManagedCoach() returns early when no switch is on, and the light
+// auto-coach (cpuAutoSub on your side) only runs in _quiet fast-sim —
+// while the CPU rotates every possession (garbageTimeSubs + cpuAutoSub).
+// But the three switches AND the #managed-hint explainer were all
+// adv-only, hidden in default simple coach mode, so a newcomer could
+// neither see a sub happen nor find the switch. Fix (visibility only —
+// no default or engine change): the hint is no longer adv-only, and in
+// simple mode it states the consequence (starters play the whole game)
+// and points at Coach's Bench → Advanced. The switches stay advanced.
+const SIMPLE_OFF_ZH = "托管全关：进攻、防守、换人全由你指挥——首发会打满全场，不会自动换人。去「教练席」→「高级」可开「自动轮换」（只换人不改战术）。";
+const SIMPLE_OFF_EN = "All autopilots off: offense, defense and subs are all yours — your starters will play the whole game with no auto subs. Open Coach's Bench → Advanced to turn on Auto-Rotation (subs only, tactics untouched).";
+const SIMPLE_ON_ZH_TAIL = "想改托管，去「教练席」→「高级」。";
+const SIMPLE_ON_EN_TAIL = "To change autopilot, open Coach's Bench → Advanced.";
+
+test("B98 ⑤: the managed hint is visible in simple coach mode", () => {
+  const i = html.indexOf('id="managed-hint"');
+  assert.ok(i > 0, "#managed-hint exists");
+  const tag = html.slice(html.lastIndexOf("<", i), html.indexOf(">", i) + 1);
+  assert.ok(!/class="[^"]*\badv-only\b/.test(tag), "#managed-hint must not be advanced-only");
+  // The three switches themselves stay advanced-only (B22 structure kept).
+  for (const id of ["btn-auto-offense", "btn-auto-defense", "btn-auto-rotation"]) {
+    const j = html.indexOf(`id="${id}"`);
+    assert.ok(j > 0, `#${id} exists`);
+    const t = html.slice(html.lastIndexOf("<", j), html.indexOf(">", j) + 1);
+    assert.ok(/class="[^"]*\badv-only\b/.test(t), `#${id} must stay advanced-only`);
+  }
+});
+
+test("B98 ⑤: simple-mode hint says starters play the whole game and points at Advanced", () => {
+  const fn = appSource.match(/function syncManagedUI\(\) \{([\s\S]*?)\n\}/);
+  assert.ok(fn, "syncManagedUI must exist");
+  const body = fn[1];
+  // The simple branch keys off the coach-mode object (null-safe: before
+  // the drawer is created the advanced strings are kept).
+  assert.ok(body.includes("coachMode?.isSimple()"), "hint must branch on simple coach mode");
+  assert.ok(body.includes(SIMPLE_OFF_ZH), "simple-mode all-off hint must state the no-subs consequence");
+  assert.ok(body.includes(SIMPLE_OFF_EN), "simple-mode all-off hint must have the English version");
+  assert.ok(!ZH.test(SIMPLE_OFF_EN), "English simple-mode hint must contain no Chinese");
+  assert.ok(body.includes(SIMPLE_ON_ZH_TAIL), "simple-mode autopilot-on hint must point at Advanced");
+  assert.ok(body.includes(SIMPLE_ON_EN_TAIL), "simple-mode autopilot-on hint must point at Advanced in English");
+  assert.ok(!ZH.test(SIMPLE_ON_EN_TAIL), "English Advanced pointer must contain no Chinese");
+  for (const plain of ["打满全场", "不会自动换人", "教练席", "高级", "自动轮换"]) {
+    assert.ok(SIMPLE_OFF_ZH.includes(plain), `simple-mode hint must say ${plain}`);
+  }
+});
+
+test("B98 ⑤: advanced-mode hint is unchanged", () => {
+  // With the switches visible right above the hint, the old copy is
+  // accurate in advanced mode — it must stay byte-for-byte.
+  assert.ok(appSource.includes("三个托管均关：进攻、防守、换人均由你亲自指挥。可单独或组合开启，其中「自动轮换」只换人不改战术。"), "advanced all-off hint must stay");
+  assert.ok(appSource.includes("已开：${onLabels.join(\" / \")} · 节间中场自动继续 · 你点「叫暂停」会停住并由你指挥`"), "advanced autopilot-on hint must stay");
+});
+
+test("B98 ⑤: engine — live game with autopilot off never auto-subs your side", () => {
+  // Documents why the hint matters, pinned against sim.js so a future
+  // engine change that adds live auto-subs fails loudly here first.
+  const simSource = readFileSync(new URL("../js/engine/sim.js", import.meta.url), "utf8");
+  const managed = simSource.match(/maybeManagedCoach\(\) \{([\s\S]*?)\n  \}/);
+  assert.ok(managed, "maybeManagedCoach must exist");
+  assert.ok(managed[1].includes("if (!this.isAutopilotOn() || this.paused) return;"), "managed coach must be a no-op with autopilot off");
+  assert.ok(managed[1].includes("if (this.autoRotation) this.autoSubsByFatigue();"), "fatigue subs must be gated on autoRotation");
+  const quiet = simSource.match(/Instant full-game \/ unmanaged quiet: light auto-coach your side([\s\S]*?)\n    \}/);
+  assert.ok(quiet, "quiet light auto-coach block must exist");
+  assert.ok(quiet[0].includes("if (this._quiet && !this.isAutopilotOn())"), "light auto-coach must only run in quiet fast-sim");
+});

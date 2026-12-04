@@ -111,7 +111,7 @@ const hasAdv = (tag) => /class="[^"]*\badv-only\b/.test(tag);
 
 test("markup: everything a game needs minute to minute stays visible in simple mode", () => {
   const keep = ["btn-timeout", "btn-shout", "btn-resume", "btn-speed", "btn-pause-sim", "btn-coach-drawer", "btn-coach-mode", "tactic-select", "btn-set-tactic", "tactic-help",
-    "takeover-tempo-row", "takeover-panel", "deadball-panel", "btn-save-game", "btn-save-leave", "btn-quick-sim", "momentum-meter", "oncourt-you", "bench-you"];
+    "takeover-tempo-row", "takeover-panel", "deadball-panel", "btn-save-game", "btn-save-leave", "btn-quick-sim", "momentum-meter", "oncourt-you", "bench-you", "managed-hint"];
   for (const id of keep) assert.ok(!hasAdv(tagOf(id)), `#${id} must not be advanced-only`);
   // and no enclosing container of those is hidden either
   const body = html.slice(html.indexOf('<aside class="coach-panel">'), html.indexOf("</aside>", html.indexOf('<aside class="coach-panel">')));
@@ -124,7 +124,7 @@ test("markup: everything a game needs minute to minute stays visible in simple m
 
 test("markup: the advanced panels are tagged, none of them removed", () => {
   const adv = ["takeover-focus-select", "tempo-select", "focus-play-select", "tempo-help", "focus-help", "live-skill-panel", "live-packs", "btn-talk", "live-phil-panel", "player-orders-panel",
-    "defense-panel", "btn-auto-offense", "btn-auto-defense", "btn-auto-rotation", "btn-tier-conservative", "btn-tier-balanced", "btn-tier-aggressive", "timeout-tier-label", "managed-hint", "takeover-status", "btn-takeover-hide"];
+    "defense-panel", "btn-auto-offense", "btn-auto-defense", "btn-auto-rotation", "btn-tier-conservative", "btn-tier-balanced", "btn-tier-aggressive", "timeout-tier-label", "takeover-status", "btn-takeover-hide"];
   const containers = new Set(["takeover-focus-select", "tempo-select", "focus-play-select", "btn-talk"]); // controls that are hidden by their row
   for (const id of adv) {
     const tag = tagOf(id);

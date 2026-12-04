@@ -8908,9 +8908,24 @@ function syncManagedUI() {
     btn.classList.toggle("ghost", !on);
   }
   if (hint) {
-    hint.textContent = onLabels.length
-      ? `已开：${onLabels.join(" / ")} · 节间中场自动继续 · 你点「叫暂停」会停住并由你指挥`
-      : "三个托管均关：进攻、防守、换人均由你亲自指挥。可单独或组合开启，其中「自动轮换」只换人不改战术。";
+    // B98 ⑤: the three switches stay advanced-only, but the hint is now
+    // visible in simple mode too — a newcomer in default simple mode
+    // otherwise never learns auto-rotation exists, while a live game with
+    // autopilot off never subs their side (maybeManagedCoach returns
+    // early when nothing is on; the light auto-coach only runs in _quiet
+    // fast-sim). In simple mode the hint must say the consequence
+    // (starters play the whole game) and where the switches live.
+    if (coachMode?.isSimple()) {
+      hint.textContent = onLabels.length
+        ? L(`已开：${onLabels.join(" / ")} · 节间中场自动继续 · 你点「叫暂停」会停住并由你指挥。想改托管，去「教练席」→「高级」。`,
+          `Autopilot on: ${onLabels.join(" / ")} · continues across breaks · your Timeout pauses it and hands you control. To change autopilot, open Coach's Bench → Advanced.`)
+        : L("托管全关：进攻、防守、换人全由你指挥——首发会打满全场，不会自动换人。去「教练席」→「高级」可开「自动轮换」（只换人不改战术）。",
+          "All autopilots off: offense, defense and subs are all yours — your starters will play the whole game with no auto subs. Open Coach's Bench → Advanced to turn on Auto-Rotation (subs only, tactics untouched).");
+    } else {
+      hint.textContent = onLabels.length
+        ? `已开：${onLabels.join(" / ")} · 节间中场自动继续 · 你点「叫暂停」会停住并由你指挥`
+        : "三个托管均关：进攻、防守、换人均由你亲自指挥。可单独或组合开启，其中「自动轮换」只换人不改战术。";
+    }
   }
 }
 
