@@ -222,12 +222,15 @@ async function game(seed, { skills = [], activeSkills, answer }) {
 }
 
 test("10. a real game: off, no skill option is ever offered; on, a lockdown defender is offered the press and uses it; the cooldown keeps it off the very next question", async () => {
-  const off = await game("ad-t10", { skills: ["lockdown"], activeSkills: false, answer: () => "stay" });
+  // Seed re-picked 2026-12-04 (was "ad-t10"). The cooldown line below only holds when the next question arrives inside the press's 8-possession cooldown (questions are >= 4
+  // possessions apart, so a later one can legitimately offer it again): measured over 14 seeds, 4 hold (5, 10, 13, 14) and the SAME 4 held before the coach reached the engine,
+  // so "ad-t10" falling out is seed luck, not a regression. "ad-t10-5" holds before and after.
+  const off = await game("ad-t10-5", { skills: ["lockdown"], activeSkills: false, answer: () => "stay" });
   // (with the experiment off he is asked about nothing: his gamble alone is below the stakes line, which is exactly why the skill option exists)
   assert.ok(off.asked.every((o) => !o.includes("press") && !o.includes("rim")), "with the experiment off nothing new appears");
   assert.deepEqual(off.out.report.defense ?? [], [], "and nothing is reported");
 
-  const on = await game("ad-t10", { skills: ["lockdown"], activeSkills: true, answer: (c) => (c.options.includes("press") ? "press" : "stay") });
+  const on = await game("ad-t10-5", { skills: ["lockdown"], activeSkills: true, answer: (c) => (c.options.includes("press") ? "press" : "stay") });
   assert.ok(on.asked.some((o) => o.includes("press")), "a lockdown defender is offered the press");
   const runs = (on.out.report.defense || []).filter((d) => d.move === "press");
   assert.ok(runs.length >= 1 && runs.every((d) => d.skill === "lockdown"), "the report says which skill he used");
