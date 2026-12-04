@@ -124,3 +124,38 @@ test("B98 ③: season sim disables the new buttons mid-run", () => {
   assert.ok(list[1].includes('"#btn-result-my-team"'), "sim must disable the my-team button");
   assert.ok(list[1].includes('"#btn-result-gold"'), "sim must disable the gold button");
 });
+
+// B98 ④ — the result summary is jargon, and a lie, for one-off games.
+// Quick-play / sandbox teams are clonePlayer() copies drawn fresh per game
+// and thrown away at the buzzer, so "本场表现已写入自信/战术地位：信心
+// 50→36" promises a carry-over that never happens, and the lead sentence
+// "化学反应 / 适配度 / 暗属性影响了回合效率" is unexplained jargon to a
+// first-time player. One-off games get one plain sentence instead; the
+// persistent-mode summary is untouched.
+const ONEOFF_ZH = "这是一场一次性比赛：球员是临时凑的，表现不会带入下一场。";
+const ONEOFF_EN = "A one-off game: these players were put together just for this game, and nothing carries over.";
+
+test("B98 ④: one-off result summary is plain language, no jargon, no form notes", () => {
+  const show = appSource.match(/function showResult\(snap, \{ formNotes = \[\] \} = \{\}\) \{([\s\S]*?)\n  renderResultExplain\(snap\);/);
+  assert.ok(show, "showResult must exist");
+  const body = show[1];
+  // The one-off branch keys off the same quick/sandbox predicate the
+  // rewards code uses (app.js ~9203), and writes the plain sentence.
+  assert.ok(body.includes('state.mode === "quick"'), "one-off branch must check quick mode");
+  assert.ok(body.includes('state.mode === "sandbox"'), "one-off branch must check sandbox mode");
+  assert.ok(body.includes(ONEOFF_ZH), "one-off summary must use the plain Chinese sentence");
+  assert.ok(body.includes(ONEOFF_EN), "one-off summary must use the plain English sentence");
+  assert.ok(!ZH.test(ONEOFF_EN), "English one-off summary must contain no Chinese");
+  // The plain sentence must not carry the jargon or the form-carryover claim.
+  for (const jargon of ["化学反应", "适配度", "暗属性", "自信", "战术地位", "信心"]) {
+    assert.ok(!ONEOFF_ZH.includes(jargon), `one-off summary must not say ${jargon}`);
+  }
+});
+
+test("B98 ④: persistent-mode result summary is unchanged", () => {
+  // Season / career / ranked games still get the chemistry sentence plus
+  // the form carry-over note — those teams persist, so the claim is true.
+  assert.ok(appSource.includes('L("化学反应 / 适配度 / 暗属性影响了回合效率。", "Chemistry, fit and hidden traits shaped every possession. ")'), "persistent summary lead sentence must stay");
+  assert.ok(appSource.includes("本场表现已写入自信/战术地位："), "persistent summary form note must stay");
+  assert.ok(appSource.includes("本场表现会带入下一场：打得好更敢投、队友更愿意喂球。"), "persistent summary no-notes fallback must stay");
+});

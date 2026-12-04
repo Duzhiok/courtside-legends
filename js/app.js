@@ -9107,6 +9107,13 @@ function showResult(snap, { formNotes = [] } = {}) {
   audio.outcome(youWin);
   const winner = hs === as ? L("平局", "Tie") : teamNameL(hs > as ? snap.home.name : snap.away.name);
   $("#result-title").textContent = hs === as ? L("加时仍平——以模拟终局计", "Still tied after OT — decided by sim") : L(`${winner} 获胜`, `${winner} wins`);
+  // B98 ④: quick-play / sandbox teams are clonePlayer() copies drawn fresh
+  // per game and thrown away at the buzzer, so the form carry-over claim
+  // below would be a lie for them ("信心 50→36" on a player the user will
+  // never see again) and the chemistry lead is unexplained jargon to a
+  // first-time player. One-off games get one plain sentence instead; the
+  // persistent-mode summary is untouched.
+  const oneOff = state.mode === "quick" || state.mode === "sandbox";
   // The per-player form notes are engine-built Chinese lines; English shows the count instead of mixing languages.
   const formBit = formNotes?.length
     ? L(
@@ -9114,7 +9121,9 @@ function showResult(snap, { formNotes = [] } = {}) {
         `This game's form carries over: ${formNotes.length} player${formNotes.length > 1 ? "s" : ""} changed confidence / role.`,
       )
     : L("本场表现会带入下一场：打得好更敢投、队友更愿意喂球。", "Form carries into the next game: hot players shoot more and get fed more.");
-  $("#result-summary").textContent = `${L("化学反应 / 适配度 / 暗属性影响了回合效率。", "Chemistry, fit and hidden traits shaped every possession. ")}${formBit}`;
+  $("#result-summary").textContent = oneOff
+    ? L("这是一场一次性比赛：球员是临时凑的，表现不会带入下一场。", "A one-off game: these players were put together just for this game, and nothing carries over.")
+    : `${L("化学反应 / 适配度 / 暗属性影响了回合效率。", "Chemistry, fit and hidden traits shaped every possession. ")}${formBit}`;
   renderResultExplain(snap);
   $("#result-rewards").hidden = true; // season modes repaint it in wireSeasonResultContinue
   renderResultAllTeam(null);
