@@ -3,6 +3,10 @@
 What changed: `rim_protector`, `not_in_my_house`, `block_artist` no longer need `minSpeed` (`js/data/skills.js`). Age cap, block floor and athleticism gate are unchanged. `ROSTER_SCHEMA` 73 -> 74.
 What was measured: real-team calibration (6 matchups x 40 games) barely moves (blocks 5.0 -> 5.0, points +0.22). What was NOT measured: anything on cards that have no hand-written signature skills (Reborn / career / draft pool) — that is where the change lands, and it is the point of this pass.
 
+## 0. What I could measure after the fact (generated heroes, `scripts/measure/prospect-block-skills.mjs`)
+3200 generated prospects (40 seeds x 4 start years; 1220 are 208cm+). Can keep, old speed floors -> now: rim_protector 1055 -> 1115 (+6%), not_in_my_house 250 -> 272 (+9%), block_artist 176 -> 220 (+25%); 208cm+ with at least one of the three: 590 -> 647 (+10%).
+So for fictional heroes the change is modest (their derived speed is higher than a historical centre's). The big effect is on historical players without hand-written signatures (the audit's 360-406 shut-out per skill) - check those in the draft pool / career rosters, not only the creation flow.
+
 ## 1. Cache (browser, once)
 - Open the game with an existing profile (old cards in IndexedDB). Expect the cards to rebuild once (schema 74), no console errors, no stale-card behaviour.
 
