@@ -41,7 +41,7 @@
 
 ### 2.4 第二套美元系统——GM 生涯里已经有一套 $M 薪资
 
-`js/career/gm/franchiseBusiness.js:45-56` `salaryEstimate`：按 OVR 分档给 $M（≥90 → $8M、≥85 → $5M、≥80 → $3M、≥75 → $1.8M、≥70 → $1M、其余 $0.5M，1996 尺度）；同文件还导出了**另一个 `teamPayroll(players, teamId)`**（:67-71），单位是 $M、只取前 12 人——与 `seasonMarket.teamPayroll`（¤、全队 + 教练组）**同名不同单位**。Tier 3 若动美元，必须先消掉这个重名，否则两个 `teamPayroll` 会在同一仓库里用两种货币说话。
+`js/career/gm/franchiseBusiness.js:45-53` `salaryEstimate`：按 OVR 分档给 $M（≥90 → $8M、≥85 → $5M、≥80 → $3M、≥75 → $1.8M、≥70 → $1M、其余 $0.5M，1996 尺度）；同文件还导出了**另一个 `teamPayroll(players, teamId)`**（:68-71），单位是 $M、只取前 12 人——与 `seasonMarket.teamPayroll`（¤、全队 + 教练组）**同名不同单位**。Tier 3 若动美元，必须先消掉这个重名，否则两个 `teamPayroll` 会在同一仓库里用两种货币说话。
 
 ### 2.5 合同：新秀有、续约有、Reborn 没有
 
@@ -75,7 +75,7 @@
 
 ## 4. S0 测量：真实 ¤ 薪资到底长什么样
 
-`scripts/measure/dollar-salary-s0.mjs`：校验和 1871025473，两次运行逐字一致（无随机数、无墙钟；日志在 goal `hidden_files/dollar-salary-s0-2026-12-03.log`）。
+`scripts/measure/dollar-salary-s0.mjs`：校验和 3520963069（2026-12-04 重跑，两次运行逐字一致；2026-12-03 原记 1871025473——校验和含实时 grep 爆炸半径，他处改动使其漂移，核心数未变；无随机数、无墙钟；日志在 goal `hidden_files/dollar-salary-s0-2026-12-03.log`）。
 
 **(A) 真实历史阵容（1990/1996/2000/2010/2020 × 全部球队，145 队；每队按 OVR 取前 12 人，与 `buildCpuTeamForYear` 同规则；真实 `hydrateSeasonSalaries` + `payrollSummary`）：**
 
@@ -121,18 +121,18 @@
 | `payrollSummary(` | 14 | 4 | app.js、seasonMarket.js、seasonHubView.js、seasonMarketView.js |
 | `staffSalary(` | 18 | 2 | seasonMarket.js、seasonMarketView.js |
 | `formatSalary(` | 26 | 5 | app.js、seasonMarket.js、seasonHubView.js、seasonMarketView.js、tradeBoardView.js |
-| `playerPrice(` | 44 | 10 | 含 careerEconomy.js、develop.js、draft.js、familyDuel.js、marketCards.js |
-| `salaryEst` / `salaryMult` | 5 / 14 | 2 / 1 | intangibles.js、franchiseBusiness.js |
+| `playerPrice(` | 47 | 11 | 含 careerEconomy.js、develop.js、draft.js、familyDuel.js、marketCards.js；12-04 新增 negotiation.js、analyticsSpecialist.js、endorsement.js |
+| `salaryEst` / `salaryMult` | 7 / 15 | 3 / 2 | intangibles.js、franchiseBusiness.js、endorsement.js |
 | `.salary` 字段 | 36 | 17 | 含 develop.js、leagueDraft.js、finance.js、timeTravel |
 | `contract.salary` | 6 | 3 | develop.js、leagueDraft.js、leagueManagementView.js |
-| `¤` 字面量 | 133 | 41 | 全仓 ¤ 显示（金币钱包也在内，不全是薪资） |
+| `¤` 字面量 | 148 | 43 | 全仓 ¤ 显示（金币钱包也在内，不全是薪资） |
 
 ## 5. 给 Q1 / Q2 / Q4 定数的直接结论
 
 - **特例尺寸（Q2）不用猜**：2025 锚下 NTMLE ¤185、BAE ¤102 是 `salaryEst` 锚的直接换算，不是拍脑袋；但同一笔 $ 在 1996 锚下是 ¤339–¤540 甚至不可映射——尺寸必须先定锚定年份（Q1），否则 Tier 2 的数字在旧赛季里是错的。
 - **先修硬帽口子，再谈特例大小**：MLE 只帮到 7% 的超帽球队、BAE 帮到 20%，因为 58% 的队（staff 调整后）已经在硬帽之上；Tier 2 若不给特例留硬帽口子（例如用特例签约可超硬帽、或特例本身不计入硬帽），它在现代赛季里几乎是个摆设——这是 Q3 必须先答的题。
 - **$ / ¤ 没有单一汇率**：同一赛季内 $46K–$99K/¤（档位漂移 2.1 倍），跨时代再差 6 倍——Tier 1 的 $ 读数必须逐卡用 `salaryEst`（已有字段），不能乘一个全局汇率；Tier 3 的迁移必须逐季定标。
-- **Tier 1 几乎是免费的**：`salaryEst` 已在每张卡上、`marketMeta` 已在印 $，只差把 $ 读数摆上工资帽界面；Tier 2 是一处接线（签人检查）+ 一个账本字段；Tier 3 才是大改（§4 C：30+22 处帽常量引用、72 处 `playerSalary`、44 处 `playerPrice`、133 处 ¤ 字面量，另加存档迁移与重名清理）。
+- **Tier 1 几乎是免费的**：`salaryEst` 已在每张卡上、`marketMeta` 已在印 $，只差把 $ 读数摆上工资帽界面；Tier 2 是一处接线（签人检查）+ 一个账本字段；Tier 3 才是大改（§4 C：30+22 处帽常量引用、72 处 `playerSalary`、47 处 `playerPrice`、148 处 ¤ 字面量，另加存档迁移与重名清理）。
 
 ## 6. Owner 待定 Q1–Q8
 
@@ -155,7 +155,7 @@
 
 ## 8. 验证
 
-- 新脚本 `node --check` 通过；两次运行逐字一致（校验和 1871025473；单次运行约 3 秒；真实选秀/薪资函数，未用复制品——阵容池显式传入，`PLAYERS` 在 Node 下为空，见脚本头注）。
+- 新脚本 `node --check` 通过；两次运行逐字一致（校验和 3520963069，2026-12-04 独立重跑复现；2026-12-03 原记 1871025473，见 §4 注记；单次运行约 3 秒；真实选秀/薪资函数，未用复制品——阵容池显式传入，`PLAYERS` 在 Node 下为空，见脚本头注）。
 - 零生产代码改动，未跑全套（同 B115⑧④②⑦③⑤① S0 前例）。
 - 测量中抓到两个真问题并已如实写进设计：① 帽时代平坦、薪资时代递增——2020 年 77% 的队球员-only 已超硬帽，特例不给硬帽口子就几乎用不上（A）；② `franchiseBusiness.js` 有第二个同名 `teamPayroll`（$M 单位），与赛季模式的 ¤ 版重名（§2.4）。
 - 本机无 eslint，lint 待 CI。浏览器实测（工资帽界面 $ 读数、特例签人流程）仍排 Mac。
