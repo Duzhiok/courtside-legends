@@ -78,7 +78,7 @@ export function skillTreeHtml({ reborn, card, lang = "zh" } = {}) {
       const reason = blockerLabel(reborn, card, node, lang);
       const gate = gateMet(card, node) ? "" : ` · ${L("能力未达标", "ability gate unmet", lang)}`;
       const iface = node.tier === 3 ? ` · ${L("接口：", "Interface: ", lang)}${L(INTERFACE[node.interface]?.[0] || node.interface, INTERFACE[node.interface]?.[1] || node.interface, lang)}` : "";
-      // B182 skill preparation: what is already put in counts toward the price, and a skill whose gate is not met yet can still be prepared.
+      // B185 skill preparation: what is already put in counts toward the price, and a skill whose gate is not met yet can still be prepared.
       const paid = paidOf(reborn, node.id);
       const left = nodeCost(node, "tree", paid);
       const price = left > 0 ? L(`−${left} 碎片`, `−${left} fragments`, lang) : L("已研习完成", "fully prepared", lang);

@@ -57,7 +57,7 @@ export function gateMet(card, node) {
   return (node?.gate || []).every((check) => checkMet(card, check));
 }
 
-/** The fragment cost of a node (0 when the path is free: evidence or mentorship). `paid` is what skill preparation already put in: it counts toward the price (B182). */
+/** The fragment cost of a node (0 when the path is free: evidence or mentorship). `paid` is what skill preparation already put in: it counts toward the price (B185). */
 export const nodeCost = (node, via = "tree", paid = 0) => (via === "tree" ? Math.max(0, (TIER_COST[node?.tier] ?? 0) - paid) : 0);
 
 /**
@@ -118,12 +118,12 @@ export function recordEvidenceUnlock(reborn, skillId, { game = null, season = nu
   if (state.unlocked.some((u) => u.skillId === skillId)) return null;
   const record = { skillId, source: "evidence", season: Number.isInteger(season) ? season : reborn.player.seasonYear ?? null, game };
   reborn.player.skillTree = { ...state, unlocked: [...state.unlocked, record] };
-  refundPrep(reborn, skillId); // B182: fragments prepared for a skill that came by play are not eaten
+  refundPrep(reborn, skillId); // B185: fragments prepared for a skill that came by play are not eaten
   return record;
 }
 
 /**
- * Why one more fragment cannot go into this skill (null when it can): B182, skill preparation. On top of the pure rules: a move his body cannot keep NOW (a hard gate,
+ * Why one more fragment cannot go into this skill (null when it can): B185, skill preparation. On top of the pure rules: a move his body cannot keep NOW (a hard gate,
  * age, a speed / strength / stamina line) takes no fragments. Preparation is for the skill's own rating gate ("steal 54 / 65"); the engine cannot tell a body line he will
  * grow into from one he never will, so the safe side is to sell nothing against it and say why.
  */

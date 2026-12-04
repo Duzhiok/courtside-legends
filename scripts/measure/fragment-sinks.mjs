@@ -1,4 +1,4 @@
-// B182 (skill preparation): where do a Reborn hero's fragments go? Real identities, real season (createRebornState + buildSeason + playSeason, no asks), the real skill tree.
+// B185 (skill preparation): where do a Reborn hero's fragments go? Real identities, real season (createRebornState + buildSeason + playSeason, no asks), the real skill tree.
 // Per identity: what the tree lets him unlock the day he starts (gate met, prerequisite owned) and how far he is from the cheapest node he cannot; then what one season
 // pays him in fragments, split by how much he plays. Run in shards (a season costs ~25 s).
 // Usage: node scripts/measure/fragment-sinks.mjs [identities=80] [shards=cpus-1]

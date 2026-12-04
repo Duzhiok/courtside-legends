@@ -1,5 +1,5 @@
 /**
- * B182: skill preparation - fragments put into a tree skill the hero cannot learn yet. Pure rules (synthetic cards and saves) plus the tree panel's text.
+ * B185: skill preparation - fragments put into a tree skill the hero cannot learn yet. Pure rules (synthetic cards and saves) plus the tree panel's text.
  * What it must never do: sell a skill, give an engine effect, charge twice, or eat the fragments when the skill comes by play first.
  */
 import test from "node:test";

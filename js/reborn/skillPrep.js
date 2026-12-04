@@ -1,5 +1,5 @@
 /**
- * Skill preparation (B182, owner-approved 2026-12-03): fragments invested in a tree skill the hero cannot learn YET.
+ * Skill preparation (B185, owner-approved 2026-12-03): fragments invested in a tree skill the hero cannot learn YET.
  *
  * Why: the tree only sells a node whose ability gate is already met, so a rookie whose ratings are far from every gate had nothing to spend fragments on. Preparation
  * lets him put fragments into a direction now; the skill is still NOT his until the gate, the prerequisite and the rest are really met, and until then it does nothing in

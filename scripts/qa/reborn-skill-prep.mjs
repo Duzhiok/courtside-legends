@@ -1,4 +1,4 @@
-// Browser smoke for B182 skill preparation, on the real Reborn screen behind ?exp=skilltree: fragments go into skills the hero cannot learn yet with REAL clicks,
+// Browser smoke for B185 skill preparation, on the real Reborn screen behind ?exp=skilltree: fragments go into skills the hero cannot learn yet with REAL clicks,
 // the balance and the progress follow, the unlock button quotes what is LEFT, a reload keeps everything, the panel has no Chinese in English and no overflow.
 // Usage: node scripts/qa/reborn-skill-prep.mjs [outDir] [baseUrl] [zh|en]
 import { chromium } from "playwright-core";
