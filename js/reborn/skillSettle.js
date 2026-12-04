@@ -20,7 +20,7 @@ import { loadoutOf, recordUsage, syncLoadout } from "./loadout.js";
 import { levelUps } from "./proficiency.js";
 import { signaturesOf } from "./signature.js";
 import { STUDY_XP_MULTIPLIER } from "./study.js";
-import { evidenceBlockedSkillIds, recordEvidenceUnlock } from "./skillTree.js";
+import { evidenceBlockedSkillIds, recordEvidenceUnlock, sweepPrep } from "./skillTree.js";
 
 export function settleSkills(reborn, report, cardFor, { skillTree = false } = {}) {
   if (!reborn || !report) return { awakened: [], levelUps: [] };
@@ -39,8 +39,10 @@ export function settleSkills(reborn, report, cardFor, { skillTree = false } = {}
   if (skillTree) {
     for (const a of out.awakened) recordEvidenceUnlock(reborn, a.skillId, { game: a.game, season: a.season });
   }
+  // B182: anything prepared for a skill that is now on the card by any road is given back (idempotent: the entry is gone afterwards).
+  const prepRefunded = skillTree ? sweepPrep(reborn, cardFor(reborn, report.year)) : [];
   const synced = syncLoadout(loadoutOf(reborn.player), signaturesOf(cardFor(reborn, report.year)));
   const boost = study?.kind === "practice" ? { skillId: study.skillId, multiplier: STUDY_XP_MULTIPLIER } : null;
   reborn.player.loadout = recordUsage(synced, report.gameId, report.line?.zones?.sig, boost);
-  return { awakened: out.awakened, levelUps: levelUps(synced.xp, reborn.player.loadout.xp) };
+  return { awakened: out.awakened, levelUps: levelUps(synced.xp, reborn.player.loadout.xp), prepRefunded };
 }

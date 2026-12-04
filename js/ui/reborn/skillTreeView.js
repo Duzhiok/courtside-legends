@@ -10,7 +10,8 @@ import { esc } from "../../core/html.js";
 import { SKILL_PACKS } from "../../data/skills.js";
 import { skillNameL } from "../../i18n.js";
 import { BRANCHES, BRANCH_ORDER, SKILL_TREE, TIER_COST } from "../../data/skillTree.js";
-import { canUnlock, deriveBuild, gateMet, unlock } from "../../reborn/skillTree.js";
+import { canUnlock, deriveBuild, gateMet, nodeCost, prepare, prepareBlocker, unlock } from "../../reborn/skillTree.js";
+import { paidOf } from "../../reborn/skillPrep.js";
 import { fragmentLedger } from "../../reborn/fragments.js";
 
 const L = (zh, en, lang) => (lang === "en" ? en : zh);
@@ -77,28 +78,43 @@ export function skillTreeHtml({ reborn, card, lang = "zh" } = {}) {
       const reason = blockerLabel(reborn, card, node, lang);
       const gate = gateMet(card, node) ? "" : ` · ${L("能力未达标", "ability gate unmet", lang)}`;
       const iface = node.tier === 3 ? ` · ${L("接口：", "Interface: ", lang)}${L(INTERFACE[node.interface]?.[0] || node.interface, INTERFACE[node.interface]?.[1] || node.interface, lang)}` : "";
+      // B182 skill preparation: what is already put in counts toward the price, and a skill whose gate is not met yet can still be prepared.
+      const paid = paidOf(reborn, node.id);
+      const left = nodeCost(node, "tree", paid);
+      const price = left > 0 ? L(`−${left} 碎片`, `−${left} fragments`, lang) : L("已研习完成", "fully prepared", lang);
       const button = state === "owned"
         ? `<span>${L("已拥有", "Owned", lang)}</span>`
-        : `<button type="button" class="btn small" data-unlock-tree="${esc(node.id)}" ${state === "available" ? "" : "disabled"} title="${esc(reason || "")}">${L(`解锁（−${TIER_COST[node.tier]} 碎片）`, `Unlock (−${TIER_COST[node.tier]} fragments)`, lang)}</button>`;
+        : `<button type="button" class="btn small" data-unlock-tree="${esc(node.id)}" ${state === "available" ? "" : "disabled"} title="${esc(reason || "")}">${L(`解锁（${price}）`, `Unlock (${price})`, lang)}</button>`;
+      const prepBlock = state === "owned" ? "x" : prepareBlocker(reborn, card, node.id);
+      // Its own line under the skill: the progress never breaks across lines, the button sits beside it, and when it is all paid the REAL blocker is named (the rating, the
+      // prerequisite, the body - not always the rating).
+      const prepBody = state === "owned" || (prepBlock && !paid) || (state === "available" && !paid)
+        ? ""
+        : `<span data-testid="skill-prep" data-paid="${paid}" data-cost="${TIER_COST[node.tier]}">${L(`研习 ${paid} / ${TIER_COST[node.tier]}`, `Prep ${paid} / ${TIER_COST[node.tier]}`, lang)}</span>`
+          + (prepBlock === null && state !== "available" ? `<button type="button" class="btn small" data-prep-tree="${esc(node.id)}">${L("投入 1 碎片", "Invest 1 fragment", lang)}</button>` : "")
+          + (prepBlock === "full" && state !== "available" ? `<small>${L("研习已完成，还差：", "Fully prepared. Still missing: ", lang)}${esc(reason || "")}</small>` : "");
+      const prep = prepBody ? `<div class="skill-prep-row">${prepBody}</div>` : "";
       return `<li data-skill="${esc(node.id)}" data-state="${state}" data-tier="${node.tier}"><strong>${esc(skillName(node.id, lang))}</strong> `
         + `<small>${L(TIER[node.tier][0], TIER[node.tier][1], lang)}${node.requires ? ` · ${L("前置", "Needs", lang)} ${esc(skillName(node.requires, lang))}` : ""} · ${esc(gateLabel(node, card, lang))}${gate}${iface}</small> `
-        + `${button}${state === "locked" && reason ? ` <small>${esc(reason)}</small>` : ""}</li>`;
+        + `${button}${prep}${state === "locked" && reason && prepBlock !== "full" ? `<div class="skill-reason"><small>${esc(reason)}</small></div>` : ""}</li>`;
     }).join("");
     const [branchZh, branchEn] = [BRANCHES[branch].zh, BRANCHES[branch].en];
     return `<details data-branch="${branch}" data-testid="skill-tree-branch"${available || build?.branch === branch ? " open" : ""}><summary>${L(branchZh, branchEn, lang)} · ${owned}/${nodes.length}</summary><ul>${rows}</ul></details>`;
   }).join("");
   return `<section class="reborn-skill-tree" data-testid="skill-tree"><h3>${L("技能树", "Skill tree", lang)}${build ? ` · ${esc(lang === "en" ? build.en : build.zh)}` : ""}</h3>`
-    + `<p>${L(`职业碎片 <strong data-fragment-balance>${balance}</strong> 个。解锁一个动作把它加入你的收藏（熟练度 1 级），可以装备上场；每场能主动发动的次数不变。`, `Career fragments: <strong data-fragment-balance>${balance}</strong>. Unlocking a move adds it to your collection (proficiency Lv1) and it can be equipped; the number of on-purpose uses a game does not change.`, lang)}</p>`
+    + `<p>${L(`职业碎片 <strong data-fragment-balance>${balance}</strong> 个。解锁一个动作把它加入你的收藏（熟练度 1 级），可以装备上场；每场能主动发动的次数不变。能力还没到的动作可以先研习，详见下方。`, `Career fragments: <strong data-fragment-balance>${balance}</strong>. Unlocking a move adds it to your collection (proficiency Lv1) and it can be equipped; the number of on-purpose uses a game does not change. A move your rating is not ready for can be prepared first, see below.`, lang)}</p>`
+    + `<details data-testid="skill-prep-help"><summary>${L("研习怎么用", "How preparation works", lang)}</summary><p>${L("能力还没到的动作，可以先投入碎片研习：投入的碎片计入价格，不会再收第二次。研习完成后仍要达到能力要求和前置条件才算掌握，在那之前不产生任何效果。这个动作若先通过比赛或导师得到，碎片原数退回。身体条件现在就留不住的动作不收碎片。", "For a move your rating is not ready for, put fragments in ahead of time: what you invest counts toward the price and is never charged twice. Once it is fully prepared you still need the rating and the prerequisite to actually master it, and until then it does nothing. If the move comes through play or a mentor first, the fragments come back in full. A move your body cannot keep right now takes no fragments.", lang)}</p></details>`
     + sections
     + `</section>`;
 }
 
-/** Click on an unlock button: the new reborn state, or null when the click wasn't for it / it's blocked. */
+/** Click on an unlock or an invest button: the new reborn state, or null when the click wasn't for it / it's blocked. */
 export function skillTreeClick(event, reborn, card) {
-  const button = event?.target?.closest?.("[data-unlock-tree]");
+  const prep = event?.target?.closest?.("[data-prep-tree]");
+  const button = prep || event?.target?.closest?.("[data-unlock-tree]");
   if (!button || !reborn?.player) return null;
   try {
-    return unlock(reborn, card, button.dataset.unlockTree);
+    return prep ? prepare(reborn, card, prep.dataset.prepTree) : unlock(reborn, card, button.dataset.unlockTree);
   } catch (e) {
     console.warn(e);
     return null;

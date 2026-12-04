@@ -122,3 +122,10 @@
   .screen-shell-modal[data-tier] .reborn-agency .reborn-takeover-option[data-option="pass"] { position: sticky; bottom: 0; z-index: 1; box-shadow: 0 -8px 10px -4px rgba(0, 0, 0, .18); }
 }
 
+
+/* B182 skill preparation: the progress, the invest button and what is still missing sit on their own line under the skill; the progress never breaks across lines. */
+.reborn-skill-tree .skill-prep-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin-top: 6px; }
+.reborn-skill-tree [data-testid="skill-prep"] { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.reborn-skill-tree .skill-reason { margin-top: 4px; }
+.reborn-skill-tree [data-testid="skill-prep-help"] { margin: 6px 0 10px; }
+.reborn-skill-tree [data-testid="skill-prep-help"] summary { cursor: pointer; min-height: 32px; display: flex; align-items: center; }

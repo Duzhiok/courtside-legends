@@ -20,6 +20,7 @@
  */
 import { BRANCHES, BRANCH_ORDER, BUILD_NAMES, SKILL_TREE, SKILL_TREE_BY_ID, SKILL_TREE_VERSION, TIER_COST } from "../data/skillTree.js";
 import { fragmentLedger } from "./fragments.js";
+import { clearPrep, paidOf, prepBlocker, prepare as prepareSkill, refundOwnedPrep, refundPrep } from "./skillPrep.js";
 import { loadoutOf } from "./loadout.js";
 import { canRetainSkill, isLearnableSkill, skillSlotsFull } from "../data/skills.js";
 import { tryoutType } from "./tryoutRules.js";
@@ -56,8 +57,8 @@ export function gateMet(card, node) {
   return (node?.gate || []).every((check) => checkMet(card, check));
 }
 
-/** The fragment cost of a node (0 when the path is free: evidence or mentorship). */
-export const nodeCost = (node, via = "tree") => (via === "tree" ? TIER_COST[node?.tier] ?? 0 : 0);
+/** The fragment cost of a node (0 when the path is free: evidence or mentorship). `paid` is what skill preparation already put in: it counts toward the price (B182). */
+export const nodeCost = (node, via = "tree", paid = 0) => (via === "tree" ? Math.max(0, (TIER_COST[node?.tier] ?? 0) - paid) : 0);
 
 /**
  * Why `skillId` can't be unlocked right now (null when it can). `via` is the path: `tree` (pay fragments),
@@ -78,7 +79,7 @@ export function canUnlock(reborn, card, skillId, { via = "tree", nodes = SKILL_T
   if (!canRetainSkill(card, skillId)) return "retain";
   // buildPlayerCard only adds an extra skill while a slot is free: a full card (7) can take no more.
   if (skillSlotsFull(card)) return "slots-full";
-  if (via === "tree" && fragmentLedger(reborn).balance < nodeCost(node, via)) return "short";
+  if (via === "tree" && fragmentLedger(reborn).balance < nodeCost(node, via, paidOf(reborn, skillId))) return "short";
   return null;
 }
 
@@ -91,14 +92,17 @@ export function unlock(reborn, card, skillId, { via = "tree", season = null, gam
   if (blocker === "owned") return reborn;
   if (blocker) throw new Error(`skill tree unlock unavailable: ${blocker}`);
   const node = SKILL_TREE_BY_ID[skillId];
-  const cost = nodeCost(node, via);
   const next = structuredClone(reborn);
+  const cost = nodeCost(node, via, paidOf(reborn, skillId));
   const state = treeStateOf(next);
   next.player.skillTree = { ...state, unlocked: [...state.unlocked, { skillId, source: via, season: Number.isInteger(season) ? season : reborn?.player?.seasonYear ?? null, game }] };
   if (cost > 0) {
     const ledger = fragmentLedger(next);
     next.player.fragments = { ...ledger, balance: ledger.balance - cost };
   }
+  // What was prepared: bought a tree unlock -> it was part of the price (no second charge); any other road (evidence, a mentor) -> it goes back to the balance.
+  if (via === "tree") clearPrep(next, skillId);
+  else refundPrep(next, skillId);
   return next;
 }
 
@@ -114,8 +118,36 @@ export function recordEvidenceUnlock(reborn, skillId, { game = null, season = nu
   if (state.unlocked.some((u) => u.skillId === skillId)) return null;
   const record = { skillId, source: "evidence", season: Number.isInteger(season) ? season : reborn.player.seasonYear ?? null, game };
   reborn.player.skillTree = { ...state, unlocked: [...state.unlocked, record] };
+  refundPrep(reborn, skillId); // B182: fragments prepared for a skill that came by play are not eaten
   return record;
 }
+
+/**
+ * Why one more fragment cannot go into this skill (null when it can): B182, skill preparation. On top of the pure rules: a move his body cannot keep NOW (a hard gate,
+ * age, a speed / strength / stamina line) takes no fragments. Preparation is for the skill's own rating gate ("steal 54 / 65"); the engine cannot tell a body line he will
+ * grow into from one he never will, so the safe side is to sell nothing against it and say why.
+ */
+export function prepareBlocker(reborn, card, skillId) {
+  const owned = new Set(ownedTreeSkillIds(reborn, card));
+  const blocker = prepBlocker(reborn, owned, skillId);
+  if (blocker) return blocker;
+  if (!canRetainSkill(card, skillId)) return "retain";
+  // The chain is walked from the top: one unowned link his body cannot keep leaves everything behind it unreachable, so nothing behind it takes fragments either.
+  for (let up = SKILL_TREE_BY_ID[skillId]?.requires; up; up = SKILL_TREE_BY_ID[up]?.requires) {
+    if (!owned.has(up) && !canRetainSkill(card, up)) return "chain";
+  }
+  return null;
+}
+
+/** Put one fragment into a skill he cannot learn yet: the next reborn state; throws when blocked (js/reborn/skillPrep.js). */
+export function prepare(reborn, card, skillId) {
+  const blocker = prepareBlocker(reborn, card, skillId);
+  if (blocker) throw new Error(`skill preparation unavailable: ${blocker}`);
+  return prepareSkill(reborn, new Set(ownedTreeSkillIds(reborn, card)), skillId);
+}
+
+/** Give back the fragments prepared for skills he already owns (in place): `[{ skillId, paid }]`. */
+export const sweepPrep = (reborn, card) => refundOwnedPrep(reborn, new Set(ownedTreeSkillIds(reborn, card)));
 
 /**
  * The nodes whose prerequisite is NOT owned — the evidence gate: an awakening of one of these must not fire yet
