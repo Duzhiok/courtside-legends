@@ -14,7 +14,7 @@ const ROWS = JSON.parse(readFileSync(new URL("../../js/data/roster.json", import
 buildCareerSpanIndex(ROWS);
 const YEAR = Number(process.argv[2] || 2016);
 const GAMES = Number(process.argv[3] || 120);
-const IDS = ["thibs-2011-chi", "pop-2003-sas", "dantonio-2018-hou", "kerr-2016-gsw", "phil-1996-chi", "rookie-hc-2024"];
+const IDS = ["thibs-2011-chi", "pop-2003-sas", "dantonio-2018-hou", "kerr-2016-gsw", "phil-1996-chi", "doc-2008-bos", "rookie-hc-2024"];
 if (!PLAYERS.some((p) => p.season === YEAR)) PLAYERS.push(...ROWS.filter((r) => r.season === YEAR).map(seasonToCard));
 const teams = historicalSeason(YEAR).teams;
 const f = (x, d = 1) => Number(x).toFixed(d);
@@ -23,7 +23,7 @@ const mean = (xs) => xs.reduce((a, b) => a + b, 0) / Math.max(1, xs.length);
 const rows = [];
 for (const id of IDS) {
   const coach = COACHES.find((c) => c.id === id);
-  const acc = { top5: [], deep: [], sixth: [], tpaShare: [], poss: [], fatigue: [], wins: 0, pts: [] };
+  const acc = { top1: [], top5: [], deep: [], sixth: [], tpaShare: [], poss: [], fatigue: [], wins: 0, pts: [] };
   for (let g = 0; g < GAMES; g++) {
     const rng = seededStream(hashSeed(`coach-s0|${YEAR}|${g}`));
     const a = teams[Math.floor(rng() * teams.length)];
@@ -38,6 +38,7 @@ for (const id of IDS) {
     sim.runFast();
     const side = sim.home;
     const mins = side.roster.map((p) => p.stats?.min || 0).sort((x, y) => y - x);
+    acc.top1.push(mins[0]);
     acc.top5.push(mean(mins.slice(0, 5)));
     acc.sixth.push(mins[5] || 0);
     acc.deep.push(mins.filter((m) => m >= 10).length);
@@ -48,8 +49,8 @@ for (const id of IDS) {
     acc.pts.push(sim.score.home);
     if (sim.score.home > sim.score.away) acc.wins++;
   }
-  rows.push([coach.nameEn.slice(0, 22).padEnd(22), f(mean(acc.top5)), f(mean(acc.sixth)), f(mean(acc.deep)), f(100 * mean(acc.tpaShare), 1) + "%", f(mean(acc.poss), 0), f(mean(acc.pts), 1), `${acc.wins}/${GAMES}`]);
+  rows.push([coach.nameEn.slice(0, 22).padEnd(22), f(mean(acc.top1)), f(mean(acc.top5)), f(mean(acc.sixth)), f(mean(acc.deep)), f(100 * mean(acc.tpaShare), 1) + "%", f(mean(acc.poss), 0), f(mean(acc.pts), 1), `${acc.wins}/${GAMES}`]);
 }
 console.log(`year ${YEAR}, ${GAMES} fixed-seed games per coach, identical rosters and opponents; only the home coach differs. Both sides auto-coached.`);
-console.log(["coach".padEnd(22), "top5 min", "6th man", "men>=10", "3PA/FGA", "poss.", "pts", "wins"].join("  "));
+console.log(["coach".padEnd(22), "top1 min", "top5 min", "6th man", "men>=10", "3PA/FGA", "poss.", "pts", "wins"].join("  "));
 for (const r of rows) console.log(r.join("  "));

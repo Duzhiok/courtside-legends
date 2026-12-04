@@ -1,4 +1,5 @@
 import { TACTICS, coachTactics, composeStaff, isQualityPasser } from "../data/coaches.js";
+import { coreMinutesDelta, fatigueShift } from "../data/coachStyle.js";
 import { shotAppetite } from "./shotAppetite.js";
 import { isFloorShooter, isMidHandler } from "./shooterType.js";
 import { runningFit, scaleTempoCosts, chasePaceMult } from "./paceFit.js";
@@ -54,6 +55,7 @@ import {
   ensurePlayerOrders,
   ensureRoles,
   fitMinuteBudget,
+  applyCoreLoad,
   FOCUS_PLAYS,
   getTempoDef,
   isAllOutDefense,
@@ -790,7 +792,7 @@ export class GameSim {
       recoverFatigue(side, isHalf ? "half" : "quarter");
       this.forceOutInjured(side);
       this.forceOutFouled(side);
-      if (side.coach?.style?.includes("防守") || side.coach?.id?.includes("thibs")) {
+      if (side.coach?.style?.includes("防守")) { // Thibodeau's old `id.includes("thibs")` was redundant: his style is 防守铁血; his heavy minutes are fatigueTolerance now
         for (const p of side.onCourt) p.fatigue = Math.min(100, p.fatigue + 2);
       }
       // CPU / instant-sim: rotate both sides between periods
@@ -2461,8 +2463,10 @@ export class GameSim {
     )[0];
     if (!tired) return;
     // 领先保核：疲劳阈值抬高，避免半场就换下球星
-    const thresh = protectLead ? 78 : aggressive ? 52 : 62;
-    const perfFloor = protectLead ? 0.86 : aggressive ? 0.94 : 0.9;
+    // A coach's fatigueTolerance (data/coachStyle.js) moves both lines; a neutral coach moves them by exactly 0.
+    const shift = fatigueShift(team.coach);
+    const thresh = (protectLead ? 78 : aggressive ? 52 : 62) + shift.thresh;
+    const perfFloor = (protectLead ? 0.86 : aggressive ? 0.94 : 0.9) + shift.floor;
     const gassed =
       (tired.fatigue || 0) >= thresh || fatiguePerfMult(tired) <= perfFloor;
     if (!gassed) return;
@@ -3219,6 +3223,7 @@ function wrapTeam(team, side) {
   // 巨星队超额订分钟 → 按首发/OVR 排出真实轮换（只改本场副本）
   fitMinuteBudget(roster, { starterIds: onCourt.map((p) => p.id), rank: overall });
   const coach = composeStaff(team.coach, team.assistant);
+  applyCoreLoad(roster, coreMinutesDelta(coach), overall); // B186: a coach who rides his star (no-op for a neutral coach)
   if (coach && Number(team.staffBonus?.shot)) coach.staffShot = Number(team.staffBonus.shot);
   const tactics = coach ? coachTactics(coach) : [TACTICS.balanced];
   const tactic = tactics[0];

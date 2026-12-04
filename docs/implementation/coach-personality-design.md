@@ -104,3 +104,24 @@ The `thibs` string test is replaced by `fatigueTolerance` (his stamina buff stay
 2. **Reborn gets the real coach in the sim?** It changes Reborn games (Reborn now plays with a coach-less sim). Proposal: yes, behind the neutral invariant, measured on its own.
 3. Do the 9 generic staff keep their "high autonomy" identity, or are they reworked into the template archetypes? (Proposal: keep, add profiles as `inferred`.)
 4. First slice size: the six dimensions above, or only `coreLoad` + `fatigueTolerance` + `foulCaution`?
+
+## Slice 1 shipped (B186, 2026-12-04): CoachStyle with coreLoad + fatigueTolerance
+
+The owner had not answered the four questions; the slice took the proposal's conservative default for each, all reversible:
+1. **Stylise or document?** Documented, x1 of the data. Nothing past history.
+2. **Reborn gets the real coach in the sim?** Not in this slice (it changes Reborn games and needs its own measurement). Reborn teams have no coach in the sim, so they are neutral and unchanged.
+3. **Generic staff?** Keep as is. They have no style entry, so they are neutral (a test pins this for every coach without data).
+4. **Slice size?** Two dimensions, not three. `foulCaution` is left out on purpose: the engine has no foul-trouble rule (a man sits only at the sixth foul), and no data could set any coach's value, so a dial nobody turns would be YAGNI. It waits for a real lever.
+
+**Named `style`, not `profile`**: `js/career/coachProfile.js` already exists and means the career profile of a player who coaches. (I overwrote its test file while writing mine, caught it from `git status` showing M instead of ??, and restored it; the rename removes the collision for good.)
+
+**Code**: `js/data/coachStyle.js` (data and helpers), `applyCoreLoad` in `js/engine/gameplan.js`, two reads in `js/engine/sim.js` (`wrapTeam` after `fitMinuteBudget`; `cpuAutoSub`'s two fatigue lines). The `id.includes("thibs")` string test is gone: it was redundant (his style, 防守铁血, already contains 防守), so removing it changes nothing.
+
+**The numbers are the data**: the first core player's minutes against his league that season (`coach-real-rotation.mjs`), eleven named coaches. `coreLoad = 50 + 20 x delta` (Thibodeau +2.5 reads 100, Rivers -1.6 reads 18); `fatigueTolerance = 50 + 10 x delta`, the same evidence at half weight, and labelled so. `coreLoad` moves the best player's minute target by `(coreLoad - 50) / 50 x 2.5` minutes (never past his stamina ceiling + 3, never pulling a higher target down, floor 8); `fatigueTolerance` moves the CPU substitution thresholds (52 / 62 / 78) by up to +/- 10 points and the performance floor by up to +/- 0.04. **Targets are whole minutes**, so a coach whose data is under half a minute (Popovich +0.3, Kerr -0.1, Spoelstra -0.2, Nurse +0.2, Phil 1996 -0.4) is in the target effectively neutral. That is what the data says, not a bug.
+
+**The invariant held**: engine fingerprint (`engine-fingerprint.mjs`, fixed seeds) `5d86787509018959` before and after, bit for bit. 7 unit tests; 5 mutants all caught (no ceiling/floor, coreLoad never applied, substitution ignores tolerance, floor the wrong way, an unstyled coach that is not neutral).
+
+**Measured, same rosters and seeds, only the home coach differs** (`coach-rotation-s0.mjs 2016 100`; neutral control = Rookie Head Coach Lin, first core player's minutes): Thibodeau **35.6** vs 33.6 (+2.0; target +2.5), D'Antoni 34.7 (+1.1; target +1.5), Rivers **32.8** (-0.8; target -1.6), Popovich / Kerr / Jackson 1996 33.6-33.7 (neutral, as above). The rotation depth (men >= 10 min) stays 9.2-9.5 under every coach: that is the next lever, not this one. Rivers realises half his target because the substitution rule, not the target, ends many of those minutes; the target is the pull, fatigue is the brake.
+
+**Not done**: pace / shot mix (the data's biggest real difference: D'Antoni 50% threes against a 34% league; needs a lever, the planned second slice), rotation depth, foul caution, the fictional-coach generator, Reborn and the hosted league handing their teams a coach, any UI that shows a coach's style.
+
