@@ -1,0 +1,106 @@
+# Coach Personality 2.0: A0 audit, measured, and the first slice
+
+Owner brief (2026-12-03): a coach should decide *how* a team is coached (rotation, who gets the ball, pace, risk), independently of how *good* he is.
+Nothing here is built yet. Everything below was read from the code or measured (`scripts/measure/coach-rotation-s0.mjs`, `coach-real-rotation.mjs`).
+
+## What exists
+
+**20 coaches (19 people: Phil Jackson is there twice) and 8 assistants.** There is no generator of fictional coaches (`starterPool` is only a flag).
+11 are named historical coaches (Jackson x2, Kerr, Rivers, Thibodeau, Popovich, D'Antoni, Spoelstra, Nurse, Malone, Budenholzer); 9 are generic "unknown" staff
+(Rookie Head Coach Lin, Video Analyst Kim, G League Callen...) that differ only by their four buffs and a high `playerAutonomy`.
+Reborn has its own four seeded archetypes (`reborn/agency.js` COACH_ARCHETYPES: disciplinarian, open, tactician, stubborn) for teams with no coach on record, used **only** by the agency/decision layer.
+
+**Fields on a coach:** `buffs {offense, defense, morale, stamina}`, `specialTactics`, `preferred` tags, `fame`, `playerAutonomy`, `sparkPotential`, text (`style`, `specialty`, `note`, `record`).
+
+**Which of them really move the engine (read in `sim.js`):**
+
+| field | real effect |
+|---|---|
+| `buffs.offense` | shot-hunting intensity (`offenseHuntLevel`) |
+| `buffs.defense` | defensive press (`defensePressLevel`) |
+| `buffs.stamina` | three buckets of fatigue load (x1.12 below 0, x0.92 above 4); **plus a hard-coded string test** `coach.style.includes("防守") \|\| coach.id.includes("thibs")` (sim.js ~793) that adds +2 fatigue a quarter |
+| `buffs.morale` | team morale |
+| `playerAutonomy`, `sparkPotential` | how freely stars and high-growth players take the ball (`pickBallHandler`) |
+| `specialTactics` | the playbook, and **the first one is the CPU's tactic** (`tactics[0]` in `wrapTeam`) |
+| `preferred` | system fit of the lineup |
+| `style`, `specialty`, `note`, `record` | display only |
+
+**What no coach changes today** (all constants in `autoRotateByMinutes`, `cpuAutoSub`, `garbageTimeSubs`, `forceOutFouled`, `maybeCpuManage`): rotation depth, minute targets (they come from the player's role), how tired is too tired (fatigue 52/62/78, hard cap target+2/+3), foul caution (only the 6th foul sits a man), garbage time (a flat 20-point margin), timeouts, rookie trust, the CPU's tempo, clutch choice.
+
+## Measured: same rosters, same seeds, only the home coach differs (`coach-rotation-s0.mjs`, 2016, 120 games each, both sides auto-coached)
+
+| coach | top-5 min | 6th man | men >= 10 min | possessions | points |
+|---|---|---|---|---|---|
+| Thibodeau | 31.0 | 20.5 | 9.5 | 94 | 84.6 |
+| Popovich | 31.0 | 20.7 | 9.4 | 99 | 92.5 |
+| D'Antoni | 30.9 | 20.4 | 9.5 | 103 | 95.7 |
+| Kerr | 30.9 | 20.8 | 9.5 | 104 | 99.3 |
+| Jackson (1996) | 31.0 | 20.5 | 9.5 | 97 | 91.9 |
+| Rookie Lin | 30.8 | 20.7 | 9.5 | 106 | 98.5 |
+
+**The rotation is the same under every coach.** What differs (pace, points) is the buffs and the first tactic, i.e. *strength*, not *style*. Worse, the one place Thibodeau is modelled
+(stamina -6) means his team **tires faster but is substituted by the same rules**: it pays the cost of a heavy-minutes coach and never gets the heavy minutes.
+
+## Measured: what the real minutes say (`coach-real-rotation.mjs`, from `roster.json`, each coach's own team-season against that league)
+
+| coach | top-1 mpg (league) | top-5 mpg (league) | deep >=15 mpg (league) | 3PA/FGA (league) |
+|---|---|---|---|---|
+| Thibodeau 2011 CHI | **39.1 (36.6)** | 32.8 (32.2) | 9 (9.8) | 21.5% (22.0%) |
+| Jackson 2000 LAL | 40.0 (37.9) | 31.8 (32.3) | 9 (9.3) | 15.3% (16.7%) |
+| Popovich 2003 SAS | 39.3 (39.0) | 31.8 (32.8) | 9 (9.4) | 20.2% (18.2%) |
+| Rivers 2008 BOS | 35.9 (37.5) | 31.8 (32.7) | 8 (9.1) | 25.2% (22.2%) |
+| Kerr 2016 GSW | 34.7 (34.8) | 31.9 (30.6) | 9 (9.8) | **36.7% (28.3%)** |
+| D'Antoni 2018 HOU | 35.4 (33.9) | 32.0 (30.3) | 9 (10.0) | **50.2% (33.7%)** |
+| Spoelstra 2020 MIA | 33.8 (34.0) | 31.7 (30.4) | 9 (10.1) | 40.6% (38.1%) |
+
+Three honest readings for the design:
+1. **Real rotation styles differ by little**: the top-5 mean is within about 1 minute of the league, the deep rotation by about one man. The signal is in the **first core player's minutes** (Thibodeau +2.5, Jackson 2000 +2.1, Rivers -1.6) and in **shot mix** (D'Antoni +16 points of 3PA share, Kerr +8).
+   If Thibodeau's starters played 39 minutes each the game would be *more* than history says. That can be a product choice (stylise), but it should be a labelled choice, not an accident.
+2. The profile can be **documented from the repo's own data** for the 11 named coaches (minutes, shot mix), with the 9 generic staff inferred and marked as such. The brief's "do not invent history" is satisfiable.
+3. Pace and defence have no real minutes-style data in `roster.json` (no possessions column); those dimensions stay inferred.
+
+## Where it plugs in: one place
+
+Every mode builds its sides through `wrapTeam` (sim.js 3133-3221: `composeStaff(team.coach, team.assistant)`), so a profile attached there reaches every mode that passes a coach. Checked paths:
+
+| path | coach reaches the sim? |
+|---|---|
+| Gold Challenge, My Team, Career, season (`app.js`, `engine/season.js`) | yes (`team.coach`, filled by `ensureTeamStaff`) |
+| `data/hostedPlay.js` (offline hosted league) | **no**: your squad and the opponent are both `{name, players, starterIds}` (no `coach` anywhere in the file) |
+| **Reborn own games** (`reborn/season.js`) and **Reborn league games** (`reborn/league.js`) | **no**: they pass `{name, players, starterIds}` only, so the sim's coach is null (balanced tactic, zero buffs). The team's coach exists only in the agency layer (`teamCoach`) |
+| 3v3, tournament (`tournamentSim.js`), tryout, clutch controller, `careerEconomy`, video analyst | no coach passed (not individually read: `new GameSim({` sites listed by grep, none names a coach) |
+
+So "all modes use one decision system" needs two things: the profile in `wrapTeam`, and **every quiet-sim caller that has no coach (Reborn own and league games, the hosted league) handing its team a coach** (an engine-visible change for them: their numbers move; each needs its own measurement). Gold/My Team/Career/season already carry one.
+
+## Controls: mostly there
+
+`autoOffense`, `autoDefense`, `autoRotation` are already three separate switches (sim.js 234-263), plus `timeoutTier` (B27) for the timeout assistant. Fast sim with autopilot off uses `cpuAutoSub` on your side ("light auto-coach").
+So the owner's four controls already map: offense, defense, rotation, and timeout/clutch (timeoutTier). The profile only has to be **read only through the same switches**: `autoRotation` on means the rotation part of the profile applies, off means a human's.
+
+## Proposal (nothing decided; marked where the owner must decide)
+
+**CoachProfile**: data, `js/data/coachProfiles.js`, keyed by coach id, 0-100 per dimension, neutral = 50, with `source` ("data": measured from roster.json, "inferred": a template) and a short note. Not on `sim.js`, no per-coach branches.
+Dimensions (first slice only; the rest of the brief's fifteen wait for real levers):
+
+| dimension | what it changes | neutral equals today |
+|---|---|---|
+| `coreLoad` | the best player's minute target (+/- about 2.5 min, from the data) | his role's target |
+| `depth` | how many men get the 10-minute rotation (+/- about 1) | `fitMinuteBudget` as is |
+| `fatigueTolerance` | the fatigue thresholds of the substitution rules (52/62/78) | the constants |
+| `foulCaution` | sits a starter at 4 fouls early / lets him play on | only the 6th foul |
+| `rookieTrust` | minute share of the young and the unproven | the role's target |
+| `garbageMargin` | the blowout margin that clears the starters | 20 |
+
+**Invariant that makes it safe: every dimension at 50 must give the bit-for-bit game that `main` gives today.** One golden test on a fixed seed proves it, and the rest of the project's focused tests keep their meaning.
+The `thibs` string test is replaced by `fatigueTolerance` (his stamina buff stays as strength), so Thibodeau finally gets the heavy minutes that his fatigue cost was already paying for.
+
+**Not in the first slice** (no real engine lever yet, will not be shown as working): pace/shot mix (needs a lever; the data shows it is the biggest real difference, so it is the *second* slice: a profile-chosen default tempo and tactic order instead of `tactics[0]`), pick-and-roll vs iso preference, clutch policy, timeout appetite.
+
+**Fictional rookie coaches**: seeded from the team/season (as `teamCoach` already does for four archetypes), a profile drawn around the template, ability independent of it. Needs the generator first (today there is none).
+
+## Decisions the owner has to make
+
+1. **Stylise or document?** Real data says rotations differ by little; if "Thibodeau plays his stars 39" is the product, say how far past history we go (proposal: documented value x1 in the first release, a visible "style intensity" later).
+2. **Reborn gets the real coach in the sim?** It changes Reborn games (Reborn now plays with a coach-less sim). Proposal: yes, behind the neutral invariant, measured on its own.
+3. Do the 9 generic staff keep their "high autonomy" identity, or are they reworked into the template archetypes? (Proposal: keep, add profiles as `inferred`.)
+4. First slice size: the six dimensions above, or only `coreLoad` + `fatigueTolerance` + `foulCaution`?

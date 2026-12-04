@@ -1,0 +1,57 @@
+# Player Game Highlights: B0 audit, measured, and the first slice
+
+Owner brief (2026-12-03): after a game each player gets one main story, up to two secondary ones, kept for the last five team games (DNP included), stored as `type + facts` and rendered in both languages. Information only.
+Nothing here is built yet. Measured with `scripts/measure/highlight-s0.mjs`.
+
+## What exists (reuse, do not rebuild)
+
+| thing | where | what it is |
+|---|---|---|
+| per-game box line | `sim.js` `emptyStats()` | `min pts reb oreb dreb ast stl blk tov pf fgm fga tpm tpa ftm fta pm` for every player, on every sim (quiet or live) |
+| a game classifier | `engine/formRating.js` `rateGame` + `gameNote` | deterministic, signed deltas against that player's expected line (his own raw per-36 or attribute-based, scaled by minutes and his coach duty). One label per game: 全能爆发, 得分大火, 组织统治, 篮板统治, 护框统治, 防守锁死, 攻强守弱, 攻弱守强, 高产低效, 进攻高效, 串联出色, 防守尽责, 进攻哑火, 传导不顺, 表现低迷, 平稳, 出场有限, 未出场 |
+| a five-game ring buffer | `engine/form.js` `applyFormAfterGame` | `src.recentGames = hist.slice(-5)`, with stats, rating, `won`, `note`, deduplicated by `_formKey`. Read by the market (`summarizeRecentForm`, `formatGameLine`) |
+| a structured clutch log | `sim.clutchLog` | outcomes of every consumed clutch decision (fires only when a decision was asked and taken) |
+| match events | `engine/matchEvents.js` | takeover / weakness / foul-trouble cards, with a fired-ids list that travels with the save |
+
+So **the classification and the five-game store already exist**. The brief's B1/B2 are mostly "give them a stable shape and a second reader", not "write a new system".
+
+## Where the existing pieces do not fit the brief
+
+1. **`recentGames` is the form system's input, not a log.** `applyFormAfterGame` changes `confidence`, `tacticalStatus` and `targetMinutes`, which feed back into play. It deliberately returns `null` for a DNP (`min = 0`: "no form change at all"), and the market's `summarizeRecentForm` averages the rows. Putting DNP rows or highlight text into it would change those averages and would tie an information feature to gameplay state. The brief says highlights must not grant anything.
+2. **It is written from two places only**: the two `syncFormToTeams` calls in `app.js`, both in the `onEnd` of the main game flow (a live or quick game launched from there; `grep` finds no other caller in `js/`). Reborn's own and league games, the hosted league and `tournamentSim` never call it. Whether Gold Challenge games reach that `onEnd` was not traced.
+3. **The label is a Chinese string** (`note`), "for save compatibility only"; an earlier product decision stopped the UI presenting it as a verdict. A highlight must be `type + facts` and be rendered, not stored.
+4. **There are no per-quarter points and no per-possession log in a quiet sim** (the engine keeps no line score; `onEvent` is a no-op in Reborn and hosted games). "Scored 14 in the fourth", "three jumpers in a row", "the go-ahead three" cannot be derived from the box score. Signature-skill triggers are emitted as events, not counted.
+
+## Measured: what the existing classifier says on real games (`highlight-s0.mjs`, 2016, 80 games, 1920 player-games)
+
+| label | share of players who played |
+|---|---|
+| 平稳 (nothing to say) | **40.3%** |
+| 出场有限 (few minutes) | 9.2% |
+| 进攻哑火 / 表现低迷 / 传导不顺 / 高产低效 (a bad night) | 7.4 / 6.8 / 0.9 / 0.8% |
+| 串联出色 / 进攻高效 / 防守尽责 (a good, quiet night) | 5.4 / 5.3 / 4.7% |
+| 篮板统治 / 全能爆发 / 防守锁死 / 组织统治 / 得分大火 / 护框统治 | 4.8 / 3.9 / 2.6 / 1.9 / 1.9 / 1.8% |
+| 攻弱守强 / 攻强守弱 | 1.6 / 0.7% |
+
+- About **40% of players get "nothing to say"**, and only about 15% have a real highlight. That is the honest shape of a basketball game, and it matches the brief's "not everyone needs a highlight". The UI must make "steady night" a fine thing to show, not an empty slot.
+- **DNP did not occur in this sample (0%)**: in a quick sim every one of the 12 players of a CPU roster gets minutes. DNP is real for a user's deeper roster, injuries and Reborn (a rookie on the bench), so it needs its own test case and cannot be measured here.
+- **Row size: 175 bytes** (stats, `type`, three facts, no prose). A 15-man team x5 = 12.8 KB; all 30 teams = **385 KB** of a roughly 5 MB localStorage budget. Affordable for the user's team; for every team of a league it is a visible fraction, so the first slice stores **the user's squad and watched players only** and shows nothing (or a live-only line) for others. This is a decision for the owner (below).
+
+## Proposal
+
+**One recorder, separate from form.** `engine/highlights.js` (pure): `highlightOf(player, stats, ctx) -> { type, facts, secondary[] }`, built **on the same `rateGame`** and sharing the classification: `gameNote` is split into `gameNoteType(r)` (returns a type id) and the existing Chinese label becomes a lookup from that type, so there is one classifier and the old `note` keeps its value (no duplicated thresholds; the old tests keep passing).
+Types in the first slice are only those the box score can prove: scoring burst, shooting fire (3PM/3PA), glass (reb/oreb), orchestrator (ast/tov), disruptor (stl), rim protector (blk), efficient bench (few minutes, good rating), heavy minutes, a bad night, steady, limited minutes, DNP.
+**Not in the first slice** because the engine does not record them yet: fourth-quarter bursts, go-ahead plays, signature-skill moments, Superstar Takeover moments, team-play moments. Each needs one small counter on the sim first (a per-quarter points array; a counter where a signature or a takeover fires); the highlight type is added the day its fact is recorded, never before.
+
+**Store**: `p.highlights` (new field, last five **team** games, oldest dropped, deduplicated by `gameId`), a row `{ gameId, opp, w, played, min, pts, reb, ast, stl, blk, tov, type, facts, secondary }`. DNP rows are written here (`played: false`) and never touch `recentGames`. Strings are rendered through i18n from `type + facts`, so a language switch re-renders old rows.
+
+**One settlement point.** After a game, from the shared place where a sim ends and its box is known, not from a page render and not per mode. Which place is the real work of B3: today the Career/season path settles form in `app.js`, Reborn settles through `reborn/season.js`, hosted and CPU league games settle nowhere that keeps a per-player record. A `gameId` deduplicates a reload and a double click (Reborn already has `gameEvidenceId`; the Career path has `_formKey`).
+
+**Reuse in UI**: one component (a line plus the five-game strip), used by the post-game box expand, the player card, My Team, Academy and Reborn.
+
+## Decisions the owner has to make
+
+1. **Whose games are stored?** User's squad and watched/market players only (proposal, about 15 rows x 5), or every league player (385 KB for 30 teams, more with deeper rosters)?
+2. **Reborn:** store highlights for the hero and his teammates, or the hero only (his `seasonLog` already holds per-game rows)? Proposal: the hero's team, same component.
+3. **The label.** The form system has a rule that its label is not shown as a verdict. Highlights are facts ("18 rebounds, 7 offensive"), not a grade; proposal: show facts first, the type name second, never a grade.
+4. **Engine counters** for the richer types (per-quarter points, signature/takeover counts) touch `sim.js`, a shared hot file. Do them as a second slice after the box-score types ship.
