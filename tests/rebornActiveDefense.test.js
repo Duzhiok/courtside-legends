@@ -209,35 +209,60 @@ async function game(seed, { skills = [], activeSkills, answer }) {
   for (const skillId of skills) reborn.player.awakening.awakened.push({ skillId, source: "awakened", game: 1, season: 1997, evidence: {} });
   const season = buildSeason(reborn, ROWS, { league: false });
   const asked = [];
-  const out = await playGame(reborn, season, ROWS, {
-    activeSkills,
-    participation: { getMode: () => "full" },
-    onTakeover: async ({ context }) => {
-      if (context?.side !== "defense") return { choiceId: "pass" };
-      asked.push(context.options.slice());
-      return { choiceId: answer(context) };
-    },
-  });
-  return { out, asked };
+  const at = []; // at[i] = how many of THEIR possessions had been played when question i was asked
+  let theirs = 0;
+  const orig = GameSim.prototype.step;
+  GameSim.prototype.step = function counted(...a) {
+    if (this.possession !== this.youSide) theirs += 1;
+    return orig.apply(this, a);
+  };
+  try {
+    const out = await playGame(reborn, season, ROWS, {
+      activeSkills,
+      participation: { getMode: () => "full" },
+      onTakeover: async ({ context }) => {
+        if (context?.side !== "defense") return { choiceId: "pass" };
+        asked.push(context.options.slice());
+        at.push(theirs);
+        return { choiceId: answer(context) };
+      },
+    });
+    return { out, asked, at };
+  } finally {
+    GameSim.prototype.step = orig;
+  }
+}
+
+/**
+ * Pairs of consecutive questions where the press was really used on the first and the next one came SOON (<= 7 of their possessions by this count, which counts
+ * possessions he sat out too, so it can only overstate the gap). After a use the cooldown is 8 and loses one per possession, so at the g-th it has 8-g left: any g <= 7 is still cooling. The cooldown says the press must not be offered on the second.
+ */
+function coolingPairs(g) {
+  const pressQs = g.asked.map((o, i) => (o.includes("press") ? i : -1)).filter((i) => i >= 0);
+  const runs = (g.out.report.defense || []).filter((d) => d.move === "press");
+  assert.equal(runs.length, pressQs.length, "one press report per question where he answered press");
+  const pairs = [];
+  pressQs.forEach((qi, k) => { if (runs[k].used && qi + 1 < g.asked.length && g.at[qi + 1] - g.at[qi] <= 7) pairs.push([qi, qi + 1]); });
+  return pairs;
 }
 
 test("10. a real game: off, no skill option is ever offered; on, a lockdown defender is offered the press and uses it; the cooldown keeps it off the very next question", async () => {
-  // Seed re-picked 2026-12-04 (was "ad-t10"). The cooldown line below only holds when the next question arrives inside the press's 8-possession cooldown (questions are >= 4
-  // possessions apart, so a later one can legitimately offer it again): measured over 14 seeds, 4 hold (5, 10, 13, 14) and the SAME 4 held before the coach reached the engine,
-  // so "ad-t10" falling out is seed luck, not a regression. "ad-t10-5" holds before and after.
-  const off = await game("ad-t10-5", { skills: ["lockdown"], activeSkills: false, answer: () => "stay" });
+  // Seed re-picked 2026-12-04 (was "ad-t10"); "ad-t10-5" held before and after the coach reached the engine. The cooldown check below is CONDITIONAL, and in a real game it
+  // usually has nothing to check: questions come 25-70 of their possessions apart (they must clear the stakes line), the press cools down in 8, so a second question inside one
+  // cooldown is rare (none in 16 seeds). When it does happen (coolingPairs) it is exact; the cooldown itself is pinned deterministically above (createCooldowns, and
+  // playMovePossession starting it only for a press that really reached him). The season-loop wiring (a tick per possession of theirs, the ready filter) has no deterministic test yet.
+  const seed = "ad-t10-5";
+  const on = await game(seed, { skills: ["lockdown"], activeSkills: true, answer: (c) => (c.options.includes("press") ? "press" : "stay") });
+  const off = await game(seed, { skills: ["lockdown"], activeSkills: false, answer: () => "stay" });
   // (with the experiment off he is asked about nothing: his gamble alone is below the stakes line, which is exactly why the skill option exists)
   assert.ok(off.asked.every((o) => !o.includes("press") && !o.includes("rim")), "with the experiment off nothing new appears");
   assert.deepEqual(off.out.report.defense ?? [], [], "and nothing is reported");
 
-  const on = await game("ad-t10-5", { skills: ["lockdown"], activeSkills: true, answer: (c) => (c.options.includes("press") ? "press" : "stay") });
   assert.ok(on.asked.some((o) => o.includes("press")), "a lockdown defender is offered the press");
   const runs = (on.out.report.defense || []).filter((d) => d.move === "press");
   assert.ok(runs.length >= 1 && runs.every((d) => d.skill === "lockdown"), "the report says which skill he used");
   assert.ok(runs.filter((d) => d.used).length >= 1, "at least one press really reached him");
-  // after a used press the next question (4 of their possessions later at the soonest) is inside the 8-possession cooldown
-  const firstPress = on.asked.findIndex((o) => o.includes("press"));
-  if (firstPress >= 0 && on.asked.length > firstPress + 1) assert.ok(!on.asked[firstPress + 1].includes("press"), "cooling down");
+  for (const [first, next] of coolingPairs(on)) assert.ok(!on.asked[next].includes("press"), `cooling down: question ${next} came ${on.at[next] - on.at[first]} of their possessions after a used press`);
 });
 
 test("11. nobody needs a skill: a player with none is offered the BASIC moves, with the basic boost, and the skill is the better version of the same option", async () => {
