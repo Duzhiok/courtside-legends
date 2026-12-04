@@ -13,6 +13,8 @@ import { BRANCHES, BRANCH_ORDER, SKILL_TREE, TIER_COST } from "../../data/skillT
 import { canUnlock, deriveBuild, gateMet, nodeCost, prepare, prepareBlocker, unlock } from "../../reborn/skillTree.js";
 import { paidOf } from "../../reborn/skillPrep.js";
 import { fragmentLedger } from "../../reborn/fragments.js";
+import { masterySourceOf, skillStage } from "../../reborn/skillStage.js";
+import { sourceLabel, stageText } from "./skillStageView.js";
 
 const L = (zh, en, lang) => (lang === "en" ? en : zh);
 const TIER = { 1: ["一阶", "Tier 1"], 2: ["二阶", "Tier 2"], 3: ["三阶", "Tier 3"] };
@@ -83,14 +85,17 @@ export function skillTreeHtml({ reborn, card, lang = "zh" } = {}) {
       const left = nodeCost(node, "tree", paid);
       const price = left > 0 ? L(`−${left} 碎片`, `−${left} fragments`, lang) : L("已研习完成", "fully prepared", lang);
       const button = state === "owned"
-        ? `<span>${L("已拥有", "Owned", lang)}</span>`
+        ? `<span>${L("已拥有", "Owned", lang)}</span> <small data-testid="skill-source">${L("来源：", "Source: ", lang)}${esc(sourceLabel(masterySourceOf(reborn, node.id), lang))}</small>`
         : `<button type="button" class="btn small" data-unlock-tree="${esc(node.id)}" ${state === "available" ? "" : "disabled"} title="${esc(reason || "")}">${L(`解锁（${price}）`, `Unlock (${price})`, lang)}</button>`;
       const prepBlock = state === "owned" ? "x" : prepareBlocker(reborn, card, node.id);
       // Its own line under the skill: the progress never breaks across lines, the button sits beside it, and when it is all paid the REAL blocker is named (the rating, the
       // prerequisite, the body - not always the rating).
+      const stage = skillStage(reborn, card, node.id);
+      const stageLine = stageText(stage, lang);
       const prepBody = state === "owned" || (prepBlock && !paid) || (state === "available" && !paid)
         ? ""
-        : `<span data-testid="skill-prep" data-paid="${paid}" data-cost="${TIER_COST[node.tier]}">${L(`研习 ${paid} / ${TIER_COST[node.tier]}`, `Prep ${paid} / ${TIER_COST[node.tier]}`, lang)}</span>`
+        : (stageLine ? `<small data-testid="skill-stage" data-stage="${stage.stage}">${esc(stageLine)}</small> ` : "")
+          + `<span data-testid="skill-prep" data-paid="${paid}" data-cost="${TIER_COST[node.tier]}">${L(`研习 ${paid} / ${TIER_COST[node.tier]}`, `Prep ${paid} / ${TIER_COST[node.tier]}`, lang)}</span>`
           + (prepBlock === null && state !== "available" ? `<button type="button" class="btn small" data-prep-tree="${esc(node.id)}">${L("投入 1 碎片", "Invest 1 fragment", lang)}</button>` : "")
           + (prepBlock === "full" && state !== "available" ? `<small>${L("研习已完成，还差：", "Fully prepared. Still missing: ", lang)}${esc(reason || "")}</small>` : "");
       const prep = prepBody ? `<div class="skill-prep-row">${prepBody}</div>` : "";

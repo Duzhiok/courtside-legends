@@ -139,3 +139,12 @@
 .reborn-status-conditions li[data-met="true"]::before { content: "\2713"; }
 .reborn-status-conditions li[data-met="false"] { font-weight: 700; color: var(--gold); }
 .reborn-status-conditions li[data-met="false"]::before { content: "\2717"; }
+
+/* Task B: the mastery card in the skill banner - the result and the name lead, the move's words follow, the source and the money sit at the bottom */
+.reborn-skill-mastery .skill-mastery-card { margin: 8px 0; }
+.reborn-skill-mastery .skill-mastery-card p { margin: 2px 0; }
+.reborn-skill-mastery .skill-mastery-kicker { font-size: 0.85em; opacity: 0.85; }
+.reborn-skill-mastery .skill-mastery-name { font-size: 1.15em; }
+.reborn-skill-mastery .skill-mastery-source,
+.reborn-skill-mastery .skill-mastery-credit { font-size: 0.85em; opacity: 0.85; }
+.reborn-skill-tree [data-testid="skill-source"] { white-space: nowrap; } /* "来源：碎片解锁" wraps as one phrase, never "来源：" alone at a line end */

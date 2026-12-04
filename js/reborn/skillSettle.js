@@ -7,7 +7,8 @@
  *     it is recorded with provenance "mentor" instead of "awakened";
  *  2. the loadout stays in step with what he now owns (M1c), and the game's real usage + proficiency XP are added once per game
  *     (M2), x STUDY_XP_MULTIPLIER on the one move he practised that week (M3a);
- *  3. what changed, for the screen to announce: the moves that awakened and the moves that gained a proficiency level.
+ *  3. what changed, for the screen to announce: the moves that awakened, the moves that gained a proficiency level, the prepared fragments given back
+ *     because the move came by another road, and the prepared moves that just became takeable (once each).
  *  4. skill tree (S2/S3, behind `?exp=skilltree`): an awakening of a tree node is free AND still needs its chain
  *     prerequisite owned (owner ruling) — the gate is passed into recordGame, so a gated rule cannot complete or
  *     fire; a fired tree awakening is recorded in the tree ledger with provenance `evidence`.
@@ -21,9 +22,10 @@ import { levelUps } from "./proficiency.js";
 import { signaturesOf } from "./signature.js";
 import { STUDY_XP_MULTIPLIER } from "./study.js";
 import { evidenceBlockedSkillIds, recordEvidenceUnlock, sweepPrep } from "./skillTree.js";
+import { collectReadyNotices } from "./skillStage.js";
 
 export function settleSkills(reborn, report, cardFor, { skillTree = false } = {}) {
-  if (!reborn || !report) return { awakened: [], levelUps: [] };
+  if (!reborn || !report) return { awakened: [], levelUps: [], prepRefunded: [], prepReady: [] };
   const study = report.study || null;
   const card = cardFor(reborn, report.year);
   // The tree gate only exists while the experiment is on: with it off the awakening path is bit-for-bit what it was.
@@ -41,8 +43,10 @@ export function settleSkills(reborn, report, cardFor, { skillTree = false } = {}
   }
   // B185: anything prepared for a skill that is now on the card by any road is given back (idempotent: the entry is gone afterwards).
   const prepRefunded = skillTree ? sweepPrep(reborn, cardFor(reborn, report.year)) : [];
+  // Task B: a prepared skill that is now takeable is announced once (the marker lives in the save, so a refresh never repeats it).
+  const prepReady = skillTree ? collectReadyNotices(reborn, cardFor(reborn, report.year)) : [];
   const synced = syncLoadout(loadoutOf(reborn.player), signaturesOf(cardFor(reborn, report.year)));
   const boost = study?.kind === "practice" ? { skillId: study.skillId, multiplier: STUDY_XP_MULTIPLIER } : null;
   reborn.player.loadout = recordUsage(synced, report.gameId, report.line?.zones?.sig, boost);
-  return { awakened: out.awakened, levelUps: levelUps(synced.xp, reborn.player.loadout.xp), prepRefunded };
+  return { awakened: out.awakened, levelUps: levelUps(synced.xp, reborn.player.loadout.xp), prepRefunded, prepReady };
 }

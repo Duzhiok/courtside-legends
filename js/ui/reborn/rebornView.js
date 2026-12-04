@@ -61,6 +61,9 @@ import { settleSkills } from "../../reborn/skillSettle.js";
 import { activeStudy } from "../../reborn/study.js";
 import { levelUpBannerHtml, loadoutClick, loadoutHtml } from "./loadoutView.js";
 import { buildLabelHtml, skillTreeClick, skillTreeHtml } from "./skillTreeView.js";
+import { emptySkillNotes, skillMasteryBannerHtml } from "./skillStageView.js";
+import { skillStage } from "../../reborn/skillStage.js";
+import { paidOf } from "../../reborn/skillPrep.js";
 import { treeSkillIds } from "../../reborn/skillTree.js";
 import { createSurgeHook, createTakeoverHook, describeTakeoverOutcome } from "./takeover.js";
 import { experimentOn } from "../../core/experiments.js";
@@ -398,6 +401,7 @@ export function createRebornView({ getLang, readRootSave, writeRootSave, show, g
   // Skills awakened in the last run of games (manual or fast-forward) — the
   // banner shows them until the next run starts.
   let lastAwakened = [];
+  let lastSkillNotes = emptySkillNotes(); // Task B: this game's / this click's skill-preparation lines; dropped with the next game, never persisted
   let lastLeveled = [];
   let lastPromises = [];
   // The creation flow's selection state (null once a run exists). The seed
@@ -505,12 +509,27 @@ export function createRebornView({ getLang, readRootSave, writeRootSave, show, g
     });
   }
 
+  /** Task B: what one tree click changed, in lines for the banner: a skill taken (and what the preparation covered), or the last prepared fragment going in. */
+  function noteSkillTreeClick(before, after) {
+    const card = playerCardFor(after, season.year);
+    const had = new Set(treeSkillIds(before));
+    for (const skillId of treeSkillIds(after)) {
+      if (!had.has(skillId)) lastSkillNotes.mastered.push({ skillId, source: "tree", paid: paidOf(before, skillId) });
+    }
+    for (const skillId of Object.keys(after.player?.skillPrep?.byId || {})) {
+      const s = skillStage(after, card, skillId);
+      if (s.cost > 0 && s.paid >= s.cost && paidOf(before, skillId) < s.cost) lastSkillNotes.completed.push({ skillId, ready: s.stage === "ready" });
+    }
+  }
+
   function applyAwakening(rebornState, report) {
     if (!rebornState || !report) return [];
     // One settlement of the game's real evidence into awakening, loadout and proficiency (js/reborn/skillSettle.js).
     // Skill tree (S2/S3): behind `?exp=skilltree` the awakening gate + evidence ledger apply; off, settle is as before.
     const out = settleSkills(rebornState, report, playerCardFor, { skillTree: experimentOn("skilltree") });
     if (out.levelUps.length) lastLeveled = [...lastLeveled, ...out.levelUps];
+    if (out.prepRefunded?.length) lastSkillNotes.refunded = [...lastSkillNotes.refunded, ...out.prepRefunded];
+    if (out.prepReady?.length) lastSkillNotes.ready = [...lastSkillNotes.ready, ...out.prepReady];
     if (out.awakened.length) {
       const events = [...(rebornState.timeline?.events || [])];
       for (const a of out.awakened) {
@@ -584,6 +603,7 @@ export function createRebornView({ getLang, readRootSave, writeRootSave, show, g
       customProfileHtml({ reborn, card, lang: lang() }),
       revealBanner,
       awakeningBannerHtml({ awakened: lastAwakened, lang: lang() }),
+      experimentOn("skilltree") ? skillMasteryBannerHtml({ notes: lastSkillNotes, reborn, lang: lang() }) : "",
       levelUpBannerHtml({ levelUps: lastLeveled, lang: lang() }),
       promiseBannerHtml({ settled: lastPromises, lang: lang() }),
       loadoutHtml({ reborn, card, lang: lang() }),
@@ -649,6 +669,7 @@ export function createRebornView({ getLang, readRootSave, writeRootSave, show, g
     busy = true;
     ffState = null;
     lastAwakened = [];
+    lastSkillNotes = emptySkillNotes();
     lastCoach = null;
     lastLeveled = [];
     lastPromises = [];
@@ -700,6 +721,7 @@ export function createRebornView({ getLang, readRootSave, writeRootSave, show, g
     if (busy || !reborn.playoffs) return;
     busy = true;
     lastAwakened = [];
+    lastSkillNotes = emptySkillNotes();
     lastCoach = null;
     lastLeveled = [];
     lastPromises = [];
@@ -737,6 +759,7 @@ export function createRebornView({ getLang, readRootSave, writeRootSave, show, g
     busy = true;
     ffRunning = true;
     lastAwakened = [];
+    lastSkillNotes = emptySkillNotes();
     lastCoach = null;
     lastLeveled = [];
     lastPromises = [];
@@ -883,7 +906,7 @@ export function createRebornView({ getLang, readRootSave, writeRootSave, show, g
       const swapped = loadoutClick(event, reborn, playerCardFor(reborn, season.year));
       if (swapped) { reborn = swapped; persist(); render(); return; }
       const tree = experimentOn("skilltree") ? skillTreeClick(event, reborn, playerCardFor(reborn, season.year)) : null;
-      if (tree) { reborn = tree; persist(); render(); return; }
+      if (tree) { noteSkillTreeClick(reborn, tree); reborn = tree; persist(); render(); return; }
       const bought = intensiveClick(event, reborn, currentWeek())
         || specializeClick(event, reborn, currentWeek(), playerCardFor(reborn, season.year))
         || studyClick(event, reborn, currentWeek(), playerCardFor(reborn, season.year))
