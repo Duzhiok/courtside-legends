@@ -127,7 +127,7 @@ The owner had not answered the four questions; the slice took the proposal's con
 
 **Not done**: pace / shot mix (the data's biggest real difference: D'Antoni 50% threes against a 34% league; needs a lever, the planned second slice), rotation depth, foul caution, the fictional-coach generator, Reborn and the hosted league handing their teams a coach, any UI that shows a coach's style.
 
-## What was built (A2/A3, 2026-12-04, B185)
+## What was built (A2/A3, 2026-12-04, B188)
 
 Owner rulings applied: history is the base but not the ceiling (a labelled style offset is allowed), all six dials in the first slice, the Thibodeau string rule removed, measured values kept apart from design values.
 
@@ -155,7 +155,7 @@ Not claimed: that wins differ because of the personality alone. Buffs and tactic
 
 **Not built yet:** autonomous offence and defence tendencies, timeout appetite, in-game adjustments; the shot mix lever (the largest real difference: D'Antoni 50% threes vs league 34%); Reborn's own games and league games, and the hosted league, still pass no coach to the engine, so none of this reaches them until that wiring is done and measured on its own.
 
-## Reborn, Reborn league and hosted league: the coach reaches the engine (A4, 2026-12-04, B187)
+## Reborn, Reborn league and hosted league: the coach reaches the engine (A4, 2026-12-04, B189)
 
 Before: `new GameSim` in Reborn's own games (`season.js`), Reborn's CPU games (`league.js`) and the hosted league (`hostedPlay.js`) passed **no coach**, so no coach buff, tactic or personality ever played there. Now:
 
