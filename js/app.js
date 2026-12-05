@@ -51,6 +51,7 @@ import { buySkillOffer } from "./engine/skillShopPurchase.js";
 import { createRebornView } from "./ui/reborn/rebornView.js";
 import { createRelationshipsView } from "./ui/relationshipsView.js";
 import { createLegacyMuseumView } from "./ui/legacyMuseumView.js";
+import { createPlayerDetailView } from "./ui/playerDetail.js";
 import { relocalizeShellScreens, scrollScreenToTop, focusScreenHeading } from "./ui/screenShell.js";
 import { createMyHome } from "./ui/myHome/myHomeScreen.js";
 import { createCareerInboxView } from "./ui/careerInboxView.js";
@@ -408,6 +409,8 @@ import { createMyTeamClubhouse } from "./ui/myTeamClubhouseScreen.js";
 import { clearMyTeamLineup, saveMyTeamLineup } from "./myteam/lineupStore.js";
 /** My World controller (ADR-008 N-1); created in boot(). `?.` everywhere so early callers are safe. */
 let myWorld = null;
+/** Player detail view (B198 BIO-3); created in boot(). `?.` so early callers are safe. */
+let playerDetailView = null;
 // Opens when boot finishes (roster loaded). The 2D avatar layers (~700 KB) wait for it so they do not compete with the roster download.
 const bootGate = createGate();
 let myTeamLineup = null;
@@ -3287,6 +3290,9 @@ function paintCollectionGrid(acc, players) {
           ].filter(Boolean).join(" · ");
           return playerCardHtml(p, {
             ovr, lang,
+            // B198 BIO-3: tapping the card face opens the player detail page
+            // (the management foot below keeps its own buttons).
+            attrs: `data-player-detail="${esc(p.id)}"`,
             extra: `${footMeta ? `<div class="meta">${footMeta}</div>` : ""}
           <div class="rot-attrs sub-attrs">${subAttrChipsHtml(p, lang)}</div>
           <div class="meta">${hiddenBadgesHtml(p, esc)}</div>
@@ -3481,6 +3487,14 @@ async function openCollection() {
       const breakthrough = event.target.closest("[data-breakthrough]");
       if (breakthrough) {
         breakthroughWithConfirm(acc, breakthrough.dataset.breakthrough);
+        return;
+      }
+      // B198 BIO-3: tapping a card face (not the management foot) opens the
+      // player detail page for that owned card.
+      const detail = event.target.closest("[data-player-detail]");
+      if (detail && !event.target.closest(".card-foot")) {
+        const card = (collectionCache?.players || []).find((p) => p.id === detail.dataset.playerDetail);
+        if (card) playerDetailView?.open({ card, ovr: overall(card) });
         return;
       }
       const button = event.target.closest("[data-soul-star]");
@@ -12051,6 +12065,10 @@ async function boot() {
     screens.myHome = myHome.mount();
     const legacyMuseumView = createLegacyMuseumView({ getLang, getAccount: activeAccount, show, goBack });
     screens.legacyMuseum = legacyMuseumView.mount();
+    // Player Encyclopedia detail page (B198 BIO-3): four tabs (bio / seasons /
+    // honors / card). Screen Shell: mount once at boot (museum pattern); open() only renders.
+    playerDetailView = createPlayerDetailView({ getLang, getAccount: activeAccount, show, goBack });
+    screens.playerDetail = playerDetailView.mount();
     myWorld = createMyWorld({
       el: $("#my-world-root"),
       getLang,

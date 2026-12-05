@@ -1,0 +1,35 @@
+/* Player Detail (B198 BIO-3): the four-tab player detail page.
+ * The title, back button and scroll/focus belong to the Screen Shell;
+ * this file owns only the tab bar, the card face slot and the four panels.
+ * Mobile-first: one narrow column, tables and stat grids wrap. */
+.pd-detail { max-width: 720px; margin: 0 auto; padding: 4px 0 32px; display: grid; gap: 12px; }
+.pd-tabs { display: flex; gap: 8px; overflow-x: auto; }
+.pd-tab { flex: 1; padding: 8px 4px; border-radius: 12px; border: 1px solid #dbe5dd; background: #fff; font-size: 0.9rem; color: #1d3326; white-space: nowrap; cursor: pointer; }
+.pd-tab.is-active { background: #163a29; color: #fff; border-color: #163a29; }
+.pd-panel { min-width: 0; }
+.pd-face { max-width: 260px; margin: 0 auto 8px; }
+.pd-name { margin: 0 0 4px; color: #163a29; font-size: 1.15rem; }
+.pd-nickname { margin-left: 8px; padding: 2px 10px; border-radius: 999px; background: #e6eee8; color: #1d3326; font-size: 0.82rem; font-weight: normal; }
+.pd-line { margin: 4px 0; }
+.pd-stats { width: 100%; border-collapse: collapse; margin: 10px 0; }
+.pd-stats th, .pd-stats td { padding: 6px 8px; border-bottom: 1px solid #e6eee8; text-align: right; font-size: 0.92rem; }
+.pd-stats th:first-child, .pd-stats td:first-child { text-align: left; }
+.pd-stats thead th { color: #4a5a50; font-size: 0.82rem; }
+.pd-chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0; }
+.pd-chip { padding: 2px 10px; border-radius: 999px; background: #e6eee8; color: #1d3326; font-size: 0.82rem; }
+.pd-chip--muted { background: #eceeec; color: #4f5a53; }
+.pd-unknown-val { color: #4f5a53; }
+.pd-note { font-size: 0.82rem; color: #4a5a50; }
+.pd-season { padding: 12px; border-radius: 16px; background: #fff; border: 1px solid #dbe5dd; margin-bottom: 10px; }
+.pd-season-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.pd-season-head strong { color: #163a29; }
+.pd-stat-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(64px, 1fr)); gap: 8px; margin-top: 8px; }
+.pd-stat { display: grid; justify-items: center; gap: 2px; padding: 8px 4px; border-radius: 10px; background: #f4f7f4; text-align: center; }
+.pd-stat b { font-size: 1.05rem; color: #163a29; }
+.pd-stat span { font-size: 0.76rem; color: #3f4f45; }
+.pd-shooting { color: #3f4f45; font-size: 0.85rem; }
+.pd-section { padding: 14px; border-radius: 16px; background: #fff; border: 1px solid #dbe5dd; }
+.pd-section + .pd-section { margin-top: 12px; }
+.pd-section h3 { margin: 0 0 8px; color: #163a29; font-size: 1.05rem; }
+.pd-stars { color: #b8860b; letter-spacing: 2px; }
+.pd-skills { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
