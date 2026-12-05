@@ -244,3 +244,30 @@ Candidates measured: recovery constants (named in `FATIGUE_TUNING`; the heavy se
 
 ### Validation
 Full suite 5267/5267. ESLint clean. Browser: `retirement-ui.mjs` plays real Reborn games on the new engine (desktop and mobile, no page errors). The engine change shifts seeded games, so these were re-picked or re-recorded, assertions unchanged: `tests/fixtures/simGolden.json`, the three neutral checksums in `coachPersonality.test.js`, `rebornTitleExchange` (tx-113, tx-62), `rebornHonors` (tx-17, tx-7), `rebornFragmentQa` (qa-multi-14), `rebornSurge` (surge-t2), `rebornFranchises` (franchise-check-3: the old seed's hero team scored 62 before and 50 after, a borderline floor), and the chase-possession sample in `paceFit` (60 to 90 games to clear its own 300-sample floor).
+
+## Phase C audit: cross-game fatigue and injury (B203, 2026-12-04) - read-only, nothing changed
+
+**What exists.** One in-game injury roll (`maybeInGameInjury`, sim.js) and one between-round roll (`rollAdvancementInjuries`, `data/intangibles.js`, which also counts `injuredGames` down). Both were written for the advancement ("晋级制") modes and the sim comment says so. Nothing else in the repo counts an injury down, and there is **no fatigue that survives the final whistle**: every game starts at fatigue 0.
+
+**Which modes can be hurt at all** (every `new GameSim` call site, by its `injuries:` flag):
+
+| Mode | Injuries | Between games | Calendar |
+|---|---|---|---|
+| Career live games, tournaments (`app.js` `injuryMode`), CPU bracket matches (`careerEconomy.simulateCpuMatch`) | on | heal one game per round (`rollAdvancementInjuries`) | rounds, not days |
+| My Team season | **off in practice**: `rules.injuries: true` is a label nothing reads | none | `engine/season.js` has a real `dayIndex` schedule |
+| Reborn (own games, league), hosted league, Gold Challenge, tryout, hometown, 3v3, video analyst | off | none | Reborn `day` per game; the league has a day schedule too |
+
+Reborn does not simulate injuries: `reborn/availability.js` replays the games a teammate really missed from the data (`gp`), so absences there are history, not rolls, and must stay that way for the hero's story.
+
+**Measured with injuries switched on** (`scripts/measure/injury-rate-s0.mjs`, 400 games per arm, both sides): 0.27 injuries per game (both teams), so about 11 per team-season, mean 1.03 games out, 3% serious (2 games). The home star is hurt 0.022 per game (about 1.8 per 82 games, about 2 games missed). With the two best players on +6 minutes of target (a real +3 minutes) it is 0.028: hazard per minute rises about 16%, only through the `fatigue * 0.00006` term. Against the +3.9 points of win rate that four extra star minutes buy, the added risk times a one-game absence is worth about 0.002 points: **three orders of magnitude too small to matter.** The injury that exists cannot be the brake either.
+
+**What is missing, in one line:** a per-player workload that carries from one game day to the next, and an injury whose chance follows it and whose absence is long enough to hurt.
+
+**Proposal (nothing built).**
+1. A pure `js/engine/workload.js`, no sim import, no clock: `load` per player as recent minutes decayed by **game days** (the schedule's own day index, never real time); `restDays` between a team's games; `startFatigue(load, restDays, stamina, age)` for the first possession; `hazardScale(load)` on top of the existing `inGameInjuryChance`; an absence drawn from a short-heavy distribution (most 1-3 games, a few long) from the seeded stream, so a reload agrees.
+2. The state lives on the card the schedule already keeps (`injuredGames` is already there), one small `workload` field beside it, settled at one point per finished game, idempotent by `gameId`.
+3. First vertical slice: the hosted league and My Team season (both have a day schedule, a persistent roster and a coach who matters; My Team's `rules.injuries` flag finally becomes real). Same rule for the CPU sides, so nothing becomes a coach-only penalty.
+4. Reborn keeps `availability.js` (history). A hero absence stays a story event, never a roll that takes the player's minutes away without his say; this needs your decision.
+5. Measure before any number is final: win-rate gradient of star minutes (`minutes-gradient-s0.mjs`) should flatten to about +1 point per extra minute-pair, star availability should land near real (about 85-92% of games for a heavy-minute star), and league scoring and standings spread must not move. The coach archetypes are re-measured after.
+
+**Decisions the owner has to make:** (1) injuries in the league modes at all: on for hosted league and My Team season, yes or no; (2) the length distribution (real NBA: a median of a few games, a long tail of months) versus a short one so a season is not shredded; (3) whether Reborn's hero may be hurt by roll, or stays history-only; (4) Gold Challenge and tournaments: keep one-off (no carry-over) or give them a calendar.
