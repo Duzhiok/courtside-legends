@@ -100,28 +100,28 @@ const POLICIES = {
 
 // Shop buyer with refreshes (SET=refresh). Looks at the 12 real listings; buys the best one that would enter the starting five; otherwise refreshes
 // (normal ¤50, or the hypothetical star refresh: a normal view plus STAR_N random players of OVR >= STAR_MIN_OVR that the buyer can still afford after the fee).
-function starExtras(team, gold, c, { minOvr = STAR_MIN_OVR, top = false } = {}) {
+function starExtras(team, gold, c, { minOvr = STAR_MIN_OVR, top = false, n = STAR_N } = {}) {
   const ids = used(team), who = people(team), pool = [];
   for (const p of PLAYERS) { if (ids.has(p.id) || who.has(p.bref) || c.used.has(p.id) || overall(p) < minOvr) continue; const price = playerPrice(p); if (price <= gold) pool.push({ p, price }); }
-  if (top) return pool.sort((a, b) => overall(b.p) - overall(a.p)).slice(0, STAR_N);
-  const out = []; while (out.length < STAR_N && pool.length) out.push(pool.splice(Math.floor(Math.random() * pool.length), 1)[0]);
+  if (top) return pool.sort((a, b) => overall(b.p) - overall(a.p)).slice(0, n);
+  const out = []; while (out.length < n && pool.length) out.push(pool.splice(Math.floor(Math.random() * pool.length), 1)[0]);
   return out;
 }
-function shopBuyer({ normal = 0, star = 0, minOvr, top = false, minGain = 6 }) {
+function shopBuyer({ normal = 0, star = 0, minOvr, top = false, minGain = 6, fee = STAR_COST, n: starN = STAR_N }) {
   // A buyer who is allowed to refresh does NOT take the first thing that merely enters the five: he wants fifth + minGain, and settles for any
   // improvement only once his refreshes are used up. (The first version bought the first improving listing and starved its own refreshes.)
   return (team, gold, c) => {
     let spent = 0, n = normal, st = star, buys = 0, guard = 0;
     while (buys < 4 && guard++ < 40) {
       const budget = gold - spent, fifth = teamStarters(team).map(overall).sort((a, b) => a - b)[0];
-      const canRefresh = (st > 0 && budget >= STAR_COST + 150) || (n > 0 && budget >= REFRESH_COST + 60);
+      const canRefresh = (st > 0 && budget >= fee + 150) || (n > 0 && budget >= REFRESH_COST + 60);
       const need = canRefresh ? fifth + minGain : fifth + 1;
       const pick = best(candidates(team, budget, c).filter((x) => overall(x.p) >= need), (x) => overall(x.p));
       if (pick) { spent += add(team, pick, c); buys += 1; continue; }
-      if (st > 0 && budget >= STAR_COST + 150) {
-        st -= 1; spent += STAR_COST; c.shelf = null;
+      if (st > 0 && budget >= fee + 150) {
+        st -= 1; spent += fee; c.shelf = null;
         const fresh = MODE !== "pool" ? shelf(team, gold - spent, c) : [];
-        c.shelf = fresh.concat(starExtras(team, gold - spent, c, { minOvr, top }).map((x) => ({ p: x.p })));
+        c.shelf = fresh.concat(starExtras(team, gold - spent, c, { minOvr, top, n: starN }).map((x) => ({ p: x.p })));
         continue;
       }
       if (n > 0 && budget >= REFRESH_COST + 60) { n -= 1; spent += REFRESH_COST; c.shelf = null; continue; }
@@ -170,7 +170,9 @@ function fitCoach(team, gold) {
 }
 const SKILL_POLICIES = { A0: () => 0, A1: POLICIES.A1, A5: POLICIES.A5, A7: fitCoach, A6: skillBuyer(false), A6s: skillBuyer(true) };
 
-const ACTIVE = SET === "skill" ? SKILL_POLICIES : SET === "tier" ? TIER_POLICIES : SET === "refresh" ? REFRESH_POLICIES : POLICIES;
+const SIZE_POLICIES = { A0: () => 0, R0: shopBuyer({}) };
+for (const fee of [0, 50, 100]) for (const n of [2, 4]) SIZE_POLICIES[`F${fee}N${n}`] = shopBuyer({ star: 1, minOvr: 90, fee, n });
+const ACTIVE = SET === "size" ? SIZE_POLICIES : SET === "skill" ? SKILL_POLICIES : SET === "tier" ? TIER_POLICIES : SET === "refresh" ? REFRESH_POLICIES : POLICIES;
 const acc = {};
 for (let run = 0; run < RUNS; run += 1) {
   const base = seeded(`ab|${run}|start`, () => { const u = new Set(); const you = makeRandomCareerTeam({ used: u, isYou: true, power: 0, index: 0 }); you.players = you.players.map(clonePlayer); return { you, u }; });

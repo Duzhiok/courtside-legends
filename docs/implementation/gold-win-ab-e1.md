@@ -122,3 +122,26 @@ Win% against that stage's opponent (change vs doing nothing), 8 rosters x 30 gam
 
 ## Consequence for the owner's decision
 The economy is not short of gold; it is short of **things worth buying other than the best player**. Two honest options (a game-design call, nothing is implemented): make skills and coaches stronger/cheaper so they compete (and then re-run A6/A7), or accept the Gold Challenge as "buy the best player you can find" and put the money into **finding** them (the tiered refresh of slice 2). Doing the second without the first leaves one strategy.
+
+---
+# Slice 5 — sizing the guaranteed high-band slot (real 8-card cabinet; `node scripts/measure/gold-win-ab.mjs 8 30 shop size`)
+One guaranteed slot per stage: the fee is paid, the cabinet is re-rolled and N random cards of OVR >= 90 the buyer can still afford are added (random band, not "the best N": the more buildable design). Fee F in {0 = once-per-stage free, 50, 100}, N in {2, 4}. Starting-five OVR / win%, 240 games per cell (**trust OVR; win% moves ±10 between neighbours**). R0 = real cabinet, no guarantee.
+
+| stage 5 (¤2,360) | OVR5 | win% |
+|---|---|---|
+| R0 no guarantee | 81.2 | 15% |
+| F0 N2 / N4 (free) | 90.3 / 91.0 | 53% / 53% |
+| F50 N2 / N4 | 89.7 / 89.1 | 49% / 43% |
+| F100 N2 / N4 | 88.0 / 88.6 | 48% / 48% |
+| (slice 4, fee ¤200, N4) | ~86 | ~17-22% |
+
+Stage 2 (the first stage it can matter, ¤920): R0 75.5 -> 77.8-80.2 for every cell.
+
+## Reading
+1. **Any cheap guarantee is worth ~+7 to +10 OVR over the plain cabinet** (81 -> 88-91 at stage 5; +2 to +5 at stage 2) and takes a stage-5 team from 15% to 43-53%.
+2. **How many cards (2 vs 4) hardly matters** (within ±1 OVR): the buyer buys one or two, so two good cards are enough. Prefer **2** (smaller, clearer UI, less breaking of the ordinary shop's role).
+3. **The fee matters monotonically but gently inside ¤0-100** (about 1-2.5 OVR from free to ¤100) and steeply beyond it (¤200 gave ~86). A once-per-stage FREE guarantee is best; ¤50-100 is acceptable; do not go to ¤200.
+4. This is one guarantee per stage, with the cabinet's own buyer rule (wait for fifth+6). Several guarantees per stage, a different band (88/92) and a stronger opponent are not tested. A free tier, if given, should still be a visible, priced choice so the player decides what to pay for.
+
+## Proposal for E2 (not implemented; for the owner)
+Once per stage, free (or ¤50): "scout the top band" = re-roll the cabinet and add **2** cards of OVR >= 90 the player can afford, prices shown first; available from stage 2. The ordinary refresh stays as is (it measured as no help). Re-run after skills/coaches are changed (the guarantee makes the best-player lane even stronger, so it widens the gap to the other lanes).
