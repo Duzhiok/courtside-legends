@@ -10,7 +10,7 @@ import { esc } from "../../core/html.js";
 import { SKILL_PACKS, retentionGatesFor } from "../../data/skills.js";
 import { skillNameL } from "../../i18n.js";
 import { BRANCHES, BRANCH_ORDER, SKILL_TREE, TIER_COST } from "../../data/skillTree.js";
-import { canUnlock, deriveBuild, gateMet, nodeCost, prepare, prepareBlocker, unlock } from "../../reborn/skillTree.js";
+import { ACCESS, PERMANENT_ACCESS, canUnlock, deriveBuild, gateMet, nodeCost, prepare, prepareBlocker, skillAccess, unlock } from "../../reborn/skillTree.js";
 import { paidOf } from "../../reborn/skillPrep.js";
 import { fragmentLedger } from "../../reborn/fragments.js";
 import { masterySourceOf, skillStage } from "../../reborn/skillStage.js";
@@ -43,6 +43,24 @@ function retentionLabel(card, skillId, lang) {
   const gates = retentionGatesFor(card, skillId);
   if (!gates.length) return "";
   return `${L("留住：", "Keep: ", lang)}${gates.map((g) => retainGateText(g, lang)).join(lang === "en" ? ", " : "，")}`;
+}
+
+/**
+ * Where this node stands for THIS hero (B204 Task 3, `skillAccess`): the one line the player needs before he spends anything. Only the states that change
+ * what he should do get one: within reach later (prepare), out of reach (do not spend), ruled out by his body, or a chain that cannot be walked.
+ * The numbers are not repeated here: the "Keep:" line and the gate already carry them.
+ */
+function accessLine(access, lang) {
+  if (!access) return "";
+  if (access.via) return L(`前置「${skillName(access.via, lang)}」对你不可达，这条路走不通`, `${skillName(access.via, lang)}, which this needs, is out of your reach: this road is closed`, lang);
+  if (access.state === ACCESS.FUTURE) return L("未来可达：现在还差一些，但你的成长够得着，可以先投入碎片预研习", "Within reach later: not yet, but your growth gets you there, so you can prepare with fragments", lang);
+  if (access.state === ACCESS.POTENTIAL) return L("潜力不足：以你的成长上限和剩余年份，达不到这个要求，不能投入碎片", "Out of reach: with your ceilings and the years left you will not get there, so no fragments can go in", lang);
+  if (access.state === ACCESS.BODY) {
+    const why = access.reasons.filter((r) => r.key === "age" || r.key === "height").map((r) => retainGateText(r, lang)).join(L("，", ", ", lang));
+    return `${L("身体条件不适合", "Your body rules it out", lang)}${why ? `${L("：", ": ", lang)}${why}` : ""}`;
+  }
+  if (access.state === ACCESS.EXCLUSIVE) return L("人物专属技能", "A character-exclusive skill", lang);
+  return "";
 }
 
 /** What the gate asks, in the player's language: "三分 42 / 45" (or the best of handle / off-dribble for the stepback). */
@@ -95,6 +113,10 @@ export function skillTreeHtml({ reborn, card, lang = "zh" } = {}) {
       const blocker = canUnlock(reborn, card, node.id);
       const state = blocker === "owned" ? "owned" : blocker === null ? "available" : "locked";
       const reason = blockerLabel(reborn, card, node, lang);
+      const access = state === "owned" ? null : skillAccess(reborn, card, node.id);
+      const accessText = state === "available" ? "" : accessLine(access, lang);
+      // a node he can never hold must not also be told "unlock X first": the access line above already says why, and that advice is moot
+      const permanent = !!access && PERMANENT_ACCESS.has(access.state);
       const gate = gateMet(card, node) ? "" : ` · ${L("能力未达标", "ability gate unmet", lang)}`;
       const iface = node.tier === 3 ? ` · ${L("接口：", "Interface: ", lang)}${L(INTERFACE[node.interface]?.[0] || node.interface, INTERFACE[node.interface]?.[1] || node.interface, lang)}` : "";
       // B185 skill preparation: what is already put in counts toward the price, and a skill whose gate is not met yet can still be prepared.
@@ -119,10 +141,12 @@ export function skillTreeHtml({ reborn, card, lang = "zh" } = {}) {
           + (prepBlock === null && state !== "available" ? `<button type="button" class="btn small" data-prep-tree="${esc(node.id)}">${L("投入 1 碎片", "Invest 1 fragment", lang)}</button>` : "")
           + (prepBlock === "full" && state !== "available" ? `<small>${L("研习已完成，还差：", "Fully prepared. Still missing: ", lang)}${esc(reason || "")}</small>` : "");
       const prep = prepBody ? `<div class="skill-prep-row">${prepBody}</div>` : "";
-      return `<li data-skill="${esc(node.id)}" data-state="${state}" data-tier="${node.tier}"><strong>${esc(skillName(node.id, lang))}</strong> `
+      return `<li data-skill="${esc(node.id)}" data-state="${state}" data-access="${access ? access.state : ACCESS.OWNED}" data-tier="${node.tier}"><strong>${esc(skillName(node.id, lang))}</strong> `
         + `<small>${L(TIER[node.tier][0], TIER[node.tier][1], lang)}${node.requires ? ` · ${L("前置", "Needs", lang)} ${esc(skillName(node.requires, lang))}` : ""} · ${esc(gateLabel(node, card, lang))}${gate}${iface}</small> `
         + `${retain ? `<small data-testid="skill-retention">${esc(retain)}</small> ` : ""}`
-        + `${button}${prep}${state === "locked" && reason && prepBlock !== "full" ? `<div class="skill-reason"><small>${esc(reason)}</small></div>` : ""}</li>`;
+        // its own line (the row's existing skill-reason shape): inline it ran into the "Keep:" numbers and pushed the unlock button into the sentence
+        + `${accessText ? `<div class="skill-reason"><small data-testid="skill-access" data-access="${access.state}">${esc(accessText)}</small></div>` : ""}`
+        + `${button}${prep}${state === "locked" && reason && prepBlock !== "full" && !permanent ? `<div class="skill-reason"><small>${esc(reason)}</small></div>` : ""}</li>`;
     }).join("");
     const [branchZh, branchEn] = [BRANCHES[branch].zh, BRANCHES[branch].en];
     return `<details data-branch="${branch}" data-testid="skill-tree-branch"${available || build?.branch === branch ? " open" : ""}><summary>${L(branchZh, branchEn, lang)} · ${owned}/${nodes.length}</summary><ul>${rows}</ul></details>`;

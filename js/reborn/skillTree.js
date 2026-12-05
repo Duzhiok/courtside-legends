@@ -22,7 +22,10 @@ import { BRANCHES, BRANCH_ORDER, BUILD_NAMES, SKILL_TREE, SKILL_TREE_BY_ID, SKIL
 import { fragmentLedger } from "./fragments.js";
 import { clearPrep, paidOf, prepBlocker, prepare as prepareSkill, refundOwnedPrep, refundPrep } from "./skillPrep.js";
 import { loadoutOf } from "./loadout.js";
-import { canRetainSkill, isLearnableSkill, skillSlotsFull } from "../data/skills.js";
+import { canRetainSkill, isLearnableSkill, meetsHardGates, retentionGatesFor, skillSlotsFull } from "../data/skills.js";
+import { CUSTOM_ATTRIBUTES } from "./customPlayer.js";
+import { followRatings } from "../data/prospectCard.js";
+import { developmentBudget } from "./development.js";
 import { tryoutType } from "./tryoutRules.js";
 
 export { BRANCHES, BRANCH_ORDER, BUILD_NAMES, SKILL_TREE, SKILL_TREE_BY_ID, TIER_COST };
@@ -123,19 +126,17 @@ export function recordEvidenceUnlock(reborn, skillId, { game = null, season = nu
 }
 
 /**
- * Why one more fragment cannot go into this skill (null when it can): B185, skill preparation. On top of the pure rules: a move his body cannot keep NOW (a hard gate,
- * age, a speed / strength / stamina line) takes no fragments. Preparation is for the skill's own rating gate ("steal 54 / 65"); the engine cannot tell a body line he will
- * grow into from one he never will, so the safe side is to sell nothing against it and say why.
+ * Why one more fragment cannot go into this skill (null when it can): B185, skill preparation. Preparation is for a skill he cannot learn YET, so what it
+ * refuses is the skill he can NEVER hold (B204 Task 3, `skillAccess`): `potential` (even at his ceilings, within the budget he has left, the ratings fall
+ * short), `body` (the age limit or his height rules him out), `exclusive` (an identity skill), or `chain` (a link behind which he cannot hold). A skill his
+ * ceilings reach (`future`) takes fragments even though his body cannot keep it today: that is the whole point of preparing for it.
  */
 export function prepareBlocker(reborn, card, skillId) {
   const owned = new Set(ownedTreeSkillIds(reborn, card));
   const blocker = prepBlocker(reborn, owned, skillId);
   if (blocker) return blocker;
-  if (!canRetainSkill(card, skillId)) return "retain";
-  // The chain is walked from the top: one unowned link his body cannot keep leaves everything behind it unreachable, so nothing behind it takes fragments either.
-  for (let up = SKILL_TREE_BY_ID[skillId]?.requires; up; up = SKILL_TREE_BY_ID[up]?.requires) {
-    if (!owned.has(up) && !canRetainSkill(card, up)) return "chain";
-  }
+  const access = skillAccess(reborn, card, skillId);
+  if (access && PERMANENT_ACCESS.has(access.state)) return access.via ? "chain" : access.state;
   return null;
 }
 
@@ -157,6 +158,112 @@ export const sweepPrep = (reborn, card) => refundOwnedPrep(reborn, new Set(owned
 export function evidenceBlockedSkillIds(reborn, card) {
   const owned = new Set(ownedTreeSkillIds(reborn, card));
   return new Set(SKILL_TREE.filter((n) => n.requires && !owned.has(n.requires)).map((n) => n.id));
+}
+
+// ---- One answer to "can he have this skill?" (B204 Task 3) ---------------------------------------------------------------
+//
+// The rules stay where they are: the tree's ability gate (`gateMet`), the card's retention rule (`canRetainSkill`, hard gates
+// and the body / age lines of `retentionGatesFor`) and `canUnlock` itself, which still has the last word on buying. What was
+// missing is the ANSWER: two heroes the screen calls "locked" can be a rookie who will get there and a man who never will.
+// `skillAccess` says which, by asking the SAME rules a second time about the card with every rating lifted to its ceiling.
+
+export const ACCESS = Object.freeze({ OWNED: "owned", NOW: "now", FUTURE: "future", PREREQUISITE: "prerequisite", POTENTIAL: "potential", BODY: "body", EXCLUSIVE: "exclusive" });
+
+/** States no amount of training changes: fragments must not be put into these. */
+export const PERMANENT_ACCESS = Object.freeze(new Set([ACCESS.POTENTIAL, ACCESS.BODY, ACCESS.EXCLUSIVE]));
+
+/**
+ * The card with the ratings he would have to raise lifted as far as he can plausibly take them: never past a ceiling (a rating with no ceiling on the
+ * card, a historical player's, is capped at 99, the cap `developOffseason` itself uses), and never by more than `gain`. What he COULD be, not a forecast.
+ * Age and height are left alone: training moves neither. The derived ratings the gates also read (handle, off-dribble, ...) FOLLOW the raised ones through
+ * `followRatings`, the very function growth uses, so a skill gated on them (stepback) is not called out of reach just because they are not trainable
+ * themselves. `only` limits it to those attributes.
+ */
+export function atCeilings(card, { gain = Infinity, only = null } = {}) {
+  const next = { ...card };
+  for (const attribute of CUSTOM_ATTRIBUTES) {
+    if (only && !only.includes(attribute)) continue;
+    const have = Number(card?.[attribute]);
+    if (!Number.isFinite(have)) continue;
+    next[attribute] = Math.max(have, Math.min(have + gain, Math.min(99, Number(card?.ceilings?.[attribute] ?? 99))));
+  }
+  return followRatings(next, card);
+}
+
+/**
+ * The trainable ratings an unmet line is made of: athleticism is a blend of four, and the derived ratings a gate may read (handle, off-dribble) are raised
+ * by raising what `deriveSubAttributes` builds them from (js/data/players.js). Any other line IS a trainable rating.
+ */
+const LINE_SOURCES = Object.freeze({
+  athleticism: ["speed", "stamina", "steal", "block"],
+  handle: ["pass", "speed"],
+  offDribble: ["three", "mid", "scoring"],
+});
+const BODY_AGE_HORIZON = 33; // training stops mattering: the last development budgets are 3-5 points a summer
+
+/**
+ * The most points ONE rating can gain before the skill's age limit: his whole development budget over the seasons left (to the skill's own age limit, at
+ * most 33), as if all of it went into the ratings he has to raise, split evenly across them. A theoretical bound from the game's own numbers: the aging of
+ * the body is not subtracted. It is deliberately generous because the answer it feeds is a hard "no fragments": measured against full careers
+ * (scripts/measure/skill-tree-access.mjs, part D) the 45% training share alone wrongly refused 6% of what careers later bought.
+ */
+export function reachablePoints(card, skillId, raising) {
+  const limit = retentionGatesFor(card, skillId).find((g) => g.key === "age")?.need;
+  const horizon = Math.min(limit ?? BODY_AGE_HORIZON, BODY_AGE_HORIZON);
+  let points = 0;
+  for (let age = Math.floor(Number(card?.age) || 26); age < horizon; age += 1) points += developmentBudget(age);
+  return points / Math.max(1, raising.length);
+}
+
+/** The node's ability checks the card does not meet: [{ key, have, need, kind: "ability" }]. */
+const abilityGaps = (card, node) => (node.gate || [])
+  .filter((check) => !checkMet(card, check))
+  .map((check) => ({ key: check.any ? check.any.join("/") : check.attr, have: check.any ? Math.max(...check.any.map((a) => Number(card?.[a]) || 0)) : Number(card?.[check.attr]) || 0, need: check.min, kind: "ability" }));
+
+const unmetBody = (card, skillId) => retentionGatesFor(card, skillId).filter((g) => !g.met);
+
+/** One node judged on its own (prerequisite, price and slots aside): { state: now | future | potential | body | exclusive, reasons }. */
+function ownAccess(card, node) {
+  const id = node.id;
+  if (!isLearnableSkill(id)) return { state: ACCESS.EXCLUSIVE, reasons: [{ key: "exclusive" }] };
+  if (!meetsHardGates(card, id)) {
+    const height = retentionGatesFor(card, id).find((g) => g.key === "height" && !g.met);
+    return height ? { state: ACCESS.BODY, reasons: [height] } : { state: ACCESS.EXCLUSIVE, reasons: [{ key: "identity" }] };
+  }
+  if (gateMet(card, node) && canRetainSkill(card, id)) return { state: ACCESS.NOW, reasons: [] };
+  const gaps = [...abilityGaps(card, node), ...unmetBody(card, id)];
+  const raising = [...new Set(gaps.flatMap((g) => g.key.split("/").flatMap((k) => LINE_SOURCES[k] || [k])).filter((k) => CUSTOM_ATTRIBUTES.includes(k)))];
+  const grown = atCeilings(card, { gain: reachablePoints(card, id, raising), only: raising });
+  if (gateMet(grown, node) && canRetainSkill(grown, id)) return { state: ACCESS.FUTURE, reasons: gaps };
+  const reasons = [...abilityGaps(grown, node), ...unmetBody(grown, id)];
+  // Age is the one thing that only gets worse: past the limit is a body that no longer fits, not a rating that is too low.
+  return { state: reasons.some((r) => r.key === "age") ? ACCESS.BODY : ACCESS.POTENTIAL, reasons };
+}
+
+/**
+ * Can this career have `skillId`, and if not, WHY, in one of seven states (`ACCESS`):
+ *  owned · now (buy it) · future (his ceilings reach it: preparation allowed) · prerequisite (a link of the chain is missing)
+ *  · potential (even at his ceilings the ratings fall short) · body (height or age rules him out) · exclusive (an identity skill).
+ * A permanent state anywhere up the chain makes the node permanent too (`via` names the link), because every node behind a link he can
+ * never hold is unreachable. Returns { state, reasons, via?, missing?, then?, note? } or null for an unknown id.
+ */
+export function skillAccess(reborn, card, skillId) {
+  const node = SKILL_TREE_BY_ID[skillId];
+  if (!node) return null;
+  const owned = new Set(ownedTreeSkillIds(reborn, card));
+  if (owned.has(skillId)) return { state: ACCESS.OWNED, reasons: [] };
+  const own = ownAccess(card, node);
+  if (PERMANENT_ACCESS.has(own.state)) return own;
+  let missing = null;
+  for (let up = node.requires; up; up = SKILL_TREE_BY_ID[up]?.requires) {
+    if (owned.has(up)) continue;
+    missing ??= up;
+    const link = ownAccess(card, SKILL_TREE_BY_ID[up]);
+    if (PERMANENT_ACCESS.has(link.state)) return { state: link.state, reasons: [{ key: "chain", skillId: up }, ...link.reasons], via: up };
+  }
+  if (missing) return { state: ACCESS.PREREQUISITE, reasons: [{ key: "requires", skillId: missing }], missing, then: own.state };
+  const blocker = canUnlock(reborn, card, skillId);
+  return blocker === "short" || blocker === "slots-full" ? { ...own, note: blocker } : own;
 }
 
 // ---- Build (derived-only label, v1: gates nothing) ----------------------------------------------------------------

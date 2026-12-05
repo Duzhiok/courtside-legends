@@ -162,12 +162,13 @@ test("10. the click: an invest click returns the next save, an unlock click is u
   assert.equal(skillTreeClick({ target: { closest: () => null } }, r, rookie), null);
 });
 
-test("11. a move his body cannot keep now takes no fragments, and the panel names the real blocker (not always the rating)", () => {
-  const frail = card({ speed: 30, strength: 30, stamina: 30, block: 30, steal: 70, paint: 80, mid: 80, three: 80 }); // every rating gate is met; the body is not
+test("11. a move his ceilings can never reach takes no fragments, and the panel names the real blocker (not always the rating)", () => {
+  // every rating gate is met; the body is not, and its ceilings stop far below what the move needs
+  const frail = card({ speed: 30, strength: 30, stamina: 30, block: 30, steal: 70, paint: 80, mid: 80, three: 80, ceilings: { speed: 40, strength: 40, stamina: 40, block: 40 } });
   const node = Object.values(SKILL_TREE_BY_ID).find((n) => n.tier === 1 && !canRetainSkill(frail, n.id));
   assert.ok(node, "the fixture finds a move the frail body cannot keep");
-  assert.equal(prepareBlocker(save(5), frail, node.id), "retain");
-  assert.throws(() => prepare(save(5), frail, node.id), /retain/);
+  assert.equal(prepareBlocker(save(5), frail, node.id), "potential");
+  assert.throws(() => prepare(save(5), frail, node.id), /potential/);
   assert.doesNotMatch(skillTreeHtml({ reborn: save(5), card: frail, lang: "en" }), new RegExp(`data-prep-tree="${node.id}"`), "no invest button on it");
   // fully prepared earlier, body gone since: the line says what is missing - the body, named gate by gate, not "the rating"
   const prepared = save(5, { skillPrep: { version: 1, byId: { [node.id]: { paid: TIER_COST[node.tier] } } } });
@@ -178,8 +179,19 @@ test("11. a move his body cannot keep now takes no fragments, and the panel name
   assert.doesNotMatch(row, /waiting on the rating/);
 });
 
-test("12. nothing behind a link his body cannot keep takes fragments either (the chain is dead until that link is possible)", () => {
-  const frail = card({ speed: 30, strength: 30, stamina: 30, block: 30, steal: 70, paint: 80, mid: 80, three: 80 });
+test("11b. the same frail body WITHOUT ceilings that stop it is a young man who can grow into the move: preparation is allowed (B204 Task 3)", () => {
+  const young = card({ speed: 30, strength: 30, stamina: 30, block: 30, steal: 70, paint: 80, mid: 80, three: 80 });
+  const node = Object.values(SKILL_TREE_BY_ID).find((n) => n.tier === 1 && !canRetainSkill(young, n.id));
+  assert.ok(node);
+  assert.equal(prepareBlocker(save(5), young, node.id), null, "his ceilings reach it: that is what preparing is for");
+  assert.equal(paidOf(prepare(save(5), young, node.id), node.id), 1);
+  assert.match(skillTreeHtml({ reborn: save(5), card: young, lang: "en" }), new RegExp(`data-prep-tree="${node.id}"`), "the invest button is there");
+  // a veteran with the same body has no development budget left to grow with (not over the move's age limit, just out of road): refused
+  assert.equal(prepareBlocker(save(5), { ...young, age: 34 }, node.id), "potential");
+});
+
+test("12. nothing behind a link his body can never keep takes fragments either (the chain is dead until that link is possible)", () => {
+  const frail = card({ speed: 30, strength: 30, stamina: 30, block: 30, steal: 70, paint: 80, mid: 80, three: 80, ceilings: { speed: 40, strength: 40, stamina: 40, block: 40 } });
   const tail = Object.values(SKILL_TREE_BY_ID).find((n) => n.requires && !canRetainSkill(frail, n.requires) && canRetainSkill(frail, n.id));
   assert.ok(tail, "the fixture finds a retainable move whose prerequisite the frail body cannot keep");
   assert.equal(prepareBlocker(save(5), frail, tail.id), "chain");
@@ -187,4 +199,37 @@ test("12. nothing behind a link his body cannot keep takes fragments either (the
   assert.doesNotMatch(skillTreeHtml({ reborn: save(5), card: frail, lang: "en" }), new RegExp(`data-prep-tree="${tail.id}"`));
   // the same move, with the prerequisite already his: the chain is not dead, so it takes fragments
   assert.equal(prepareBlocker(save(5), { ...frail, skills: [tail.requires] }, tail.id), null);
+});
+
+test("13. the tree says where each node stands for this hero: within reach later, out of reach, ruled out by age, or a closed road (B204 Task 3)", () => {
+  const frailCeil = { speed: 40, strength: 40, stamina: 40, block: 40 };
+  const frail = card({ speed: 30, strength: 30, stamina: 30, block: 30, steal: 70, paint: 80, mid: 80, three: 80 });
+  const row = (c, id, lang = "en") => skillTreeHtml({ reborn: save(5), card: c, lang }).match(new RegExp(`<li data-skill="${id}".*?</li>`))[0];
+  const t1 = Object.values(SKILL_TREE_BY_ID).find((n) => n.tier === 1 && !canRetainSkill(frail, n.id)).id;
+  // a young man the budget can carry: within reach later, and the invest button is there
+  const future = row(frail, t1);
+  assert.match(future, /data-access="future"/);
+  assert.match(future, /data-testid="skill-access"[^>]*>Within reach later/);
+  assert.match(future, /data-prep-tree=/);
+  // the same body whose ceilings stop short: out of reach, no button, and it says so
+  const potential = row({ ...frail, ceilings: frailCeil }, t1);
+  assert.match(potential, /data-access="potential"/);
+  assert.match(potential, /Out of reach: with your ceilings and the years left/);
+  assert.doesNotMatch(potential, /data-prep-tree=/);
+  // too old for the move: his body, named by the number
+  const old = row(card({ age: 38, ceilings: { speed: 99, strength: 99, stamina: 99, block: 99 } }), "poster_slam");
+  assert.match(old, /data-access="body"/);
+  assert.match(old, /Your body rules it out: Age 38 \/ ≤33/);
+  // a node behind a link he can never hold: the road is closed, naming the link
+  const closed = { ...frail, ceilings: frailCeil };
+  const tail = Object.values(SKILL_TREE_BY_ID).find((n) => n.requires && !canRetainSkill(closed, n.requires) && canRetainSkill(closed, n.id));
+  assert.ok(tail, "the fixture finds a move that is fine on its own whose prerequisite he can never hold");
+  const chain = row(closed, tail.id);
+  assert.match(chain, /out of your reach: this road is closed/);
+  assert.doesNotMatch(chain, /first<\/small>/, "and it is not also told to unlock that link first: that advice is moot");
+  assert.doesNotMatch(potential, /first<\/small>/, "nor a node he can never hold, whatever sits in front of it");
+  assert.match(future, /Within reach later/, "while one he can still reach keeps its ordinary blocker line");
+  // Chinese reads as Chinese, and an owned or buyable node carries no access line
+  assert.match(row({ ...frail, ceilings: frailCeil }, t1, "zh"), /潜力不足：以你的成长上限和剩余年份/);
+  assert.doesNotMatch(skillTreeHtml({ reborn: save(5), card: card(), lang: "en" }).match(/<li data-skill="bully_step".*?<\/li>/)[0], /skill-access/);
 });
