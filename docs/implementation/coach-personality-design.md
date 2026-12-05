@@ -296,3 +296,17 @@ Honest limits: 24 seasons give a win-rate error of about 1 point, so "about zero
 **Tests** (`tests/workload.test.js`, 9): the pure numbers (decay, rhythm vs back-to-back, stamina and age, caps, the length distribution, seeded), the engine (starting fatigue, hazard raises injuries), a plain season untouched (no field, nobody hurt) vs a My Team season carrying state (same seed, same season), the settle point on a hand-built night (heals one game, seeded length, minutes become load), the playoffs (heal and hurt, no load), and `liveTeam` handing over the legs. 9 mutations, 3 of which first survived because the season tests were too loose; the three precise tests above were added for them and kill them.
 **Validation:** full suite green except the project's own `clamp` dedupe guard, which caught a local `clamp` in `workload.js` (now imported); then 14/14. Browser: the app loads with no page errors; in the page a My Team-style season ran with loads on 383 cards and 13 men hurt at the end, and a JSON round-trip (what the save does) came back byte-identical and handed the next game its tired legs. `scripts/qa/my-team-season.mjs` (the UI flow) fails on **origin/main without these changes too** (the start button is not found after the first-run guide), so it is out of date and was not used; I did not touch it.
 **Not done:** a visible "injured" line in the My Team season screens (the live lineup already greys an injured man out); hosted league; Reborn; tournaments. Next, if the owner agrees: re-measure the coach archetypes on a workload season (this is where `coreLoad` and `fatigueTolerance` finally cost something), then the hosted league once its two questions are answered.
+
+### Phase C, archetypes re-measured on a workload season (B206, same day)
+`scripts/measure/workload-season-s0.mjs ... <coach>`: the user team coached by one coach, 12 whole 82-game seasons, workload on, the same rosters and seeds for every coach. The pair that isolates personality from ability is the same coach with his personality removed (`unstyled:<id>`: same `buffs` and tactics, no profile). The coach rows against a no-ability "neutral" coach (46.3%) are mostly ability: Thibodeau 71.8%, Popovich 65.8%, the overseas coach 63.3% (their `buffs.defense` and tactics), and say nothing about personality.
+
+| coach | win% styled / unstyled | delta | star minutes | star games played |
+|---|---|---|---|---|
+| Thibodeau | 71.8 / 68.6 | +3.2 | 31.8 / 28.9 | 92% / 94% |
+| Popovich | 65.8 / 68.8 | -3.0 | 28.8 / 28.7 | 93% / 96% |
+| D'Antoni | 47.2 / 41.1 | +6.1 | 30.4 / 28.8 | 90% / 96% |
+| Kerr | 52.6 / 53.6 | -1.0 | 28.4 / 28.8 | 94% / 88% |
+| Rookie coach Lin | 52.5 / 51.0 | +1.5 | 27.3 / 28.9 | 96% / 95% |
+| Overseas coach | 63.3 / 62.5 | +0.8 | 29.6 / 28.9 | 93% / 94% |
+
+Each cell carries about 3-5 points of standard error, so every delta is inside the noise (mean +1.3, mixed signs): **no personality makes a coach measurably stronger or weaker**, which is the line the work must not cross. What does read: star minutes order the coaches as designed (31.8 > 30.4 > 29.6 > 28.8 > 28.4 > 27.3), and the heavy-star coaches (Thibodeau 92%, D'Antoni 90%) are the ones whose star is hurt a little more often than the rested-star ones (Popovich 93%, Rookie 96%): the cost lands where the personality sends the minutes. One league year, one roster per seed, 12 seasons: this shows "no detectable ranking", not "exactly zero".
