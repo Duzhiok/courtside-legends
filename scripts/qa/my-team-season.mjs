@@ -43,14 +43,17 @@ const confirmDialog = async (page, accept = true) => {
   return msg;
 };
 const seed = (page) => page.evaluate(async () => {
-  const { PLAYERS, overall } = await import("/js/data/players.js");
+  const players = await import("/js/data/players.js");
+  await players.loadPlayers(); // the cards are built lazily and PLAYERS is re-assigned when the load ends: read it from the module AFTER, never destructure it before
+  await players.playersReady();
+  const { PLAYERS, overall } = players;
   const { createAccount, getAccount, saveAccount, setActiveAccountId } = await import("/js/data/account.js");
   const sorted = [...PLAYERS].sort((a, b) => overall(b) - overall(a));
   const seen = new Set();
   const ids = [];
   for (const p of sorted) { if (!seen.has(p.bref)) { seen.add(p.bref); ids.push(p.id); } if (ids.length === 10) break; }
   const acc = createAccount("QA 赛季");
-  saveAccount({ ...getAccount(acc.id), playerIds: ids, coachId: null });
+  saveAccount({ ...getAccount(acc.id), playerIds: ids, coachId: null, onboardingDone: true, welcomeGranted: true });
   // A bystander on the same device: nothing My Team does may ever touch this account.
   const other = createAccount("QA 路人");
   saveAccount({ ...getAccount(other.id), gold: 100 });
@@ -60,6 +63,7 @@ const seed = (page) => page.evaluate(async () => {
 
 for (const [w, h, tag] of [[1280, 800, "desktop"], [390, 844, "mobile"]]) {
   const page = await browser.newPage({ viewport: { width: w, height: h } });
+  await page.addInitScript(() => localStorage.setItem("cls_guide_first_run_v1", "seen")); // the first-run guide dialog covers every click of a fresh profile
   const errors = [];
   page.on("pageerror", (e) => errors.push(e.message));
   page.on("dialog", (d) => d.accept());
@@ -108,6 +112,13 @@ for (const [w, h, tag] of [[1280, 800, "desktop"], [390, 844, "mobile"]]) {
   await page.click("#btn-season-sim-one");
   await page.waitForSelector("#screen-result.active", { timeout: 20000 });
   check(`[${tag}] one game played and saved to my slot`, (await played(page)) >= 1, `${await played(page)}`);
+  // Phase C: a My Team season carries fatigue/injuries across game days, so a real played game leaves a load on the saved cards.
+  const loads = await page.evaluate(() => {
+    const st = JSON.parse(localStorage.getItem("cls_myteam_season_v1") || "null");
+    const mine = st?.teams?.[st.userTeamId]?.players || [];
+    return { rule: st?.myTeam?.rules?.injuries, loaded: mine.filter((p) => p.workload?.load > 0).length };
+  });
+  check(`[${tag}] a played game leaves a workload on the saved cards (rules.injuries is a real rule)`, loads.rule === true && loads.loaded >= 5, JSON.stringify(loads));
   const g1 = (await accts(page))["QA 赛季"].gold;
   check(`[${tag}] a played game paid gold (win 6 / loss 2) and matches the record`, g1 - g0 > 0 && g1 - g0 === (await expectedGold(page)), `${g0} -> ${g1}`);
   await reload(page);
