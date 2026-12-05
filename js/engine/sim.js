@@ -4972,7 +4972,7 @@ function perimeterDefenseRating(defender, zone) {
   return defender.defense * (1 - discount * (1 - mobility * 0.5));
 }
 
-function calcOpenness(baller, defender, off, def, plan, sideCtx = null, shot = null) {
+export function calcOpenness(baller, defender, off, def, plan, sideCtx = null, shot = null) {
   const defPress = defensePressLevel(def.coach);
   const hunt = offenseHuntLevel(off.coach, baller, off);
   const perimDef = perimeterDefenseRating(defender, shot?.zone);
@@ -5084,6 +5084,8 @@ function calcOpenness(baller, defender, off, def, plan, sideCtx = null, shot = n
     if (plan.scheme === "focus") open -= 0.07;
     if (plan.scheme === "double") open -= 0.14;
     if (plan.scheme === "bump") open -= 0.04;
+  } else if (plan?.scheme === "double") {
+    open += DOUBLE_TEAM.leakOpen * doubleLeakScale(baller); // he is doubling someone else: this man is left alone
   }
   return clamp(open, 0.08, 0.92);
 }
@@ -5268,6 +5270,8 @@ export function calcMakeProb(baller, shot, open, off, def, defender, plan, momen
     base -= 0.03;
     // 独狼硬解包夹：额外掉准，仍不愿传球
     if ((baller.skills || []).includes("lone_wolf")) base -= 0.04;
+  } else if (plan?.scheme === "double") {
+    base += DOUBLE_TEAM.leakMake * doubleLeakScale(baller); // the double left this shooter alone
   }
   base += coverageMake(coverage, gameCtx.cov, { zone: shot.zone, baller, defender });
   if (shot.zone === "paint") {
@@ -5521,6 +5525,15 @@ function applyBenchRecoveryForPlayer(p, sim) {
  * `halfFlat` / `quarterFlat`: fatigue every player gets back at halftime / between quarters. `restScale`: stretches the minutes a full rest takes (8-14 min by stamina).
  * `wearPerMin` / `wearStart` / `wearCap`: see wearMult.
  */
+/**
+ * What a double team costs the side that plays it: the man it leaves. While the defence has doubled `plan.targetId`, every OTHER shooter gets a better look
+ * (`leakOpen` added to his open chance) and makes a little more (`leakMake`). Until now a double only paid (target -0.14 open, -0.03 make) and cost nothing, which is why
+ * the aggression dial was a free gain (docs/implementation/coach-personality-design.md). Exported so the measurement scripts can sweep it; 0 = the old engine.
+ */
+export const DOUBLE_TEAM = { leakOpen: 0.05, leakMake: 0.012 };
+/** Leaving a good shooter alone costs more than leaving a bad one: the leak scales with the shot-taker's own offence (80 = 1x, 60 = 0.33x, 95+ = 1.5x). Doubling a star whose teammates cannot shoot is cheap. */
+const doubleLeakScale = (shooter) => clamp((playerOffenseSkill(shooter) - 50) / 30, 0.2, 1.5);
+
 export const FATIGUE_TUNING = { halfFlat: 35, quarterFlat: 15, restScale: 1, wearPerMin: 0.007, wearStart: 24, wearCap: 0.15 };
 
 /** Minutes of rest that bring a man from spent to fresh: 8 for iron lungs, 14 for soft legs, times the game's rest scale. */

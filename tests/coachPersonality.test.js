@@ -18,10 +18,11 @@ test("a game with no coach, or a coach without a profile, or no autopilot, is ex
   const unprofiled = () => ({ ...structuredClone(kerr), id: "unprofiled-test" });
   const sum = (opts) => { let a = 0; for (let i = 0; i < 6; i += 1) a = (a + checksum(boxOf(playGolden(i, opts)))) >>> 0; return a; };
   // Recorded on main before the profiles were wired in (the same helper, the same seeds).
-  assert.equal(sum({}), 2841269014);
+  // Re-pinned 2026-12-04 when a double team began to cost the side that plays it (sim.js DOUBLE_TEAM): 2841269014 -> 2189559513. `autopilot:false` has no managed defence, so it did not move.
+  assert.equal(sum({}), 2189559513);
   // A coach with no profile still gets the A5 tactic choice (his own systems, lineup fit, opponent): that moved this one number, on purpose. The two
   // without a coach's tactics (no coach, no autopilot) did not move.
-  assert.equal(sum({ coach: unprofiled }), 3392308862);
+  assert.equal(sum({ coach: unprofiled }), 3216173532); // 3392308862 before the double-team cost
   assert.equal(sum({ autopilot: false }), 2902604004);
 });
 

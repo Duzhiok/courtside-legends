@@ -166,7 +166,7 @@ test("8. a surge gives him the ball on his team's possessions for exactly its le
 test("9. the surge is part of the saved game: it survives exportState / fromSave, and an older save without it has none", async () => {
   let saved = null;
   const hook = async ({ sim: s }) => { if (!saved && s.quarter >= 2) { s.surge = { playerId: "x", left: 3, makeBoost: 0.06, fatigue: 4 }; saved = s.exportState(); } return "hold"; };
-  await heroGame("surge-t3", { surge: { onSurge: hook, startLevel: SURGE_FULL, kind: "scoring" } });
+  await heroGame("surge-t4", { surge: { onSurge: hook, startLevel: SURGE_FULL, kind: "scoring" } });
   assert.deepEqual(saved?.surge, { playerId: "x", left: 3, makeBoost: 0.06, fatigue: 4 });
   const restored = GameSim.fromSave(saved);
   assert.deepEqual(restored.surge, { playerId: "x", left: 3, makeBoost: 0.06, fatigue: 4 });
@@ -190,7 +190,7 @@ test("10. the question: two choices with the price said plainly, in both languag
 });
 
 test("11. the home says the experiment is on, only when it is, in both languages", () => {
-  const reborn = createRebornState("surge-t4", ROWS);
+  const reborn = createRebornState("surge-t3", ROWS);
   const off = rebornIdentityHtml({ reborn, card: null, lang: "en" });
   const on = rebornIdentityHtml({ reborn, card: null, lang: "en", experiments: { surge: true } });
   assert.doesNotMatch(off, /exp-surge/);

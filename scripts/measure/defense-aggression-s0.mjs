@@ -3,11 +3,16 @@
 // Usage: node scripts/measure/defense-aggression-s0.mjs [year=2016] [games=200] [dials=0,50,100]
 import { NEUTRAL } from "../../js/data/coachStyle.js";
 import { f, mean, playGames } from "./lib/coachGames.mjs";
+import { DOUBLE_TEAM } from "../../js/engine/sim.js";
+
+// LEAK="open,make": what a double costs the side that plays it (sim.js DOUBLE_TEAM); unset = 0,0, the engine as it was.
+const [LEAK_OPEN, LEAK_MAKE] = (process.env.LEAK || "0,0").split(",").map(Number);
+Object.assign(DOUBLE_TEAM, { leakOpen: LEAK_OPEN, leakMake: LEAK_MAKE });
 
 const YEAR = Number(process.argv[2] || 2016);
 const GAMES = Number(process.argv[3] || 200);
 const coach = { id: "plain-defense-test", name: "T", nameEn: "T", specialTactics: ["balanced"], preferred: [], buffs: {} };
-console.log(`year ${YEAR}, ${GAMES} fixed-seed games per arm; the home side's defenseAggression dial is the only difference`);
+console.log(`double-team leak open +${LEAK_OPEN} make +${LEAK_MAKE}; year ${YEAR}, ${GAMES} fixed-seed games per arm; the home side's defenseAggression dial is the only difference`);
 console.log("dial  opp pts  opp TOV  my stl  my pf  my fatigue  opp 3P%  opp FG%  wins | schemes played (per game): focus / double / bump");
 for (const dialValue of (process.argv[4] ? process.argv[4].split(",").map(Number) : [0, 50, 100])) {
   const schemes = { focus: 0, double: 0, bump: 0 };

@@ -51,7 +51,7 @@ function withRival(state, report) {
 }
 
 test("the title game's real report carries the evidence a championship keepsake needs: settled, a title, a win, only men who really played", { timeout: 120000 }, async () => {
-  const { before, report, reborn } = await realTitleRun("tx-113"); // re-picked 2026-12-04 after the coach tactics + in-game wear (tx-108 no longer gives a clean title run; tx-113 passes all three tests that share it, the first of the title seeds in `find-playoff-seeds.mjs tx 1 240 8` that does). Earlier: re-picked 2026-11-29 (was tx-71) after B160 C2: starters now sit in a blowout, so who shares the floor at the end of a title game moved; tx-61 passes all three title tests below
+  const { before, report, reborn } = await realTitleRun("tx-17"); // re-picked 2026-12-04 after the double-team cost (tx-113 no longer gives a clean title run; tx-17, the first title seed of `find-playoff-seeds.mjs tx 1 240`, passes all three) -- before that: re-picked after the coach tactics + in-game wear (tx-108 no longer gives a clean title run; tx-113 passes all three tests that share it, the first of the title seeds in `find-playoff-seeds.mjs tx 1 240 8` that does). Earlier: re-picked 2026-11-29 (was tx-71) after B160 C2: starters now sit in a blowout, so who shares the floor at the end of a title game moved; tx-61 passes all three title tests below
   assert.equal(reborn.playoffs.status, "champion");
   assert.ok(report && before, "the run has a title game");
   const finals = reborn.playoffs.series.find((s) => s.id === "F");
@@ -69,7 +69,7 @@ test("the title game's real report carries the evidence a championship keepsake 
 });
 
 test("the title is what unlocks the keepsake: the same real game, a man he has met three times: offered with the title, nothing without it", { timeout: 120000 }, async () => {
-  const { before, report } = await realTitleRun("tx-113");
+  const { before, report } = await realTitleRun("tx-17");
   const { state, opp } = withRival(before, report);
   const ledger0 = rivalryLedger(state);
   const respect = respectFromRival(ledger0.rivals[0]);
@@ -104,7 +104,7 @@ test("the title is what unlocks the keepsake: the same real game, a man he has m
 });
 
 test("no title evidence, no championship keepsake: not on court, not a participant, a lost game, or just not flagged", { timeout: 120000 }, async () => {
-  const { before, report } = await realTitleRun("tx-113");
+  const { before, report } = await realTitleRun("tx-17");
   const { state } = withRival(before, report);
   const ledger0 = rivalryLedger(state);
   const offeredBrefs = (rep) => {
@@ -121,8 +121,8 @@ test("no title evidence, no championship keepsake: not on court, not a participa
   assert.equal(ledgerless.created.length, 0, "and a man the run never met is never invented: with the real ledger, this title game offers nothing");
 });
 
-test("a title won without playing a minute offers nothing (real run, seed tx-236): the keepsake is for men he really shared the floor with", { timeout: 120000 }, async () => {
-  const { before, report, reborn } = await realTitleRun("tx-62"); // re-picked 2026-12-04 after the coach tactics + in-game wear (was tx-119; tx-62 is the title-dnp seed in `find-playoff-seeds.mjs tx 1 240 8`). Earlier: re-picked 2026-11-29 after B160 C3b (was tx-122, tx-253 before): title-dnp seeds are rare (tx-320, tx-484 in `find-playoff-seeds.mjs tx 241 640 8`; none in 1-240): tx-320 is a title won without a minute for him // re-picked 2026-11-24 after the B35 §27 blue-collar widening (tx-236 now eliminated; tx 1-240 has no title-dnp seed under the new engine — first found in 241-480)
+test("a title won without playing a minute offers nothing (real run, seed tx-640): the keepsake is for men he really shared the floor with", { timeout: 120000 }, async () => {
+  const { before, report, reborn } = await realTitleRun("tx-640"); // re-picked 2026-12-04 after the double-team cost (tx-62 no longer ends in a title without a minute; tx-640 is the first title-dnp seed of `find-playoff-seeds.mjs tx 241 720`, none in 1-240); earlier re-pick after the coach tactics + in-game wear (was tx-119; tx-62 is the title-dnp seed in `find-playoff-seeds.mjs tx 1 240 8`). Earlier: re-picked 2026-11-29 after B160 C3b (was tx-122, tx-253 before): title-dnp seeds are rare (tx-320, tx-484 in `find-playoff-seeds.mjs tx 241 640 8`; none in 1-240): tx-320 is a title won without a minute for him // re-picked 2026-11-24 after the B35 §27 blue-collar widening (tx-236 now eliminated; tx 1-240 has no title-dnp seed under the new engine — first found in 241-480)
   assert.equal(reborn.playoffs.status, "champion");
   assert.equal(report.line.min, 0);
   assert.equal(report.isChampionship, true, "it is still the title game");

@@ -314,3 +314,26 @@ Each cell carries about 3-5 points of standard error, so every delta is inside t
 
 ### The My Team season browser gate works again (B206)
 `scripts/qa/my-team-season.mjs` was failing on origin/main before any of this (it was not the Phase C change). Three script-side causes, none a product bug: (1) the first-run guide dialog covered every click on a fresh profile (now `cls_guide_first_run_v1=seen` through `addInitScript`); (2) the account seed read `PLAYERS` before the lazy card build had run, and then destructured it, so it kept the old empty array that `loadPlayers()` replaces (`export let PLAYERS` is re-assigned: read it from the module namespace after `loadPlayers()` + `playersReady()`), which seeded 0 cards and made the lineup page show "no cards" and no start buttons; (3) the seed lacked `onboardingDone` / `welcomeGranted` that the other seeds carry. One new assertion: after a really played game the saved cards carry a `workload` and `rules.injuries` is true. Result: 106/106, desktop and mobile, the whole flow (start, play, reload, continue, finish a 20-game season, awards, report, another season, abandon, other accounts untouched). This is the first end-to-end run of workload through the real UI.
+
+## A5 (c) closed: a double team now costs the side that plays it, and the aggression dial is assigned (B208, 2026-12-04)
+
+**The finding from the first audit stood:** a double only paid. The doubled man lost 0.14 of his open chance and 0.03 of his make chance; his four teammates were not touched; so the aggression dial (more doubles, more denied posts) was a free gain, and no coach could carry it.
+
+**The cost** (`sim.js` `DOUBLE_TEAM = { leakOpen: 0.05, leakMake: 0.012 }`, exported so scripts can sweep it): while the defence has doubled `plan.targetId`, every OTHER shooter gets `leakOpen` added to his open chance and `leakMake` to his make chance, each scaled by the shot-taker's own offence (`doubleLeakScale`: 80 = 1x, 60 = 0.33x, 95+ = 1.5x; leaving a bad shooter alone is cheap). Only a double does it (a focus or a bump plan does not).
+
+**How the size was picked** (`defense-aggression-s0.mjs` with `LEAK=open,make`, `double-cost-s0.mjs`; fixed seeds, home defence aggression 0 / 50 / 100):
+
+| cost (open / make) | opp points, dial 0 -> 100 | wins of 300, dial 0 -> 100 |
+|---|---|---|
+| 0 / 0 (before) | 90.5 -> 89.1 | 175 -> 184 |
+| 0.04 / 0.01 flat | 91.0 -> 91.3 | 175 -> 171 |
+| 0.08 / 0.02 flat | 91.0 -> 92.9 | 174 -> 161 |
+| 0.12 / 0.03 flat | 92.2 -> 94.4 | 167 -> 160 |
+| **0.05 / 0.012 scaled (shipped), 500 games** | **89.6 -> 90.1** | **292 -> 294** |
+
+The shipped value is where the dial's effect on points allowed goes to about zero (+0.5, standard error about 0.55), so aggression is **style, not strength**: doubles per game go 4.1 -> 8.8, denied posts 1.2 -> 4.5, shadowing 13.3 -> 7.1, and nobody's defence gets better or worse for choosing it. League scoring: 2016 90.0 -> 90.7 points per team (standard error about 0.4), 1996 unchanged at 92.2.
+**What did not work, honestly:** I tried to make a double worth it against a superstar and not against a balanced team (`double-cost-s0.mjs`, doubling the opponent's best man all game, split in thirds by his strength). With no cost it paid the same everywhere (-2.7 points against the strongest-star third, -2.5 against the weakest); with a flat cost, or a cost scaled by the shooter, it was neutral-to-bad everywhere and the thirds did not separate, because a superstar's team also has good shooters left alone. So a context-dependent double is not something this lever gives; the cost only removes the free gain. The scale's own shape (`doubleLeakScale`) is not pinned by a unit test, only that the cost exists and where it applies.
+
+**The dial, assigned (inferred, labelled, never measured: the repo has no defence-scheme data per coach):** Thibodeau 75, Doc Rivers 65, the overseas coach 70, the college coach 60, D'Antoni 40, Budenholzer 35; archetypes: disciplinarian 60, stubborn 55, open 40, tactician neutral. Every other coach stays neutral, so their games are unchanged except through the cost above.
+**What it moved in the rest of the suite:** `autopilot:false` (no managed defence, so no doubles) did not move; the two checksums that run a managed defence in `coachPersonality.test.js` were re-pinned (2841269014 -> 2189559513, 3392308862 -> 3216173532), and these seed-pinned real-engine tests were re-picked, as their comments already say to after any engine recalibration, without loosening an assertion: `rebornSurge` 9 (surge-t3 -> surge-t4), `rebornAgency` end to end (agency-e2e-3 -> agency-e2e-6), `rebornFragmentQa` (qa-multi-14 -> qa-multi-17), `rebornTitleExchange` (tx-113 -> tx-17 for the three title tests; the title-without-a-minute test tx-62 -> tx-640, the first title-dnp seed in tx 241-720: there is none in 1-240), and `rebornMinutes` 7 (its seed prefix mm -> mmb; that assertion sat at a margin of 2.6 against a threshold of 3 before the change, so it was already borderline).
+**Tests:** `coachDefense.test.js` (the assignment and its labels; the cost exists, only a double triggers it, the doubled man still pays, the make half, and the cost at zero gives the old free double back; `calcMakeProb` draws from `Math.random` inside, so the test fixes the stream before every call) with 5 mutations caught.

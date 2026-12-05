@@ -55,11 +55,11 @@ const xpOf = (out) => (out.report.growth || []).reduce((n, e) => n + (e.xp || 0)
 test("QA handoff: earn-then-spend over a real multi-week run (no rigged earnings)", async () => {
   // qa-multi-1 draws a historical bench player who really plays at trust 80
   // and stands out at least 3 times in 8 weeks — pinned by probe (re-pick the seed if a GameSim change breaks that).
-  // Re-picked 2026-12-04 after the coach tactics + in-game wear (qa-multi-4 no longer earns 3; qa-multi-14 is the first of qa-multi-1..14 that clears the whole test).
+  // Re-picked 2026-12-04 after the coach tactics + in-game wear (qa-multi-14 no longer earns 3 after the double-team cost; qa-multi-17 is the first of qa-multi-15..40 that clears it; the unrevealed-identity test below keeps qa-multi-14, which it needs for a historical draw). Before: qa-multi-4 no longer earned 3; qa-multi-14 was the first of qa-multi-1..14.
   // Re-picked earlier the same day after the coach reached the engine (qa-multi-1 then earned 2; qa-multi-4 cleared it).
   // Re-picked 2026-11-24 after the B35 §30/§31 engine recalibration (qa-multi-5, Adrian Lewis, now earns 2);
   // the §27 re-pick before it was qa-multi-5 after qa-multi-1 (Priest Lauderdale) dropped to 2 under the blue-collar widening.
-  const start = createRebornState("qa-multi-14", ROWS);
+  const start = createRebornState("qa-multi-17", ROWS);
   start.player.coachTrust = 80; // a starter really plays (same set-up as the one-game test)
   let reborn = chooseFocus(start, "shooting", 1);
   const teamId = reborn.player.teamId;
