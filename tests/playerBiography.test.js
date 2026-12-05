@@ -43,6 +43,7 @@ function independentSums(bref) {
     ast: sum("apg"),
     stl: sum("spg", (r) => r.season >= STAT_RECORDED_FROM.spg),
     blk: sum("bpg", (r) => r.season >= STAT_RECORDED_FROM.bpg),
+    tov: sum("tpg", (r) => r.season >= STAT_RECORDED_FROM.tpg),
   };
 }
 
@@ -84,11 +85,13 @@ test("Kobe career totals match an independent gp-weighted sum from roster.json",
   assert.equal(bio.careerTotals.ast, exp.ast.total);
   assert.equal(bio.careerTotals.stl, exp.stl.total);
   assert.equal(bio.careerTotals.blk, exp.blk.total);
+  assert.equal(bio.careerTotals.tov, exp.tov.total);
   assert.equal(bio.careerAverages.ppg, exp.pts.avg);
   assert.equal(bio.careerAverages.rpg, exp.reb.avg);
   assert.equal(bio.careerAverages.apg, exp.ast.avg);
   assert.equal(bio.careerAverages.spg, exp.stl.avg);
   assert.equal(bio.careerAverages.bpg, exp.blk.avg);
+  assert.equal(bio.careerAverages.tpg, exp.tov.avg);
 });
 
 test("Kobe 2005-06 season profile: LAL, SG, 35.4 ppg, age 28 from known birth year", () => {
@@ -133,8 +136,10 @@ test("one-season person (Alex Groza, 1951): totals equal that season's row", () 
   // 1951 predates steals/blocks/turnovers recording: null, not 0.
   assert.equal(bio.careerTotals.stl, null);
   assert.equal(bio.careerTotals.blk, null);
+  assert.equal(bio.careerTotals.tov, null);
   assert.equal(bio.careerAverages.spg, null);
   assert.equal(bio.careerAverages.bpg, null);
+  assert.equal(bio.careerAverages.tpg, null);
   assert.ok(bio.unknown.includes("steals"));
   assert.ok(bio.unknown.includes("blocks"));
   assert.ok(bio.unknown.includes("turnovers"));
@@ -161,8 +166,10 @@ test("pre-1974 player (Wilt Chamberlain, 1960-1973): steals/blocks/turnovers unk
   assert.equal(bio.seasonCount, 14);
   assert.equal(bio.careerTotals.stl, null);
   assert.equal(bio.careerTotals.blk, null);
+  assert.equal(bio.careerTotals.tov, null);
   assert.equal(bio.careerAverages.spg, null);
   assert.equal(bio.careerAverages.bpg, null);
+  assert.equal(bio.careerAverages.tpg, null);
   assert.ok(bio.unknown.includes("steals"));
   assert.ok(bio.unknown.includes("blocks"));
   assert.ok(bio.unknown.includes("turnovers"));
@@ -180,6 +187,27 @@ test("turnovers start in 1978, steals/blocks in 1974 (Kareem 1975 vs 1978)", () 
   assert.equal(p75.tpg, null, "turnovers were NOT recorded in 1975");
   const p78 = seasonProfileFor("abdulka01", 1978);
   assert.equal(p78.tpg, 3.4, "turnovers were recorded from 1978");
+});
+
+test("Kareem Abdul-Jabbar (1970-1989): career turnovers count recorded seasons only", () => {
+  // MUTATION CHECK: averaging tpg over all 20 seasons (with 1970-1977
+  // unrecorded zeros) dilutes the average — this test fails if the
+  // recorded-only filter is dropped.
+  const bio = biographyFor("abdulka01");
+  const exp = independentSums("abdulka01");
+  assert.equal(bio.seasonCount, 20);
+  assert.equal(bio.careerTotals.tov, exp.tov.total);
+  assert.ok(bio.careerTotals.tov > 0, "12 recorded seasons carry real turnovers");
+  assert.equal(bio.careerAverages.tpg, exp.tov.avg);
+  let allGp = 0;
+  let allTotal = 0;
+  for (const r of ROWS.filter((r) => r.bref === "abdulka01")) {
+    allGp += r.gp;
+    allTotal += r.tpg * r.gp;
+  }
+  const dilutedAvg = Math.round((allTotal / allGp) * 10) / 10;
+  assert.notEqual(bio.careerAverages.tpg, dilutedAvg, "unrecorded-zero seasons must not dilute the average");
+  assert.ok(!bio.unknown.includes("turnovers"), "Kareem has recorded turnover seasons");
 });
 
 test("nickname present only where nicknames.js has one; birthYear only for the 39 BIRTH_YEAR brefs", () => {

@@ -157,15 +157,20 @@ export function biographyFor(bref) {
       ast: weightedTotal(rows, "apg"),
       stl: weightedTotal(stlRows, "spg"),
       blk: weightedTotal(blkRows, "bpg"),
+      // Turnovers over recorded seasons only (1978+): null when the
+      // person has no recorded season, never 0 — same rule as stl/blk.
+      tov: weightedTotal(tovRows, "tpg"),
     },
     careerAverages: {
       ppg: weightedAvg(rows, "ppg"),
       rpg: weightedAvg(rows, "rpg"),
       apg: weightedAvg(rows, "apg"),
       // Averages over recorded seasons only: a 1970-1980 player's spg is
-      // their 1974+ average, not diluted by unrecorded zeros.
+      // their 1974+ average, not diluted by unrecorded zeros; same for
+      // tpg (1978+).
       spg: stlRows.length ? weightedAvg(stlRows, "spg") : null,
       bpg: blkRows.length ? weightedAvg(blkRows, "bpg") : null,
+      tpg: tovRows.length ? weightedAvg(tovRows, "tpg") : null,
     },
     careerPhase: phase,
     careerPhaseLabel: PHASE_LABEL[phase] || phase,

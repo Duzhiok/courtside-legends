@@ -144,7 +144,7 @@ BIO-2 首批 50–100 名覆盖：历史超级巨星、不同年代、不同位�
 纯推导数据模块 `js/data/playerBiography.js`（无副作用、不改 GameSim、不读写存档），全体 4,393 名球员的基础档案与赛季履历：
 
 - `buildBiographyIndex(rows)` — 用 roster.json 行建索引（同时建 careerArc 的 span 索引，复用 `estimateAge` / `isRookieSeason` / `PHASE_LABEL`）；详情页（BIO-3）在读取前调用一次。
-- `biographyFor(bref)` — 姓名、起止赛季、赛季数、效力球队（按赛季顺序去重）、gp 加权生涯总计（得分/篮板/助攻/抢断/盖帽）与场均、生涯阶段（按最后一个赛季的年龄，复用 `PHASE_LABEL`）、绰号（仅 nicknames.js 有的 39 人）、出生年（仅 BIRTH_YEAR 有的 39 人）、`unknown` 清单。
+- `biographyFor(bref)` — 姓名、起止赛季、赛季数、效力球队（按赛季顺序去重）、gp 加权生涯总计（得分/篮板/助攻/抢断/盖帽/失误）与场均、生涯阶段（按最后一个赛季的年龄，复用 `PHASE_LABEL`）、绰号（仅 nicknames.js 有的 39 人）、出生年（仅 BIRTH_YEAR 有的 39 人）、`unknown` 清单。失误总计/场均与抢断/盖帽同一口径：只按 1978+ 有记录的赛季计算，无记录赛季时为 null（2026-12-04 小补）。
 - `seasonProfileFor(bref, season)` — 球队、位置、（估算）年龄 + `ageEstimated` 标记、真实赛季统计、`isRookieSeason`（数据起始赛季 1951 出道者返回 null，表示无法判断而非猜测）。
 - `seasonLinesFor(bref)` — 该人全部赛季档案，按赛季升序。
 
@@ -153,7 +153,7 @@ BIO-2 首批 50–100 名覆盖：历史超级巨星、不同年代、不同位�
 - 失误自 1977–78 赛季（结束年 1978）起记录：1974–1977 的 963 行 tpg 全为 0，1978–1980 的 826/827 行有值（例：Kareem 1975 spg 1.0 / bpg 3.3 真实、tpg null）。
 - 卡片身高/体重是 `derivePhysique` 的位置均值 + 抖动估算，**不**作为传记事实出现；`unknown` 恒含 `honors`、`birthplace`、`draft`、`height`、`weight`，出生年未知时另含 `birthYear`，抢断/盖帽/失误无记录赛季时另含对应项。
 - 生涯总计是 roster.json 行的 gp 加权求和；因每场数据只保留 1 位小数，加权总计与现实生涯总计可能差几分（Kobe 按行求和 33,633 分，现实 33,643 分）——模块报告数据值，不写现实值。
-- 测试 `tests/playerBiography.test.js`：9 项全过（Kobe 1997–2016 共 20 季、2005–06 LAL/SG/35.4 分、新秀季标记；单季球员 Groza 1951；Wilt 1960–1973 的 spg/bpg/tpg 为 null；Kareem 1975/1978 失误分界；未知 bref/赛季为 null）。变异验证：去掉 gp 加权后 Kobe/Groza 总计测试失败；把 1974 前 spg/bpg/tpg 改回 0 后 Wilt/Groza/Kareem 测试失败；两次验证后均已恢复原文件。
+- 测试 `tests/playerBiography.test.js`：10 项全过（Kobe 1997–2016 共 20 季、2005–06 LAL/SG/35.4 分、新秀季标记；单季球员 Groza 1951；Wilt 1960–1973 的 spg/bpg/tpg 为 null；Kareem 1975/1978 失误分界；Kareem 1970–1989 跨分界生涯失误只按 1978+ 有记录赛季计；未知 bref/赛季为 null）。变异验证：去掉 gp 加权后 Kobe/Groza 总计测试失败；把 1974 前 spg/bpg/tpg 改回 0 后 Wilt/Groza/Kareem 测试失败；把 tpg 场均改回全赛季平均后 Kobe/Kareem 测试失败；三次验证后均已恢复原文件。
 
 BIO-1 剩余工作（后续切片，不属于本片）：
 - 历史荣誉数据集——最大缺口：MVP / 全明星 / 总冠军等数据仓库中不存在，需外部收集核实后入库（BIO-2 前置）；荣誉 tab 在此之前显示未知，不编造。
