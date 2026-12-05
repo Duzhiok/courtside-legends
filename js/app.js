@@ -310,6 +310,7 @@ import {
   standingsList,
   startPlayoffs,
   userGamesPlayed,
+  seasonHasWorkload,
 } from "./engine/season.js";
 import {
   HISTORICAL_CHAMPION_CHALLENGERS,
@@ -7442,7 +7443,8 @@ function beginGame(homeTeam, awayTeam, youSide) {
     state.mode === "career" ||
     state.mode === "tournament" ||
     state.career?.kind === "career" ||
-    !!state.tournament;
+    !!state.tournament ||
+    seasonHasWorkload(state.season); // a My Team season carries fatigue and injuries from game day to game day (engine/workload.js)
   // Every match starts at 1x and the player can cycle 1→2→3, except a two-human Duel (nobody may hurry the
   // other player). See js/ui/playbackSpeed.js.
   state.speed = 1;

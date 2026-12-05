@@ -29,8 +29,9 @@ import {
   refreshStaffMarket,
 } from "./seasonMarket.js";
 import { accumulateGameToAllTeamBoard, allTeamFromSeasonRows, selectAllTeamByPos, selectFinalsMvp } from "./allTeam.js";
-import { GameSim } from "./sim.js";
-import { shuffle } from "../core/seededRandom.js";
+import { GameSim, fatigueResist } from "./sim.js";
+import { hashSeed, seededStream, shuffle } from "../core/seededRandom.js";
+import { absenceGames, injuryHazard, settleLoad, startFatigue } from "./workload.js";
 import { prunePickLedger } from "./pickLedger.js";
 import { clearSaveOwner, keyHasData, recordMirrorWrite, recordSaveWrite, seasonSig, slotLocked } from "../data/saveOwnership.js";
 import { validateSeasonNames } from "../data/saveNames.js";
@@ -680,6 +681,34 @@ function ensurePlayerSeason(st, teamId, p) {
   return st.playerSeason[key];
 }
 
+/**
+ * One finished game's cross-game effects, on the cards the season keeps (the one settle point, guarded by `game._statsApplied` above):
+ *  - a man who was already out heals one game (a team's game, played or not by him);
+ *  - a man hurt IN this game takes the length the seeded draw gives him (not the 1-2 games the bracket modes use), the same draw after a reload;
+ *  - every man who played adds his minutes to his load (regular season only: the playoffs do not decay it).
+ * The same rule for every team in the league, the user's included.
+ */
+export function settleWorkload(st, game, snap) {
+  const day = workloadDay(st);
+  const seasonGames = Number(st.myTeam?.rules?.seasonLength) || 82;
+  for (const [sideKey, tid] of [["home", game.homeId], ["away", game.awayId]]) {
+    const played = new Map((snap[sideKey]?.roster || []).map((p) => [p.id, p]));
+    for (const card of st.teams[tid]?.players || []) {
+      const night = played.get(card.id);
+      if (card.injuredGames > 0) {
+        card.injuredGames -= 1;
+        if (card.injuredGames <= 0) { card.injuredGames = 0; card.injuryStatus = null; }
+      } else if (night?.injuredGames > 0) {
+        const rng = seededStream(hashSeed(`${st.seed}|injury|${game.homeId}|${game.awayId}|${st.dayIndex}|${card.id}`));
+        const serious = /严重|serious/i.test(night.injuryStatus || "");
+        card.injuredGames = absenceGames(rng, { risk: card.intangibles?.injuryRisk ?? (serious ? 80 : 40), ironBody: (card.skills || []).includes("iron_body"), seasonGames });
+        card.injuryStatus = night.injuryStatus || null;
+      }
+      if (st.phase === "regular" && night?.stats?.min > 0) card.workload = settleLoad(card.workload, day, night.stats.min);
+    }
+  }
+}
+
 function applyGameResult(st, game, snap, { recordStandings = true, recordLog = true } = {}) {
   // 防止同一场被累加两次（会导致场均 50–70 分这种离谱数据）
   if (game.played || game._statsApplied) return;
@@ -728,6 +757,8 @@ function applyGameResult(st, game, snap, { recordStandings = true, recordLog = t
       if (row) row.stats.gs += 1;
     }
   }
+
+  if (seasonHasWorkload(st)) settleWorkload(st, game, snap);
 
   const entry = {
     day: st.dayIndex,
@@ -807,6 +838,22 @@ export function seasonStaffBonus(st, teamId) {
   return teamId === st?.userTeamId && shot ? { shot } : null;
 }
 
+/**
+ * Does this season carry fatigue and injuries from one game day to the next? Only a season that says so: a My Team season (its `rules.injuries` was a label nothing
+ * read until now). Every other season keeps starting each game fresh and healthy, exactly as before.
+ */
+export const seasonHasWorkload = (st) => st?.myTeam?.rules?.injuries === true;
+
+/** The game day a workload is read and settled on: the schedule's own day in the regular season; after it, the day the regular season ended (playoffs do not decay a load). */
+const workloadDay = (st) => (st.phase === "regular" ? st.dayIndex : st.schedule.length);
+
+/** The per-game copy of a card with the legs and the injury hazard its schedule gives it (engine/workload.js). */
+function withCalendar(st, p) {
+  const day = workloadDay(st);
+  const opts = { resist: fatigueResist(p), age: p.age };
+  return { ...p, startFatigue: startFatigue(p.workload, day, opts), injuryHazard: injuryHazard(p.workload, day, opts) };
+}
+
 /** Clone team blob for a fresh GameSim (reset night stats via wrapTeam). */
 export function liveTeam(st, teamId, { opponentId = null } = {}) {
   const t = st.teams[teamId];
@@ -814,7 +861,7 @@ export function liveTeam(st, teamId, { opponentId = null } = {}) {
   if (!t.coach?.id || !t.assistant?.id) ensureTeamStaff(t, { preferStarter: true });
   const out = {
     name: t.name,
-    players: t.players.map((p) => clonePlayer(p)),
+    players: t.players.map((p) => (seasonHasWorkload(st) ? withCalendar(st, clonePlayer(p)) : clonePlayer(p))),
     coach: t.coach ? structuredClone(t.coach) : null,
     assistant: t.assistant ? structuredClone(t.assistant) : null,
     gold: 0,
@@ -849,6 +896,7 @@ export function simScheduledGame(st, game, { youSide = null, recordStandings = t
     onTick: () => {},
     onEnd: () => {},
     speed: 3,
+    injuries: seasonHasWorkload(st),
   });
   const snap = sim.runFast();
   game._lastSnap = snap;

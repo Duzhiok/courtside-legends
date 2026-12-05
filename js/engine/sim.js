@@ -2640,7 +2640,7 @@ export class GameSim {
     for (const p of candidates.slice(0, 3)) {
       const risk = p.intangibles?.injuryRisk ?? 40;
       const ironBody = (p.skills || []).includes("iron_body");
-      const chance = inGameInjuryChance(risk, { fatigue: p.fatigue || 0, ironBody });
+      const chance = Math.min(0.04, inGameInjuryChance(risk, { fatigue: p.fatigue || 0, ironBody }) * (p.injuryHazard || 1)); // hazard: the load a man carries (workload.js), 1 without a calendar
       if (rnd() > chance) continue;
       const effectiveRisk = ironBody ? Math.max(12, risk - 24) : risk;
       const gamesOut = effectiveRisk >= 80 ? 2 : 1;
@@ -3211,7 +3211,7 @@ function wrapTeam(team, side) {
       scoreForm: p.scoreForm ?? 50,
       passForm: p.passForm ?? 50,
       lastGame: p.lastGame || null,
-      fatigue: 0,
+      fatigue: clamp(Number(p.startFatigue) || 0, 0, 60), // legs carried in from the schedule (engine/workload.js); 0 everywhere that has no calendar
       benchSinceElapsed: null, // game elapsedSec when sat; rest accrues with clock
       tempFocus: 0,
       tempTacticFocus: 0, // shout: possessions left of "execute our tactic"
@@ -4052,7 +4052,7 @@ function playerOffenseSkill(p) {
 }
 
 /** Effective fatigue resistance — elite motors (Westbrook) shrug off press. */
-function fatigueResist(p) {
+export function fatigueResist(p) {
   let r =
     (p.stamina || 70) * 0.5 +
     (p.intangibles?.motor || 50) * 0.35 +
