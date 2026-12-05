@@ -70,6 +70,9 @@ export function simulateCpuMatch(home, away) {
       finalSnap = snap;
     },
   });
+  // The other CPU-vs-CPU games (cup, hosted league, Reborn league) all run with automatic coaching, so a coach's own tactics, defence and tempo play; this one did not
+  // (coach-wiring-audit.mjs: offence 0, defence 0 calls), which made a bracket's coach personality reach rotation only.
+  sim.autoOffense = sim.autoDefense = sim.autoRotation = true;
   const snap = sim.runFast() || finalSnap || sim.snapshot();
   const hs = snap.score.home;
   const as = snap.score.away;

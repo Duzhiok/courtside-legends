@@ -5532,7 +5532,7 @@ function applyBenchRecoveryForPlayer(p, sim) {
  */
 export const DOUBLE_TEAM = { leakOpen: 0.05, leakMake: 0.012 };
 /** Leaving a good shooter alone costs more than leaving a bad one: the leak scales with the shot-taker's own offence (80 = 1x, 60 = 0.33x, 95+ = 1.5x). Doubling a star whose teammates cannot shoot is cheap. */
-const doubleLeakScale = (shooter) => clamp((playerOffenseSkill(shooter) - 50) / 30, 0.2, 1.5);
+export const doubleLeakScale = (shooter) => clamp((playerOffenseSkill(shooter) - 50) / 30, 0.2, 1.5);
 
 export const FATIGUE_TUNING = { halfFlat: 35, quarterFlat: 15, restScale: 1, wearPerMin: 0.007, wearStart: 24, wearCap: 0.15 };
 

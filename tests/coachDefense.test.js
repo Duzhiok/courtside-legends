@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { COACHES } from "../js/data/coaches.js";
 import { ARCHETYPE_STYLES, COACH_STYLE_SOURCES, NEUTRAL, coachStyleFor, provenance } from "../js/data/coachStyle.js";
 import { bumpRate, doubleThresholds } from "../js/engine/coachBehavior.js";
-import { DOUBLE_TEAM, GameSim, calcMakeProb, calcOpenness, suggestDefenseScheme } from "../js/engine/sim.js";
+import { DOUBLE_TEAM, GameSim, calcMakeProb, calcOpenness, doubleLeakScale, suggestDefenseScheme } from "../js/engine/sim.js";
 import { readFileSync } from "node:fs";
 import { buildCareerSpanIndex } from "../js/data/careerArc.js";
 import { PLAYERS, seasonToCard } from "../js/data/players.js";
@@ -82,4 +82,40 @@ test("a double team costs the side that plays it: the men it leaves alone get a 
     assert.equal(make("double", other), make(null, other), "and no make bonus either at zero");
     assert.equal(look("double", other), look(null, other), "with the cost at zero the old engine is back: the double was free");
   } finally { Object.assign(DOUBLE_TEAM, off0); }
+});
+
+test("the double-team cost scales with the man left alone: a good shooter costs more than a bad one, bounded, never counted twice, never paid by the doubled man", () => {
+  const skill = (v) => ({ scoring: v, three: v, mid: v, paint: v, iq: v, clutch: v });
+  assert.equal(doubleLeakScale(skill(80)), 1, "an 80 is the unit");
+  assert.ok(doubleLeakScale(skill(90)) > doubleLeakScale(skill(80)) && doubleLeakScale(skill(80)) > doubleLeakScale(skill(65)), "monotone in his offence");
+  assert.equal(doubleLeakScale(skill(0)), 0.2, "floor: even a hopeless shooter left alone costs a little");
+  assert.equal(doubleLeakScale(skill(100)), 1.5, "ceiling: no shooter is worth more than 1.5x");
+  assert.equal(doubleLeakScale({}), doubleLeakScale(skill(50)), "a card with no ratings reads as 50");
+
+  // through the engine: the same man, once a good shooter and once a bad one, with a teammate doubled
+  const ROWS = JSON.parse(readFileSync(new URL("../js/data/roster.json", import.meta.url), "utf8")).players;
+  buildCareerSpanIndex(ROWS);
+  if (!PLAYERS.some((p) => p.season === 2016)) PLAYERS.push(...ROWS.filter((r) => r.season === 2016).map(seasonToCard));
+  const teams = historicalSeason(2016).teams;
+  Math.random = seededStream(hashSeed("double-scale-test"));
+  const sim = new GameSim({ home: buildCpuTeamForYear(2016, teams[0], new Set()), away: buildCpuTeamForYear(2016, teams[1], new Set()), youSide: "home", injuries: false, speed: 3, rng: seededStream(hashSeed("ds")) });
+  const [off, def] = [sim.home, sim.away];
+  const [target, other] = off.onCourt;
+  const defender = def.onCourt[0];
+  const plan = { scheme: "double", targetId: target.id };
+  const gain = (shooter) => calcOpenness(shooter, defender, off, def, plan) - calcOpenness(shooter, defender, off, def, null);
+  const good = { ...other, ...skill(92) };
+  const bad = { ...other, ...skill(55) };
+  assert.ok(gain(good) > gain(bad) && gain(bad) > 0, `the good shooter gains more (${gain(good).toFixed(4)} vs ${gain(bad).toFixed(4)})`);
+  assert.ok(gain(good) <= DOUBLE_TEAM.leakOpen * 1.5 + 1e-9, "never more than the ceiling times the base cost");
+  assert.ok(Math.abs(gain({ ...other, ...skill(80) }) - DOUBLE_TEAM.leakOpen) < 1e-9, "an 80-rated shooter gains exactly the base cost: it is paid once, not once per defender");
+  assert.equal(calcOpenness(good, defender, off, def, plan), calcOpenness(good, defender, off, def, plan), "asking twice changes nothing: the cost is not accumulated anywhere");
+  assert.equal(gain({ ...target, ...skill(92) }) < 0, true, "the doubled man never gets the cost, whatever his rating");
+  // the make half scales the same way (calcMakeProb draws from Math.random inside: same stream before each call)
+  const makeGain = (shooter) => {
+    const make = (pl) => { Math.random = seededStream(hashSeed("make-scale")); return calcMakeProb(shooter, { zone: "mid" }, 0.5, off, def, defender, pl); };
+    return make(plan) - make(null);
+  };
+  assert.ok(makeGain(good) > makeGain(bad) && makeGain(bad) > 0, `a good shooter left alone also makes more of it (${makeGain(good).toFixed(4)} vs ${makeGain(bad).toFixed(4)})`);
+  assert.ok(Math.abs(makeGain({ ...other, ...skill(80) }) - DOUBLE_TEAM.leakMake) < 1e-9, "and an 80 gains exactly the base make cost");
 });
