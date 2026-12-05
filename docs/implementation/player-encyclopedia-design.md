@@ -139,6 +139,28 @@ BIO-2 首批 50–100 名覆盖：历史超级巨星、不同年代、不同位�
 
 核对：现有球员数据库和 roster.json；人物 ID 与赛季卡 ID 的映射；现有球员详情页；抽卡结果页面；球员照片资源；历史荣誉与赛季统计；技能数据库；Player Game Highlights；Reborn 职业档案与退休档案；已有球员介绍、绰号、历史故事数据。确认哪些数据已经存在，哪些需要外部资料。**不要重复建设球员数据库。**
 
+## BIO-1 (first slice) — shipped 2026-12-04
+
+纯推导数据模块 `js/data/playerBiography.js`（无副作用、不改 GameSim、不读写存档），全体 4,393 名球员的基础档案与赛季履历：
+
+- `buildBiographyIndex(rows)` — 用 roster.json 行建索引（同时建 careerArc 的 span 索引，复用 `estimateAge` / `isRookieSeason` / `PHASE_LABEL`）；详情页（BIO-3）在读取前调用一次。
+- `biographyFor(bref)` — 姓名、起止赛季、赛季数、效力球队（按赛季顺序去重）、gp 加权生涯总计（得分/篮板/助攻/抢断/盖帽）与场均、生涯阶段（按最后一个赛季的年龄，复用 `PHASE_LABEL`）、绰号（仅 nicknames.js 有的 39 人）、出生年（仅 BIRTH_YEAR 有的 39 人）、`unknown` 清单。
+- `seasonProfileFor(bref, season)` — 球队、位置、（估算）年龄 + `ageEstimated` 标记、真实赛季统计、`isRookieSeason`（数据起始赛季 1951 出道者返回 null，表示无法判断而非猜测）。
+- `seasonLinesFor(bref)` — 该人全部赛季档案，按赛季升序。
+
+诚实未知规则（均已实测，非推测）：
+- 抢断/盖帽自 1973–74 赛季（结束年 1974）起记录：1951–1973 的 2,850 行 spg 全为 0。1974 之前赛季的 spg/bpg/tpg 返回 null，绝不返回 0；生涯场均/总计只按有记录的赛季计算，无记录赛季时为 null。
+- 失误自 1977–78 赛季（结束年 1978）起记录：1974–1977 的 963 行 tpg 全为 0，1978–1980 的 826/827 行有值（例：Kareem 1975 spg 1.0 / bpg 3.3 真实、tpg null）。
+- 卡片身高/体重是 `derivePhysique` 的位置均值 + 抖动估算，**不**作为传记事实出现；`unknown` 恒含 `honors`、`birthplace`、`draft`、`height`、`weight`，出生年未知时另含 `birthYear`，抢断/盖帽/失误无记录赛季时另含对应项。
+- 生涯总计是 roster.json 行的 gp 加权求和；因每场数据只保留 1 位小数，加权总计与现实生涯总计可能差几分（Kobe 按行求和 33,633 分，现实 33,643 分）——模块报告数据值，不写现实值。
+- 测试 `tests/playerBiography.test.js`：9 项全过（Kobe 1997–2016 共 20 季、2005–06 LAL/SG/35.4 分、新秀季标记；单季球员 Groza 1951；Wilt 1960–1973 的 spg/bpg/tpg 为 null；Kareem 1975/1978 失误分界；未知 bref/赛季为 null）。变异验证：去掉 gp 加权后 Kobe/Groza 总计测试失败；把 1974 前 spg/bpg/tpg 改回 0 后 Wilt/Groza/Kareem 测试失败；两次验证后均已恢复原文件。
+
+BIO-1 剩余工作（后续切片，不属于本片）：
+- 历史荣誉数据集——最大缺口：MVP / 全明星 / 总冠军等数据仓库中不存在，需外部收集核实后入库（BIO-2 前置）；荣誉 tab 在此之前显示未知，不编造。
+- 球员详情页四页签——BIO-3（本片只提供数据，不碰任何 UI 文件）。
+- 人物简介散文——BIO-2（首批 50–100 名代表球员，需核实资料后原创编写；本片不含任何简介文字）。
+- 出生地/选秀/大学/真实身高体重——无可信来源，仍为未知；待外部数据核实后补。
+
 ## Technical constraints
 
 - Biography 按人物 ID 共享；Season Profile 按赛季隔离；My Card History 按实际卡片和模式隔离。
