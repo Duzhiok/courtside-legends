@@ -15,6 +15,10 @@ import { makeRandomCareerTeam } from "../../js/career/careerTeams.js";
 import { upgradeCpuAdvancers } from "../../js/engine/careerBracket.js";
 import { buildAffordableShop, careerResultReward, teamStarters, primaryPos } from "../../js/engine/careerEconomy.js";
 import { COACHES } from "../../js/data/coaches.js";
+import { coachSystemFit } from "../../js/coaching/coachSystemFit.js";
+import { defaultSystem } from "../../js/coaching/coachTacticalProfile.js";
+import { TACTICS } from "../../js/data/coaches.js";
+import { listBuyableSkillPacks, skillPackShopPrice, meetsHardGates, skillSlotsFull, markPurchasedSkill } from "../../js/data/skills.js";
 import { careerCoachPrice } from "../../js/career/coachMarket.js";
 import { GameSim } from "../../js/engine/sim.js";
 import { withRng } from "../../js/core/rng.js";
@@ -123,7 +127,44 @@ function shopBuyer({ normal = 0, star = 0, minOvr, top = false, minGain = 6 }) {
 const REFRESH_POLICIES = { A0: () => 0, R0: shopBuyer({}), R3: shopBuyer({ normal: 3 }), R6: shopBuyer({ normal: 6 }), R10: shopBuyer({ normal: 10 }), S1: shopBuyer({ star: 1 }), S2: shopBuyer({ star: 2 }) };
 const TIER_POLICIES = { A0: () => 0, R0: shopBuyer({}), S85: shopBuyer({ star: 1 }), S90: shopBuyer({ star: 1, minOvr: 90 }), S90x2: shopBuyer({ star: 2, minOvr: 90 }), T4: shopBuyer({ star: 1, top: true }), T4x2: shopBuyer({ star: 2, top: true }) };
 
-const ACTIVE = SET === "tier" ? TIER_POLICIES : SET === "refresh" ? REFRESH_POLICIES : POLICIES;
+// A6 skills / A7 coach-system fit (SET=skill). Skills: a pack is installed on a starter (hard gates + a free slot), as app.js does (player.skills + markPurchasedSkill).
+// Shelf: shop12 = 12 random buyable packs, pool = all of them. A6 = the dearest (rarest) pack that fits the best starter; A6s = best of up to 12 candidates screened by 4 games.
+// A7: hire the coach whose system fits the CURRENT starting five best (coachSystemFit on his default system), price-capped; the engine still picks the tactic itself.
+function skillCandidates(team, gold) {
+  let packs = listBuyableSkillPacks();
+  if (MODE === "shop12") packs = [...packs].sort(() => Math.random() - 0.5).slice(0, 12);
+  const five = [...teamStarters(team)].sort((a, b) => overall(b) - overall(a)), out = [];
+  for (const pack of packs) {
+    const price = skillPackShopPrice(pack); if (price > gold) continue;
+    const host = five.map((sp) => team.players.find((p) => p.id === sp.id)).find((p) => p && !(p.skills || []).includes(pack.id) && !skillSlotsFull(p) && meetsHardGates(p, pack.id));
+    if (host) out.push({ pack, price, host });
+  }
+  return out;
+}
+function installSkill(x) { x.host.skills = [...(x.host.skills || []), x.pack.id]; markPurchasedSkill(x.host, x.pack.id, x.price); return x.price; }
+function skillBuyer(screen) {
+  return (team, gold, c, ctx) => {
+    let spent = 0;
+    for (let i = 0; i < 2; i += 1) {
+      const list = skillCandidates(team, gold - spent); if (!list.length) break;
+      let pick;
+      if (!screen) pick = best(list, (x) => x.price);
+      else { let bn = -1e9; for (const x of list.slice(0, 12)) { const t = structuredClone(team); const h = t.players.find((p) => p.id === x.host.id); h.skills = [...(h.skills || []), x.pack.id]; const r = series(t, ctx.opp, `${ctx.tag}|sk|${i}|${x.pack.id}`, 4); if (r.net > bn) { bn = r.net; pick = x; } } }
+      if (!pick) break; spent += installSkill(pick);
+    }
+    return spent;
+  };
+}
+function fitCoach(team, gold) {
+  const five = teamStarters(team), cur = team.coach;
+  const score = (co) => { const sys = TACTICS[defaultSystem(co, team.players)] || Object.values(TACTICS)[0]; return coachSystemFit(co, sys, five).score; };
+  const now = cur ? score(cur) : 0;
+  const pick = COACHES.map((co) => ({ co, price: careerCoachPrice(co), sc: score(co) })).filter((x) => x.price <= gold && x.sc > now).sort((a, b) => b.sc - a.sc)[0];
+  if (!pick) return 0; team.coach = structuredClone(pick.co); return pick.price;
+}
+const SKILL_POLICIES = { A0: () => 0, A1: POLICIES.A1, A5: POLICIES.A5, A7: fitCoach, A6: skillBuyer(false), A6s: skillBuyer(true) };
+
+const ACTIVE = SET === "skill" ? SKILL_POLICIES : SET === "tier" ? TIER_POLICIES : SET === "refresh" ? REFRESH_POLICIES : POLICIES;
 const acc = {};
 for (let run = 0; run < RUNS; run += 1) {
   const base = seeded(`ab|${run}|start`, () => { const u = new Set(); const you = makeRandomCareerTeam({ used: u, isYou: true, power: 0, index: 0 }); you.players = you.players.map(clonePlayer); return { you, u }; });

@@ -70,3 +70,24 @@ Stage 5 (gold entering ¤2,360), starting-five OVR / win%:
 - Do not size E2 by "more refreshes". Make the **guaranteed tier slot cheap (order of ¤50, not ¤200), or free once per stage**, and guarantee the **top band the buyer can afford** (not a random band), shown with the real prices before paying.
 - Unlock the star tier after stage 1 (before that nothing in it is affordable with a fee).
 - Still to size: how many guaranteed slots (here 4 of 12), and whether a per-stage free star slot beats a paid one. Needs a buyer that actually looks for the guarantee, and `A6/A7` (skills, coach system) before "depth" and "system" can be called real alternatives.
+
+---
+# Slice 3 — skills (A6) and coach-system fit (A7) (`node scripts/measure/gold-win-ab.mjs 8 30 shop12|pool skill`)
+- **A6**: install the dearest pack that fits the best starter (hard gates + a free slot, as `app.js` does), up to 2 per stage. **A6s**: the same but the best of up to 12 candidate packs, screened by 4 games each. Shelf: shop12 = 12 random buyable packs, pool = all.
+- **A7**: hire the coach whose system fits the CURRENT starting five best (`coachSystemFit` on his default system), price-capped; the engine still picks the tactic itself. (A5 = hire the best coach by tier, from slice 1.)
+
+Win% against that stage's opponent (change vs doing nothing), 8 rosters x 30 games; the same gold is spent either way:
+| stage | A0 none | A1 best player (pool) | A1 (real shop) | A5 coach tier | A7 coach fit | A6 dearest skill | A6s screened skill |
+|---|---|---|---|---|---|---|---|
+| 1 (¤600) | 42% | 80% (+38) | 65% (+24) | 48% (+6) | 46% (+5) | 45-49% (+3 to +7) | 46-48% (+5 to +7) |
+| 3 (¤1,320) | 13% | 70% (+57) | 39% (+25) | 12% (-2) | 13% (-1) | 14-16% (+1 to +3) | 17-20% (+4 to +7) |
+| 5 (¤2,360) | 3% | 74% (+71) | 23% (+21) | 4% (+1) | 4% (+1) | 4-5% (+1 to +3) | 2-4% (0 to +1) |
+
+## What it says
+1. **A skill pack or a coach does not compete with a player at today's prices.** For about the same ¤500 a stage, the best player buy moves win% by +21 to +71 points, a skill by 0 to +7 and a coach by about 0 to +6. The "depth / system / skills" strategies the owner wants are not alternatives to buying stars; they are almost free of effect in this harness.
+2. **Coaches stop being a sink after stage 1.** A5 and A7 spend ¤0 from stage 3 on (no affordable coach better than the one already hired): the gold simply sits.
+3. **Screening the skill does not change it** (A6s about equal A6): no pack in the shelf is worth ¤360-520 next to a player at that price, not even the one the games pick.
+4. **Not proven, and why.** (a) The harness never plays tactics or calls plays, so a coach's value that runs through a human's tactical choices (systems, orders, takeover calls) is not exercised; (b) a skill goes on ONE starter, 2 per stage; its effect is small per pack by design and a 240-game cell cannot see +2 points; (c) a skill's synergy with a lineup that is built around it (rather than installed on the best player) is not tried. So this says "at today's prices and with automatic play they are not worth buying instead of a player", not "they have no value".
+
+## Consequence for the owner's decision
+The economy is not short of gold; it is short of **things worth buying other than the best player**. Two honest options (a game-design call, nothing is implemented): make skills and coaches stronger/cheaper so they compete (and then re-run A6/A7), or accept the Gold Challenge as "buy the best player you can find" and put the money into **finding** them (the tiered refresh of slice 2). Doing the second without the first leaves one strategy.
