@@ -156,3 +156,30 @@ T3 must **not** be forced into an offensive finisher just because it sits in tie
 - No new equip slots, no change to the per-game skill-use budget.
 - My Team's study path and gold economy stay untouched.
 - Formal mentorship inheritance can be fragment-free (see mentorship design Q7).
+
+## 9. B204 Task 3 — one answer to "can he get this node?" (2026-12-05)
+
+`skillAccess(reborn, card, skillId)` in `js/reborn/skillTree.js` returns `{ state, reasons, via?, note? }`, `state` one of:
+`owned · now · future · prerequisite · potential · body · exclusive`. It is built from `canUnlock`, `canRetainSkill`, `retentionGatesFor` and `gateMet`; there is no second rule set, and a property test pins it to `canUnlock` (`tests/skillAccess.test.js`).
+
+- `now` — buyable today (a note says `short` fragments or `slots-full` when that is all that stops him).
+- `future` — not today, but within reach: the card grown by the game's own development budget reaches it. Preparation is allowed.
+- `prerequisite` — an earlier node in the chain is missing but reachable.
+- `potential` / `body` / `exclusive` — permanent: his ceilings or remaining years cannot get there / his age or height rule it out / an identity skill. `via` names the link when it is a link up the chain that is permanent.
+
+**"Future" is realistic, not "everything is 99".** A card without ceilings (a historical player) used to be treated as able to reach 99 everywhere, which made "potential too low, no fragments" meaningless for him. The reach is now `atCeilings(card, { gain, only })`: only the ratings he has to raise move, each by at most his whole development budget from now to the skill's age limit (33 at most, split across them), never past a ceiling, and derived ratings (handle, off-dribble) follow through `followRatings`, the function growth itself uses. The aging of the body is not subtracted, so it errs generous: the answer it feeds is a hard "no fragments".
+
+**Preparation** (`prepareBlocker`) refuses only the permanent states; a young hero whose body cannot keep the move today may prepare for it. **The tree** shows one line per node for `future / potential / body / exclusive / closed chain`, and a node he can never hold no longer also says "unlock X first".
+
+### Audit (`scripts/measure/skill-tree-access.mjs`)
+
+| Part | What | Result |
+|---|---|---|
+| A | starting pool, 300 heroes | most T2/T3 read `prerequisite` (chain not owned); T1 mostly `future`/`now` |
+| B | 24 stock careers (8 archetypes × 3 origins) × 12 seasons, greedy buyer | 38 of 39 nodes bought by some build; only `poster_slam` never |
+| C | tuned builds made with `reduceBuilder` (the builder's own rules; non-target ratings dropped to 45 first) | chase_down_block year 3, coast_to_coast year 2, not_in_my_house year 5–6, poster_slam only `generational` (year 9) |
+| D | calibration: season-1 state vs. later bought | `now` 94% · `future` 74% · `potential` **0%** |
+
+Findings: the "13 unreachable nodes" of the first B204 were a starting-sample artifact; the rules do not conflict and no gate needs changing. `poster_slam` (strength 84 + speed 70 + athleticism 70 behind `mountain_slam`) is rare by design and reachable only for a top-talent origin. Calibration caught one real bug: `stepback` (gated on handle / off-dribble, neither trainable) was always `potential` until derived ratings followed the raised ones.
+
+Limits: eligibility, not affordability (fragments are not modelled); custom builds only, historical heroes over several seasons are not measured; body ageing is not subtracted.
