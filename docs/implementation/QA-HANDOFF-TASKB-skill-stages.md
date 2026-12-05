@@ -20,6 +20,6 @@ Behind `?exp=skilltree` only. No engine, price, gate or rule changed: this is wo
 9. Experiment OFF: nothing of the above appears; the career screen is as before.
 
 ## Known, deliberately NOT changed
-- The description line is the skill's own `desc`. About 13 of the 39 tree skills have a style tag there ("纳什/保罗类：…") instead of a mechanical effect. That is B198 (description audit, for the skill-data owner); the banner follows it automatically.
+- The description line is the skill's own `desc`. About 13 of the 39 tree skills have a style tag there ("纳什/保罗类：…") instead of a mechanical effect. That is B200 (description audit, for the skill-data owner); the banner follows it automatically.
 - Not covered by unit tests: the view wiring in `rebornView.js` (`noteSkillTreeClick`, banner mount). It is covered by `scripts/qa/reborn-skill-stage.mjs` (real clicks, zh/en, desktop/phone, 14 checks per run) which also writes `*-banner.png` and `*-owned-row.png`.
 - Ready is only announced from a game settle (and shown in the tree at any time); rating growth from training alone shows in the tree but is announced after the next game.
