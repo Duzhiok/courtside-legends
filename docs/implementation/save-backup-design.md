@@ -68,10 +68,19 @@ The bytes written are the saved bytes; an older-format root is migrated by the g
 ## 6. Known gap (honest)
 
 `app.js`'s `beforeunload` hook saves the in-memory state (`autosaveCareer()` / `saveProgress()`), which after a restore would overwrite it. A
-`if (isRestoring()) return;` gate was added. **It is not verified in a browser**: removing it leaves both QA scripts green, because the hook only
-writes for a Gold Challenge held in memory (`state.career.kind === "career"`) or a *paused* live game, and neither QA scenario creates those.
-To prove it, a QA must leave a paused match / an unfinished challenge in memory, go to My World, import, and look for `cls_savegame_v1` or the
-challenge save reappearing. Until then the gate is reasoning, not evidence.
+`if (isRestoring()) return;` gate was added. **It is not reproducible in a browser, in any flow I could construct.** Removing it leaves all three
+QA scripts green:
+
+| flow in memory when importing | why the unload hook stays silent |
+|---|---|
+| Reborn career | Reborn saves when a game ends, not on unload (`backup-restore.mjs`) |
+| league Career | saved when it changes; `unloadAction` only returns `career` for `state.career.kind === "career"` (`backup-restore-career.mjs`) |
+| paused live game, left with "save and go home" | the flow is retired (B162), so `unloadAction` returns null (`backup-restore-live.mjs`) |
+
+What is left: a **Gold Challenge held in memory** (`state.career.kind === "career"`) while the player is on the home page. I did not build that
+flow. The gate stays because it costs one line and its absence would be silent data loss in that one case, but it is reasoning, not evidence.
+(It also returns before `e.preventDefault()`, which would suppress a "Leave site?" box if a running match were in memory. Also unproven:
+`backup-restore-live.mjs` counts 0 prompts, but it counts 0 with the gate removed too.)
 
 Other limits: localStorage only (IndexedDB holds the roster cache and feedback attachments: re-creatable / not progress); a backup is not
 encrypted; cross-device restore of another player's backup is allowed by design (it is the player's file).
