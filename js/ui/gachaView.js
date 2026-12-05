@@ -163,6 +163,7 @@ function paymentFlagsHtml(result) {
 
 export function drawRevealHtml(result, view) {
   const { esc, photoImg, skillChipsHtml } = view;
+  const en = getLang() === "en";
   if (result.kind === "coach") {
     const c = result.coach;
     return `<div class="draw-reveal">
@@ -176,6 +177,10 @@ export function drawRevealHtml(result, view) {
   const flags = [
     result.poolBand ? `<span class="draw-flag">池内 ${esc(result.poolBand)} 档</span>` : "",
     result.wishHit ? '<span class="draw-flag wish">心愿命中</span>' : "",
+    // B198 BIO-3 second slice: first pull of this person ever — a discovery
+    // flag only (BIO-2 prose does not exist yet; the detail page shows BIO-1
+    // derived data only, no story is promised here).
+    result.outcome === "new" ? `<span class="draw-flag first-pull">${en ? "First pull" : "首次抽到"}</span>` : "",
     paymentFlagsHtml(result),
     result.goldGain ? `<span class="draw-flag">+¤${result.goldGain}</span>` : "",
   ].join("");
@@ -191,6 +196,7 @@ export function drawRevealHtml(result, view) {
       ${skillChipsHtml(p, getLang())}
       <div class="rot-attrs sub-attrs">${subAttrChipsHtml(p, getLang())}</div>
       ${rollChoiceHtml(result.rollChoice)}
+      <button type="button" class="btn small draw-detail-btn" data-draw-detail="${esc(p.id)}" data-draw-ovr="${result.ovr}">${en ? "View details" : "查看详情"}</button>
     </div>`;
 }
 

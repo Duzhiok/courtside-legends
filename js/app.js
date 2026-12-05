@@ -3689,10 +3689,18 @@ async function openDailyDraw() {
 $("#screen-draw")?.addEventListener("click", (event) => {
   const acc = activeAccount();
   if (!acc) return;
-  const target = event.target.closest("[data-banner],[data-roll-keep],[data-wish],[data-craft]");
+  const target = event.target.closest("[data-banner],[data-roll-keep],[data-wish],[data-craft],[data-draw-detail]");
   if (!target) return;
   try {
-    if (target.dataset.banner) {
+    if (target.dataset.drawDetail) {
+      // B198 BIO-3 second slice: gacha discovery entry — open the detail page
+      // for the freshly drawn card, resolved from the player pool (the
+      // collection cache may not hold the new card yet). Unresolvable id:
+      // silently do nothing.
+      const card = PLAYERS.find((p) => p.id === target.dataset.drawDetail);
+      if (card) playerDetailView?.open({ card, ovr: Number(target.dataset.drawOvr) || overall(card) });
+      return;
+    } else if (target.dataset.banner) {
       drawBannerId = target.dataset.banner;
       paintDrawBanners(acc);
     } else if (target.dataset.rollKeep) {
