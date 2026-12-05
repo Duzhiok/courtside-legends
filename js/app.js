@@ -405,6 +405,7 @@ import { LEGEND_LOCATIONS } from "./data/hometown/legendLocations.js";
 import { readHometownState, recordChallengeResult } from "./data/hometown/hometownState.js";
 import { buildChallengeTeam, pickOpponentTeam } from "./data/hometown/hometownChallenge.js";
 import { portraitFor } from "./ui/portraitFor.js";
+import { availabilityHtml } from "./ui/seasonAvailabilityView.js";
 import { createMyTeamLineup } from "./ui/myTeamLineupScreen.js";
 import { createMyTeamClubhouse } from "./ui/myTeamClubhouseScreen.js";
 import { clearMyTeamLineup, saveMyTeamLineup } from "./myteam/lineupStore.js";
@@ -9425,6 +9426,15 @@ function paintNextGoals(st) {
   box.hidden = !hasGame;
 }
 
+/** Who is out and who starts on heavy legs, under the next-game card (only a season that carries them: a My Team season). */
+function paintAvailability(st) {
+  const box = $("#season-next-availability");
+  if (!box) return;
+  const html = availabilityHtml(st);
+  box.innerHTML = html;
+  box.hidden = !html;
+}
+
 // v4: opponent scouting + counter-plans under the next-game card. Applying is the only write, via the normal season save.
 const matchupScout = createMatchupController({
   box: $("#season-next-scout"),
@@ -9488,6 +9498,7 @@ function renderSeasonHub({ persist = true } = {}) {
   }
 
   paintNextGoals(st);
+  paintAvailability(st);
   matchupScout.paintLater(st); // the 800-lineup analysis waits for an idle moment so the hub paints first
   renderSeasonStandings();
   renderSeasonRotation();

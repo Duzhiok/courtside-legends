@@ -2558,6 +2558,11 @@ select, input[type="number"] {
 }
 .season-hub-head h3 { margin: 0 0 4px; }
 .season-hub-head .btn { white-space: nowrap; } /* "保存赛季" must never break into 保存赛 / 季 */
+.season-next-avail { margin: 8px 0; font-size: 0.9rem; }
+.season-next-avail p { margin: 2px 0; }
+.season-next-avail .avail-out b { color: #e0605a; }
+.season-next-avail .avail-heavy b { color: #d9a441; }
+.season-next-avail .avail-heavy span { opacity: 0.7; }
 .season-next-card {
   border: 1px solid var(--line);
   border-radius: 12px;
