@@ -7,6 +7,9 @@
  *   foulCaution       high = sits a man in early foul trouble; at 50 or below only the sixth foul sits him
  *   rookieTrust       the minutes of the young and unproven (age <= 22)
  *   garbageMargin     high = clears the starters at a smaller lead (rests them early); low = plays them on
+ *   tempoLean         (a seventh, derived, not in DIMENSIONS) high = slows the game late only with a big lead; low = pushes the pace in a late chase only when well behind.
+ *                     The repo has no real pace data per coach, so it is INFERRED from his own special tactics' pace multipliers (tempoLeanOf): a pace-and-space coach leans fast,
+ *                     a grind coach slow, a mixed one near neutral. It reads the same TACTICS table the engine does, so the two cannot disagree.
  *
  * Measured values and design values are kept apart. For a named coach `measured` is what roster.json says about his own team-season against that
  * league (scripts/measure/coach-real-rotation.mjs); `design` is `fromMeasured(measured)` plus an explicit `style` offset where the brief asks for a
@@ -15,9 +18,17 @@
  */
 
 export const DIMENSIONS = Object.freeze(["coreLoad", "depth", "fatigueTolerance", "foulCaution", "rookieTrust", "garbageMargin"]);
-export const NEUTRAL = Object.freeze({ coreLoad: 50, depth: 50, fatigueTolerance: 50, foulCaution: 50, rookieTrust: 50, garbageMargin: 50 });
+export const NEUTRAL = Object.freeze({ coreLoad: 50, depth: 50, fatigueTolerance: 50, foulCaution: 50, rookieTrust: 50, garbageMargin: 50, tempoLean: 50, defenseAggression: 50 });
+
+import { TACTICS } from "./coaches.js";
 
 const clamp100 = (v) => Math.max(0, Math.min(100, Math.round(v)));
+
+/** 0-100 (50 = neutral) from the mean pace multiplier of the coach's own special tactics: pace 1.15 (pace-and-space) = 99, 0.88 (grind) = 10; none = 50. */
+export function tempoLeanOf(coach) {
+  const paces = (coach?.specialTactics || []).map((id) => TACTICS[id]?.pace).filter(Number.isFinite);
+  return paces.length ? clamp100(50 + 330 * (paces.reduce((a, b) => a + b, 0) / paces.length - 1)) : 50;
+}
 
 /** The measured part of a profile: how far a real team-season sat from its league. 2.5 more minutes for the first star = +35 on the dial. */
 export function fromMeasured(m) {
@@ -95,7 +106,8 @@ export function provenance(id, dimension) {
  */
 export function coachStyleFor(coach) {
   const entry = coach?.id ? BY_ID.get(coach.id) : null;
-  if (!entry) return ARCHETYPE_STYLES[coach?.archetype] ?? null;
-  const design = designOf(entry);
-  return DIMENSIONS.every((d) => design[d] === NEUTRAL[d]) ? null : design;
+  const base = entry ? designOf(entry) : ARCHETYPE_STYLES[coach?.archetype];
+  if (!base) return null;
+  const design = { ...base, tempoLean: tempoLeanOf(coach) };
+  return [...DIMENSIONS, "tempoLean"].every((d) => design[d] === NEUTRAL[d]) ? null : design;
 }

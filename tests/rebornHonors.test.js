@@ -155,7 +155,7 @@ test("rollover closes the season's books: the bracket and league results go, a o
 });
 
 test("real GameSim run, a title: the clinching game (and only it) carries isChampionship, the honour and one timeline line follow, a reload settles nothing twice", { timeout: 120000 }, async () => {
-  let reborn = run("tx-15", 1997); // re-picked 2026-11-23 after the B35 paintFg recalibration (tx-29 now goes out earlier)
+  let reborn = run("tx-17", 1997); // re-picked 2026-12-04 after the coach tactics + in-game wear (tx-15 goes out earlier; tx-17 is the first title seed in `find-playoff-seeds.mjs tx 1 240 8`)
   reborn.player.coachTrust = 80;
   fakeUserLog(reborn, 1997, userAlways(reborn, true));
   advanceLeague(reborn, ROWS, { year: 1997, simulate: coin });
@@ -181,7 +181,7 @@ test("real GameSim run, a title: the clinching game (and only it) carries isCham
 test("real GameSim run, a Finals loss: finalist honour, no title flag anywhere", { timeout: 120000 }, async () => {
   // Fixed seed on the real engine that happens to reach the Finals and lose them. Re-pick it after any GameSim recalibration (the assertions
   // are the design, the seed is not): `node scripts/measure/find-playoff-seeds.mjs tx 1 240 8` lists title / title-dnp / finals-loss seeds.
-  let reborn = run("tx-3", 1997); // re-picked 2026-12-04 after the coach reached the engine (tx-7 no longer reaches the Finals; tx-3 is the first finals-loss seed in `node scripts/measure/find-playoff-seeds.mjs tx 1 240 8`). Earlier: tx-7 after the 2026-11-26 pace three-tier build.
+  let reborn = run("tx-7", 1997); // re-picked 2026-12-04 after the coach tactics + in-game wear (tx-3 goes out earlier; tx-7 is the first finals-loss seed in `find-playoff-seeds.mjs tx 1 240 8`)
   reborn.player.coachTrust = 80;
   fakeUserLog(reborn, 1997, userAlways(reborn, true));
   advanceLeague(reborn, ROWS, { year: 1997, simulate: coin });

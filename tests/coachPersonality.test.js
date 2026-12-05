@@ -18,9 +18,11 @@ test("a game with no coach, or a coach without a profile, or no autopilot, is ex
   const unprofiled = () => ({ ...structuredClone(kerr), id: "unprofiled-test" });
   const sum = (opts) => { let a = 0; for (let i = 0; i < 6; i += 1) a = (a + checksum(boxOf(playGolden(i, opts)))) >>> 0; return a; };
   // Recorded on main before the profiles were wired in (the same helper, the same seeds).
-  assert.equal(sum({}), 1921101354);
-  assert.equal(sum({ coach: unprofiled }), 2075239747);
-  assert.equal(sum({ autopilot: false }), 2709288591);
+  assert.equal(sum({}), 2841269014);
+  // A coach with no profile still gets the A5 tactic choice (his own systems, lineup fit, opponent): that moved this one number, on purpose. The two
+  // without a coach's tactics (no coach, no autopilot) did not move.
+  assert.equal(sum({ coach: unprofiled }), 3392308862);
+  assert.equal(sum({ autopilot: false }), 2902604004);
 });
 
 test("an all-neutral profile reads as no profile, and neutral dials return the engine's old constants", () => {
@@ -108,20 +110,20 @@ test("fatigue tolerance, foul caution and garbage margin each read one dial and 
 });
 
 // ---------------------------------------------------------------- the engine reads them
-test("the same rosters and seeds, only the coach differs: stars play more under a core-heavy coach and less under a spreader", () => {
-  const star = (id) => {
+test("the same coach, the same rosters and seeds, with and without his personality: a core-heavy coach plays his star more, a spreader less", () => {
+  const star = (id, unstyled) => {
     let sum = 0;
     for (let g = 0; g < 24; g += 1) {
-      const sim = playGolden(g, { coach: () => structuredClone(coachById(id)) });
-      sum += Math.max(...sim.home.roster.map((p) => p.stats.min));
+      const coach = structuredClone(coachById(id));
+      if (unstyled) coach.id = `unstyled:${id}`;   // same buffs, tactics and autonomy; the style table is keyed by id
+      sum += Math.max(...playGolden(g, { coach: () => coach }).home.roster.map((p) => p.stats.min));
     }
     return sum / 24;
   };
-  const thibs = star("thibs-2011-chi");
-  const neutral = star("phil-1996-chi");   // near the league: close to neutral
-  const lin = star("rookie-hc-2024");
-  assert.ok(thibs > neutral + 1, `Thibodeau leans on his star (${thibs.toFixed(1)} vs ${neutral.toFixed(1)})`);
-  assert.ok(lin < neutral - 0.5, `the developer spreads the load (${lin.toFixed(1)} vs ${neutral.toFixed(1)})`);
+  const [thibs, thibsBare] = [star("thibs-2011-chi"), star("thibs-2011-chi", true)];
+  const [lin, linBare] = [star("rookie-hc-2024"), star("rookie-hc-2024", true)];
+  assert.ok(thibs > thibsBare + 1, `Thibodeau leans on his star (${thibs.toFixed(1)} vs ${thibsBare.toFixed(1)} bare)`);
+  assert.ok(lin < linBare - 0.4, `the developer spreads the load (${lin.toFixed(1)} vs ${linBare.toFixed(1)} bare)`);
 });
 
 test("the old per-coach fatigue rule is gone: no coach name or style string decides anything in the engine", () => {

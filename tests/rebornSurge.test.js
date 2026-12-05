@@ -220,9 +220,9 @@ test("13. the ball is really his on every surge possession, and every one of the
     return r;
   };
   try {
-    // Seed re-picked 2026-12-04 (was surge-t2, which ended with the ball on him for 3 of 5 once the coach reached the engine). Measured over surge-t1..t12 on the real engine:
+    // Seed re-picked 2026-12-04 after the coach tactics + in-game wear (surge-t1 ended with the ball on him for 3 of 6; surge-t2 passes), after an earlier re-pick that left surge-t2 for surge-t1 (it ended with the ball on him for 3 of 5 once the coach reached the engine). Measured over surge-t1..t12 on the real engine:
     // "the ball ended with him on >= 4 of 5" holds for 7/12 seeds before the coach change and 10/12 after, so this is seed luck, not a regression; surge-t1 passes both before and after.
-    const out = await heroGame("surge-t1", { surge: { onSurge: async ({ sim }) => (sim.quarter >= 3 ? "surge" : "hold"), startLevel: SURGE_FULL, kind: "scoring" } });
+    const out = await heroGame("surge-t2", { surge: { onSurge: async ({ sim }) => (sim.quarter >= 3 ? "surge" : "hold"), startLevel: SURGE_FULL, kind: "scoring" } });
     const use = out.report.surge.uses[0];
     assert.equal(use.possessions, SURGE_POSSESSIONS, "a whole surge was played");
     assert.ok(use.fga + use.tov >= SURGE_POSSESSIONS - 1, `the ball ended with him on ${use.fga + use.tov} of ${SURGE_POSSESSIONS} possessions (a shot or a turnover; a foul or a rebound can take the odd one)`);

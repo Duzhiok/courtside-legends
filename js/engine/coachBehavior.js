@@ -18,6 +18,30 @@ const ROOKIE_AGE = 22;
 const num = (v) => Number.isFinite(v);
 
 /**
+ * How readily the managed defence goes after the other side's best man. All three numbers are exactly the engine's old ones at a neutral dial.
+ * `bumpRate`: the chance an advised "deny the post" is actually played (it was a flat 0.4 for every coach); `double`: the opponent's points / heat at which the
+ * managed side starts doubling him (22 points or heat 2 before).
+ */
+export function bumpRate(profile) {
+  return Math.max(0.05, Math.min(0.75, 0.4 + 0.35 * dial(profile, "defenseAggression")));
+}
+export function doubleThresholds(profile) {
+  const d = dial(profile, "defenseAggression");
+  return { pts: 22 - Math.round(6 * d), hot: d >= 0.5 ? 1 : d <= -0.5 ? 3 : 2 };
+}
+
+/** Lead (points) at which the managed side slows the game down. 8 for a neutral or slow coach (the old rule); a fast coach waits for up to 14. */
+export function leadSlowMargin(profile) {
+  return Math.round(8 + 6 * Math.max(0, dial(profile, "tempoLean")));
+}
+
+/** Smallest deficit at which the managed side pushes the pace in the endgame chase: 1 (the old rule) for a neutral or fast coach, up to 4 for a slow one. */
+export function chasePushDeficit(profile) {
+  const d = dial(profile, "tempoLean");
+  return d < 0 ? 1 + Math.round(-3 * d) : 1;
+}
+
+/**
  * Reshape the minute targets of a roster for one game (mutates the per-game copies in `roster`). The rest of the rotation machinery
  * (auto-rotation, the CPU's subs, the fatigue paths) already follows `targetMinutes`, so a profile moves the targets and the game follows:
  * more minutes for a star means more fatigue, by the engine's own rules, not by a coach-specific penalty.

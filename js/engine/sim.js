@@ -1,6 +1,6 @@
 import { TACTICS, coachTactics, composeStaff, isQualityPasser } from "../data/coaches.js";
 import { coachStyleFor } from "../data/coachStyle.js";
-import { fatigueShift, foulLimit, garbageMargin, perfFloorShift, shapeMinutes } from "./coachBehavior.js";
+import { bumpRate, chasePushDeficit, doubleThresholds, fatigueShift, foulLimit, garbageMargin, leadSlowMargin, perfFloorShift, shapeMinutes } from "./coachBehavior.js";
 import { shotAppetite } from "./shotAppetite.js";
 import { isFloorShooter, isMidHandler } from "./shooterType.js";
 import { runningFit, scaleTempoCosts, chasePaceMult } from "./paceFit.js";
@@ -12,6 +12,7 @@ import { getLang, skillNameL } from "../i18n.js";
 import { overall } from "../data/players.js";
 import { completeProspectCard } from "../data/prospectCard.js";
 import { lineupFit, personalityOnPlay, teamChemistry } from "./chemistry.js";
+import { chooseTactic } from "./tacticChoice.js";
 import { buildSamePosMatchups } from "./matchups.js";
 import { classifyClutchRole, deliveryOf } from "./clutchRole.js";
 import { normalizeTimeoutTier, timeoutTierLabel, timeoutTierParams } from "./timeoutTiers.js";
@@ -2283,10 +2284,10 @@ export class GameSim {
     if (!opp?.onCourt?.length) return;
     if (this.autoDefense) this.refreshDefenseAssignments();
     const deficit = this.score[opp.side] - this.score[you.side];
-    const { scheme: advised, threat } = suggestDefenseScheme(opp.onCourt, deficit);
+    const { scheme: advised, threat } = suggestDefenseScheme(opp.onCourt, deficit, doubleThresholds(you.profile));
     if (!threat) return;
     // 托管在建议上加一道随机门：顶他下盘只有 40% 概率真执行，其余回落钉死他
-    const scheme = advised === "bump" && rnd() >= 0.4 ? "focus" : advised;
+    const scheme = advised === "bump" && rnd() >= bumpRate(you.profile) ? "focus" : advised;
     if (this.defensePlan?.targetId === threat.id && this.defensePlan?.scheme === scheme) return;
     this.setDefenseScheme(scheme, threat.id);
   }
@@ -2313,7 +2314,10 @@ export class GameSim {
 
     const avail = coachTactics(you.coach || { specialTactics: ["balanced"] });
     const ids = new Set(avail.map((t) => t.id));
-    const pick = (...cands) => cands.find((id) => id === "balanced" || ids.has(id)) || "balanced";
+    // The situation lists the systems that suit it, best first; tacticChoice.js picks among them with the coach's own taste, whether these five can run
+    // it, the opponent's weak spots and a little stickiness (A5 a). The pool is still the coach's own tactics plus balanced.
+    const fitOf = (id) => lineupFit(you.onCourt, you.coach, TACTICS[id] || TACTICS.balanced, this.ballOpts(you));
+    const pick = (...cands) => chooseTactic(cands, { pool: ids, coach: you.coach, five: you.onCourt, oppFive: opp?.onCourt, current: you.tactic?.id, fitOf });
 
     const shooters = you.onCourt.filter((p) => (p.three || 50) >= 72).length;
     const bigs = you.onCourt.filter((p) => ["C", "PF"].includes(p.playPos || p.pos)).length;
@@ -2338,7 +2342,7 @@ export class GameSim {
         (deficit >= 1 && deficit <= 3 && this.clock <= 18));
 
     if (clutchChase) {
-      want = pick("pace_space", "smallball", "five_out", "motion", "pnr_spam", "iso_heavy", "balanced");
+      want = pick("pace_space", "smallball", "five_out", "transition", "corner", "motion", "pnr_spam", "iso_heavy", "balanced");
       focus = needThree || shooters >= 1 ? "pace_three" : "iso_star";
       off = 14;
       def = 6;
@@ -2349,35 +2353,37 @@ export class GameSim {
       // GameSim starts gameplan as null, so create it (setTempo does the same);
       // without this neither auto-push nor auto-grind ever fires in a fresh auto game.
       if (!you.gameplan) you.gameplan = {};
-      if (!you.gameplan.tempo || you.gameplan.tempo === "normal" || you.gameplan.tempo === "grind") {
-        you.gameplan.tempo = "push";
+      // A slow coach does not push for a one-possession deficit (chasePushDeficit: 1 for everyone else, so nothing changes for them).
+      if (deficit >= chasePushDeficit(you.profile) && (!you.gameplan.tempo || you.gameplan.tempo === "normal" || you.gameplan.tempo === "grind")) {
+        you.gameplan.tempo = you._autoTempo = "push";
       }
     } else if (deficit >= 10 && late) {
-      want = pick("pace_space", "smallball", "iso_heavy", "five_out", "pnr_spam", "balanced");
+      want = pick("pace_space", "smallball", "iso_heavy", "five_out", "transition", "corner", "pnr_spam", "balanced");
       focus = "iso_star";
       off = 14;
       def = 6;
       stam = -2;
       morale = 10;
     } else if (deficit >= 6) {
-      want = pick("iso_heavy", "motion", "pnr_spam", "smallball", "pace_space", "balanced");
+      want = pick("iso_heavy", "motion", "pnr_spam", "smallball", "pace_space", "transition", "corner", "paint_attack", "balanced");
       focus = shooters >= 2 ? "pace_three" : "hunt_mismatch";
       off = 12;
       def = 7;
       stam = 0;
     } else if (deficit <= -8) {
       // 领先保胜：降速磨时间，别把进攻倾向砍太狠（否则只防不进被追）
-      want = pick("grind", "princeton", "triangle", "balanced");
+      want = pick("grind", "princeton", "triangle", "post_up", "paint_attack", "twin_towers", "flex", "balanced");
       focus = late || deficit <= -10 ? "slow_pace" : null;
       off = 7;
       def = 13;
       stam = 4;
       if (!you.gameplan) you.gameplan = {};
-      if (!you.gameplan.tempo || you.gameplan.tempo === "normal") {
-        you.gameplan.tempo = "grind";
+      // A fast coach waits for a bigger lead before he slows the game (leadSlowMargin: 8 for everyone else).
+      if (-deficit >= leadSlowMargin(you.profile) && (!you.gameplan.tempo || you.gameplan.tempo === "normal")) {
+        you.gameplan.tempo = you._autoTempo = "grind";
       }
     } else if (deficit <= -4) {
-      want = pick("grind", "triangle", "princeton", "motion", "balanced");
+      want = pick("grind", "triangle", "princeton", "motion", "flex", "post_up", "paint_attack", "balanced");
       focus = null;
       off = 8;
       def = 11;
@@ -2388,18 +2394,26 @@ export class GameSim {
       // 时托管会自己往人堆里 post_up。比分分支（追分/保胜）在前：分差局面优先，
       // 那些分支本身也偏向 pace_three / 空间战术。节奏 push 不在这里动：tempo 是
       // 粘性的、无归还规则，push 自身还有效率代价，属 wash 权衡而非明确惩罚。
-      want = pick("pace_space", "smallball", "five_out", "motion", "pnr_spam", "balanced");
+      want = pick("pace_space", "smallball", "five_out", "corner", "motion", "pnr_spam", "balanced");
       focus = shooters >= 2 ? "pace_three" : "hunt_mismatch";
       off = 12;
       def = 7;
       stam = 0;
     } else if (shooters >= 3) {
-      want = pick("smallball", "pace_space", "five_out", "motion", "balanced");
+      want = pick("smallball", "pace_space", "five_out", "corner", "motion", "balanced");
     } else if (bigs >= 2) {
-      want = pick("triangle", "grind", "horns", "princeton", "balanced");
+      want = pick("triangle", "grind", "horns", "princeton", "twin_towers", "post_up", "paint_attack", "balanced");
       if (!light && rnd() < 0.35) focus = "post_up";
     } else {
-      want = pick("motion", "pnr_spam", "balanced", "horns");
+      want = pick("motion", "pnr_spam", "balanced", "horns", "corner", "transition", "paint_attack", "post_up", "flex");
+    }
+
+    // A coach with a personality returns to his own pace once the moment that pushed or slowed it has passed (a fast coach who slowed on a big lead speeds up when it is
+    // gone). Only a tempo the autopilot itself set is taken back: one the human chose stays his. A coach without a profile keeps the engine's old sticky tempo.
+    const holding = clutchChase || (deficit <= -8 && -deficit >= leadSlowMargin(you.profile));
+    if (you.profile && !holding && you._autoTempo && you.gameplan?.tempo === you._autoTempo) {
+      delete you.gameplan.tempo;
+      you._autoTempo = null;
     }
 
     // B34: only swap when the CURRENT tactic is an offensive system. A defence / rebounding / stance / team-state
@@ -3016,7 +3030,7 @@ for (const name of SEEDED_ENTRY_POINTS) {
  * else focus. managedDefense adds its own 40% random gate on bump; the advice
  * line shows the ungated suggestion. Numbers unchanged.
  */
-export function suggestDefenseScheme(oppOnCourt, deficit) {
+export function suggestDefenseScheme(oppOnCourt, deficit, { pts: doublePts = 22, hot: doubleHot = 2 } = {}) {
   if (!oppOnCourt?.length) return { scheme: "focus", threat: null };
   const protecting = deficit <= -6;
   const threat = [...oppOnCourt].sort((a, b) => {
@@ -3027,7 +3041,7 @@ export function suggestDefenseScheme(oppOnCourt, deficit) {
     return sb - sa;
   })[0];
   if (!threat) return { scheme: "focus", threat: null };
-  if (!protecting && ((threat.hot || 0) >= 2 || (threat.stats?.pts || 0) >= 22))
+  if (!protecting && ((threat.hot || 0) >= doubleHot || (threat.stats?.pts || 0) >= doublePts))
     return { scheme: "double", threat };
   if (isLanky(threat) && (threat.scoring || 0) >= 78) return { scheme: "bump", threat };
   return { scheme: "focus", threat };
@@ -4063,7 +4077,25 @@ function fatigueResist(p) {
  * Elite stamina (fatigueResist) pushes thresholds later and raises the floor —
  * iron lungs barely notice mid-game gas, soft legs need rotation.
  */
-function fatiguePerfMult(p) {
+export function fatiguePerfMult(p) {
+  return fatigueCurve(p) * wearMult(p);
+}
+
+/**
+ * Wear: the part of tiredness that a quarter break and a rest do not give back. It comes from the minutes a man has actually played in THIS game beyond `wearStart`,
+ * is heavier for soft legs than for iron lungs (the same stamina rating the rest of fatigue reads), and is zero for anyone below the start, so the bench and a normal
+ * rotation are untouched. No coach is named here: a coach who plays his star longer simply meets this sooner. Measured (scripts/measure/minutes-gradient-s0.mjs, 900 games): 0.007 takes about a third off the win value of a star's extra minutes and leaves league scoring where it was.
+ */
+function wearMult(p) {
+  const { wearPerMin, wearStart, wearCap } = FATIGUE_TUNING;
+  if (!(wearPerMin > 0)) return 1;
+  const over = (p?.stats?.min || 0) - wearStart;
+  if (over <= 0) return 1;
+  const lung = clamp(1 + (60 - fatigueResist(p)) / 100, 0.7, 1.3);
+  return 1 - Math.min(wearCap, over * wearPerMin * lung);
+}
+
+function fatigueCurve(p) {
   const fat = clamp(Number(p?.fatigue) || 0, 0, 100);
   const resist = fatigueResist(p);
   // Baseline athlete (~resist 60): soft @60, hard @80. Iron lungs push both later.
@@ -5484,10 +5516,21 @@ function applyBenchRecoveryForPlayer(p, sim) {
   p.benchSinceElapsed = null;
 }
 
+/**
+ * How fast a game gives fatigue back. The defaults are the engine's long-standing values; they are named so a measurement can move them (scripts/measure/minutes-gradient-s0.mjs).
+ * `halfFlat` / `quarterFlat`: fatigue every player gets back at halftime / between quarters. `restScale`: stretches the minutes a full rest takes (8-14 min by stamina).
+ * `wearPerMin` / `wearStart` / `wearCap`: see wearMult.
+ */
+export const FATIGUE_TUNING = { halfFlat: 35, quarterFlat: 15, restScale: 1, wearPerMin: 0.007, wearStart: 24, wearCap: 0.15 };
+
+/** Minutes of rest that bring a man from spent to fresh: 8 for iron lungs, 14 for soft legs, times the game's rest scale. */
+function fullRestMinutes(p) {
+  return clamp(14 - (fatigueResist(p) - 35) * 0.055, 8, 14) * FATIGUE_TUNING.restScale;
+}
+
 function recoverPlayerByRestMinutes(p, restMin, benchMult = 1) {
   if (!(restMin > 0) || !p) return;
-  const resist = fatigueResist(p);
-  const fullMins = clamp(14 - (resist - 35) * 0.055, 8, 14);
+  const fullMins = fullRestMinutes(p);
   const rate = (100 / fullMins) * benchMult;
   p.fatigue = Math.max(0, (p.fatigue || 0) - restMin * rate);
 }
@@ -5502,7 +5545,7 @@ function recoverFatigue(side, kind) {
 
   // 节间 / 中场：固定额度（不按体质放大）
   if (kind === "half" || kind === "quarter") {
-    const flat = kind === "half" ? 35 : 15;
+    const flat = kind === "half" ? FATIGUE_TUNING.halfFlat : FATIGUE_TUNING.quarterFlat;
     for (const p of side.roster || []) {
       p.fatigue = Math.max(0, (p.fatigue || 0) - flat);
       if (moodAmt) p.mood = clamp((p.mood ?? 50) + moodAmt, 15, 95);
@@ -5515,8 +5558,7 @@ function recoverFatigue(side, kind) {
 
   for (const p of side.roster || []) {
     const resist = fatigueResist(p);
-    const fullMins = clamp(14 - (resist - 35) * 0.055, 8, 14);
-    let rate = 100 / fullMins;
+    let rate = 100 / fullRestMinutes(p);
     const onCourt = onIds.has(p.id);
     if (onCourt && (kind === "timeout" || kind === "deadball")) rate *= 0.82;
 

@@ -116,21 +116,23 @@ test("autopilot vs jumbo: jumbo branch beats our own bigs branch (no grind/post_
   assert.equal(sim.focusPlay?.id, "pace_three");
 });
 
-test("autopilot vs jumbo without shooters: still spacing tactic, but hunt_mismatch instead of pace_three", () => {
+test("autopilot vs jumbo without shooters: no spacing system (nobody to space with), hunt_mismatch instead of pace_three", () => {
+  // Coach Personality 2.0 A5: a spacing system needs a lineup that can run it (tacticChoice.canRun), so with no shooters the managed side plays balanced.
   const sim = freshSim();
   setJumboOpp(sim);
   setShooters(sim, 0);
   sim.managedOffensePlan({ light: false });
-  assert.equal(sim.you().tactic.id, "pace_space");
+  assert.equal(sim.you().tactic.id, "balanced");
   assert.equal(sim.focusPlay?.id, "hunt_mismatch");
 });
 
-test("autopilot vs jumbo with a coach that has no spacing tactic: balanced tactic, pace_three focus kept", () => {
+test("autopilot vs jumbo with a coach that has no spacing tactic: he plays his own system, pace_three focus kept", () => {
+  // A coach's own systems are in his pool even when the situation does not list them (A5): without a spacing tactic he stays with his own triangle, not a generic balanced.
   const sim = freshSim(["triangle", "grind"]);
   setJumboOpp(sim);
   setShooters(sim, 3);
   sim.managedOffensePlan({ light: false });
-  assert.equal(sim.you().tactic.id, "balanced");
+  assert.equal(sim.you().tactic.id, "triangle");
   assert.equal(sim.focusPlay?.id, "pace_three");
 });
 
@@ -139,6 +141,6 @@ test("autopilot vs a balanced opponent: jumbo branch does not fire", () => {
   setBalancedOpp(sim);
   setShooters(sim, 3);
   sim.managedOffensePlan({ light: false });
-  assert.equal(sim.you().tactic.id, "smallball");
+  assert.equal(sim.you().tactic.id, "pace_space", "no jumbo to answer: the coach's first signature, which this lineup can run");
   assert.equal(sim.focusPlay, null);
 });

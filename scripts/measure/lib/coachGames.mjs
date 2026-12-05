@@ -14,7 +14,7 @@ export const mean = (xs) => xs.reduce((a, b) => a + b, 0) / Math.max(1, xs.lengt
 export const f = (x, d = 1) => Number(x).toFixed(d);
 
 /** `playGames(year, games, coach)` -> one finished sim per seeded game, the home side coached by `coach` (a fresh clone each game). */
-export function playGames(year, games, coach, tag = "coach-s0") {
+export function playGames(year, games, coach, tag = "coach-s0", tweak = null) {
   if (!PLAYERS.some((p) => p.season === year)) PLAYERS.push(...ROWS.filter((r) => r.season === year).map(seasonToCard));
   const teams = historicalSeason(year).teams;
   const out = [];
@@ -29,6 +29,7 @@ export function playGames(year, games, coach, tag = "coach-s0") {
     home.coach = structuredClone(coach); home.assistant = null;
     const sim = new GameSim({ home, away, youSide: "home", injuries: false, speed: 3, rng });
     sim.autoOffense = true; sim.autoDefense = true; sim.autoRotation = true;
+    tweak?.(sim);   // measurement hook: e.g. set a profile dial on a side before the game is played
     sim.runFast();
     out.push(sim);
   }

@@ -77,7 +77,7 @@ function chasePossessions(games) {
 }
 
 test("engine: the late-game chase's pace multiplier is graded by the deficit AND the engine spends it (a bigger multiplier means a shorter possession)", () => {
-  const rows = chasePossessions(60);
+  const rows = chasePossessions(90);
   assert.ok(rows.length > 300, `only ${rows.length} chase possessions`);
   assert.ok(rows.every((c) => c.mult > 1 && c.mult < 1.7));
   const mean = (xs) => xs.reduce((a, b) => a + b, 0) / xs.length;

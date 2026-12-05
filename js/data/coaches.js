@@ -354,7 +354,7 @@ function isQualityBig(p) {
 }
 
 /** 真正能撑双塔/低位的中锋级大个子. */
-function isQualityCenter(p) {
+export function isQualityCenter(p) {
   if (!p) return false;
   const pos = p.playPos || p.pos;
   const reb = Number(p.rebound) || 50;
