@@ -117,3 +117,27 @@ their exact new strings; every fixed desc names its mechanism
 ("随机触发" / "被动" / "更易触发"); `teardrop` no longer reads as a style
 label. Mutation check: reverting `teardrop` to its old wording fails the
 test; restored after.
+
+## Second slice — show the body / age requirement before any fragment goes in ("know before you learn")
+
+Date: 2026-12-04. Scope: display only — no gate, price, trigger, or engine
+change (B201 concluded "change no rule"; this slice changes no rule either).
+
+- `js/data/skills.js` `retentionGatesFor(player, skillId)`: every body / age
+  requirement with have / need, same rules as `canRetainSkill` (age = the
+  stricter of `maxAge` and a per-player age drop; curated stars answer only
+  to the age rule; height is a hard gate; duo / aura and already-bought
+  skills never drop). Agreement pinned: 39 tree nodes × 5 cards, zero
+  mismatches with `canRetainSkill`.
+- `js/ui/reborn/skillTreeView.js`: every non-owned node row shows
+  `留住：年龄 22 / ≤35，速度 80 / 68，运动能力 78 / 60` (en: `Keep: Age …`);
+  skills with no gate show nothing; the `retain` blocker now names the
+  failing gates (`留不住：速度 47 / 68`) instead of the vague sentence.
+- The case that drove it: `glove` (tree gate steal 50) needs speed 68 /
+  athleticism 60 and age ≤ 35 — half of qualifiers cannot keep it (B201).
+  Nothing was lost (prepare already refused with `retain`), only the
+  visibility was missing.
+- Tests `tests/skillTreeView.test.js` +2 (view + agreement); mutation check:
+  blanking the retention label fails exactly the new view test; restored
+  after. The `skillPrep` test 11 expectation moved from the vague sentence to
+  the named gates. Full suite 5335/5335, 0 failures (baseline 5333 + 2 new).

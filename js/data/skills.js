@@ -1357,6 +1357,53 @@ export function unmetAthleticGates(player, skillId) {
 }
 
 /**
+ * Every body / age requirement a skill carries, with the player's current value against each — the "know before
+ * you learn" list for the skill tree (B200 second slice): the tree shows these BEFORE any fragment goes in, so a
+ * player sees e.g. glove needs speed 68 / athleticism 60 and age ≤ 35 instead of discovering it from a locked
+ * row. Same rules as `canRetainSkill`, only the full list (met and unmet). Each:
+ * { key: "age"|"height"|"speed"|"stamina"|"block"|"strength"|"athleticism", have, need, max?, met }
+ * (age: `need` is the oldest allowed — the stricter of the skill's maxAge and a per-player age drop; height:
+ * `have` is cm). [] when the skill has no body / age requirement, never drops (duo / aura), or is already bought
+ * (`purchasedSkills` never lose a skill). Identity gates (team / curated-only) are not body requirements and are
+ * not listed here.
+ */
+export function retentionGatesFor(player, skillId) {
+  if (!player || !SKILL_PACKS[skillId]) return [];
+  const pack = SKILL_PACKS[skillId];
+  const gate = SKILL_ATHLETE_GATES[skillId];
+  const out = [];
+  // Height is a hard gate (meetsHardGates): it binds even a bought, curated, or combo skill.
+  if (gate?.minHeightCm != null) {
+    const have = Number(player.heightCm) || 0;
+    out.push({ key: "height", have, need: gate.minHeightCm, met: have >= gate.minHeightCm });
+  }
+  if (pack.duo || pack.aura) return out;
+  if ((player.purchasedSkills || []).includes(skillId)) return out;
+  const bref = String(player.bref || "").toLowerCase();
+  const dropAt = SKILL_AGE_DROPS[bref]?.[skillId];
+  // Age binds everyone, curated stars included: the stricter of maxAge and a per-player age drop.
+  const ageCaps = [];
+  if (gate?.maxAge != null) ageCaps.push(gate.maxAge);
+  if (dropAt != null) ageCaps.push(dropAt - 1);
+  if (ageCaps.length) {
+    const need = Math.min(...ageCaps);
+    const have = Number(player.age) || 26;
+    out.push({ key: "age", have, need, max: true, met: have <= need });
+  }
+  // Curated identity skills only answer to the age rule: a card's derived speed / block must not strip a star's
+  // signature in his prime (same carve-out as canRetainSkill).
+  if (isCuratedSkill(player, skillId)) return out;
+  if (!gate) return out;
+  const need = (key, have, min) => { if (min != null) out.push({ key, have: Math.floor(have), need: min, met: have >= min }); };
+  need("speed", player.speed || 50, gate.minSpeed);
+  need("stamina", player.stamina || 50, gate.minStamina);
+  need("block", player.block || 40, gate.minBlock);
+  need("strength", player.strength || 50, gate.minStrength);
+  need("athleticism", athleteScore(player), gate.minAth);
+  return out;
+}
+
+/**
  * 按年龄与身体素质剪掉已失灵的技能。写回 player.skills / skillsLost。
  */
 export function pruneAgedSkills(player) {

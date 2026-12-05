@@ -7,7 +7,7 @@
  * career screen is bit-for-bit what it was.
  */
 import { esc } from "../../core/html.js";
-import { SKILL_PACKS } from "../../data/skills.js";
+import { SKILL_PACKS, retentionGatesFor } from "../../data/skills.js";
 import { skillNameL } from "../../i18n.js";
 import { BRANCHES, BRANCH_ORDER, SKILL_TREE, TIER_COST } from "../../data/skillTree.js";
 import { canUnlock, deriveBuild, gateMet, nodeCost, prepare, prepareBlocker, unlock } from "../../reborn/skillTree.js";
@@ -32,6 +32,19 @@ const ATTR = {
 const attrName = (a, lang) => (ATTR[a] ? L(ATTR[a][0], ATTR[a][1], lang) : a);
 const skillName = (id, lang) => skillNameL(SKILL_PACKS[id]?.name || id, lang === "en" ? "en" : "zh");
 
+const RETAIN_ATTR = {
+  age: ["年龄", "Age"], height: ["身高", "Height"], speed: ["速度", "Speed"], stamina: ["体能", "Stamina"],
+  block: ["盖帽", "Block"], strength: ["力量", "Strength"], athleticism: ["运动能力", "Athleticism"],
+};
+const retainGateText = (g, lang) => `${L(RETAIN_ATTR[g.key]?.[0] || g.key, RETAIN_ATTR[g.key]?.[1] || g.key, lang)} ${g.have} / ${g.max ? "≤" : ""}${g.need}`;
+
+/** The body / age the skill needs to be kept, with the player's current value against each ("留住：年龄 22 / ≤35，速度 80 / 68，运动能力 78 / 60") — shown before any fragment goes in (B200 second slice). "" when the skill has no retention requirement. */
+function retentionLabel(card, skillId, lang) {
+  const gates = retentionGatesFor(card, skillId);
+  if (!gates.length) return "";
+  return `${L("留住：", "Keep: ", lang)}${gates.map((g) => retainGateText(g, lang)).join(lang === "en" ? ", " : "，")}`;
+}
+
 /** What the gate asks, in the player's language: "三分 42 / 45" (or the best of handle / off-dribble for the stepback). */
 function gateLabel(node, card, lang) {
   return (node.gate || []).map((check) => {
@@ -52,7 +65,11 @@ function blockerLabel(reborn, card, node, lang) {
   if (blocker === "gate") return L(`需要${gateLabel(node, card, lang)}`, `Needs ${gateLabel(node, card, lang)}`, lang);
   if (blocker === "short") return L(`需要 ${TIER_COST[node.tier]} 个碎片`, `Needs ${TIER_COST[node.tier]} fragments`, lang);
   if (blocker === "slots-full") return L("技能槽已满（7 个），先等技能随年龄退役", "Skill slots are full (7); wait for a skill to age out", lang);
-  if (blocker === "retain") return L("这个年纪 / 身体条件留不住这个动作", "Can't keep this move at your age and athleticism", lang);
+  if (blocker === "retain") {
+    const unmet = retentionGatesFor(card, node.id).filter((g) => !g.met);
+    if (unmet.length) return L(`留不住：${unmet.map((g) => retainGateText(g, lang)).join("，")}`, `Can't keep it: ${unmet.map((g) => retainGateText(g, lang)).join(", ")}`, lang);
+    return L("这个年纪 / 身体条件留不住这个动作", "Can't keep this move at your age and athleticism", lang);
+  }
   if (blocker === "no-interface") return L("三阶接口还没实装，暂不开放", "Tier-3 interface not live yet", lang);
   return blocker;
 }
@@ -92,6 +109,9 @@ export function skillTreeHtml({ reborn, card, lang = "zh" } = {}) {
       // prerequisite, the body - not always the rating).
       const stage = skillStage(reborn, card, node.id);
       const stageLine = stageText(stage, lang);
+      // B200 second slice: the body / age the skill needs to be kept, on the row before any fragment goes in —
+      // owned nodes need none (bought skills are never pruned), every other node shows it.
+      const retain = state === "owned" ? "" : retentionLabel(card, node.id, lang);
       const prepBody = state === "owned" || (prepBlock && !paid) || (state === "available" && !paid)
         ? ""
         : (stageLine ? `<small data-testid="skill-stage" data-stage="${stage.stage}">${esc(stageLine)}</small> ` : "")
@@ -101,6 +121,7 @@ export function skillTreeHtml({ reborn, card, lang = "zh" } = {}) {
       const prep = prepBody ? `<div class="skill-prep-row">${prepBody}</div>` : "";
       return `<li data-skill="${esc(node.id)}" data-state="${state}" data-tier="${node.tier}"><strong>${esc(skillName(node.id, lang))}</strong> `
         + `<small>${L(TIER[node.tier][0], TIER[node.tier][1], lang)}${node.requires ? ` · ${L("前置", "Needs", lang)} ${esc(skillName(node.requires, lang))}` : ""} · ${esc(gateLabel(node, card, lang))}${gate}${iface}</small> `
+        + `${retain ? `<small data-testid="skill-retention">${esc(retain)}</small> ` : ""}`
         + `${button}${prep}${state === "locked" && reason && prepBlock !== "full" ? `<div class="skill-reason"><small>${esc(reason)}</small></div>` : ""}</li>`;
     }).join("");
     const [branchZh, branchEn] = [BRANCHES[branch].zh, BRANCHES[branch].en];

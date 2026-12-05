@@ -169,11 +169,12 @@ test("11. a move his body cannot keep now takes no fragments, and the panel name
   assert.equal(prepareBlocker(save(5), frail, node.id), "retain");
   assert.throws(() => prepare(save(5), frail, node.id), /retain/);
   assert.doesNotMatch(skillTreeHtml({ reborn: save(5), card: frail, lang: "en" }), new RegExp(`data-prep-tree="${node.id}"`), "no invest button on it");
-  // fully prepared earlier, body gone since: the line says what is missing - the body - not "the rating"
+  // fully prepared earlier, body gone since: the line says what is missing - the body, named gate by gate, not "the rating"
   const prepared = save(5, { skillPrep: { version: 1, byId: { [node.id]: { paid: TIER_COST[node.tier] } } } });
   const html = skillTreeHtml({ reborn: prepared, card: frail, lang: "en" });
   const row = html.match(new RegExp(`<li data-skill="${node.id}".*?</li>`))[0];
-  assert.match(row, /Fully prepared\. Still missing: Can&#39;t keep this move at your age and athleticism/);
+  assert.match(row, /Fully prepared\. Still missing: Can&#39;t keep it: Speed 30 \/ 48, Strength 30 \/ 72/, "the real blocker, named gate by gate (B200 second slice)");
+  assert.doesNotMatch(row, /Can&#39;t keep this move at your age and athleticism/, "the vague sentence is gone");
   assert.doesNotMatch(row, /waiting on the rating/);
 });
 

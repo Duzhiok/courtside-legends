@@ -6,6 +6,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { buildLabelHtml, skillTreeClick, skillTreeHtml } from "../js/ui/reborn/skillTreeView.js";
 import { unlock } from "../js/reborn/skillTree.js";
+import { canRetainSkill, retentionGatesFor } from "../js/data/skills.js";
+import { SKILL_TREE } from "../js/data/skillTree.js";
 import { createAwakeningState } from "../js/career/player/signatureAwakening.js";
 
 const ATHLETE = {
@@ -64,4 +66,41 @@ test("Build label: empty until the first node is owned, then the derived name in
   const owned = unlock(reborn(10), card(), "board_man");
   assert.match(buildLabelHtml({ reborn: owned, card: card() }), /篮板机器/);
   assert.match(buildLabelHtml({ reborn: owned, card: card(), lang: "en" }), /Rebounding Machine/);
+});
+
+// B200 second slice ("know before you learn"): the body / age a skill needs to be kept is on the row before any
+// fragment goes in — the B201 glove case (steal 50 qualifies, speed 68 / athleticism 60 keeps it).
+test("tree panel: retention requirements show before any fragment goes in, and a retain block names the failing gate", () => {
+  const html = skillTreeHtml({ reborn: reborn(2), card: card() });
+  const glove = html.match(/<li data-skill="glove"[^]*?<\/li>/)?.[0] || "";
+  assert.match(glove, /data-testid="skill-retention"/, "glove carries its retention line");
+  assert.match(glove, /留住：年龄 22 \/ ≤35，速度 80 \/ 68，运动能力 78 \/ 60/, "have / need for every glove gate");
+  assert.equal(stateOf(html, "glove"), "available", "the line shows while the node is still buyable");
+  const tear = html.match(/<li data-skill="teardrop"[^]*?<\/li>/)?.[0] || "";
+  assert.doesNotMatch(tear, /skill-retention/, "a skill with no body gate shows no retention line");
+  const slow = skillTreeHtml({ reborn: reborn(10), card: card({ speed: 47, steal: 65 }) });
+  assert.equal(stateOf(slow, "glove"), "locked", "too slow to keep glove");
+  assert.match(slow, /留不住：速度 47 \/ 68/, "the retain reason names the failing gate, not a vague sentence");
+  const old = skillTreeHtml({ reborn: reborn(10), card: card({ age: 36 }) });
+  assert.match(old, /留不住：年龄 36 \/ ≤35/, "the age limit is named the same way");
+  const en = skillTreeHtml({ reborn: reborn(2), card: card(), lang: "en" });
+  assert.match(en, /Keep: Age 22 \/ ≤35, Speed 80 \/ 68, Athleticism 78 \/ 60/);
+});
+
+// The display list must never disagree with the rule it displays: every gate met <=> canRetainSkill.
+test("retentionGatesFor agrees with canRetainSkill on every tree node", () => {
+  const cards = [
+    card(),
+    card({ speed: 47 }),
+    card({ age: 36 }),
+    card({ age: 40, speed: 40, stamina: 40, block: 40, strength: 40, intangibles: { motor: 40 } }),
+    card({ bref: "jamesle01", age: 38 }),
+  ];
+  for (const node of SKILL_TREE) {
+    for (const c of cards) {
+      const gates = retentionGatesFor(c, node.id);
+      assert.equal(gates.every((g) => g.met), canRetainSkill(c, node.id), `${node.id} age ${c.age} speed ${c.speed}`);
+      for (const g of gates) assert.ok(g.have !== undefined && g.need !== undefined, `${node.id} ${g.key} has have/need`);
+    }
+  }
 });
