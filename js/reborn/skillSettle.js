@@ -25,7 +25,7 @@ import { evidenceBlockedSkillIds, recordEvidenceUnlock, sweepPrep } from "./skil
 import { collectReadyNotices } from "./skillStage.js";
 
 export function settleSkills(reborn, report, cardFor, { skillTree = false } = {}) {
-  if (!reborn || !report) return { awakened: [], levelUps: [], prepRefunded: [], prepReady: [] };
+  if (!reborn || !report) return { awakened: [], levelUps: [] };
   const study = report.study || null;
   const card = cardFor(reborn, report.year);
   // The tree gate only exists while the experiment is on: with it off the awakening path is bit-for-bit what it was.
