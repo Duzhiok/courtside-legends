@@ -242,3 +242,21 @@
 .mw-build-state { font-size: 0.82rem; color: #8a5a00; }
 .mw-face .mw-note, .mw-age .mw-note, .mw-build .mw-note { width: 100%; }
 @media (max-width: 480px) { .mw-slider { grid-template-columns: 5em minmax(0, 1fr) 3.6em; gap: 8px; } }
+
+/* B197: Saves & data panel (js/ui/backupPanel.js) */
+/* `.screen.arena :is(h1..h4)` (arena.css) paints headings light; this panel is a light card, so it must outrank that rule. */
+.backup-panel h4, .screen.arena .backup-panel h4 { margin: 12px 0 4px; font-size: .92rem; color: #1f3a2a; }
+.backup-jump { display: block; width: 100%; min-height: 44px; margin: 0 0 10px; padding: 8px 14px; border-radius: 12px; border: 1px solid rgba(255,255,255,.28); background: rgba(255,255,255,.08); color: inherit; font: inherit; font-weight: 600; text-align: left; cursor: pointer; }
+.backup-lines { display: grid; grid-template-columns: max-content 1fr; gap: 4px 12px; margin: 0 0 8px; font-size: .88rem; }
+.backup-lines dt { color: #4b5d52; font-weight: 600; }
+.backup-lines dd { margin: 0; overflow-wrap: anywhere; }
+.backup-meta { margin: 0 0 6px; font-size: .8rem; color: #4b5d52; overflow-wrap: anywhere; }
+.backup-warn { color: #7a4b00; }
+.backup-ok { color: #1f5f3a; }
+.backup-msg { margin: 8px 0; padding: 8px 10px; border-radius: 10px; font-size: .88rem; }
+.backup-msg-ok { background: #e9f6ee; color: #1f5f3a; }
+.backup-msg-error { background: #fdecec; color: #8a1c1c; }
+.backup-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.backup-actions .btn { min-height: 44px; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; }
+.backup-actions .btn[disabled] { opacity: .5; cursor: not-allowed; }
+@media (max-width: 560px) { .backup-lines { grid-template-columns: 1fr; } .backup-actions .btn { flex: 1 1 100%; } }

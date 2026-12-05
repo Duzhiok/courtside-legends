@@ -31,6 +31,7 @@ import {
   setWishlist,
   starUpWithSouls,
 } from "./data/accountGacha.js";
+import { isRestoring } from "./data/backup.js";
 import { bannerStats, currentBanners, daysUntilRotation } from "./data/gacha.js";
 import { breakthroughButtonHtml, breakthroughFootHtml, breakthroughPreview, performBreakthrough } from "./data/soulBreakthrough.js";
 import { applyRatingChanges } from "./data/prospectCard.js";
@@ -8838,6 +8839,8 @@ $("#btn-view-latest-archive")?.addEventListener("click", () => {
   $("#my-world-root")?.scrollIntoView({ behavior: "smooth", block: "start" });
 });
 window.addEventListener("beforeunload", (e) => {
+  // B197: a backup was just restored and the page is reloading to pick it up. Saving the in-memory (old) state now would overwrite it.
+  if (isRestoring()) return;
   try {
     // A flow whose save was cleared on purpose (finished challenge, quit cup, final buzzer) is over: writing it here would bring the
     // finished game back under "Continue progress" on the next launch.
