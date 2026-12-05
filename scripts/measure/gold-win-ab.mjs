@@ -1,10 +1,10 @@
 // E1 (B205 follow-up): does gold buy wins? Real-engine A/B of spending policies down the Gold Challenge ladder. READ-ONLY: nothing in the game changes.
-//   node scripts/measure/gold-win-ab.mjs [runs=6] [games=24] [shop=pool|shop12]
+//   node scripts/measure/gold-win-ab.mjs [runs=6] [games=24] [shop=pool|shop]
 // For every run seed: ONE start roster (the real makeRandomCareerTeam), and for stage k = 1..5 ONE opponent (a real CPU team put through the real
 // upgradeCpuAdvancers k-1 times). Every policy starts from the same roster, spends the gold it has entering each stage (¤600, then +2 wins of income, clean run),
 // then plays `games` seeded games against that stage's opponent; common random numbers across policies, so differences are the purchases.
 // shop=pool  : the buyer sees the whole player pool (perfect information = an UPPER BOUND on what a policy can do).
-// shop=shop12: the buyer sees what the real shop shows once (buildAffordableShop, 12 listings, no refresh) = what a player is actually offered.
+// shop=shop: the buyer sees the real Gold League cabinet (buildAffordableShop, CAREER_SHOP_SIZE = 8, ONE cabinet per stage: bought cards leave it, a refresh costs ¤50 and re-rolls it) = what a player is actually offered.
 // Policies: A0 none | A1 best OVR | A2 best measured impact (screened by games) | A3 weakest starter's position | A4 three role players at budget/3 | A5 best coach.
 // NOT here yet: A6 skills, A7 coach-system fit (their purchase paths live in app.js), sale returns, the real pod structure (a stage is modelled as 2 wins of income),
 // refresh purchases. Injuries are off so a difference is a purchase, not luck.
@@ -26,6 +26,7 @@ import { hashSeed, seededStream } from "../../js/core/seededRandom.js";
 
 const RUNS = Number(process.argv[2]) || 6, GAMES = Number(process.argv[3]) || 24, MODE = process.argv[4] || "pool", SET = process.argv[5] || "base";
 const REFRESH_COST = 50, STAR_COST = Number(process.argv[6]) || 200, STAR_N = 4, STAR_MIN_OVR = 85;   // 50 = MARKET_REFRESH_COST (app.js); the star refresh is HYPOTHETICAL (design example, not calibrated)
+const SHELF = 8, SKILL_SHELF = 1;   // CAREER_SHOP_SIZE and SKILL_SHOP_SIZE in app.js (12 is the duel shelf)
 const START_GOLD = 600, MAX_ROSTER = 12, STAGES = 5;
 const ROWS = JSON.parse(readFileSync(new URL("../../js/data/roster.json", import.meta.url), "utf8")).players;
 PLAYERS.push(...ROWS.map(cardForRow));   // node never loads the pool lazily; the real draft / CPU-upgrade code reads PLAYERS
@@ -47,8 +48,13 @@ function series(you, opp, tag, n) {
 
 const used = (t) => new Set(t.players.map((p) => p.id));
 const people = (t) => new Set(t.players.map((p) => p.bref));
+function shelf(team, gold, c) {
+  // One cabinet per stage, like the game: bought cards leave it, only a (paid) refresh re-rolls it.
+  if (!c.shelf) c.shelf = buildAffordableShop({ ...c, gold, team, used: c.used, shop: [] }, SHELF).map((p) => ({ p: clonePlayer(p) }));
+  return c.shelf;
+}
 function candidates(team, gold, c) {
-  if (MODE === "shop12") return (c.shop = buildAffordableShop({ ...c, gold, team, used: c.used }, 12)).filter((p) => playerPrice(p) <= gold).map((p) => ({ p: clonePlayer(p), price: playerPrice(p) }));
+  if (MODE !== "pool") return shelf(team, gold, c).map((x) => ({ p: x.p, price: playerPrice(x.p) })).filter((x) => x.price <= gold);
   const ids = used(team), who = people(team), out = [];
   for (const p of PLAYERS) { if (ids.has(p.id) || who.has(p.bref) || c.used.has(p.id)) continue; const price = playerPrice(p); if (price <= gold) out.push({ p, price }); }
   return out;
@@ -56,7 +62,7 @@ function candidates(team, gold, c) {
 function add(team, pick, c) {
   const p = clonePlayer(pick.p);
   if (team.players.length >= MAX_ROSTER) { const w = [...team.players].sort((a, b) => overall(a) - overall(b))[0]; team.players = team.players.filter((x) => x !== w); }
-  team.players.push(p); c.used.add(p.id); return pick.price;
+  team.players.push(p); c.used.add(p.id); if (c.shelf) c.shelf = c.shelf.filter((x) => x.p.id !== p.id); return pick.price;
 }
 const weakest = (team) => Math.min(...team.players.map(overall));
 const best = (list, key) => list.reduce((m, x) => (!m || key(x) > key(m) ? x : m), null);
@@ -113,12 +119,12 @@ function shopBuyer({ normal = 0, star = 0, minOvr, top = false, minGain = 6 }) {
       const pick = best(candidates(team, budget, c).filter((x) => overall(x.p) >= need), (x) => overall(x.p));
       if (pick) { spent += add(team, pick, c); buys += 1; continue; }
       if (st > 0 && budget >= STAR_COST + 150) {
-        st -= 1; spent += STAR_COST;
-        const p2 = best(starExtras(team, gold - spent, c, { minOvr, top }).filter((x) => overall(x.p) >= fifth + 1), (x) => overall(x.p));
-        if (p2) { spent += add(team, p2, c); buys += 1; }
+        st -= 1; spent += STAR_COST; c.shelf = null;
+        const fresh = MODE !== "pool" ? shelf(team, gold - spent, c) : [];
+        c.shelf = fresh.concat(starExtras(team, gold - spent, c, { minOvr, top }).map((x) => ({ p: x.p })));
         continue;
       }
-      if (n > 0 && budget >= REFRESH_COST + 60) { n -= 1; spent += REFRESH_COST; continue; }
+      if (n > 0 && budget >= REFRESH_COST + 60) { n -= 1; spent += REFRESH_COST; c.shelf = null; continue; }
       break;
     }
     return spent;
@@ -128,11 +134,11 @@ const REFRESH_POLICIES = { A0: () => 0, R0: shopBuyer({}), R3: shopBuyer({ norma
 const TIER_POLICIES = { A0: () => 0, R0: shopBuyer({}), S85: shopBuyer({ star: 1 }), S90: shopBuyer({ star: 1, minOvr: 90 }), S90x2: shopBuyer({ star: 2, minOvr: 90 }), T4: shopBuyer({ star: 1, top: true }), T4x2: shopBuyer({ star: 2, top: true }) };
 
 // A6 skills / A7 coach-system fit (SET=skill). Skills: a pack is installed on a starter (hard gates + a free slot), as app.js does (player.skills + markPurchasedSkill).
-// Shelf: shop12 = 12 random buyable packs, pool = all of them. A6 = the dearest (rarest) pack that fits the best starter; A6s = best of up to 12 candidates screened by 4 games.
+// Shelf: shop = 12 random buyable packs, pool = all of them. A6 = the dearest (rarest) pack that fits the best starter; A6s = best of up to 12 candidates screened by 4 games.
 // A7: hire the coach whose system fits the CURRENT starting five best (coachSystemFit on his default system), price-capped; the engine still picks the tactic itself.
-function skillCandidates(team, gold) {
+function skillCandidates(team, gold, c) {
   let packs = listBuyableSkillPacks();
-  if (MODE === "shop12") packs = [...packs].sort(() => Math.random() - 0.5).slice(0, 12);
+  if (MODE !== "pool") { c.skillShelf ||= [...packs].sort(() => Math.random() - 0.5).slice(0, SKILL_SHELF); packs = c.skillShelf; }
   const five = [...teamStarters(team)].sort((a, b) => overall(b) - overall(a)), out = [];
   for (const pack of packs) {
     const price = skillPackShopPrice(pack); if (price > gold) continue;
@@ -146,11 +152,11 @@ function skillBuyer(screen) {
   return (team, gold, c, ctx) => {
     let spent = 0;
     for (let i = 0; i < 2; i += 1) {
-      const list = skillCandidates(team, gold - spent); if (!list.length) break;
+      const list = skillCandidates(team, gold - spent, c); if (!list.length) break;
       let pick;
       if (!screen) pick = best(list, (x) => x.price);
       else { let bn = -1e9; for (const x of list.slice(0, 12)) { const t = structuredClone(team); const h = t.players.find((p) => p.id === x.host.id); h.skills = [...(h.skills || []), x.pack.id]; const r = series(t, ctx.opp, `${ctx.tag}|sk|${i}|${x.pack.id}`, 4); if (r.net > bn) { bn = r.net; pick = x; } } }
-      if (!pick) break; spent += installSkill(pick);
+      if (!pick) break; spent += installSkill(pick); if (MODE !== "pool") c.skillShelf = [];
     }
     return spent;
   };
@@ -182,6 +188,7 @@ for (let run = 0; run < RUNS; run += 1) {
     let gold = START_GOLD;
     for (let k = 1; k <= STAGES; k += 1) {
       const opp = opps[k - 1], tag = `ab|${run}|${k}`;
+      c.shelf = null; c.skillShelf = null;
       const spent = seeded(`${tag}|buy|${name}`, () => policy(team, gold, c, { opp, tag }));
       gold -= spent;
       const r = series(team, opp, tag, GAMES);

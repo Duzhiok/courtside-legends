@@ -1,3 +1,34 @@
+# ⚠ CORRECTION (slice 4, read this first) — the "shop12" numbers below are SUPERSEDED
+An independent check (Lychee) found two modelling errors in slices 1-3, both flattering the shop:
+1. The real Gold League cabinet has **8** listings (`CAREER_SHOP_SIZE`; 12 is the duel shelf) and the real **skill shelf has 1 pack** (`SKILL_SHOP_SIZE`), not 12.
+2. My buyer re-rolled the cabinet on every look. The game keeps ONE cabinet per stage: a bought card leaves it, only a ¤50 refresh re-rolls it.
+`gold-win-ab.mjs` is fixed (`shop=shop` = 8 persistent listings, skill shelf 1) and everything shop-related was re-run (8 rosters x 30 games). **`pool` (whole player pool) results are unaffected and stand.** All "shop12" tables and conclusions 3-5 of slice 1, all of slice 2 and the skill rows of slice 3 below are the OLD, too-generous model; the corrected numbers are here (stage 5, ¤2,360 entering; starting-five OVR / win%):
+
+| policy | OVR5 | win% | note |
+|---|---|---|---|
+| A0 nothing | 67.1 | 2.5% | |
+| **A1 best OVR, real 8-cabinet** | **79.6** | **12%** | was 83.4 / 23% with the generous model; whole pool = 96.8 / 74% |
+| **A2 best measured impact, real cabinet** | 79.2 | **20%** | stage 3: 31% vs A1 18%; the cabinet is small, so WHO fits matters more than raw OVR |
+| A3 weakest starter's position / A4 three role players | 74.1 / 77.1 | 5% / 5% | clearly worse |
+| A5 coach tier / A7 coach fit | 67.1 | 4% / 4% | spends ¤0 from stage 3: nothing better to hire |
+| A6 / A6s skill (1-pack shelf) | 67.1 | 5% / 3% | +0 to +6 points all through |
+| R0 no refresh (rule: wait for fifth+6) | 81.2 | 15% | |
+| R3 / R6 / R10 normal ¤50 refreshes | 82.0 / 81.1 / 80.0 | 19% / 10% / 11% | **no gain** |
+| star ¤200 (4 extra random OVR>=85): S1 / S2 | 85.7 / 86.0 | 17% / 22% | small |
+| **star ¤50: S90 (4 random OVR>=90) / S90x2** | **90.1 / 91.0** | **44% / 58%** | |
+| **star ¤50: T4 (4 best affordable) / T4x2** | **93.2 / 92.1** | **64% / 68%** | almost the whole-pool 96.8 / 74% |
+
+## Corrected readings
+1. **The real shop is worse than I said.** A buyer in the real cabinet reaches 80 at stage 5, not 83; whole-pool is 97. The gap (about 17 OVR, 62 win points) is the cost of selection, which is the design lever.
+2. **There IS a strategy choice in the real shop, and it is not "highest OVR".** Choosing the card by measured impact (A2) beats choosing by OVR (A1) by 7-13 win points in stages 3-5; depth (A4) and weak-spot buys (A3) still lose. (My earlier "no choice, A1 dominates" came from a cabinet so generous that raw OVR always found a star.)
+3. **A cheap guaranteed high-band slot almost closes the gap; an expensive one does not.** The same extra four players cost ¤50: stage-5 OVR 90-93 and win 44-68%; at ¤200: 86 and 17-22%. A stage pays only ¤300-560 spendable, so the fee decides. A 90+ costs ¤416+; stage 1 (¤600) cannot afford fee + star, so open the tier from stage 2.
+4. **More normal refreshes still do nothing** (R3-R10 within noise of R0).
+5. **Skills (1-pack shelf) and coaches buy about nothing next to a player** (skill +0 to +6, coach 0 to +6, A5/A7 stop buying after stage 1). Unchanged in direction, now with the real 1-pack shelf. Not proven: no tactics/takeover calls in the harness; one skill on one starter; no lineup built around a skill.
+
+## Consequence for E2 (proposal, not implemented)
+Priced as a cheap (about ¤50) or once-per-stage-free slot that shows the buyer a few cards from the TOP band he can afford, with prices visible first, opened from stage 2. Sizing (how many cards, how high a band, free vs paid) should be read from `shop tier 50` here, not from the superseded numbers. Skills and coaches would need to be stronger or cheaper before "depth / system" are real alternatives.
+
+---
 # E1 — does gold buy wins? (real-engine A/B, slice 1; read-only, nothing in the game changed)
 
 Script: `node scripts/measure/gold-win-ab.mjs [runs] [games] [pool|shop12]`. This run: 8 start rosters x 30 games per stage per policy (240 games per cell, so about +-3 points of win% noise; differences under ~8 points are not real), injuries off, common random numbers (same roster, same opponent, same game seeds for every policy; only the purchases differ).
