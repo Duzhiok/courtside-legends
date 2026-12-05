@@ -43,3 +43,30 @@ Mean starting-five OVR at stage 5 (start 67): A1 **96.8 with the whole pool, 83.
 
 ## Consequence for E2 (advanced market), proposed only
 The lever that matters is **selection quality**, not price or reward: a tiered refresh with a guaranteed floor (e.g. "at least N players of the top band") would give back some of the 14 OVR the real shop loses. Size N and the price from a `shop12 + refresh` A/B before fixing numbers. And to make "depth" and "system" real alternatives, A4/A5/A7 need to be competitive with A1, which they are not today.
+
+---
+# Slice 2 — can refreshing close the shop gap? (`shop12` + refresh policies; `node scripts/measure/gold-win-ab.mjs 8 30 shop12 refresh|tier [starFee]`)
+Same set-up (8 rosters x 30 games, shop12 = the real 12 listings). Buyer rule: look at the 12; buy the best one that is at least fifth-starter + 6 OVR while refreshes remain (any improvement once they run out); otherwise refresh. R0 = no refresh, R3/R6/R10 = that many normal ¤50 refreshes per stage. Star refresh = **hypothetical** (not a design): pay a fee, get the 12 plus STAR_N = 4 extra players the buyer can still afford after the fee: S90 = 4 random with OVR >= 90, T4 = the 4 highest-OVR affordable, x2 = two such refreshes per stage.
+
+**A measurement lesson, kept on purpose:** the first two runs of this slice were confounded by my own buyer: it bought the first listing that merely entered the starting five and spent the stage's gold before any refresh could matter, so every refresh policy looked as useless as no refresh. The numbers below are from the corrected buyer. Trust starting-five OVR more than win%: win% moves +-10 points between neighbouring policies in later stages (S90x2 < S90 is noise, not signal).
+
+Stage 5 (gold entering ¤2,360), starting-five OVR / win%:
+| policy | OVR5 | win% |
+|---|---|---|
+| A0 nothing | 67.1 | 2.5% |
+| R0 real shop, no refresh | 85.0 | 23% |
+| R3 / R6 / R10 normal ¤50 refreshes | 84.6 / 85.5 / 84.8 | 25% / 21% / 30% |
+| star ¤200: S90 / T4x2 | 86.3 / 87.0 | 31% / 33% |
+| **star ¤50: S90 / T4 / T4x2** | **88.3 / 88.3 / 90.0** | **41% / 28% / 45%** |
+| A1 whole pool (upper bound) | **96.8** | **74%** |
+
+## What it says
+1. **More normal refreshes do not fix the shop.** Ten ¤50 refreshes per stage leave the starting five at the same ~85 (win% within noise). Random re-rolls of 12 listings rarely contain the few top players you can afford.
+2. **A guaranteed high band helps, and the FEE decides how much.** With a ¤200 fee a "top four affordable, twice" refresh adds ~+2 OVR over the plain shop; with a ¤50 fee it adds ~+5 (90.0 vs 85.0, win 45% vs 23%). A stage only pays ¤300-560 spendable (income 2 wins, ¤320-560), so ¤200 is 35-65% of it. **The guarantee has to be cheap relative to a stage's income, or it cannot be used.**
+3. **It still does not reach the whole-pool buyer** (90 vs 97, 45% vs 74%). Part of the rest is the buyer, who takes a decent listing first and rarely reaches the guarantee; part is that the shop shows only one slice of the pool even after a guarantee. Slice 2 cannot separate the two.
+4. **Affordability is a hard floor on any "star" tier.** A 90+ player costs ¤416-732 (p10 ¤416). In stage 1 the whole budget is ¤600, so a star refresh with a ¤200 fee leaves ¤400: it cannot offer an affordable 90+ at all. A top tier can only matter once gold has accumulated (from stage 2 or 3), or the fee has to be a tiny share of income.
+
+## Consequence for E2 (proposal, not implemented)
+- Do not size E2 by "more refreshes". Make the **guaranteed tier slot cheap (order of ¤50, not ¤200), or free once per stage**, and guarantee the **top band the buyer can afford** (not a random band), shown with the real prices before paying.
+- Unlock the star tier after stage 1 (before that nothing in it is affordable with a fee).
+- Still to size: how many guaranteed slots (here 4 of 12), and whether a per-stage free star slot beats a paid one. Needs a buyer that actually looks for the guarantee, and `A6/A7` (skills, coach system) before "depth" and "system" can be called real alternatives.

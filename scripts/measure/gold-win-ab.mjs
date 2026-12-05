@@ -20,7 +20,8 @@ import { GameSim } from "../../js/engine/sim.js";
 import { withRng } from "../../js/core/rng.js";
 import { hashSeed, seededStream } from "../../js/core/seededRandom.js";
 
-const RUNS = Number(process.argv[2]) || 6, GAMES = Number(process.argv[3]) || 24, MODE = process.argv[4] || "pool";
+const RUNS = Number(process.argv[2]) || 6, GAMES = Number(process.argv[3]) || 24, MODE = process.argv[4] || "pool", SET = process.argv[5] || "base";
+const REFRESH_COST = 50, STAR_COST = Number(process.argv[6]) || 200, STAR_N = 4, STAR_MIN_OVR = 85;   // 50 = MARKET_REFRESH_COST (app.js); the star refresh is HYPOTHETICAL (design example, not calibrated)
 const START_GOLD = 600, MAX_ROSTER = 12, STAGES = 5;
 const ROWS = JSON.parse(readFileSync(new URL("../../js/data/roster.json", import.meta.url), "utf8")).players;
 PLAYERS.push(...ROWS.map(cardForRow));   // node never loads the pool lazily; the real draft / CPU-upgrade code reads PLAYERS
@@ -87,6 +88,42 @@ const POLICIES = {
   },
 };
 
+// Shop buyer with refreshes (SET=refresh). Looks at the 12 real listings; buys the best one that would enter the starting five; otherwise refreshes
+// (normal ¤50, or the hypothetical star refresh: a normal view plus STAR_N random players of OVR >= STAR_MIN_OVR that the buyer can still afford after the fee).
+function starExtras(team, gold, c, { minOvr = STAR_MIN_OVR, top = false } = {}) {
+  const ids = used(team), who = people(team), pool = [];
+  for (const p of PLAYERS) { if (ids.has(p.id) || who.has(p.bref) || c.used.has(p.id) || overall(p) < minOvr) continue; const price = playerPrice(p); if (price <= gold) pool.push({ p, price }); }
+  if (top) return pool.sort((a, b) => overall(b.p) - overall(a.p)).slice(0, STAR_N);
+  const out = []; while (out.length < STAR_N && pool.length) out.push(pool.splice(Math.floor(Math.random() * pool.length), 1)[0]);
+  return out;
+}
+function shopBuyer({ normal = 0, star = 0, minOvr, top = false, minGain = 6 }) {
+  // A buyer who is allowed to refresh does NOT take the first thing that merely enters the five: he wants fifth + minGain, and settles for any
+  // improvement only once his refreshes are used up. (The first version bought the first improving listing and starved its own refreshes.)
+  return (team, gold, c) => {
+    let spent = 0, n = normal, st = star, buys = 0, guard = 0;
+    while (buys < 4 && guard++ < 40) {
+      const budget = gold - spent, fifth = teamStarters(team).map(overall).sort((a, b) => a - b)[0];
+      const canRefresh = (st > 0 && budget >= STAR_COST + 150) || (n > 0 && budget >= REFRESH_COST + 60);
+      const need = canRefresh ? fifth + minGain : fifth + 1;
+      const pick = best(candidates(team, budget, c).filter((x) => overall(x.p) >= need), (x) => overall(x.p));
+      if (pick) { spent += add(team, pick, c); buys += 1; continue; }
+      if (st > 0 && budget >= STAR_COST + 150) {
+        st -= 1; spent += STAR_COST;
+        const p2 = best(starExtras(team, gold - spent, c, { minOvr, top }).filter((x) => overall(x.p) >= fifth + 1), (x) => overall(x.p));
+        if (p2) { spent += add(team, p2, c); buys += 1; }
+        continue;
+      }
+      if (n > 0 && budget >= REFRESH_COST + 60) { n -= 1; spent += REFRESH_COST; continue; }
+      break;
+    }
+    return spent;
+  };
+}
+const REFRESH_POLICIES = { A0: () => 0, R0: shopBuyer({}), R3: shopBuyer({ normal: 3 }), R6: shopBuyer({ normal: 6 }), R10: shopBuyer({ normal: 10 }), S1: shopBuyer({ star: 1 }), S2: shopBuyer({ star: 2 }) };
+const TIER_POLICIES = { A0: () => 0, R0: shopBuyer({}), S85: shopBuyer({ star: 1 }), S90: shopBuyer({ star: 1, minOvr: 90 }), S90x2: shopBuyer({ star: 2, minOvr: 90 }), T4: shopBuyer({ star: 1, top: true }), T4x2: shopBuyer({ star: 2, top: true }) };
+
+const ACTIVE = SET === "tier" ? TIER_POLICIES : SET === "refresh" ? REFRESH_POLICIES : POLICIES;
 const acc = {};
 for (let run = 0; run < RUNS; run += 1) {
   const base = seeded(`ab|${run}|start`, () => { const u = new Set(); const you = makeRandomCareerTeam({ used: u, isYou: true, power: 0, index: 0 }); you.players = you.players.map(clonePlayer); return { you, u }; });
@@ -99,7 +136,7 @@ for (let run = 0; run < RUNS; run += 1) {
       opps.push(t);
     }
   });
-  for (const [name, policy] of Object.entries(POLICIES)) {
+  for (const [name, policy] of Object.entries(ACTIVE)) {
     const team = structuredClone(base.you), c = { used: new Set(base.u), shop: [], kind: "career" };
     let gold = START_GOLD;
     for (let k = 1; k <= STAGES; k += 1) {
@@ -121,7 +158,7 @@ console.log("win% vs that stage's opponent (net pts/game), mean starting-five OV
 for (let k = 1; k <= STAGES; k += 1) {
   console.log(`\nstage ${k} (gold entering, clean: ¤${[600, 920, 1320, 1800, 2360][k - 1]})`);
   const base = acc.A0[k];
-  for (const name of Object.keys(POLICIES)) {
+  for (const name of Object.keys(ACTIVE)) {
     const a = acc[name][k], wp = (a.w / a.g) * 100, dw = wp - (base.w / base.g) * 100;
     console.log(`  ${name}  win ${wp.toFixed(1).padStart(5)}%  (${(dw >= 0 ? "+" : "") + dw.toFixed(1)})  net ${(a.net / a.g).toFixed(1).padStart(6)}  OVR5 ${(a.o5 / a.n).toFixed(1)}  spent ¤${String(Math.round(a.spent / a.n)).padStart(4)}${a.spent > 0 && name !== "A0" ? `  per ¤1000: ${(dw / (a.spent / a.n / 1000)).toFixed(1)} pts` : ""}`);
   }
