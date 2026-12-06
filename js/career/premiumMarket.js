@@ -13,8 +13,9 @@
  * refused BEFORE it charges (`short`), and when only some cards are affordable the rest are shown at their price,
  * flagged `affordable: false`, so the player sees what to save for.
  *
- * FEES AND BANDS BELOW ARE STARTING VALUES. The owner approved the mechanism and left the price calibration to the
- * measurements (E1 slices 3-5 await independent verification). They are one table on purpose: change them here only.
+ * FEES AND BANDS BELOW ARE OWNER-CALIBRATED (2026-12-06): legend players were too cheap to refresh, so the
+ * legend fee is ¤300 and the all-star fee ¤100; a player refresh now swaps ONE card only (see refreshPremium).
+ * They are one table on purpose: change them here only.
  */
 import { PLAYERS, overall } from "../data/players.js";
 import { playerPrice } from "../data/intangibles.js";
@@ -29,8 +30,8 @@ const isNamedCoach = (x) => isLegendCoach(x);
 
 /** domain, how many cards the guarantee shows, the fee, and the band test. */
 export const PREMIUM_KINDS = Object.freeze({
-  player_allstar: { domain: "player", count: 2, fee: 50, zh: "全明星球员", en: "All-Star players", inBand: (p) => overall(p) >= 85 && overall(p) < 92 },
-  player_legend: { domain: "player", count: 2, fee: 100, zh: "传奇球员", en: "Legend players", inBand: (p) => overall(p) >= 92 },
+  player_allstar: { domain: "player", count: 2, fee: 100, zh: "全明星球员", en: "All-Star players", inBand: (p) => overall(p) >= 85 && overall(p) < 92 },
+  player_legend: { domain: "player", count: 2, fee: 300, zh: "传奇球员", en: "Legend players", inBand: (p) => overall(p) >= 92 },
   coach_famous: { domain: "coach", count: 1, fee: 30, zh: "名帅", en: "Famous coaches", inBand: (x) => isNamedCoach(x) && !LEGEND_COACH_TIERS.has(x.hiddenTier) },
   coach_legend: { domain: "coach", count: 1, fee: 60, zh: "传奇教练", en: "Legend coaches", inBand: (x) => isNamedCoach(x) && LEGEND_COACH_TIERS.has(x.hiddenTier) },
   skill_premium: { domain: "skill", count: 2, fee: 25, zh: "高级技能", en: "Premium skills", inBand: (x) => skillRarity(x) === "epic" },
@@ -82,6 +83,28 @@ function takeRandom(list, n, rng, keyOf) {
 }
 
 /**
+ * Pick up to `n` cards from a priced band: affordable ones first (random among themselves), then the cheapest of
+ * the rest so the player sees what to save for. One per real person for players (`keyOf` = bref).
+ */
+function pickBandCards(band, n, left, rng, keyOf) {
+  const affordable = band.filter((x) => x.price <= left);
+  const picked = takeRandom(affordable, n, rng, keyOf);
+  if (picked.length < n) {
+    const taken = new Set(picked.map((x) => x.item.id));
+    const people = new Set(picked.map((x) => keyOf(x)).filter(Boolean));
+    const dearer = band.filter((x) => x.price > left && !taken.has(x.item.id)).sort((a, b) => a.price - b.price);
+    for (const x of dearer) {
+      if (picked.length >= n) break;
+      const key = keyOf(x);
+      if (key && people.has(key)) continue;
+      if (key) people.add(key);
+      picked.push(x);
+    }
+  }
+  return picked;
+}
+
+/**
  * What the refresh WOULD show after paying `fee` out of `gold`. Pure.
  *   items: [{ id, item, price, affordable }]  -- affordable ones first (random among themselves), then the cheapest of
  *   the band to fill up to `count`, flagged affordable:false.
@@ -93,20 +116,7 @@ export function previewPremium(kind, c, { rng = Math.random, pool } = {}) {
   const left = Math.max(0, (c?.gold || 0) - k.fee);
   const band = bandPool(kind, c, pool).map((item) => ({ item, price: priceOf(k.domain, item) }));
   const keyOf = (x) => (k.domain === "player" ? x.item.bref : null);
-  const affordable = band.filter((x) => x.price <= left);
-  const picked = takeRandom(affordable, k.count, rng, keyOf);
-  if (picked.length < k.count) {
-    const taken = new Set(picked.map((x) => x.item.id));
-    const people = new Set(picked.map((x) => keyOf(x)).filter(Boolean));
-    const dearer = band.filter((x) => x.price > left && !taken.has(x.item.id)).sort((a, b) => a.price - b.price);
-    for (const x of dearer) {
-      if (picked.length >= k.count) break;
-      const key = keyOf(x);
-      if (key && people.has(key)) continue;
-      if (key) people.add(key);
-      picked.push(x);
-    }
-  }
+  const picked = pickBandCards(band, k.count, left, rng, keyOf);
   const items = picked.map((x) => ({ id: x.item.id, item: x.item, price: x.price, affordable: x.price <= left }));
   const affordableCount = items.filter((x) => x.affordable).length;
   const met = items.length >= k.count;
@@ -142,13 +152,47 @@ export function premiumBlocker(kind, c, { pool } = {}) {
 /**
  * Pay the fee once and store the offer on the career (`c.premium[kind]`), so a reload shows the same cards instead of
  * re-rolling for free. Mutates `c`. Returns { ok, error?, offer? }.
+ *
+ * Players (owner 2026-12-06): one refresh swaps ONE card only. The first look still shows the full guarantee
+ * (`count` cards); a later refresh keeps the last `count - 1` stored cards and rolls exactly one fresh card from
+ * the band, so the offer stays at `count` cards and only one of them is new. Coaches (count 1) already swap one;
+ * skill packs still re-roll the whole shelf. When the band has no fresh card left for the swap, the refresh is
+ * refused without charging (`band-exhausted`); a stored offer that went stale falls back to a full fresh roll.
  */
 export function refreshPremium(c, kind, opts = {}) {
   const why = premiumBlocker(kind, c, opts);
   if (why) return { ok: false, error: why };
+  const k = PREMIUM_KINDS[kind];
+  const saved = c?.premium?.[kind];
+  const stored = saved?.items || [];
+  if (k.domain === "player" && stored.length) {
+    const left = Math.max(0, (c?.gold || 0) - k.fee);
+    const rng = opts.rng || Math.random;
+    const band = bandPool(kind, c, opts.pool).map((item) => ({ item, price: priceOf(k.domain, item) }));
+    const byId = new Map(band.map((x) => [x.item.id, x]));
+    const wantKept = Math.min(stored.length, k.count - 1);
+    const kept = (wantKept ? stored.slice(-wantKept) : []).map((s) => byId.get(s.id)).filter(Boolean);
+    if (kept.length === wantKept) {
+      const keptIds = new Set(kept.map((x) => x.item.id));
+      const keptPeople = new Set(kept.map((x) => x.item.bref).filter(Boolean));
+      const freshPool = band.filter((x) => !keptIds.has(x.item.id) && !(x.item.bref && keptPeople.has(x.item.bref)));
+      const fresh = pickBandCards(freshPool, 1, left, rng, (x) => x.item.bref);
+      if (fresh.length) {
+        const items = [...kept, ...fresh].map((x) => ({ id: x.item.id, item: x.item, price: x.price, affordable: x.price <= left }));
+        const affordableCount = items.filter((x) => x.affordable).length;
+        const met = items.length >= k.count;
+        const offer = { kind, fee: k.fee, items, guarantee: { wanted: k.count, count: items.length, met, affordableCount, reason: met ? "ok" : "band-exhausted" } };
+        c.gold = (c.gold || 0) - offer.fee;
+        c.premium = { ...(c.premium || {}), [kind]: { items: offer.items.map((x) => ({ id: x.id, price: x.price })), refreshes: (saved?.refreshes || 0) + 1 } };
+        return { ok: true, offer };
+      }
+      return { ok: false, error: "band-exhausted" };
+    }
+    // a stored card left the pool since it was offered: fall through to a full fresh roll below
+  }
   const offer = previewPremium(kind, c, opts);
   c.gold = (c.gold || 0) - offer.fee;
-  c.premium = { ...(c.premium || {}), [kind]: { items: offer.items.map((x) => ({ id: x.id, price: x.price })), refreshes: (c.premium?.[kind]?.refreshes || 0) + 1 } };
+  c.premium = { ...(c.premium || {}), [kind]: { items: offer.items.map((x) => ({ id: x.id, price: x.price })), refreshes: (saved?.refreshes || 0) + 1 } };
   return { ok: true, offer };
 }
 

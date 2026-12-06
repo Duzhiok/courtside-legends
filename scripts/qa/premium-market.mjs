@@ -89,7 +89,7 @@ async function run(width, height, tag, lang) {
   await page.click('[data-prem-refresh="player_allstar"]');
   await settle(page);
   const g2 = await gold(page);
-  check(`[${tag}] all-star refresh charges its fee (50)`, g1 - g2 === 50, `${g1} -> ${g2}`);
+  check(`[${tag}] all-star refresh charges its fee (100)`, g1 - g2 === 100, `${g1} -> ${g2}`);
   const ids = await cardIds(page);
   const allstar = ids.filter((i) => i.startsWith("player_allstar:"));
   check(`[${tag}] the guarantee shows 2 all-star cards and 1 coach`, allstar.length === 2 && ids.filter((i) => i.startsWith("coach_famous:")).length === 1, ids.join(","));
@@ -155,11 +155,11 @@ async function run(width, height, tag, lang) {
   const offAll = await page.$$eval("[data-prem-refresh]", (els) => els.every((e) => e.disabled));
   const t20 = await panelText(page);
   check(`[${tag}] with ¤20 every refresh is off and the reason is shown`, offAll && (zh ? t20.includes("金币不足") : /Not enough gold/.test(t20)));
-  await resumeWithGold(page, 110);
+  await resumeWithGold(page, 310);
   const legendOff = await page.$eval('[data-prem-refresh="player_legend"]', (e) => e.disabled);
   const t110 = await panelText(page);
-  check(`[${tag}] with ¤110 the legend refresh is off BEFORE charging and says why`, legendOff && (zh ? t110.includes("所以不收费") : /so it is not charged/.test(t110)), (t110.match(/刷新后买不起[^。]*|After the fee[^.]*/) || [""])[0].slice(0, 90));
-  check(`[${tag}] gold is untouched by looking at blocked buttons`, (await gold(page)) === 110);
+  check(`[${tag}] with ¤310 the legend refresh is off BEFORE charging and says why`, legendOff && (zh ? t110.includes("所以不收费") : /so it is not charged/.test(t110)), (t110.match(/刷新后买不起[^。]*|After the fee[^.]*/) || [""])[0].slice(0, 90));
+  check(`[${tag}] gold is untouched by looking at blocked buttons`, (await gold(page)) === 310);
   if (!zh) check(`[${tag}] English reasons have no Chinese`, !CJK.test(t110) && !CJK.test(t20), (t110 + t20).match(CJK)?.[0] || "");
   const low2 = await textContrast(page, "#premium-market");
   check(`[${tag}] blocked state: reasons stay readable (AA)`, low2.length === 0, low2.slice(0, 3).join(" | "));

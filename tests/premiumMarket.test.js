@@ -30,6 +30,63 @@ test("the table is complete: six kinds, each with a positive fee and a guarantee
   }
 });
 
+test("fees are owner-calibrated (2026-12-06): legend players ¤300, all-stars ¤100", () => {
+  assert.equal(PREMIUM_KINDS.player_legend.fee, 300);
+  assert.equal(PREMIUM_KINDS.player_allstar.fee, 100);
+});
+
+test("players: a refresh swaps ONE card only — the first look shows the full guarantee, later refreshes keep the last card and roll one fresh one", () => {
+  const c = career(5000);
+  const first = refreshPremium(c, "player_allstar", { rng: lcg(7) });
+  assert.ok(first.ok);
+  assert.equal(first.offer.items.length, 2, "first look shows the full guarantee");
+  const kept = first.offer.items[1];
+  const second = refreshPremium(c, "player_allstar", { rng: lcg(8) });
+  assert.ok(second.ok);
+  assert.equal(second.offer.items.length, 2);
+  const firstIds = new Set(first.offer.items.map((x) => x.id));
+  const survivors = second.offer.items.filter((x) => firstIds.has(x.id));
+  assert.equal(survivors.length, 1, "exactly one card survives the refresh");
+  assert.equal(survivors[0].id, kept.id, "the survivor is the last shown card");
+  assert.equal(c.gold, 5000 - 2 * PREMIUM_KINDS.player_allstar.fee, "each refresh charges once");
+  assert.equal(c.premium.player_allstar.refreshes, 2);
+  assert.deepEqual(storedPremium(c, "player_allstar").items.map((x) => x.id).sort(), second.offer.items.map((x) => x.id).sort());
+});
+
+test("players: after buying one card, a refresh refills the offer to the guarantee with one new card", () => {
+  const c = career(5000);
+  const first = refreshPremium(c, "player_legend", { rng: lcg(3) });
+  const [bought, remaining] = first.offer.items;
+  assert.ok(takePremium(c, "player_legend", bought.id));
+  const second = refreshPremium(c, "player_legend", { rng: lcg(4) });
+  assert.ok(second.ok);
+  assert.equal(second.offer.items.length, 2);
+  assert.ok(second.offer.items.some((x) => x.id === remaining.id), "the card not bought stays");
+  assert.ok(second.offer.items.some((x) => x.id !== remaining.id), "one fresh card joins it");
+});
+
+test("players: when the band has no fresh card left, the refresh is refused without charging", () => {
+  const one = [PLAYERS.find(PREMIUM_KINDS.player_legend.inBand)];
+  const c = career(5000);
+  const first = refreshPremium(c, "player_legend", { rng: lcg(1), pool: one });
+  assert.ok(first.ok && first.offer.items.length === 1);
+  const goldBefore = c.gold;
+  const second = refreshPremium(c, "player_legend", { rng: lcg(2), pool: one });
+  assert.deepEqual([second.ok, second.error, c.gold], [false, "band-exhausted", goldBefore]);
+});
+
+test("skills still re-roll the whole shelf on every refresh (the one-card rule is players only)", () => {
+  const c = career(5000);
+  const first = refreshPremium(c, "skill_premium", { rng: lcg(5) });
+  assert.ok(first.ok);
+  // a skill refresh is a fresh preview: same stream, same offer as previewPremium on an identical career
+  const preview = previewPremium("skill_premium", career(5000), { rng: lcg(5) });
+  assert.deepEqual(first.offer.items.map((x) => x.id), preview.items.map((x) => x.id));
+  const second = refreshPremium(c, "skill_premium", { rng: lcg(6) });
+  const preview2 = previewPremium("skill_premium", career(5000 - PREMIUM_KINDS.skill_premium.fee), { rng: lcg(6) });
+  assert.deepEqual(second.offer.items.map((x) => x.id), preview2.items.map((x) => x.id), "no card is kept back: the whole shelf is re-rolled");
+});
+
 test("GUARANTEE: with money, a player refresh always shows `count` cards of the band, one per person, all affordable", () => {
   for (const kind of ["player_allstar", "player_legend"]) {
     const k = PREMIUM_KINDS[kind];

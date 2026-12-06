@@ -648,6 +648,8 @@ Code：认领「人物身份系统」垂直切片（Stylized / Bobblehead 风格
 
 ## 🔨 进行中
 
+- [2026-12-06 17:05] **Lychee（已做完，随代码提交推）：owner 定价校准——高级招募球员刷新：传奇 ¤100→¤300、全明星 ¤50→¤100，且球员刷新一次只换 1 张**（首次仍给满 2 张保底，之后留住最后 1 张、换 1 张新的；买走 1 张后刷新补满 2 张；教练已是 1 张、技能仍整架重摇）。动：`js/career/premiumMarket.js`（单表 + `refreshPremium`）、`js/ui/premiumMarketView.js`（球员行加注）、`tests/premiumMarket.test.js`（新增 5 条，变异 2/2 抓住）、`scripts/qa/premium-market.mjs`（钉死的 ¤50/¤110 同步改 ¤100/¤310）、`docs/implementation/e2-premium-market.md` + BACKLOG B218。聚焦 33/33，全量 5466/5466。**Mac 浏览器 QA 仍欠**：新价格 + 一张换卡的真机流程。
+
 - [2026-11-02] 用户拍板的分工（Cursor 记下，详见文末）：**Code** 先修生涯正确性，再按 C6→C7→C8→D 做，每步连自己的界面一起做。**Luna** 只做续约卡英文（只改 `offers.js`）、`shortTeamTag`、以及已上线界面的英文/小 UI；不进 Code 正在改的生涯文件。**Cursor** 不再自己做 C6，改回复审和看板。
 - [2026-11-02] ✅ **已完成（R127，已推送；留着只因为是认领记录，可删）**——**Code 认领（P1 余下三项，预计今天；按分工规范在此登记）**：① `js/story/endingShareCard.js` 解雇原因改读 `employment.reason`（中英）+ 对应测试；② `saveLongCareer` 配额重试：`js/app.js` 的 `saveLongCareer` + `js/data/saveRoot.js` 的 `writeRootSave`（只改它抛的错误类型）；③ 季后赛「一键模拟」补走 `settleUserGame`：`js/app.js` 的季后赛模拟路径。做完逐项划掉并在文末写 `app.js` 的变化。**不碰**：`offers.js`（Luna）、`sim.js`、`server/`。
 - [2026-11-02] **Code 认领 C6a（本场目标 + 亲自指挥加成），预计今天**。动：新 `js/career/gameGoals.js`；`js/career/balance.js`（文件尾新开 `C6` 小节）；`js/career/gameRewards.js`（填 `goal` 槽 + `foldBatch`）；`js/career/coachPerks.js`（只给 `gameCoachXp` 加 `multiplier` 参数）；`js/ui/careerPostGameView.js` + `css/careerPostGame.css`（赛后卡「本场目标」一节）；`js/app.js`（`settleUserGame` 及其 `awardGame*`、赛季中心「下一场」卡里加一个目标行；`index.html` 只在 `#season-next-card` 里加一个容器）。**不动 `saveRoot.js`**（目标挂在赛季对象上，和 `buzz` 一样）。奖励只用有实际去处的东西：球员 XP + 教练 XP（精力每周边界会被覆盖、未来知识要 D 阶段才有花处，所以不发，写在路线图 C6 里）。

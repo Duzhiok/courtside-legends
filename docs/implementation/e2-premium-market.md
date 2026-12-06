@@ -1,17 +1,21 @@
 # E2 — Gold League premium market (owner-approved 2026-12-05) — slice 1: the mechanism
 
-Status: **slice 1 (pure logic + tests) shipped; UI wiring (slice 2) not started; fees and band edges are STARTING VALUES.**
+Status: **slice 1 (pure logic + tests) shipped; slice 2 (UI wiring) shipped (B218); fees are OWNER-CALIBRATED 2026-12-06 (see below).**
 Owner decision: six premium refreshes (all-star / legend players, famous / legend coaches, premium / legend skills), each with a
 real guarantee; directed position/type search is P1; game rewards are NOT cut; price spread at the top is an approved direction
 awaiting calibration; skills and coaches are neither buffed nor discounted across the board.
 
+**Owner calibration 2026-12-06:** the legend-player refresh was too cheap — legend fee ¤100 → **¤300**, all-star fee ¤50 → **¤100**;
+and a player refresh now swaps **ONE card only** (first look still shows the full guarantee; later refreshes keep the last shown
+card and roll one fresh one — coaches already swap one, skill packs still re-roll the whole shelf). The panel says so on player rows.
+
 ## What exists (`js/career/premiumMarket.js`, `tests/premiumMarket.test.js`, 13 tests)
 Pure state functions; nothing imports the module yet, so shipped behaviour is unchanged.
 
-| kind | band | shows | fee (start) |
+| kind | band | shows | fee (owner-calibrated 2026-12-06) |
 |---|---|---|---|
-| `player_allstar` | OVR 85-91 (188 people at 85-90 alone) | 2 | ¤50 |
-| `player_legend` | OVR >= 92 (about 80 people at 90+, 25 at 95+) | 2 | ¤100 |
+| `player_allstar` | OVR 85-91 (188 people at 85-90 alone) | 2 | ¤100 |
+| `player_legend` | OVR >= 92 (about 80 people at 90+, 25 at 95+) | 2 | ¤300 |
 | `coach_famous` | named coach below hall of fame (8 today) | 1 | ¤30 |
 | `coach_legend` | named coach, tier `hof` / `nba50` (3 today: Jackson x2, Popovich) | 1 | ¤60 |
 | `skill_premium` | pack rarity `epic` | 2 | ¤25 |
@@ -24,7 +28,10 @@ Contract:
    it charges (`short`). When only some are affordable the rest are shown at their real price with `affordable:false` (the
    cheapest of the rest, so the player sees what to save for).
 3. Fee charged **once**; the offer is stored on the career (`c.premium[kind]`), so a reload shows the same cards (no free re-roll);
-   an item bought through any route drops out of the stored offer.
+   an item bought through any route drops out of the stored offer. **Players (owner 2026-12-06): one refresh swaps ONE card
+   only** — the first look shows the full guarantee; a later refresh keeps the last shown card and rolls one fresh card
+   (after buying one card the refresh refills the offer to the guarantee with one new card; when the band has no fresh
+   card left the refresh is refused without charging). Coaches (count 1) already swap one; skill packs re-roll whole.
 4. No two seasons of one man; never a man already on the roster; never a card already bought this run; never the current
    coach or a skill the roster already has. Deterministic given a seeded `rng`.
 5. The ordinary cabinet and its refresh are untouched.
@@ -38,8 +45,8 @@ after they are hired `coach_legend` is refused as `band-exhausted`. If the owner
 ## Not done / next
 - **Slice 2 (UI): DONE, see below.**
 - Save: `c.premium` is an additive optional field (old saves have none; `storedPremium` returns null).
-- Calibration of fees and the OVR edges waits for independent verification of E1 slices 3-5 (E1 numbers: a cheap guarantee is
-  worth +7..+10 starting-five OVR; 2 cards are as good as 4; ¤0-100 is gentle, ¤200 is not).
+- Calibration of fees: **player tiers calibrated by the owner 2026-12-06** (legend ¤300, all-star ¤100, one-card player
+  refresh); coach/skill fees and the OVR edges are still starting values.
 - Not covered: directed position/type search (P1), top-of-market price spread, how premium skills/coaches interact with the
   coach-personality rollout (do not buff coaches before that wiring is finished: owner ruling).
 
@@ -73,5 +80,6 @@ dedupe caught); `scripts/qa/premium-market.mjs` 92/92 on desktop 1280 and mobile
 other refreshes, real buy of player / coach / skill, blockers, 44x44 targets, no overflow, English has no Chinese, no JS-accident text,
 AA contrast). Screenshots: `/tmp/cls-qa/premium-market/`.
 
-Not done: fee / band-edge calibration (still waits for E1 slices 3-5 verification), the headline-slot count (ADR-007 Q3), directed
+Not done: coach/skill fee calibration (player tiers calibrated by the owner 2026-12-06: legend ¤300, all-star ¤100, one-card
+player refresh), the headline-slot count (ADR-007 Q3), directed
 position/type search, and **no coach is buffed** (owner ruling until the coach-personality wiring is finished).

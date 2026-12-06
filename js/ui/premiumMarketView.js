@@ -85,7 +85,7 @@ function rowHtml(kind, c, lang, opts) {
   const offers = stored?.items?.length ? `<ul class="prem-offers">${stored.items.map((x) => offerHtml(kind, x, lang, opts)).join("")}</ul>` : "";
   return `<div class="prem-row" data-prem-kind="${esc(kind)}">
     <div class="prem-row-head"><strong>${esc(lang === "en" ? k.en : k.zh)}</strong>
-      <span class="tiny">${esc(BAND_NOTE[kind][lang === "en" ? "en" : "zh"])} · ${L(lang, `保底 ${k.count} 张`, `${k.count} guaranteed`)}</span></div>
+      <span class="tiny">${esc(BAND_NOTE[kind][lang === "en" ? "en" : "zh"])} · ${L(lang, `保底 ${k.count} 张`, `${k.count} guaranteed`)}${k.domain === "player" ? ` · ${L(lang, "每次刷新换 1 张", "1 card per refresh")}` : ""}</span></div>
     <div class="prem-row-act">
       <button type="button" class="btn small" data-prem-refresh="${esc(kind)}"${code ? " disabled" : ""}>${L(lang, `刷新 ${gold(k.fee)}`, `Refresh ${gold(k.fee)}`)}</button>
       <span class="tiny">${L(lang, `刷新后剩余 ${gold(left)}`, `${gold(left)} left after`)}</span></div>
