@@ -15,6 +15,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { findRun } from "./helpers/findRun.js";
 import {
   LEGACY_COST,
   buyIntensive,
@@ -52,14 +53,12 @@ const revealed = (reborn) => ({ ...reborn, identity: { ...reborn.identity, kind:
 const CARD = { skills: ["rainmaker", "glass_cleaner", "clutch_killer"] };
 const xpOf = (out) => (out.report.growth || []).reduce((n, e) => n + (e.xp || 0), 0);
 
-test("QA handoff: earn-then-spend over a real multi-week run (no rigged earnings)", async () => {
-  // qa-multi-1 draws a historical bench player who really plays at trust 80
-  // and stands out at least 3 times in 8 weeks — pinned by probe (re-pick the seed if a GameSim change breaks that).
-  // Re-picked 2026-12-04 after the coach tactics + in-game wear (qa-multi-14 no longer earns 3 after the double-team cost; qa-multi-17 is the first of qa-multi-15..40 that clears it; the unrevealed-identity test below keeps qa-multi-14, which it needs for a historical draw). Before: qa-multi-4 no longer earned 3; qa-multi-14 was the first of qa-multi-1..14.
-  // Re-picked earlier the same day after the coach reached the engine (qa-multi-1 then earned 2; qa-multi-4 cleared it).
-  // Re-picked 2026-11-24 after the B35 §30/§31 engine recalibration (qa-multi-5, Adrian Lewis, now earns 2);
-  // the §27 re-pick before it was qa-multi-5 after qa-multi-1 (Priest Lauderdale) dropped to 2 under the blue-collar widening.
-  const start = createRebornState("qa-multi-17", ROWS);
+/**
+ * Weeks 1-8 of a real run on the engine's own deterministic stream: a historical bench player at trust 80, 32 games, no spending. Every fragment came out of a game's report.
+ * What the premise needs (enough standouts to buy something) is a property of the run, so the seed is found by it, not hard-coded (B214): see helpers/findRun.js.
+ */
+async function earnPhase(seed) {
+  const start = createRebornState(seed, ROWS);
   start.player.coachTrust = 80; // a starter really plays (same set-up as the one-game test)
   let reborn = chooseFocus(start, "shooting", 1);
   const teamId = reborn.player.teamId;
@@ -71,27 +70,36 @@ test("QA handoff: earn-then-spend over a real multi-week run (no rigged earnings
     played: false,
   }));
   const season = buildSeason(reborn, ROWS, { games });
-  // A fresh real card carries no skills, so nothing can be specialised
-  // until a skill awakens through real games — the gate is honest here.
+  // A fresh real card carries no skills, so nothing can be specialised until a skill awakens through real games — the gate is honest here.
   const card = buildPlayerCard(reborn.identity, ROWS, { season: 1997 });
+  const played = [];
+  for (let i = 0; i < 32; i++) {
+    const out = await playGame(reborn, season, ROWS, {});
+    if (!out) break;
+    reborn = out.reborn;
+    played.push({ gameId: out.report.gameId, earned: out.report.fragments.earned, specialty: out.report.specialty });
+  }
+  return { seed, reborn, season, card, played, earned: played.reduce((n, g) => n + g.earned, 0) };
+}
+const earnRun = () => findRun("earn", { hint: "qa-multi-17", seedOf: (n) => `qa-multi-${n}`, play: earnPhase, accept: (r) => r.played.length === 32 && r.earned >= 3 });
+
+test("QA handoff: earn-then-spend over a real multi-week run (no rigged earnings)", { timeout: 900000 }, async () => {
+  const { reborn: afterWeeks, season, card, played, earned } = await earnRun();
+  let reborn = afterWeeks;
   assert.deepEqual(specializableSkills(card), []);
   assert.equal(specializeBlocker(reborn, 1, card, "rainmaker"), "not-owned");
 
   // Weeks 1-8: earn only, no spending. Every fragment must come from a game report.
-  let earned = 0;
+  assert.equal(played.length, 32, "every game was played");
   const paidGameIds = new Set();
-  for (let i = 0; i < 32; i++) {
-    const out = await playGame(reborn, season, ROWS, {});
-    assert.ok(out, `game ${i + 1} played`);
-    reborn = out.reborn;
-    earned += out.report.fragments.earned;
-    assert.equal(out.report.specialty, null, "no specialisation was bought, so no game specialises");
-    if (out.report.fragments.earned > 0) {
-      assert.ok(!paidGameIds.has(out.report.gameId), "a gameId never pays twice");
-      paidGameIds.add(out.report.gameId);
+  for (const g of played) {
+    assert.equal(g.specialty, null, "no specialisation was bought, so no game specialises");
+    if (g.earned > 0) {
+      assert.ok(!paidGameIds.has(g.gameId), "a gameId never pays twice");
+      paidGameIds.add(g.gameId);
     }
   }
-  assert.ok(earned >= 3, `at least 3 standouts in 8 weeks, enough to buy something below (the exact count is whatever this seed's real games pay: ${earned})`);
+  assert.ok(earned >= 3, `at least 3 standouts in 8 weeks, enough to buy something below (the exact count is whatever this run's real games pay: ${earned})`);
   assert.equal(fragmentLedger(reborn).balance, earned, "the ledger holds exactly what the real games paid");
   assert.equal(fragmentLedger(reborn).history.length, paidGameIds.size, "one history entry per paying game");
 
@@ -172,9 +180,11 @@ test("QA handoff: guest — no account, the jersey stays in the run", () => {
   assert.equal(listOwnedJerseys(account).length, 1);
 });
 
+// A drawn identity is historical for most seeds; which ones is the draw's business, so take the first that is (no games needed: a draw is cheap).
+const firstDrawnHistorical = () => { for (let n = 1; ; n += 1) { const s = createRebornState(`qa-multi-${n}`, ROWS); if (s.identity.kind === "historical") return s; } };
+
 test("QA handoff: a genuinely drawn identity starts unrevealed and blocks the legacy jersey until the reveal", () => {
-  // qa-multi-1 draws historical (laudepr01) — no hand-forced shape.
-  const drawn = createRebornState("qa-multi-14", ROWS);
+  const drawn = firstDrawnHistorical(); // no hand-forced shape
   assert.equal(drawn.identity.kind, "historical");
   assert.equal(drawn.identity.revealed, false, "a drawn historical identity starts unrevealed");
   assert.equal(identityCard(drawn.identity).name, "无名训练营球员", "the card hides the name");

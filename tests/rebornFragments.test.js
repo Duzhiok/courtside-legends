@@ -57,6 +57,7 @@ test("intensive training: needs this week's focus and enough fragments, once per
   assert.equal(intensiveMultiplier(bought, 1), INTENSIVE_XP_MULTIPLIER);
   assert.equal(intensiveMultiplier(bought, 2), 1, "only the week it was bought for");
   assert.equal(intensiveMultiplier(rich, 1), 1);
+  assert.equal(intensiveMultiplier({ ...bought, player: { ...bought.player, training: null } }, 1), 1, "bought, but that week has no training to multiply: nothing to boost");
 });
 
 test("an old Reborn save without a ledger reads as empty and can still play", () => {

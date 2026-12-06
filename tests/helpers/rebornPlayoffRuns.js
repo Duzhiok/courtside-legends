@@ -1,6 +1,7 @@
 /**
  * Real GameSim playoff runs for the tests that need ONE game of a given kind (a title with him on court, a Finals loss), without hard-coding "the seed that happens to".
  *
+ * (The search itself lives in helpers/findRun.js; this file only knows how to play a playoff run.)
  * A test of a business rule (a title unlocks the keepsake, a Finals loss is a finalist honour) needs a real game with the right PREMISE, not a particular seed. A fixed seed
  * only ever worked until the next GameSim recalibration, then someone searched hundreds of seeds by hand (B208 re-picked three of them). So a run is found by what it IS:
  *
@@ -14,9 +15,9 @@ import { advanceLeague } from "../../js/reborn/league.js";
 import { nextUserGame } from "../../js/reborn/playoffs.js";
 import { enterPlayoffs, playPlayoffGame } from "../../js/reborn/playoffFlow.js";
 import { ROWS, coin, fakeUserLog, run, userAlways } from "./rebornLeagueFixtures.js";
+import { findRun } from "./findRun.js";
 
 export const YEAR = 1997;
-const SCAN_BUDGET = 150; // ~7 minutes at the worst; a premise that rare is a rare-event fixture, not a seed search
 
 /**
  * One run, played to its end: the player's club first, trust 80, 1997.
@@ -39,35 +40,8 @@ export async function playPlayoffRun(seed) {
   return { seed, reborn, games, title: games.find((g) => g.report.isChampionship) || null };
 }
 
-const found = new Map();
-
-/**
- * @param {string} name   memo key, one per kind of premise in a file
- * @param {{ hint?: string, accept: (run: object) => boolean, scan?: boolean }} o
- * @returns {Promise<object|null>} the run, or `null` when `scan` is false and the hint no longer fits. Throws, saying how many were tried, when the scan finds nothing.
- */
-export function findPlayoffRun(name, { hint, accept, scan = true }) {
-  if (!found.has(name)) {
-    found.set(name, (async () => {
-      if (hint) {
-        const first = await playPlayoffRun(hint);
-        if (accept(first)) return first;
-      }
-      if (!scan) return null;
-      for (let n = 1; n <= SCAN_BUDGET; n += 1) {
-        const seed = `tx-${n}`;
-        if (seed === hint) continue;
-        const candidate = await playPlayoffRun(seed);
-        if (accept(candidate)) {
-          if (hint) process.stderr.write(`[rebornPlayoffRuns] "${name}": hint ${hint} no longer fits after a GameSim change; ${seed} is the first that does (update the hint to save the scan)\n`);
-          return candidate;
-        }
-      }
-      throw new Error(`no "${name}" run in tx-1..tx-${SCAN_BUDGET}: the premise may be too rare to scan for, or the engine changed what a title is`);
-    })());
-  }
-  return found.get(name);
-}
+/** `findRun` for playoff runs (seeds tx-1, tx-2, ...). `accept` sees `{ seed, reborn, games, title }`. */
+export const findPlayoffRun = (name, opts) => findRun(name, { seedOf: (n) => `tx-${n}`, play: playPlayoffRun, ...opts });
 
 /** The same title game as if he had not played a minute: the real report with his minutes taken out (the rule under test is what the report says, not how he came to be on the bench). */
 export const unsettled = (report) => ({ ...report, line: { ...report.line, min: 0 } });
