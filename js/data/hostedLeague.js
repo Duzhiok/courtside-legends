@@ -95,6 +95,15 @@ const addUsage = (row, usage) => {
     a[1] += pts;
   }
 };
+/** Add one game's `{ poss, tactics, doubles }` into the day's `row.sty` (`{ g, poss, dbl, tac: { id: possessions } }`). A game without it (an older playGame) adds nothing. */
+const addStyle = (row, style) => {
+  if (!style || !Number.isFinite(style.poss)) return;
+  const sty = (row.sty ||= { g: 0, poss: 0, dbl: 0, tac: {} });
+  sty.g += 1;
+  sty.poss += style.poss;
+  sty.dbl += style.doubles || 0;
+  for (const [id, n] of Object.entries(style.tactics || {})) sty.tac[id] = (sty.tac[id] || 0) + n;
+};
 /** Every man who played adds his minutes to his league load on `gameDay` (the league's own state: never written onto the collection card). */
 const settleUsage = (workload, gameDay, usage) => { for (const { id, min } of Array.isArray(usage) ? usage : []) workload[id] = settleLoad(workload[id], gameDay, min); };
 /** What is left of the loads at `gameDay`, small ones dropped. */
@@ -112,6 +121,20 @@ export function usageSummary(days) {
   }
   const rows = games ? Object.entries(total).map(([id, [min, pts]]) => ({ id, mpg: min / games, ppg: pts / games })).sort((a, b) => b.mpg - a.mpg) : [];
   return { games, rows, deep: rows.filter((r) => r.mpg >= 10).length };
+}
+
+/** How the squad played, per game, over the days that recorded it: `{ games, pace, doubles, tactics: [{ id, share }] }`, the most-used tactic first. `games: 0` for days saved before this was counted. */
+export function styleSummary(days) {
+  let games = 0, poss = 0, dbl = 0;
+  const tac = {};
+  for (const d of days || []) {
+    if (!d.sty) continue;
+    games += d.sty.g; poss += d.sty.poss; dbl += d.sty.dbl;
+    for (const [id, n] of Object.entries(d.sty.tac)) tac[id] = (tac[id] || 0) + n;
+  }
+  const total = Object.values(tac).reduce((a, b) => a + b, 0);
+  const tactics = total ? Object.entries(tac).map(([id, n]) => ({ id, share: n / total })).sort((a, b) => b.share - a.share) : [];
+  return { games, pace: games ? poss / games : 0, doubles: games ? dbl / games : 0, tactics };
 }
 
 const addXpToCard = (account, plan, earned, pool) => {
@@ -162,6 +185,7 @@ function* settleSteps(accountRef, { now = Date.now(), playGame, pool, save = sav
       const key = keyGameOf(result, index);
       if (key && (!row.key || key.margin > row.key.margin)) row.key = key;
       addUsage(row, result.usage);
+      addStyle(row, result.style);
       row.games += 1;
       row.wins += won ? 1 : 0;
       done += 1;

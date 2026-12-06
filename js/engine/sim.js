@@ -196,6 +196,8 @@ export class GameSim {
     this.timeouts = { home: 7, away: 7 };
     /** Your defensive focus: { scheme: 'focus'|'double'|'bump'|null, targetId, defenderId? } */
     this.defensePlan = { scheme: null, targetId: null, defenderId: null };
+    /** What each side actually did, counted as it happened (no randomness, no log): offensive possessions, the offence tactic each one ran, and the defence scheme asked for on the opponent's. */
+    this.tally = { home: { poss: 0, tactics: {}, schemes: {}, doubles: 0 }, away: { poss: 0, tactics: {}, schemes: {}, doubles: 0 } };
     /** Scoring run momentum: { side, points, possessions } */
     this.momentum = { side: null, points: 0, streak: 0 };
     /** Timeout possession focus: { id, ttl, label } */
@@ -941,6 +943,12 @@ export class GameSim {
       }
     }
     const plan = this.you() === def ? this.defensePlan : null;
+    const offTally = this.tally[off === this.home ? "home" : "away"];
+    const defTally = this.tally[off === this.home ? "away" : "home"];
+    const tacticId = off.tactic?.id || "balanced";
+    offTally.poss += 1;
+    offTally.tactics[tacticId] = (offTally.tactics[tacticId] || 0) + 1;
+    if (plan?.scheme) defTally.schemes[plan.scheme] = (defTally.schemes[plan.scheme] || 0) + 1;
     // 冲板二次：进攻篮板后优先给抢板人补篮
     let putbackId = null;
     if (off.temp?.crashPutbackId && (off.temp.crashPutbackTtl || 0) > 0) {
@@ -1014,6 +1022,7 @@ export class GameSim {
     const ballAgg = aggressionLevel(baller);
     const doubled =
       !!baller && plan?.scheme === "double" && plan?.targetId === baller.id;
+    if (doubled) defTally.doubles += 1;
     // 挡拆 / 突破分球 / 组织：常分给弱侧射手或顺下点
     // 低攻击欲 / 专注防守：即使不是组织者也会优先先传导
     // 冲板二次补篮：不先分球

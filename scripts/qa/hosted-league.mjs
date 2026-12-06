@@ -101,6 +101,10 @@ for (const [name, viewport] of [["desktop", { width: 1440, height: 900 }], ["mob
   check(`[${name}] ...and the legs are the league's own: saved on the hosted state, not on any card`, await page.evaluate(() => { const a = JSON.parse(localStorage.getItem("cls_accounts_v1")).accounts[0]; return !!a.hosted.workload && Object.keys(a.hosted.workload).length > 0 && !Object.values(a.cardMods || {}).some((m) => "workload" in m); }));
   const weights = await page.evaluate(() => ({ record: +getComputedStyle(document.querySelector("[data-hosted-report] .hl-story")).fontWeight, usage: +getComputedStyle(document.querySelector("[data-hosted-usage]")).fontWeight }));
   check(`[${name}] the usage line is one step quieter than the record (font weight ${weights.usage} < ${weights.record})`, weights.usage < weights.record, JSON.stringify(weights));
+  const style = await page.$eval("[data-hosted-style]", (el) => el.textContent.replace(/\s+/g, " ").trim()).catch(() => "");
+  check(`[${name}] the card also says how the squad played, from the engine's own counts: pace, main offence (Thibodeau: grind)`, /^节奏 \d+ 回合\/场/.test(style) && /主要进攻：.*铁血半场/.test(style) && /\d+%/.test(style), style);
+  const styleWeight = await page.evaluate(() => +getComputedStyle(document.querySelector("[data-hosted-style]")).fontWeight);
+  check(`[${name}] ...as quiet as the usage line (weight ${styleWeight} < ${weights.record})`, styleWeight < weights.record);
   check(`[${name}] ...and the numbers after it`, /金币 \+¤\d+/.test(report) && /经验 \+\d+/.test(report));
   await shoot(page, `${OUT}/${name}-1-welcome-back.png`);
 

@@ -67,6 +67,9 @@ export const usageOf = (side) => side.roster
   .filter((p) => (p.stats?.min || 0) > 0)
   .map((p) => ({ id: p.id, min: Math.round(p.stats.min * 10) / 10, pts: p.stats.pts || 0 }));
 
+/** What the player's side actually did, from the engine's own tally: `{ poss, tactics: { id: possessions }, doubles }`. Counted, never estimated. */
+export const styleOf = (sim) => ({ poss: sim.tally.home.poss, tactics: { ...sim.tally.home.tactics }, doubles: sim.tally.home.doubles });
+
 /**
  * The squad as it walks in on league day `gameDay`: a man carrying recent minutes starts with tired legs (engine/workload.js, the same rule a My Team season uses).
  * `workload` is the league's own `{ cardId: { load, day } }`, never the card's: a card that played 42 minutes here is fresh in every other mode. No load, no change.
@@ -79,7 +82,7 @@ const withLegs = (squad, workload, gameDay) => {
   return { ...squad, players };
 };
 
-/** `playGame({ seed, gameDay, workload }) -> { won, score, opponent, usage }` for settleHosted. Same inputs, same game, always. */
+/** `playGame({ seed, gameDay, workload }) -> { won, score, opponent, usage, style }` for settleHosted. Same inputs, same game, always. */
 export function createHostedPlayGame(account, { pool = PLAYERS } = {}) {
   const mine = hostedSquad(account, pool);
   const opponents = hostedOpponents(pool);
@@ -98,6 +101,6 @@ export function createHostedPlayGame(account, { pool = PLAYERS } = {}) {
       onEnd: () => {},
     }));
     const snap = sim.runFast();
-    return { won: snap.score.home > snap.score.away, score: { me: snap.score.home, opponent: snap.score.away }, opponent: opponent.name, usage: usageOf(sim.home) };
+    return { won: snap.score.home > snap.score.away, score: { me: snap.score.home, opponent: snap.score.away }, opponent: opponent.name, usage: usageOf(sim.home), style: styleOf(sim) };
   };
 }
