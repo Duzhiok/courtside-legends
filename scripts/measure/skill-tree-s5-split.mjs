@@ -15,18 +15,15 @@
 // Usage: S5S_BRANCH=paint node scripts/measure/skill-tree-s5-split.mjs [heroes=24] [games=40] [perNode=8] [trust=60]
 //   S5S_BRANCH   : only this branch (paint|mid|three|playmaking|defense|rebound...); default all. Branches can run as parallel processes.
 //   S5S_OUT=file : also write the per-node rows as JSON (so a later run can aggregate with S5S_LOAD=dir).
-import { readFileSync, readdirSync, writeFileSync } from "node:fs";
-import { buildPlayerCard, createRebornState } from "../../js/reborn/identity.js";
+import { readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { createRebornState } from "../../js/reborn/identity.js";
 import { buildSeason, playGame } from "../../js/reborn/season.js";
 import { SKILL_TREE, BRANCHES } from "../../js/data/skillTree.js";
-import { gateMet, treeSkillIds } from "../../js/reborn/skillTree.js";
-import { canRetainSkill } from "../../js/data/skills.js";
-import { awakenedSkillIds } from "../../js/career/player/signatureAwakening.js";
-import { equipSkill, loadoutOf, syncLoadout, unequipSkill } from "../../js/reborn/loadout.js";
-import { levelOf } from "../../js/reborn/proficiency.js";
+import { gateMet } from "../../js/reborn/skillTree.js";
 import { signaturesOf } from "../../js/reborn/signature.js";
+import { ROWS, cardFor, equipNode } from "./lib/s5Hero.mjs";
+import { canRetainSkill } from "../../js/data/skills.js";
 
-const ROWS = JSON.parse(readFileSync(new URL("../../js/data/roster.json", import.meta.url), "utf8")).players;
 const POOL = Number(process.argv[2]) || 24;
 const GAMES = Number(process.argv[3]) || 40;
 const PER_NODE = Number(process.argv[4]) || 8;
@@ -39,27 +36,6 @@ const ASKILLS = !!process.env.S5S_ASKILLS; // the ?exp=askills experiment (press
 const mean = (xs) => (xs.length ? xs.reduce((s, x) => s + x, 0) / xs.length : 0);
 const variance = (xs) => { const m = mean(xs); return xs.length > 1 ? xs.reduce((s, x) => s + (x - m) ** 2, 0) / (xs.length - 1) : 0; };
 const f2 = (v) => (v >= 0 ? "+" : "") + (Math.round(v * 100) / 100).toFixed(2);
-
-const cardFor = (reborn, year) => buildPlayerCard(reborn.identity, ROWS, {
-  growth: reborn.player.growth,
-  season: year,
-  extraSkills: [...awakenedSkillIds(reborn.player.awakening), ...treeSkillIds(reborn)],
-});
-
-function equipNode(reborn, year, skillId) {
-  const owned = signaturesOf(cardFor(reborn, year));
-  let loadout = syncLoadout(loadoutOf(reborn.player), owned);
-  if (!loadout.equipped.includes(skillId)) {
-    if (loadout.equipped.length >= 3) {
-      const xp = loadout.xp || {};
-      let victim = loadout.equipped[0];
-      for (const id of loadout.equipped) if (levelOf(xp[id] || 0) < levelOf(xp[victim] || 0)) victim = id;
-      loadout = unequipSkill(loadout, owned, victim).loadout;
-    }
-    loadout = equipSkill(loadout, owned, skillId).loadout;
-  }
-  reborn.player.loadout = loadout;
-}
 
 /** Play GAMES games with the trust pinned; return one row per game actually played. */
 async function play(i, skillIds) {

@@ -183,3 +183,42 @@ T3 must **not** be forced into an offensive finisher just because it sits in tie
 Findings: the "13 unreachable nodes" of the first B204 were a starting-sample artifact; the rules do not conflict and no gate needs changing. `poster_slam` (strength 84 + speed 70 + athleticism 70 behind `mountain_slam`) is rare by design and reachable only for a top-talent origin. Calibration caught one real bug: `stepback` (gated on handle / off-dribble, neither trainable) was always `potential` until derived ratings followed the raised ones.
 
 Limits: eligibility, not affordability (fragments are not modelled); custom builds only, historical heroes over several seasons are not measured; body ageing is not subtracted.
+
+## 10. B204 Task 4 — Screen Master and the autopilot (2026-12-05, measurement only)
+
+Script: `scripts/measure/screen-master.mjs` (helpers shared with the S5 split in `scripts/measure/lib/s5Hero.mjs`). The S5 split showed `screen_master` at +0.00 in auto mode, but the autopilot had never been seen to choose "set a screen", so 0.00 said nothing about the skill. Two parts.
+
+**Part 1, possessions** (same bigs, same games, alternating possessions of ours; 42,7xx per group, six real teams): control = the possession as the engine plays it, plain = he sets the screen, master = he sets it with Screen Master.
+
+| | control | plain | master | plain − control | master − plain |
+|---|---|---|---|---|---|
+| team points / possession | 0.990 | 1.052 | 1.068 | **+0.061 ±0.008** | **+0.017 ±0.008** |
+| turnover | 0.139 | 0.141 | 0.143 | +0.002 | +0.002 |
+| his own points | 0.192 | 0.083 | 0.086 | −0.109 | +0.004 |
+| the handler's points | 0.253 | 0.479 | 0.499 | +0.226 | +0.020 |
+
+Screen quality 0.20 → 0.58 with the skill. A screen is worth +0.06 over the flow and Screen Master adds ~+0.017 (2 SE): real, small.
+
+**Part 2, games** (the real Reborn flow, trust pinned at 60, the SAME 16 bigs who could buy the skill, 467 games per group). A/B: asked to set the screen whenever it is offered (forced in the script only), without / with the skill; C/D: the autopilot, without / with. Every group is asked at the production autopilot's pace; the autopilot's answer is the product's own `autoAnswer` on the same context (a run through the real participation mode "auto" is identical in 157 of 157 games, C and D alike).
+
+| key pace | offered/game | took/game | pts per screen run | hero pts | team pts | margin |
+|---|---|---|---|---|---|---|
+| A forced, no skill | 0.20 | 0.20 | 0.90 | 4.6 | 88.5 | 15.85 |
+| B forced, skill | 0.20 | 0.20 | 0.90 | 4.6 | 88.5 | 15.85 |
+| C autopilot, no skill | 0.33 | 0.05 | 0.83 | 4.6 | 88.3 | 16.23 |
+| D autopilot, skill | 0.33 | 0.05 | 0.83 | 4.6 | 88.3 | 16.23 |
+
+A≡B and C≡D game by game: of 78 games with a screen run, not one outcome differs. Checked that this is not a broken fixture: the offered move carries `skill: "screen_master"` in B's decision context and the sim player holds the skill. It is the size of the effect: ~0.2 screens a game × +0.017 = 0.003 points a game, about one flipped shot in all 78 games. At Full pace (30 questions a game) the screen is offered 0.27 / 0.96 times a game and the groups still agree within ±0.3 points.
+
+**Why so few screens, by cause**
+
+| Cause | Evidence | Verdict |
+|---|---|---|
+| The skill is worthless | +0.017 ±0.008 per screen, +0.061 for the screen itself | small, real |
+| The situation gate | of 2,964 questions (key pace): 67% carry a teammate's ask for the ball, 20% his own play, 6% a coach's call; **only 5% offer the screen** (Full: 58% / 24% / 6%, 3%). A question that already carries a call gets no extra moves (screen, glass, cut, space, organize) | **the main cause** |
+| The autopilot's valuation | `setscreen` is valued ~1.05 (the flow + 0.05), the measured value is 1.052; when it IS the best option by true value the autopilot takes it 24% (key) / 34% (Full), which is the basketball-IQ blur by design | not at fault |
+| Execution | a chosen screen always runs (`ran == took`) | none |
+
+What he takes instead when the screen is on the table (key): `screen` 36% (a teammate sets one for HIM), drive 16%, pass 14%, crash 10%, spot 6%; by the game's own estimate the screen is the best option in 27% of those questions (Full: 17%). Those estimates for the other options are not measured against the engine here; only `setscreen`'s is.
+
+**Finding for the owner (not implemented): the skill's only channel is the explicit screen.** `screenQuality` reaches the shot only on a possession the hero asks for (`quality: true`); the pick and roll the coach's plan runs in the ordinary flow has none (default engine path unchanged), so a Screen Master who is the screener in a normal pick and roll gets nothing. Giving the skill's holder the quality in those too would make it a passive skill like the others: a change of the skill's effect, so it is a decision, not an autopilot fix. Task 5 is therefore not a valuation change for the screen.
