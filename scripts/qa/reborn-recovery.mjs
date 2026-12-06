@@ -90,8 +90,11 @@ for (const [width, height, tag] of [[1440, 900, "desktop"], [390, 844, "mobile"]
 
   await page.click("[data-testid=competition] summary");
   const notes = await page.$$eval("[data-testid=competition] p", (ps) => ps.map((p) => p.textContent));
-  // A cold-bench hero asks for less than the roster gives him, so nobody pays for his minutes and the panel must not claim anyone does.
-  check(`${tag}: the rotation panel claims no minutes taken from teammates for a hero whose role asks for less than the roster gives him`, !notes.some((n) => /(Your target is \d+ above|你的目标比名册给你的)/.test(n)), notes.join(" | ").slice(0, 160));
+  // Two states, two truths. FAILED: the cold-bench hero asks for less than the roster gives him, nobody pays for his minutes, and the panel must not claim anyone does.
+  // PASSED: the tryout lifts him one tier for two games, his target is now ABOVE the roster's baseline, and the panel must say whose minutes pay for it
+  // (the earlier version asserted the first for both and failed every run in which the tryout passed: a wrong test, not a wrong panel).
+  const claimsTeammatePays = notes.some((n) => /(Your target is \d+ above|你的目标比名册给你的)/.test(n));
+  check(`${tag}: the rotation panel ${passed ? "says whose minutes pay for the one-tier lift" : "claims no minutes taken from teammates when his role asks for less than the roster gives him"}`, claimsTeammatePays === passed, `passed=${passed} · ${notes.join(" | ").slice(0, 160)}`);
   if (LANG === "en") check(`${tag}: the rotation panel is English`, !CJK.test(notes.join("")), notes.join("").match(CJK)?.[0] || "");
   check(`${tag}: no page errors`, errors.length === 0, errors.join(" | "));
   await page.close();
