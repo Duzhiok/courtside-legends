@@ -394,3 +394,33 @@ What it says: every side in every mode carries a profile, so the **rotation** di
 4. **Short-rotation / core-heavy coaches have no squad where they clearly win.** On the cliff squad they should gain and do not (D'Antoni rotation +0.0, Thibodeau -1.3). The single-dial sweeps (doc-2008 ability, 300 games a cell, SE 2.7) show why it is small, not absent: `coreLoad` 0->100 raises the busiest man 33.4 -> 36.8 minutes and wins +3.7 on the cliff squad (about one point a minute, the same return as the earlier +3.9 for +4 minutes); `depth` 0->100 returns +0.7 there and -1.7 on the flat squad (depth has no positive return, only a misfit cost); `fatigueTolerance` 0->100 is +6.7 on the cliff squad with no change in minutes (it moves WHEN a tired man is subbed) but 50->100 adds only +0.3; `foulCaution` 100 is -2.7 and `rookieTrust` is 0. So the expected niche for a core-heavy coach is about +1 to +4 points, below what 240-300 games can resolve (a cell needs roughly 1500+ games to see it).
 
 **What was decided not to do:** no dial was retuned and none amplified (owner's rule: do not widen differences by turning parameters up). **Open, for the owner:** (a) accept that core-heavy personalities are style with a small niche, as measured; (b) re-measure the core-heavy niche with 1500+ games a cell before touching anything; (c) split D'Antoni's entry so his offence-driven tempo and his rotation habit are stated separately in the comparison view (B213) - a description change, not a parameter change.
+
+### Correction after the 1500-game re-measurement (2026-12-05) - the section above overstated both the misfits and the fits
+
+The 240-game table was re-run at **1500 games a cell** (one standard error of a cell about 1.3; of a paired difference about 1.5-1.8). The extremes of the small run were the cells that got picked for the story, and they moved toward zero (a winner's curse): a 240-300 game cell cannot support a claim about a 3-point effect.
+
+| cell (personality, styled - plain) | 240 games | 1500 games |
+|---|---|---|
+| Kerr x stars + weak bench | -11.3 | **-3.9** |
+| D'Antoni x shooters | -10.4 | **-3.2** |
+| Thibodeau x shooters | -5.8 | -3.2 |
+| Popovich x shooters | +5.4 | **-2.3** |
+| Popovich x deep, even | +3.3 | -1.3 |
+| Popovich x defenders | +2.1 | +1.1 |
+| Kerr x deep, even | +2.1 | -3.3 |
+| Kerr x shooters / defenders | +1.3 / -0.8 | 0.0 / 0.0 |
+| Thibodeau x stars + weak bench | -2.1 | -1.0 |
+| D'Antoni x stars + weak bench | -2.9 | -4.3 |
+| young squad (600 games): Thibodeau / Popovich / D'Antoni / Doc / Kerr | not run | -3.2 / -0.5 / +0.5 / -0.7 / -2.7 |
+
+Ablation at 1500 on the cliff squad: Thibodeau full -1.0 (rotation +0.7, tempo -1.9, defence -3.7); D'Antoni full -4.3 (rotation -1.8, tempo -4.4, defence -3.3). `coreLoad` 0 -> 100 on the cliff squad: +1.4 (was +3.7 at 300), about 0.4 of a point per minute; superstars +1.1 (saturated at 94%); flat squad +0.1.
+
+**What stands:**
+1. No personality wins anywhere that has been measured: every cell is between -4.3 and +1.1. Style, not strength, holds more strongly than the first table said.
+2. A personality has a small **cost** on some squads (about -3 to -4 on the worst cells, around two standard errors), not the -10 to -11 first reported.
+3. **There is no squad where a personality clearly pays.** The strongest positive cell at 1500 is +1.1, inside the noise. The owner's wish that different coaches be better on the squads that suit them is **not met by the engine as it is**, and turning the dials up would not meet it (the single-dial returns are about one point for three minutes of core use, and depth has none).
+
+**What is withdrawn:** the claim that D'Antoni's shooters result "is not a bug but my confusing offence with rotation habit": the ablation that supported it (rotation -7.3 of -9.7) was a 300-game result, and at 1500 the whole cell is -3.2. Describing a coach's offence style and rotation habit separately in the comparison view (B213) is still the right way to present two different things, but it does not explain a large effect, because there is none. The earlier "fatigueTolerance 0 -> 100 is +6.7" was also a 300-game number and is not relied on.
+
+**What this means for the design question** (for the owner; nothing was changed): the engine returns very little for any rotation choice (managed substitutions already stay near a sensible plan, in-game fatigue already caps a star), so personalities make **recognisable minutes, not winning niches**. Giving each coach a squad he wins on needs a mechanism that actually rewards the style (for example, a short rotation paying off only when the bench is truly weak, or a deep one only when the starters are tired), which is an engine change, not a dial change, and should be its own proposal with its own measurement. Until then the honest product statement is: coaches differ in how they play and what they cost, a great coach is a better coach (ability), and a coach's personality is not a build you can win with.
+**Method note for future measurements:** a fit claim needs at least 1500 games a cell (the cost is about a minute a cell here). Quote the standard error next to every number, and re-run the cells you are about to build a story on before building it.

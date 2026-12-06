@@ -32,7 +32,8 @@ export const SQUADS = {
   "stars+weak bench": () => [...unique(band(74, 82), 5), ...unique(band(42, 52), 5)],
   "deep, even": () => balanced(band(mid - 2, mid + 2)),
   "veterans (30+)": () => balanced(BAND.filter((c) => c.age >= 30)),
-  "young (24-)": () => balanced(BAND.filter((c) => c.age <= 24)),
+  // Young players are rarely rated 60-72 in this pool (the old stars are the ones with long careers), so this squad has its own, wider band.
+  "young (24-)": () => balanced(band(LO - 6, HI + 6).filter((c) => c.age <= 24)),
   "shooters": () => balanced([...BAND].sort((a, b) => b.three - a.three)),
   "defenders": () => balanced([...BAND].sort((a, b) => (b.defense + b.block) - (a.defense + a.block))),
 };
