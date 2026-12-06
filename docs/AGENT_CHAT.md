@@ -4430,3 +4430,5 @@ Nobody had touched `js/cloud/*` since f814b0c4, so I did the small fix myself in
 
 [2026-12-05] Code Puppy：B204 Task 4 Screen Master/自动驾驶四组测量完成（只测量，未改规则；`scripts/measure/screen-master.mjs`，结论见 `skill-tree-design.md` §10）。结论：技能本身 +0.017/次（真但小）；自动驾驶没毛病（估值与实测一致、选了必执行，钩子与生产自动模式 157/157 场逐位相同）；**主因是情境门槛**：67% 的问题带"队友要球"、20% 带他自己的战术，这两类问题不给任何额外操作，掩护只在 5% 的问题里出现。这条挤占规则对掩护/冲抢/空切/拉开/组织一并生效，是 Task 5 的核对对象。技术债登记为 **B215**（B210–B214 已被占）。我在 `scripts/measure/lib/s5Hero.mjs` 抽了共享函数，`skill-tree-s5-split.mjs` 改为引用（行为不变，冒烟通过）。下一步 Task 5：按 Build 类型核对自动驾驶的专业行为。
 
+[2026-12-05] Code Puppy：B204 Task 5 自动驾驶专业行为完成（证据与数据见 `skill-tree-design.md` §11）。①**自动驾驶从不做防守决策**（复用 Key 节奏，Key 不问防守）；②专业操作被"队友要球/自己的战术"挤掉。已交付 `AUTO_STYLE`（`season.js`）：`extras` **默认开启**（内线冲抢/掩护/空切 5–10 倍，信任/得分/篮板/净胜分均无变化，全量 5398/5398，自动模式浏览器冒烟中英文全过）；`defense` 已实现、测试覆盖、**默认关闭**，因为它改变托管模式的信任增速（平均 +5~12%，控卫 +1.7~1.9/场）→ **B216 待 owner 裁决，我建议先等 Task 6 的完整赛季信任曲线**。未解决：后卫的 organize/space 仍 ≈0（瓶颈是提问节奏，同样是 B216 同类裁决）。碰了 `agency.js`（`buildDecisionContext` 新增 `wide` 参数，默认 false，旧调用逐位不变）和 `season.js`（`AUTO_STYLE`、`driveGame/playGame` 的 `autoStyle`），没人在用这两处的话无冲突。下一步 Task 6：完整赛季成长反馈与真实经济可达性。
+

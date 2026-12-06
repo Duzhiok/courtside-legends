@@ -222,3 +222,33 @@ A≡B and C≡D game by game: of 78 games with a screen run, not one outcome dif
 What he takes instead when the screen is on the table (key): `screen` 36% (a teammate sets one for HIM), drive 16%, pass 14%, crash 10%, spot 6%; by the game's own estimate the screen is the best option in 27% of those questions (Full: 17%). Those estimates for the other options are not measured against the engine here; only `setscreen`'s is.
 
 **Finding for the owner (not implemented): the skill's only channel is the explicit screen.** `screenQuality` reaches the shot only on a possession the hero asks for (`quality: true`); the pick and roll the coach's plan runs in the ordinary flow has none (default engine path unchanged), so a Screen Master who is the screener in a normal pick and roll gets nothing. Giving the skill's holder the quality in those too would make it a passive skill like the others: a change of the skill's effect, so it is a decision, not an autopilot fix. Task 5 is therefore not a valuation change for the screen.
+
+## 11. B204 Task 5 — the autopilot's professional behaviour (2026-12-05)
+
+Evidence first (`scripts/measure/autopilot-profile.mjs` for the questions, `autopilot-style.mjs` for the switches; production Automatic mode, one custom hero per archetype and seed, trust reset to 60 before every game, 8 archetypes × 12 heroes × 60 games per setting).
+
+**What the autopilot did.** It answers the questions Key pace would ask (gap 6, at most 7 a game, only a critical / conflicted / clear-opportunity possession). Two gaps:
+
+1. **It never answers a defensive question.** Key does not ask them (a defensive possession's `opportunity` is the stakes, which never reach `CLEAR_OPPORTUNITY` 0.42), so an automatic defender never pressed, helped, boxed out or gambled, and the AS2/AS3 defence skills (thief, lockdown, rim_protector, block_artist) were dead in Automatic mode. At the Full pace the same hero is asked ~3.4 defensive questions a game.
+2. **His own moves are crowded out.** A question that already carries a teammate's ask for the ball (58–67% of questions) or his own play (20–24%) gets no extra moves, a rule written so a question "is not a wall of buttons". Nobody reads the autopilot's question.
+
+**`AUTO_STYLE`** (`season.js`; `playGame` merges what it is given over it, `driveGame` reads exactly what it is given; only Automatic mode reads it; a player who is asked is served exactly as before, pinned in `tests/rebornAutoStyle.test.js` in Key-free "high" mode by comparing every question and option):
+
+| switch | default | what it does |
+|---|---|---|
+| `extras` | **on** | `buildDecisionContext(..., { wide })`: the hero's own moves (glass, screen, cut, space, organize) join his question even under a teammate's ask or his own play; the 8-option cap and the screenAlt trim are for a button list and do not apply |
+| `defense` | **off** (B216: owner's call) | the autopilot is asked the defence by a Full-pace gate of its own (the existing gate, the existing `MODE_PACING.full`; no second decision engine) |
+
+Both reuse the autopilot's own `autoAnswer` (true values blurred by basketball IQ), the existing situation gates and the existing skill effects. Nothing is forced; a hero with the skill still takes the move only when it reads best.
+
+**Measured, per game, averaged over 8 archetypes × 720 games (off → setting)**
+
+| | moves run | box score | trust / game | margin |
+|---|---|---|---|---|
+| `extras` | big men: crash 0.03→0.22 (rim protector), 0.03→0.16 (rebounder); screen set 0.06→0.50 (rim protector), 0.04→0.29 (inside); cut 0.01→0.30; guards unchanged (organize / space ≈ 0) | none moves | −0.01 ±0.09 | −0.00 ±0.21 |
+| `defense` | press 1.7–5.2, gamble 1.2–2.3, rim 0.3–1.3 (rim protector 1.27 vs scorer 0.56), box 0.2–0.7 | steals +0.2…0.5 (glove defender +0.5), rim protector blocks 1.1→1.5; own points −0.5…0.7, rebounds −0.3…0.5 (stamina) | **+0.2…0.4** on average, **+1.7…1.9 for the playmaker** | +0.2…0.4 ±0.2 |
+
+`extras` changes no economy (the extras are team options: they stay out of the grading median, so what a decision is graded against does not move) and gives the big men their identity moves back; it ships on. `defense` makes every build play defence and does what the Builds should (the rim protector protects the rim, the glove defender steals) but it adds graded decisions to Automatic mode, i.e. it moves a calibrated trust curve (C5d), so it ships off and is submitted as **B216**.
+
+**Not fixed, and why.** The guards' own moves (organize, space, the sniper's spot-up) stay at ≈ 0: their question is asked 1.7–5.4 times a game (the playmaker 1.7) and the width rule is not what holds them back; the cadence is. Raising the autopilot's offensive pace adds graded decisions too, so it is the same kind of decision as B216 and waits for Task 6. `box` (the box-out) is nearly flat across archetypes (0.6–0.7 for everyone but the playmaker): its value formula does not separate a rebounder from a scorer; not changed without a measurement of the move itself. Of the survivors of 6 mutation checks only the 8-option cap on the wide path is not pinned: it only differs with more than 8 options, which no real question reaches.
+

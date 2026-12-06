@@ -297,7 +297,7 @@ export function observe(values, { iq = 50, decisionId = "" } = {}) {
 /** A coach only stops play for a call when it matters; on an everyday possession he calls it only in a close game. */
 const ROUTINE_CALL_IMPORTANCE = 0.4;
 
-export function buildDecisionContext(sim, playerId, { coach = null, iq = 50, decisionId, trust = 0, autonomy = AUTONOMY_START, routine = false, importance = 1, signatureMoves = null, signatureLeft = 0, offenseMoves = [], mateStrength = {}, glue = null } = {}) {
+export function buildDecisionContext(sim, playerId, { coach = null, iq = 50, decisionId, trust = 0, autonomy = AUTONOMY_START, routine = false, importance = 1, signatureMoves = null, signatureLeft = 0, offenseMoves = [], mateStrength = {}, glue = null, wide = false } = {}) {
   const calls = coachCallsPlay(sim, coach) && (!routine || importance >= ROUTINE_CALL_IMPORTANCE);
   const instruction = calls ? coachInstruction(sim, coach, playerId) : null;
   // #11 S1 (?exp=glue): `glue` = { build } (or null = off); the strength map rides in as `mateStrength` (the same map the
@@ -328,9 +328,10 @@ export function buildDecisionContext(sim, playerId, { coach = null, iq = 50, dec
   // The core of the question; the two moves below join it only if nobody is already asking him for something (a call, an ask for the ball, his own play) and only while the list stays short.
   const core = [...(instruction ? ["follow"] : []), "drive", "pullup", ...(audible ? ["setup"] : []), ...(values.feed != null ? ["feed"] : []), ...(signature ? ["signature"] : []), ...(values.screen != null ? ["screen", "screenAlt"] : []), ...(values.spot != null ? ["spot"] : [])];
   const extra = [];
-  if (!feed && !audible) {
+  // `wide`: nobody is reading a button list (the autopilot answers it), so the width rule does not apply: a hero's own moves are not crowded out by someone asking for the ball.
+  if (wide || (!feed && !audible)) {
     for (const move of ["setscreen", "organize", "crash", "cut", "space"]) {
-      if (values[move] != null && core.length + extra.length + 2 <= MAX_OPTIONS) extra.push(move);
+      if (values[move] != null && (wide || core.length + extra.length + 2 <= MAX_OPTIONS)) extra.push(move);
     }
   }
   for (const move of ["setscreen", "organize", "crash", "cut", "space"]) if (!extra.includes(move)) delete values[move]; // not on the table: nothing to grade or to show
@@ -347,7 +348,7 @@ export function buildDecisionContext(sim, playerId, { coach = null, iq = 50, dec
     spotOffer: values.spot != null ? spot : null,
     feedOffer: values.feed != null ? feed : null,
     signature: signature ? { id: signature.id, name: signature.name, zone: signature.zone, left: signatureLeft } : null,
-    options: tidy([...core, ...extra, "pass"], extra.length > 0),
+    options: tidy([...core, ...extra, "pass"], extra.length > 0 && !wide),
     ...(extra.length ? { moves: offenseMoves.filter((m) => extra.includes(m.move)).map((m) => ({ move: m.move, skill: m.skill ?? null, boost: m.boost })) } : {}),
     screenSetOffer: extra.includes("setscreen") ? screenSet : null,
     cutOffer: extra.includes("cut") ? cutAsk : null,

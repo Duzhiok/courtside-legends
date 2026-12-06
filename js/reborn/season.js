@@ -399,7 +399,17 @@ export function stepDefenseAsk({ defenseCooldown, cooldowns, ownedMoves, onCourt
   return { defenseCooldown, moves: ownedMoves.filter((m) => cooldowns.ready(m.move)), mayAsk: onCourt && defenseCooldown === 0 };
 }
 
-export async function driveGame(sim, playerId, { onTakeover = null, window = DEFAULT_TAKEOVER_WINDOW, egg = null, agency = null, participation = null, surge = null, activeSkills = null, collectPasses = false } = {}) {
+/**
+ * What the autopilot's answers are built on (B204 Task 5, measured over 8 archetypes x 4 settings x 720 games, scripts/measure/autopilot-style.mjs). Only Automatic mode reads it.
+ *  - `extras` ON: his own moves (glass, screen, cut, space, organize) are not crowded out of his question by someone asking for the ball (the width rule is for a button list, and
+ *    nobody reads this one). Measured: a big runs them 5-10x as often; trust, autonomy, points, rebounds and the margin do not move.
+ *  - `defense` OFF until the owner decides: the autopilot is then asked the defense at the Full pace (Key never asks it, so an automatic defender never pressed, helped or gambled).
+ *    It makes every build play the defense (steals +0.2..0.5, rim blocks +0.4 for the rim protector, the margin does not move) but it moves the trust economy of Automatic mode
+ *    (+0.2..0.4 a game on average, +1.7 for the playmaker), a calibrated parameter (C5d).
+ */
+export const AUTO_STYLE = Object.freeze({ extras: true, defense: false });
+
+export async function driveGame(sim, playerId, { onTakeover = null, window = DEFAULT_TAKEOVER_WINDOW, egg = null, agency = null, participation = null, surge = null, activeSkills = null, collectPasses = false, autoStyle = null } = {}) {
   // #11 S1: the assist links are read from the box score (collectAssistLinks, above) — never by flipping `_quiet`.
   // The driver is a fast sim: `_quiet` stays true exactly as it was for every Reborn game before this slice
   // (`_quiet` is a game-behaviour switch — rotation, defense odds, per-tick snapshots — not a logging flag, and a
@@ -416,6 +426,8 @@ export async function driveGame(sim, playerId, { onTakeover = null, window = DEF
   // Automatic mode asks nobody, but the hero still plays on: he answers the questions Key possessions would have asked (the same pacing)
   // by his own read, and those answers are graded like a click (C5d: auto play used to be skipped by the evaluation altogether).
   const autoGate = gate && agency ? createDecisionGate({ getMode: () => "key" }) : null;
+  // autoStyle: see AUTO_STYLE. `driveGame` itself reads exactly what it is given (null: neither switch).
+  const autoDefenseGate = autoGate && autoStyle?.defense ? createDecisionGate({ getMode: () => "full" }) : null;
   const autoDecide = agency ? ({ context }) => autoAnswer(context, agency.iq) : null;
   const youSide = () => (sim.youSide === "home" ? sim.home : sim.away);
   let eggIncident = null;
@@ -465,7 +477,7 @@ export async function driveGame(sim, playerId, { onTakeover = null, window = DEF
       const critical = takeoverEligible(sim, playerId, window);
       // The hero's own answers (auto) and the player's (the other modes) both need a context; a mode that asks nobody never builds one.
       const built = onCourt && (auto || gate.mode() !== "auto") && agency
-        ? buildDecisionContext(sim, playerId, { ...agency, signatureLeft: signaturesLeft(sim), decisionId: `${agency.decisionId}|r${extras.length + 1}`, routine: !critical, importance, offenseMoves: ownedOffense.filter((m) => cooldowns.ready(m.move)) })
+        ? buildDecisionContext(sim, playerId, { ...agency, signatureLeft: signaturesLeft(sim), decisionId: `${agency.decisionId}|r${extras.length + 1}`, routine: !critical, importance, offenseMoves: ownedOffense.filter((m) => cooldowns.ready(m.move)), wide: auto && !!autoStyle?.extras })
         : null;
       const opportunity = built ? opportunityOf(built.values) : 0;
       const context = built ? { ...built, importance, tier: askTier({ critical, conflict: !!built.coachInstruction, importance, opportunity }) } : null;
@@ -484,11 +496,12 @@ export async function driveGame(sim, playerId, { onTakeover = null, window = DEF
       // S3a: THEIR possession. One shared gate with the offense, so a game's total questions still obey the mode's cap.
       const onCourt = youSide().onCourt?.some((p) => p.id === playerId);
       const importance = importanceOf(sim);
+      const defensePace = auto && autoDefenseGate ? autoDefenseGate : pace;
       const ask = stepDefenseAsk({ defenseCooldown, cooldowns, ownedMoves, onCourt });
       defenseCooldown = ask.defenseCooldown;
       const built = ask.mayAsk && (auto || gate.mode() !== "auto") ? buildDefenseContext(sim, playerId, { ...agency, decisionId: `${agency.decisionId}|d${extras.length + 1}`, importance, moves: ask.moves }) : null;
       const context = built ? { ...built, tier: askTier({ importance }) } : null; // a style choice is never a clutch moment: L2 when the game is close and late, else a bubble
-      if (context && defenseStakes(context.values) >= MIN_DEFENSE_STAKES && pace.ask({ onCourt, importance, opportunity: defenseStakes(context.values) })) {
+      if (context && defenseStakes(context.values) >= MIN_DEFENSE_STAKES && defensePace.ask({ onCourt, importance, opportunity: defenseStakes(context.values) })) {
         defenseCooldown = DEFENSE_COOLDOWN;
         const asked = await attemptTakeover(sim, playerId, hook, window, context, true);
         if (asked) {
@@ -497,7 +510,7 @@ export async function driveGame(sim, playerId, { onTakeover = null, window = DEF
           playChoice(sim, asked, playerId, { ...agency, cooldowns });
           extras.push(asked);
         }
-      } else if (onCourt) pace.skipped();
+      } else if (onCourt) defensePace.skipped();
     }
     // Star Surge: full, his team's ball, he is on the floor and it is not a lost cause. Automatic mode (and any game with nobody to ask, like a fast-forward)
     // decides by the same rule every time; otherwise the player is asked. "Not yet" keeps the meter full and asks again a few possessions later.
@@ -524,7 +537,7 @@ export async function playGame(
   reborn,
   season,
   players,
-  { rng = null, onTakeover = null, trainingDone = false, game: gameOverride = null, participation = null, coaches = true, garbageTime = true, positional = true, surge = null, activeSkills = false, skillTree = false, milestones = false, status = false, glue = false, rivalry: rivalryExp = false } = {},
+  { rng = null, onTakeover = null, trainingDone = false, game: gameOverride = null, participation = null, coaches = true, garbageTime = true, positional = true, surge = null, activeSkills = false, autoStyle = null, skillTree = false, milestones = false, status = false, glue = false, rivalry: rivalryExp = false } = {},
 ) {
   // gameOverride: a playoff game (playoffs.js decides who plays whom next, so it is not in the season's list). It may carry `po`:
   // { round, series, n, titleGame } and is logged as a playoff game; `titleGame` = this game wins the championship if the player wins it.
@@ -667,7 +680,7 @@ export async function playGame(
   // #11 S1: a big game (a playoff game, or a rival on the other side) builds the bond faster: successful cooperation in it
   // settles at the clutch rate. Computed before the game so the settlement below can read it.
   const bigGame = !!game.po || rivalsTonight.length > 0;
-  const { takeover, extras, egg: eggIncident, autoSignatures, decided, surge: surgeResult, passLinks: driveLinks } = await driveGame(sim, playerCard.id, { onTakeover, window: takeoverWindowFor(rivalryLedger(reborn), oppCards), egg: eggCtx, agency: agencyCtx, participation, surge: surge ? { ...surge, kind: surge.kind || takeoverKindOf(playerCard), ...(rivalryExp && rivalsTonight.length ? { rivalry: { rivalIds: rivalsTonight.map((r) => oppCards.find((c) => c.bref === r.bref)?.id).filter(Boolean) } } : {}) } : null, activeSkills: activeSkills ? { skills: playerCard.skills || [] } : null, collectPasses: glue });
+  const { takeover, extras, egg: eggIncident, autoSignatures, decided, surge: surgeResult, passLinks: driveLinks } = await driveGame(sim, playerCard.id, { onTakeover, window: takeoverWindowFor(rivalryLedger(reborn), oppCards), egg: eggCtx, agency: agencyCtx, participation, surge: surge ? { ...surge, kind: surge.kind || takeoverKindOf(playerCard), ...(rivalryExp && rivalsTonight.length ? { rivalry: { rivalIds: rivalsTonight.map((r) => oppCards.find((c) => c.bref === r.bref)?.id).filter(Boolean) } } : {}) } : null, activeSkills: activeSkills ? { skills: playerCard.skills || [] } : null, autoStyle: { ...AUTO_STYLE, ...autoStyle }, collectPasses: glue });
 
   const youSide = sim.youSide === "home" ? sim.home : sim.away;
   const stats = youSide.roster.find((p) => p.id === playerCard.id)?.stats || {};
