@@ -46,6 +46,7 @@ import { createTrainingScreen } from "./ui/trainingView.js";
 import { createAcademy } from "./ui/academyView.js";
 import { experimentOn } from "./core/experiments.js";
 import { createHostedPanel } from "./ui/hostedView.js";
+import { resultStyleLine, styleOfSide } from "./ui/resultStyle.js";
 import { ensureDuelScreen, handleDuelBack, initDuelView, openDuelAvatarChallenge, openDuelChallenge, openDuelSelect, paintDuelRecordsIntoMyWorld } from "./ui/duelView.js";
 import { buySkillOffer } from "./engine/skillShopPurchase.js";
 import { createRebornView } from "./ui/reborn/rebornView.js";
@@ -7563,6 +7564,9 @@ function beginGame(homeTeam, awayTeam, youSide) {
       }
     },
     onEnd: (snap) => {
+      // B212: what the player's side actually did (the engine's own tally), kept on the result so every screen that shows it can say so.
+      // Only here, not in the resume-from-save game below: the tally is not saved, so a resumed game would count only its second half.
+      try { snap.style = styleOfSide(sim, snap.youSide); } catch { /* a missing line is better than a missing result */ }
       state.finishedSim = sim; // from here on this game is a result, not a resumable live game
       syncInjuriesToTeams(sim, homeTeam, awayTeam);
       state.domainEvents?.observeEnd(snap);
@@ -9190,7 +9194,9 @@ function renderResultExplain(snap) {
   const factors = summary.factors.length
     ? `<ul>${summary.factors.map((line) => `<li>${esc(line)}</li>`).join("")}</ul>`
     : `<p class="tiny">${L("比赛各项数据较为接近，胜负更多取决于关键回合的质量。", "The numbers were close; the game came down to the big possessions.")}</p>`;
-  box.innerHTML = `<h3>${L("赛后解析", "Why it went this way")}</h3><div class="result-explain-grid">${rows}</div>${factors}`;
+  const styleLine = resultStyleLine(snap.style, getLang());
+  const styleHtml = styleLine ? `<p class="tiny result-style" data-testid="result-style">${L("你的打法", "How you played")}: ${esc(styleLine)}</p>` : "";
+  box.innerHTML = `<h3>${L("赛后解析", "Why it went this way")}</h3>${styleHtml}<div class="result-explain-grid">${rows}</div>${factors}`;
   box.hidden = false;
 }
 
