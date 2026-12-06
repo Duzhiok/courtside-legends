@@ -270,6 +270,7 @@ test("old saves: no rivalry records read as no rivalry, and a game with the flag
 test("real game, default path bit-for-bit: off, no duel anywhere; on, the same game settles the same duel and nothing else", { timeout: 180000 }, async () => {
   const strip = (reborn, report) => {
     const r = structuredClone(reborn);
+    delete r.playtest; // the playtest ledger records WHICH experiments a game ran with (js/reborn/playtest.js): a record of the switch, not game state
     const rep = structuredClone(report);
     for (const m of rep.rivalry?.met || []) { delete m.duel; delete m.season; }
     if (r.timeline) r.timeline.events = r.timeline.events.filter((e) => e.kind !== "series-tied");
@@ -333,6 +334,8 @@ test("real game, default path bit-for-bit: off, no duel anywhere; on, the same g
     assert.ok(on.reborn.timeline.events.some((e) => e.kind === "series-tied" && e.bref === found.target.bref), "a tied series is on the timeline");
   }
   const stripped = strip(on.reborn, on.report);
-  assert.deepEqual(stripped.reborn, off.reborn, "on settles the duel and nothing else");
+  const offState = structuredClone(off.reborn);
+  delete offState.playtest; // (see strip: the ledger records the switch itself)
+  assert.deepEqual(stripped.reborn, offState, "on settles the duel and nothing else");
   assert.deepEqual(stripped.report, off.report, "the reports match apart from the duel lines");
 });

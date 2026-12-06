@@ -216,6 +216,7 @@ test("real game, default path bit-for-bit: off, no milestone exists anywhere; on
   const strip = (r) => {
     const c = structuredClone(r);
     delete c.milestones;
+    delete c.playtest; // the playtest ledger records WHICH experiments a game ran with (js/reborn/playtest.js): it is a record of the switch, not game state
     if (c.timeline) c.timeline.events = c.timeline.events.filter((e) => e.event !== "milestone");
     return c;
   };

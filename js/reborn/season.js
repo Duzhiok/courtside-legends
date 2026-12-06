@@ -23,6 +23,7 @@ import { gameScore } from "../engine/matchExplain.js";
 import { overall } from "../data/players.js";
 import { awakenedSkillIds } from "../career/player/signatureAwakening.js";
 import { treeSkillIds } from "./skillTree.js";
+import { emptyTally, foldPlaytest, noteAsk, noteSurge } from "./playtest.js";
 import { createdOf, shotLogOf } from "../engine/shotLog.js";
 import { seededStream, hashSeed } from "../core/seededRandom.js";
 import { isWeekBoundary, GAMES_PER_WEEK } from "../career/calendar.js";
@@ -436,6 +437,7 @@ export async function driveGame(sim, playerId, { onTakeover = null, window = DEF
   const ownedOffense = activeSkills ? offenseMovesFor(activeSkills.skills) : []; // AS4 / AS5: the glass and the screen he can set, the same rule
   const ownedMoves = activeSkills ? defenseMovesFor(activeSkills.skills) : []; // everyone has the basic moves; a skill is the better version
   const watcher = egg ? createEggWatcher({ sim, rivalBrefs: egg.rivalBrefs, rng: egg.rng }) : null;
+  const tally = emptyTally(); // playtest bookkeeping: what was asked, taken, ignored (it feeds nothing back into the game)
   const autoSignatures = []; // moves the autopilot fired when he was not asked
   const decided = createDecidedTracker(sim, playerId); // the part of his line that came once the game was decided
   // Star Surge (experimental): `surge` = { onSurge, startLevel } switches the meter on; null (the default) means none of it exists in this game.
@@ -464,6 +466,7 @@ export async function driveGame(sim, playerId, { onTakeover = null, window = DEF
     if (mayAsk && !takeover && hook && takeoverEligible(sim, playerId, window)) {
       const context = agency ? { ...buildDecisionContext(sim, playerId, { ...agency, signatureLeft: signaturesLeft(sim) }), tier: askTier({ critical: true }) } : null;
       takeover = await attemptTakeover(sim, playerId, hook, window, context);
+      noteAsk(tally, context, takeover, auto);
       if (takeover && auto) takeover.auto = true; // his own call (Automatic mode): the coach's line says so
       if (takeover && isDecided(sim)) takeover.decided = true; // (a clutch ask needs a margin of 5, so this is only ever a guard)
       // B134 ①: the call costs the timeout he spent drawing it up — but only when the player actually makes a choice
@@ -483,6 +486,7 @@ export async function driveGame(sim, playerId, { onTakeover = null, window = DEF
       const context = built ? { ...built, importance, tier: askTier({ critical, conflict: !!built.coachInstruction, importance, opportunity }) } : null;
       if (context && pace.ask({ onCourt, importance, critical, conflict: !!context.coachInstruction, opportunity })) {
         const asked = await attemptTakeover(sim, playerId, hook, window, context, true);
+        noteAsk(tally, context, asked, auto);
         if (asked) {
           if (auto) asked.auto = true;
           if (isDecided(sim)) asked.decided = true; // asked once the game was decided: it counts for half
@@ -504,6 +508,7 @@ export async function driveGame(sim, playerId, { onTakeover = null, window = DEF
       if (context && defenseStakes(context.values) >= MIN_DEFENSE_STAKES && defensePace.ask({ onCourt, importance, opportunity: defenseStakes(context.values) })) {
         defenseCooldown = DEFENSE_COOLDOWN;
         const asked = await attemptTakeover(sim, playerId, hook, window, context, true);
+        noteAsk(tally, context, asked, auto);
         if (asked) {
           if (auto) asked.auto = true;
           if (isDecided(sim)) asked.decided = true;
@@ -518,13 +523,14 @@ export async function driveGame(sim, playerId, { onTakeover = null, window = DEF
       const byRule = auto || !surge.onSurge;
       const context = { kind: "surge", takeover: meter.kind, options: ["surge", "hold"], tier: "L2", level: meter.level(), possessions: meter.tuning.possessions, fatigueCost: meter.tuning.fatigue, quarter: sim.quarter, clock: Math.round(Number(sim.clock) || 0), fatigue: Math.round(Number(youSide().onCourt.find((p) => p.id === playerId)?.fatigue) || 0), margin: (sim.score?.[sim.youSide] || 0) - (sim.score?.[sim.youSide === "home" ? "away" : "home"] || 0) };
       const answer = byRule ? (wantsSurge(sim) ? "surge" : "hold") : await surge.onSurge({ sim, playerId, context });
+      noteSurge(tally, answer, byRule);
       if (answer === "surge") meter.activate();
       else meter.declined();
     }
     if (watcher && !eggIncident) eggIncident = watcher.maybeFire();
   }
   collector?.restore();
-  return { takeover, extras, egg: eggIncident, autoSignatures, decided: decided.result(), surge: meter ? meter.result() : null, passLinks: collector ? collector.links : [] };
+  return { takeover, extras, egg: eggIncident, autoSignatures, decided: decided.result(), surge: meter ? meter.result() : null, passLinks: collector ? collector.links : [], tally };
 }
 
 /**
@@ -680,7 +686,7 @@ export async function playGame(
   // #11 S1: a big game (a playoff game, or a rival on the other side) builds the bond faster: successful cooperation in it
   // settles at the clutch rate. Computed before the game so the settlement below can read it.
   const bigGame = !!game.po || rivalsTonight.length > 0;
-  const { takeover, extras, egg: eggIncident, autoSignatures, decided, surge: surgeResult, passLinks: driveLinks } = await driveGame(sim, playerCard.id, { onTakeover, window: takeoverWindowFor(rivalryLedger(reborn), oppCards), egg: eggCtx, agency: agencyCtx, participation, surge: surge ? { ...surge, kind: surge.kind || takeoverKindOf(playerCard), ...(rivalryExp && rivalsTonight.length ? { rivalry: { rivalIds: rivalsTonight.map((r) => oppCards.find((c) => c.bref === r.bref)?.id).filter(Boolean) } } : {}) } : null, activeSkills: activeSkills ? { skills: playerCard.skills || [] } : null, autoStyle: { ...AUTO_STYLE, ...autoStyle }, collectPasses: glue });
+  const { takeover, extras, egg: eggIncident, autoSignatures, decided, surge: surgeResult, passLinks: driveLinks, tally: playtestTally } = await driveGame(sim, playerCard.id, { onTakeover, window: takeoverWindowFor(rivalryLedger(reborn), oppCards), egg: eggCtx, agency: agencyCtx, participation, surge: surge ? { ...surge, kind: surge.kind || takeoverKindOf(playerCard), ...(rivalryExp && rivalsTonight.length ? { rivalry: { rivalIds: rivalsTonight.map((r) => oppCards.find((c) => c.bref === r.bref)?.id).filter(Boolean) } } : {}) } : null, activeSkills: activeSkills ? { skills: playerCard.skills || [] } : null, autoStyle: { ...AUTO_STYLE, ...autoStyle }, collectPasses: glue });
 
   const youSide = sim.youSide === "home" ? sim.home : sim.away;
   const stats = youSide.roster.find((p) => p.id === playerCard.id)?.stats || {};
@@ -754,6 +760,7 @@ export async function playGame(
     }));
 
   let next = structuredClone(reborn);
+  next.playtest = foldPlaytest(reborn.playtest, playtestTally, { surge: !!surge, askills: !!activeSkills, skilltree: !!skillTree, milestones: !!milestones, status: !!status, glue: !!glue, rivalry: !!rivalryExp });
   next.player.coachTrust = trustAfter;
   // One of the boosted games is used up (a game he was dressed for, whatever he did in it).
   if (tryoutBoost) next.player.tryout = { ...next.player.tryout, boostLeft: tryoutBoostLeft(reborn) - 1 };
