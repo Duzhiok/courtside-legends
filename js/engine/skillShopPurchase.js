@@ -6,9 +6,10 @@
  */
 import { SKILL_PACKS } from "../data/skills.js";
 
-export function buySkillOffer(career, skillId) {
+export function buySkillOffer(career, skillId, { offer: given = null } = {}) {
   if (!career || career.kind !== "career") return { ok: false, reason: "no-career" };
-  const offer = (career.skillShop || []).find((x) => x.id === skillId);
+  // `given` = an offer that is not on the ordinary shelf (a premium-market card): same rules, same price, same library
+  const offer = given || (career.skillShop || []).find((x) => x.id === skillId);
   if (!offer) return { ok: false, reason: "not-on-shelf" };
   if (SKILL_PACKS[skillId]?.duo || SKILL_PACKS[skillId]?.exclusive) return { ok: false, reason: "not-purchasable" };
   const cost = offer.cost || 99;
@@ -24,6 +25,6 @@ export function buySkillOffer(career, skillId) {
     rarityLabel: offer.rarityLabel,
     cost,
   });
-  career.skillShop = career.skillShop.filter((x) => x.id !== skillId);
+  career.skillShop = (career.skillShop || []).filter((x) => x.id !== skillId);
   return { ok: true, cost, offer };
 }

@@ -1,0 +1,27 @@
+/* E2 premium market panel: inside the Gold League market, between the coach panel and the scout board. */
+.premium-market { margin: 12px 0; padding: 12px; border: 1px solid var(--line, #d9d2c3); border-radius: 12px; background: #fff; color: #0f1c14; }
+.premium-market[hidden] { display: none; }
+.premium-market .prem-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.premium-market h4, .premium-market h5 { margin: 0 0 6px; }
+.premium-market .prem-gold { font-weight: 700; }
+.prem-group { margin-top: 10px; }
+.prem-row { padding: 8px 0; border-top: 1px solid var(--line, #e7e1d4); }
+.prem-row-head, .prem-row-act { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+.prem-row-act { margin-top: 6px; }
+.premium-market .btn.small { min-height: 44px; min-width: 44px; padding: 8px 14px; }
+.prem-why { margin: 6px 0 0; color: #4a4a42; overflow-wrap: anywhere; }
+.prem-offers { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 8px; }
+.prem-card { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; padding: 8px 10px; border: 1px solid var(--line, #e7e1d4); border-radius: 10px; }
+.prem-card.is-dear { border-style: dashed; }
+.prem-card-main { display: grid; gap: 2px; min-width: 0; flex: 1 1 180px; overflow-wrap: anywhere; }
+.prem-card-buy { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 10px; }
+.prem-price { font-weight: 700; white-space: nowrap; }
+@media (max-width: 480px) { .prem-card-buy { width: 100%; justify-content: space-between; } }
+
+/* The market screen is a DARK theme that redefines --ink and the global .tiny / .btn colours as light-on-dark. This panel is a
+   white card, so every colour is spelled out, with an id in the selector so it wins. */
+#premium-market, #premium-market h4, #premium-market h5, #premium-market strong, #premium-market .prem-gold, #premium-market .prem-price { color: #0f1c14; }
+#premium-market .tiny, #premium-market .prem-desc, #premium-market .prem-why { color: #4a4a42; }
+#premium-market .btn { background: #f1ede2; color: #0f1c14; border: 1px solid #8f8873; }
+#premium-market .btn:hover:not(:disabled) { background: #e6e0cf; }
+#premium-market .btn:disabled { background: #ece8dc; color: #5f5b50; border-color: #c9c2ae; cursor: not-allowed; }

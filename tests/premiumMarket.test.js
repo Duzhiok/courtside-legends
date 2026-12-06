@@ -3,12 +3,14 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { PLAYERS, cardForRow, overall } from "../js/data/players.js";
 import { COACHES, isLegendCoach } from "../js/data/coaches.js";
-import { skillRarity, listBuyableSkillPacks } from "../js/data/skills.js";
+import { skillRarity, listBuyableSkillPacks, offerFromPack } from "../js/data/skills.js";
+import { buySkillOffer } from "../js/engine/skillShopPurchase.js";
 import { playerPrice } from "../js/data/intangibles.js";
 import {
   PREMIUM_KINDS,
   PREMIUM_KIND_IDS,
   previewPremium,
+  bandCheapest,
   premiumBlocker,
   refreshPremium,
   storedPremium,
@@ -153,7 +155,12 @@ test("skills: premium = epic, legend = legendary; a skill the roster already has
   assert.equal(premium.items.length, PREMIUM_KINDS.skill_premium.count);
   assert.ok(premium.items.every((x) => skillRarity(x.item) === "epic"));
   const legend = previewPremium("skill_legend", career(2000), { rng: lcg(5) });
-  assert.ok(legend.items.every((x) => skillRarity(x.item) === "legendary"));
+  assert.ok(legend.items.every((x) => ["legendary", "mythic"].includes(skillRarity(x.item))));
+  // the top rarity must be reachable: with the whole pool, mythic packs show up over seeds (they used to be in NO band)
+  const seen = new Set();
+  for (let s = 1; s <= 80; s++) for (const x of previewPremium("skill_legend", career(5000), { rng: lcg(s) }).items) seen.add(skillRarity(x.item));
+  assert.deepEqual([...seen].sort(), ["legendary", "mythic"]);
+  assert.ok(!listBuyableSkillPacks().some((p) => skillRarity(p) === "mythic" && !PREMIUM_KINDS.skill_legend.inBand(p)), "no mythic pack is left out of every band");
   const have = listBuyableSkillPacks().find((p) => skillRarity(p) === "epic").id;
   const c = career(2000, { team: { players: [{ id: "x", skills: [have] }] } });
   for (let s = 1; s <= 40; s++) assert.ok(previewPremium("skill_premium", c, { rng: lcg(s) }).items.every((x) => x.id !== have));
@@ -162,4 +169,31 @@ test("skills: premium = epic, legend = legendary; a skill the roster already has
 test("an unknown kind is an error, not an empty shelf", () => {
   assert.throws(() => previewPremium("player_mythic", career(1000)), /unknown premium kind/);
   assert.equal(premiumBlocker("player_mythic", career(1000)), "unknown");
+});
+
+test("a skill already bought into the skill library is not offered again", () => {
+  const have = listBuyableSkillPacks().find((p) => skillRarity(p) === "epic").id;
+  const c = career(2000, { skillInventory: [{ id: have }] });
+  for (let s = 1; s <= 60; s++) assert.ok(previewPremium("skill_premium", c, { rng: lcg(s) }).items.every((x) => x.id !== have));
+});
+
+test("bandCheapest is the number a 'cannot afford' message needs", () => {
+  const pool = PLAYERS.filter(PREMIUM_KINDS.player_legend.inBand);
+  const cheapest = Math.min(...pool.map(playerPrice));
+  assert.equal(bandCheapest("player_legend", career(1)), cheapest);
+  assert.equal(bandCheapest("player_legend", career(1), { pool: [] }), null);
+  assert.equal(bandCheapest("nope", career(1)), null);
+});
+
+test("a premium skill is bought through the SAME rules as a shelf one: price, library, no shelf side effect", () => {
+  const pack = listBuyableSkillPacks().find((p) => skillRarity(p) === "epic");
+  const offer = offerFromPack(pack, "zh");
+  const c = career(1000, { skillShop: [{ id: "keep-me", cost: 1 }], skillInventory: [] });
+  const r = buySkillOffer(c, pack.id, { offer });
+  assert.ok(r.ok);
+  assert.deepEqual([c.gold, c.skillInventory.map((x) => x.id), c.skillShop.map((x) => x.id)], [1000 - offer.cost, [pack.id], ["keep-me"]]);
+  const poor = career(offer.cost - 1);
+  const no = buySkillOffer(poor, pack.id, { offer });
+  assert.deepEqual([no.ok, no.reason, poor.gold], [false, "short", offer.cost - 1]);
+  assert.equal(buySkillOffer(career(1000), pack.id).reason, "not-on-shelf", "without an explicit offer the old behaviour is unchanged");
 });

@@ -2,7 +2,7 @@
  * Gold League premium market (E2, owner-approved 2026-12-05). Pure state functions, no DOM, no `state`: a premium refresh
  * is a PAID, GUARANTEED look at the top of a band, next to the ordinary cabinet (which is left alone).
  *
- * Six kinds: all-star / legend players, famous / legend coaches, premium / legend skill packs.
+ * Six kinds: all-star / legend players, famous / legend coaches, premium / legend skill packs (legend skills = legendary + mythic).
  *
  * Why a guarantee instead of "better odds": measured on the real engine (docs/implementation/gold-win-ab-e1.md, slices
  * 4-5), a cheap refresh that shows cards of the top band is worth +7..+10 starting-five OVR; more ordinary refreshes are
@@ -34,7 +34,7 @@ export const PREMIUM_KINDS = Object.freeze({
   coach_famous: { domain: "coach", count: 1, fee: 30, zh: "名帅", en: "Famous coaches", inBand: (x) => isNamedCoach(x) && !LEGEND_COACH_TIERS.has(x.hiddenTier) },
   coach_legend: { domain: "coach", count: 1, fee: 60, zh: "传奇教练", en: "Legend coaches", inBand: (x) => isNamedCoach(x) && LEGEND_COACH_TIERS.has(x.hiddenTier) },
   skill_premium: { domain: "skill", count: 2, fee: 25, zh: "高级技能", en: "Premium skills", inBand: (x) => skillRarity(x) === "epic" },
-  skill_legend: { domain: "skill", count: 2, fee: 50, zh: "传奇技能", en: "Legend skills", inBand: (x) => skillRarity(x) === "legendary" },
+  skill_legend: { domain: "skill", count: 2, fee: 50, zh: "传奇技能", en: "Legend skills", inBand: (x) => ["legendary", "mythic"].includes(skillRarity(x)) },
 });
 
 export const PREMIUM_KIND_IDS = Object.freeze(Object.keys(PREMIUM_KINDS));
@@ -62,7 +62,8 @@ function bandPool(kind, c, pool) {
     for (const id of [c?.team?.coach?.id, c?.team?.assistant?.id]) if (id) blocked.add(id);
     return (pool || COACHES).filter((x) => x?.id && !blocked.has(x.id) && k.inBand(x));
   }
-  const owned = new Set((c?.team?.players || []).flatMap((p) => p.skills || []));
+  // already on a player, or already bought into the skill library (the ordinary shelf puts those straight into the library)
+  const owned = new Set([...(c?.team?.players || []).flatMap((p) => p.skills || []), ...(c?.skillInventory || []).map((x) => x.id)]);
   return (pool || listBuyableSkillPacks()).filter((x) => x?.id && !owned.has(x.id) && k.inBand(x));
 }
 
@@ -115,6 +116,14 @@ export function previewPremium(kind, c, { rng = Math.random, pool } = {}) {
     items,
     guarantee: { wanted: k.count, count: items.length, met, affordableCount, reason: met ? "ok" : "band-exhausted" },
   };
+}
+
+/** Cheapest item the band still has for this career (null when it has none): the number a "you cannot afford it" message needs. */
+export function bandCheapest(kind, c, { pool } = {}) {
+  const k = PREMIUM_KINDS[kind];
+  if (!k) return null;
+  const prices = bandPool(kind, c, pool).map((x) => priceOf(k.domain, x));
+  return prices.length ? Math.min(...prices) : null;
 }
 
 /** Why a refresh cannot be bought now, or null. `short` = you could not afford anything in the band after the fee. */

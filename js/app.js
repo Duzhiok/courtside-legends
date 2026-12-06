@@ -122,6 +122,7 @@ import { makeFranchiseCareerTeam, makeRandomCareerTeam, makeYearChallengeTeam } 
 import { esc } from "./core/html.js";
 import { installImgErrorFallback } from "./core/imgErrorFallback.js";
 import { careerCoachPrice, rollCareerCoachShop } from "./career/coachMarket.js";
+import { refreshPremium, storedPremium, takePremium, PREMIUM_KINDS } from "./career/premiumMarket.js";
 import { coachMarketCardHtml, skillOfferCardHtml } from "./ui/careerMarketCards.js";
 import {
   applyLineupPositionEffects,
@@ -151,6 +152,7 @@ import { LOCAL_AVATARS } from "./data/avatars.local.js";
 import { creditRows, creditsHtml } from "./ui/creditsView.js";
 import { setupBoardHtml, setupRosterModel, setupRosterStatus } from "./ui/setupRosterView.js";
 import { playoffsHtml, playoffsPromptHtml } from "./ui/seasonPlayoffsView.js";
+import { premiumPanelHtml } from "./ui/premiumMarketView.js";
 import { watchBracketLinks } from "./ui/bracketLinks.js";
 import { draftMoneyLabelHtml, draftTitle } from "./ui/draftChrome.js";
 import { legendChipsHtml, legendPosHtml, resumeRoute, resumeSettings } from "./ui/saveResume.js";
@@ -209,6 +211,7 @@ import {
   removableSkills,
   removeSkillFromPlayer,
   rollSkillShopOffers,
+  offerFromPack,
   skillChipsHtml,
   poolRoleLine,
   skillDesc,
@@ -4776,10 +4779,12 @@ function rollCareerStaffShops(c, { coaches = true, skills = true } = {}) {
     c.skillShopRecent = [...new Set([...recent, ...c.skillShop.map((x) => x.id)])].slice(-24);
   }
 }
-function hireCareerCoach(coachId) {
+function hireCareerCoach(coachId, premiumKind = null) {
   const c = state.career;
   if (!c || c.kind !== "career") return;
-  const offer = (c.coachShop || []).find((x) => x.id === coachId);
+  // a premium-market coach is not on the ordinary shelf: same price rule, same hire flow
+  const premium = premiumKind ? storedPremium(c, premiumKind)?.items.find((x) => x.id === coachId) : null;
+  const offer = premium ? { ...structuredClone(premium.item), hireCost: careerCoachPrice(premium.item) } : (c.coachShop || []).find((x) => x.id === coachId);
   if (!offer) {
     alert(L("该教练已不在市场上", "That coach is no longer on the market."));
     return;
@@ -4804,6 +4809,8 @@ function hireCareerCoach(coachId) {
   }
   c.hiredCoachIds = [...new Set([...(c.hiredCoachIds || []), offer.id])];
   c.coachShop = (c.coachShop || []).filter((x) => x.id !== offer.id);
+  if (premiumKind) takePremium(c, premiumKind, offer.id);
+  autosaveCareer();
   const tip = refund
     ? L(`已聘请「${offer.name}」（花 ¤${cost}，旧帅折现 ¤${refund}）`, `Hired ${offer.nameEn || offer.name} (¤${cost}, previous coach sold back for ¤${refund}).`)
     : L(`已聘请「${offer.name}」（¤${cost}）`, `Hired ${offer.nameEn || offer.name} (¤${cost}).`);
@@ -5007,6 +5014,7 @@ function refreshMarketGoldUi(c = state.career) {
     if ($("#free-agent-list")) paintCareerMarketList(c);
     paintScoutPackOffer(c);
     renderCareerCoachPanel(c);
+    paintPremiumMarket(c); // its buy buttons depend on gold too
   } else if (c.kind === "duel") {
     const goldEl = $("#gold-amt");
     if (goldEl) goldEl.textContent = `A ${c.goldA} / B ${c.goldB}`;
@@ -5070,15 +5078,18 @@ function afterSkillChange(msg) {
 }
 
 /** 买入入库（不立刻装到球员） */
-function buyCareerSkillPack(skillId) {
+function buyCareerSkillPack(skillId, premiumKind = null) {
   const c = state.career;
-  const res = buySkillOffer(c, skillId);
+  const premium = premiumKind ? storedPremium(c, premiumKind)?.items.find((x) => x.id === skillId) : null;
+  const res = buySkillOffer(c, skillId, premium ? { offer: offerFromPack(premium.item, getLang()) } : {});
   if (!res.ok) {
     if (res.reason === "not-on-shelf") alert(L("该技能包已不在货架上", "That skill pack is no longer on the shelf."));
     else if (res.reason === "not-purchasable") alert(L("组合技 / 专属技不可购买学习", "Combo and signature skills can't be bought."));
     else if (res.reason === "short") alert(L(`「${res.offer.name}」需要 ¤${res.cost}，当前 ¤${res.gold}`, `${skillNameL(res.offer.name, "en")} costs ¤${res.cost}. You have ¤${res.gold}.`));
     return;
   }
+  if (premiumKind) takePremium(c, premiumKind, skillId);
+  autosaveCareer();
   afterSkillChange(L(`已将「${res.offer.name}」放入技能库（¤${res.cost}）——可随时安装`, `${skillNameL(res.offer.name, "en")} is in the skill library (¤${res.cost}). Install it whenever you like.`));
 }
 
@@ -5893,6 +5904,7 @@ async function openMarket({ career = false, duel = false, afterWin = false, refi
     $("#gold-amt").textContent = String(c.gold);
     $("#shop-budget-hint").textContent = lang === "en" ? `Affordable up to about ¤${c.gold} · ${c.shop.length} listed` : `当前可负担约 ¤${c.gold} 以内 · 列表 ${c.shop.length} 人`;
     renderCareerCoachPanel(c);
+    paintPremiumMarket(c);
     const mScout = $("#market-scout");
     if (mScout) {
       mScout.hidden = !(c.roundMatches?.length || c.bracketLog?.length);
@@ -5906,6 +5918,7 @@ async function openMarket({ career = false, duel = false, afterWin = false, refi
   } else {
     const coachPanel = $("#career-coach-panel");
     if (coachPanel) coachPanel.hidden = true;
+    paintPremiumMarket(null);
     $("#market-hint").textContent = `双人市场可连买/竞价；左侧可对比 A/B 双方现有阵容数据再卖人。偶有球探包。`;
     $("#market-right-title").textContent = "自由市场 / 竞价池";
     $("#market-left-title").textContent = "双方阵容（评估是否卖出）";
@@ -6100,6 +6113,52 @@ function bindMarketPosEditors(box) {
     });
   });
 }
+
+/** E2: the premium recruiting panel. Rules in career/premiumMarket.js, markup in ui/premiumMarketView.js; this only mounts + wires. */
+function paintPremiumMarket(c) {
+  const box = $("#premium-market");
+  if (!box) return;
+  const show = c?.kind === "career";
+  box.hidden = !show;
+  if (!show) {
+    box.innerHTML = "";
+    return;
+  }
+  box.innerHTML = premiumPanelHtml(c, getLang(), { rosterFull: (c.team?.players?.length || 0) >= 12 });
+}
+
+// A double click must not charge twice. Two ways it could: the old button is still on screen while openMarket() redraws
+// (refresh), or the shelf has already slid up and the NEXT card now sits under the second click (buy).
+const PREMIUM_CLICK_LOCK_MS = 450;
+const premiumClickAt = {};
+
+$("#premium-market")?.addEventListener("click", (e) => {
+  const c = state.career;
+  if (!c || c.kind !== "career") return;
+  const refresh = e.target.closest("[data-prem-refresh]");
+  if (refresh && !refresh.disabled) {
+    const kind = refresh.dataset.premRefresh;
+    const now = Date.now();
+    if (now - (premiumClickAt[kind] || 0) < PREMIUM_CLICK_LOCK_MS) return;
+    premiumClickAt[kind] = now;
+    const r = refreshPremium(c, kind);
+    if (r.ok) autosaveCareer(); // the fee is spent and the offer stored: a reload must show the same cards
+    openMarket({ career: true });
+    return;
+  }
+  const buy = e.target.closest("[data-prem-buy]");
+  if (!buy || buy.disabled) return;
+  const [kind, ...rest] = buy.dataset.premBuy.split(":");
+  const id = rest.join(":");
+  if (!storedPremium(c, kind)?.items.some((x) => x.id === id)) return; // already bought (double click): nothing to do, nothing to charge
+  const now = Date.now();
+  if (now - (premiumClickAt.buy || 0) < PREMIUM_CLICK_LOCK_MS) return; // a second tap this fast is the same tap, not a second purchase
+  premiumClickAt.buy = now;
+  const domain = PREMIUM_KINDS[kind]?.domain;
+  if (domain === "player") buyPlayer(id, kind);
+  else if (domain === "coach") hireCareerCoach(id, kind);
+  else if (domain === "skill") buyCareerSkillPack(id, kind);
+});
 
 function marketSortKey() {
   return $("#market-sort")?.value || state.marketSort || "ovr";
@@ -6323,9 +6382,9 @@ function sellPlayer(id, side = "") {
   }
 }
 
-function buyPlayer(id) {
+function buyPlayer(id, premiumKind = null) {
   const c = state.career;
-  const p = c.shop.find((x) => x.id === id);
+  const p = premiumKind ? storedPremium(c, premiumKind)?.items.find((x) => x.id === id)?.item : c.shop.find((x) => x.id === id);
   if (!p) return;
   const price = playerPrice(p);
   if (c.team.players.length >= 12) {
@@ -6343,6 +6402,10 @@ function buyPlayer(id) {
   c.used.add(p.id);
   // Remove bought player only — do NOT refresh whole list
   c.shop = c.shop.filter((x) => x.id !== id);
+  if (premiumKind) {
+    takePremium(c, premiumKind, id);
+    autosaveCareer();
+  }
   openMarket({ career: true });
 }
 

@@ -36,11 +36,42 @@ after they are hired `coach_legend` is refused as `band-exhausted`. If the owner
 (more coaches), not code.
 
 ## Not done / next
-- **Slice 2 (UI)**: one "premium" panel in the gold-league market (`js/app.js` market view, a shared file: claim on the board
-  first). Show the six kinds, fee, what the guarantee means, `short` / `band-exhausted` as plain reasons, unaffordable cards
-  flagged. Buying reuses the existing buy/hire/learn handlers, then calls `takePremium`.
+- **Slice 2 (UI): DONE, see below.**
 - Save: `c.premium` is an additive optional field (old saves have none; `storedPremium` returns null).
 - Calibration of fees and the OVR edges waits for independent verification of E1 slices 3-5 (E1 numbers: a cheap guarantee is
   worth +7..+10 starting-five OVR; 2 cards are as good as 4; ¤0-100 is gentle, ¤200 is not).
 - Not covered: directed position/type search (P1), top-of-market price spread, how premium skills/coaches interact with the
   coach-personality rollout (do not buff coaches before that wiring is finished: owner ruling).
+
+## Slice 2 — the panel, wired (2026-12-06)
+Where: `#premium-market` in the Gold League market (between the coach panel and the scout board; hidden for duel). Markup is
+`js/ui/premiumMarketView.js` (pure string, `premiumPanelHtml(c, lang, {rosterFull})`); `js/app.js` only mounts it
+(`paintPremiumMarket`, also called from `refreshMarketGoldUi` because its buy buttons depend on gold) and wires
+`data-prem-refresh` / `data-prem-buy`. Styles: `css/premiumMarket.css`.
+
+What the player sees: three groups (players / coaches / skill packs), two tiers each; per row the band meaning, "N guaranteed", the
+fee, "left after the fee", and a plain reason when the button is off (no gold; fee payable but nothing in the band affordable, with
+the cheapest price and what you would have left; band exhausted). Stored cards show price, "can't afford" and, for players, "roster
+full". A note says the tier is an in-game rating class, not a real honour, and that fees are provisional.
+
+Behaviour decisions:
+- **Buying reuses the existing rules**: `buyPlayer(id, kind)`, `hireCareerCoach(id, kind)`, `buyCareerSkillPack(id, kind)` take an
+  optional premium kind, then `takePremium` + autosave. `buySkillOffer` got an optional explicit `offer` (same price, library, gates).
+- **Double click never charges twice.** Refresh is locked per kind for 450 ms (the old button is on screen while `openMarket`
+  redraws); buy is locked globally for 450 ms because the shelf slides up and the NEXT card lands under the second click. This was a
+  real bug found by the browser run (a double click bought two players for 782 instead of 368).
+- A refresh or buy autosaves, so a reload shows the same cards and the same gold (no free re-roll, no second charge).
+- Ordinary / coach-only / skill-only refreshes leave the premium offers alone.
+- **Fixes found on the way**: `skill_legend` is now legendary **+ mythic** (mythic packs were in no band, so the top rarity could never
+  be guaranteed); a skill already in the skill library is no longer offered again; `offerFromPack` is exported; the English panel no
+  longer leaks the Chinese rarity label; a coach card used `[object Object]` for its record (it is `{wins,losses,note}`).
+- Dark-theme trap: the market screen redefines `--ink` and `.tiny` / `.btn` as light-on-dark, so a white card inherited white text
+  (contrast 1.06). The panel spells out its colours with an id selector; the QA now measures AA contrast in three states.
+
+Evidence: `tests/premiumMarket.test.js` + `tests/premiumMarketView.test.js` (28; mutations for the coach record, mythic band, library
+dedupe caught); `scripts/qa/premium-market.mjs` 92/92 on desktop 1280 and mobile 390 in zh and en (refresh charge, double click, reload,
+other refreshes, real buy of player / coach / skill, blockers, 44x44 targets, no overflow, English has no Chinese, no JS-accident text,
+AA contrast). Screenshots: `/tmp/cls-qa/premium-market/`.
+
+Not done: fee / band-edge calibration (still waits for E1 slices 3-5 verification), the headline-slot count (ADR-007 Q3), directed
+position/type search, and **no coach is buffed** (owner ruling until the coach-personality wiring is finished).

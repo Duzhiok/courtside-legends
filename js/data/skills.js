@@ -2844,7 +2844,7 @@ function fillTierOrder() {
   return [first, ...TIER_FALLBACK.filter((tier) => tier !== first)];
 }
 
-function offerFromPack(s, lang = "zh") {
+export function offerFromPack(s, lang = "zh") {
   const rarity = skillRarity(s);
   return {
     id: s.id,
