@@ -3237,6 +3237,14 @@ select, input[type="number"] {
   margin-top: 6px;
   align-self: flex-start;
 }
+/* Coach style (B213): what a coach is like to play for, each fact tagged with where it comes from. Quiet by design: it describes style, not strength. */
+.coach-style { display: flex; flex-direction: column; gap: 4px; margin: 4px 0; text-align: left; }
+.coach-style-history { color: #4f5e55; }
+.coach-style-chips { display: flex; flex-wrap: wrap; gap: 4px; }
+.coach-style-chip, .coach-style-none { display: inline-flex; align-items: baseline; gap: 4px; padding: 2px 8px; border: 1px solid var(--line); border-radius: 999px; background: #f7f9f8; color: #26332b; font-size: 0.8rem; line-height: 1.4; }
+.coach-style-chip i { font-style: normal; font-size: 0.7rem; color: #4f5e55; }
+.coach-style-none { border-style: dashed; color: #4f5e55; }
+.coach-style-note { color: #4f5e55; font-size: 0.72rem; }
 .career-skill-heading {
   margin: 14px 0 4px;
   font-size: 0.95rem;

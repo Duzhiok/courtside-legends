@@ -5,6 +5,7 @@
 import { coachTactics, coachSpecialtyLabel, isLegendCoach } from "../data/coaches.js";
 import { coachRecordLabel } from "../data/account.js";
 import { esc } from "../core/html.js";
+import { coachStyleHtml } from "./coachStyleView.js";
 import { shortfallLabel } from "./shortfall.js";
 import { careerCoachPrice } from "../career/coachMarket.js";
 
@@ -22,6 +23,7 @@ export function coachMarketCardHtml(offer, gold, coach) {
     <div class="tiny">${esc(coachRecordLabel(offer))}</div>
     <div class="tiny">擅长 ${esc(coachSpecialtyLabel(offer))}</div>
     <div class="tiny">${esc(offer.style || "")}</div>
+    ${coachStyleHtml(offer, "zh")}
     <div class="tiny">战术板：${esc(book || "—")}</div>
     <div class="tiny">${esc(offer.note || "")}</div>
     <button type="button" class="btn small primary" data-hire-career-coach="${offer.id}" ${

@@ -14,6 +14,7 @@ const browser = await chromium.launch({ executablePath: EXE });
 
 for (const [w, h, tag] of [[1280, 900, "desktop"], [390, 844, "mobile"]]) {
   const page = await browser.newPage({ viewport: { width: w, height: h } });
+  await page.addInitScript(() => localStorage.setItem("cls_guide_first_run_v1", "seen")); // the first-run guide dialog would cover every click
   const errors = [];
   const alerts = [];
   page.on("pageerror", (e) => errors.push(e.message));

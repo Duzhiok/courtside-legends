@@ -6,6 +6,7 @@ import { coachName, coachSpecialty, coachStyle, tacticName, tacticDesc, TACTICS 
 import { roleName, ROLES } from "../myteam/playerRoleFit.js";
 import { esc } from "./myTeamViewKit.js";
 import { TL } from "../i18n.js";
+import { coachStyleHtml } from "./coachStyleView.js";
 
 const bar = (v) => (v == null ? `<span class="mti-na">—</span>` : `<span class="mti-bar" role="img" aria-label="${v}"><i style="width:${Math.max(4, v)}%"></i><b>${v}</b></span>`);
 const tag = (simBacked, lang) => `<em class="mti-tag ${simBacked ? "sim" : "adv"}">${simBacked ? TL(lang, "实战生效", "Gameplay active") : TL(lang, "仅分析", "Analysis only")}</em>`;
@@ -39,7 +40,7 @@ const synergyText = (s, lang) => ({
   two_level_defense: TL(lang, `${s.names.join(" + ")}：外线盯人与护框形成两层防守。`, `${s.names.join(" + ")}: stopper plus rim protector make two levels of defence.`),
 })[s.code] || "";
 
-function coachSection({ coach, owned, lang }) {
+export function coachSection({ coach, owned, lang }) {
   const lean = PHILOSOPHY[coach.profile.philosophy] || PHILOSOPHY.balanced;
   const picks = owned.length > 1
     ? `<div class="mti-coaches" role="group" aria-label="${TL(lang, "我的教练", "My coaches")}">${owned.map((c) => `<button class="btn tiny ${c.id === coach.card.id ? "primary" : ""}" data-act="intel-coach" data-coach="${esc(c.id)}">${esc(coachName(c, lang))}</button>`).join("")}</div>`
@@ -48,6 +49,7 @@ function coachSection({ coach, owned, lang }) {
     <p class="mtc-kicker">${TL(lang, "MY TEAM · 我的教练席", "MY TEAM · COACHING STAFF")}</p>
     <h4>${esc(coachName(coach.card, lang))} <small>${esc(coachStyle(coach.card, lang))}</small></h4>
     <p class="mti-note">${esc(coachSpecialty(coach.card, lang))} · ${esc(TL(lang, lean[0], lean[1]))}</p>
+    ${coachStyleHtml(coach.card, lang)}
     ${picks}
   </div>`;
 }
