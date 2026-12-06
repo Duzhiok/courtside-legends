@@ -78,6 +78,7 @@ import { watchBracketLinks } from "../bracketLinks.js";
 import { playoffReportLine, playoffsPanelHtml, playoffsTimelineLine, standingsHtml } from "./playoffsView.js";
 import { mirrorHonorsToAccount } from "../../reborn/honors.js";
 import { describeMilestones, milestonesFor, milestoneText, milestoneTimelineLine, mirrorMilestonesToAccount } from "../../reborn/milestones.js";
+import { describeTeamStyle } from "./teamStyleView.js";
 import { reputationLine, reputationReadout } from "../../reborn/reputation.js";
 import { endorsementLine } from "../../reborn/endorsement.js";
 import { enterPlayoffs, playPlayoffGame, regularGames } from "../../reborn/playoffFlow.js";
@@ -358,6 +359,7 @@ export function rebornReportHtml({ report, lang = "zh" } = {}) {
     ...describeDefenseFeedback(report.defense, lang).map((l) => `<p class="reborn-teamplay-feedback" data-testid="defense-feedback">${l}</p>`),
     ...describeSignatureFeedback(report.signature, lang).map((l) => `<p class="reborn-teamplay-feedback" data-testid="signature-feedback">${l}</p>`),
     ...describeMilestones(report.milestones, lang).map((l) => `<p class="reborn-teamplay-feedback" data-testid="milestone-feedback">${esc(l)}</p>`),
+    ...describeTeamStyle(report.team, lang).map((l) => `<p class="reborn-team-style" data-testid="team-style">${l}</p>`),
   ];
   return `<section class="reborn-report">${lines.join("")}</section>`;
 }

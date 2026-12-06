@@ -8,7 +8,7 @@
 import { html, raw } from "../core/html.js";
 import { overall } from "../data/players.js";
 import { resolveCoach } from "../data/account.js";
-import { TACTICS } from "../data/coaches.js";
+import { styleLine } from "./styleLine.js";
 import { TEAM_NAMES_ZH } from "../data/legends.js";
 import { teamNameL } from "../i18n.js";
 import { trainingInfo } from "../data/trainingCamp.js";
@@ -59,22 +59,10 @@ export function usageLineHtml(days, { pool, lang, coach, top = 3 }) {
     `${coachName(coach, lang)}'s rotation (minutes a game): ${who}; ${deep} men average 10+ minutes`);
 }
 
-const tacticName = (id, lang) => { const t = TACTICS[id]; return t ? (lang === "en" ? t.nameEn || t.name : t.name) : id; };
-
-/**
- * How the squad actually played, from the engine's own counts: the pace, the offence it ran most, and the doubles it sent. "" for days saved before it was counted.
- * A tactic under 15% of the possessions is left out (a one-off switch is not a habit); doubles are mentioned only when there were some to speak of.
- */
+/** How the squad actually played (pace, main offence, doubles), from the engine's own counts. "" for days saved before it was counted. */
 export function styleLineHtml(days, { lang }) {
-  const { games, pace, doubles, tactics } = styleSummary(days);
-  if (!games) return "";
-  const main = tactics.filter((t) => t.share >= 0.15).slice(0, 2).map((t) => `${tacticName(t.id, lang)} ${Math.round(t.share * 100)}%`).join(pick(lang, "、", ", "));
-  const parts = [
-    pick(lang, `节奏 ${Math.round(pace)} 回合/场`, `pace ${Math.round(pace)} possessions a game`),
-    main && pick(lang, `主要进攻：${main}`, `main offence: ${main}`),
-    doubles >= 0.5 && pick(lang, `包夹 ${doubles.toFixed(1)} 次/场`, `${doubles.toFixed(1)} doubles a game`),
-  ].filter(Boolean);
-  return parts.join(pick(lang, " · ", " · "));
+  const summary = styleSummary(days);
+  return summary.games ? styleLine(summary, { lang, perGame: true }) : "";
 }
 
 /** The log's short form of the same fact: the one core man and the rotation size, nothing a player has already read on the welcome-back card. "" without usage. */

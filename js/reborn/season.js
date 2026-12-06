@@ -20,6 +20,7 @@
  */
 import { GameSim } from "../engine/sim.js";
 import { gameScore } from "../engine/matchExplain.js";
+import { styleOf } from "../engine/tally.js";
 import { overall } from "../data/players.js";
 import { awakenedSkillIds } from "../career/player/signatureAwakening.js";
 import { treeSkillIds } from "./skillTree.js";
@@ -977,6 +978,7 @@ export async function playGame(
       opp: oppId,
       home: isHome,
       score: { ...sim.score },
+      team: styleOf(sim, sim.youSide), // what his team actually ran tonight, counted by the engine (pace, offence, doubles sent)
       trustBefore,
       trustAfter,
       trustDelta: trustChange.delta,

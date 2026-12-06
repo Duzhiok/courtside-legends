@@ -12,6 +12,7 @@
 import { saveAccount } from "./account.js";
 import { bankXp } from "./trainingCamp.js";
 import { loadAt, settleLoad } from "../engine/workload.js";
+import { sharesOf } from "../engine/tally.js";
 
 export const DAILY_GAMES = 20;
 export const WEEKLY_PAID_GAMES = 25;
@@ -132,9 +133,7 @@ export function styleSummary(days) {
     games += d.sty.g; poss += d.sty.poss; dbl += d.sty.dbl;
     for (const [id, n] of Object.entries(d.sty.tac)) tac[id] = (tac[id] || 0) + n;
   }
-  const total = Object.values(tac).reduce((a, b) => a + b, 0);
-  const tactics = total ? Object.entries(tac).map(([id, n]) => ({ id, share: n / total })).sort((a, b) => b.share - a.share) : [];
-  return { games, pace: games ? poss / games : 0, doubles: games ? dbl / games : 0, tactics };
+  return { games, pace: games ? poss / games : 0, doubles: games ? dbl / games : 0, tactics: sharesOf(tac) };
 }
 
 const addXpToCard = (account, plan, earned, pool) => {

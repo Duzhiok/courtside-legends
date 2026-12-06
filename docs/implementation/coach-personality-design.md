@@ -454,3 +454,14 @@ Ablation at 1500 on the cliff squad: Thibodeau full -1.0 (rotation +0.7, tempo -
 **Two QA scripts that had gone stale were repaired on the way, for causes unrelated to this change:** both were blocked by the first-run guide dialog; `coach-intelligence` additionally needed a saved starting five (the panel only shows for one), the player pool loaded before the clubhouse draws (it draws once), and its default port was wrong.
 
 **Not done:** a side-by-side comparison of two coaches (this is the card-level description; a compare view can reuse `styleFacts`), the hosted league's coach picker (that screen has no coach choice at all, the coach comes from the account), and Reborn's coach display.
+
+## B212 slice 2: Reborn's game report (2026-12-06)
+
+The same engine counts (`GameSim.tally`) now reach the mode where the player sees one man's game: Reborn's report ends with *"How the team played: pace 94 possessions · main offence: Grind It Out 100% · 3 doubles"* (zh: *球队今晚的打法：节奏 94 回合 · 主要进攻：… · 包夹 3 次*). It is the hero's own side (`sim.youSide`, not always home), counted per possession, never estimated.
+
+- **Shared, not copied:** `js/engine/tally.js` (`styleOf(sim, side)`, `sharesOf(counts)`) replaces the helper that lived in `hostedPlay.js` and the share arithmetic in `hostedLeague.js`; `js/ui/styleLine.js` builds the line for both the hosted league (per game, over days) and Reborn (one game, "94 possessions", not "per game"). The hosted league's 37 tests pass unchanged.
+- **Reborn:** `report.team` is set in `playGame` (one line in `season.js`), rendered by `js/ui/reborn/teamStyleView.js` through one line in `rebornReportHtml`, like every other feedback block there. A report saved before this has no `team` and shows nothing; so does one with no possessions.
+- **Same rules as the hosted line:** a tactic under 15% of the possessions is not a habit; doubles are mentioned once there is one to speak of (the same 0.5 threshold: over a summary that is a double every other game, for a single game it means any double at all, so a game with none says nothing). No claim about strength.
+- **Tests:** `tests/rebornTeamStyle.test.js` (5), driven by real Reborn games with the `GameSim` each one used captured so the report is compared with the engine's own tally of the hero's side, and the other side's tally differs in most games so the check can tell the sides apart. 9 mutations, all caught (always-home side, no field, per-game wording, hook removed, aliasing the live counter, wrong sort, one-off tactic as a habit, empty team, doubles always mentioned). Real browser (`scripts/qa/custom-player.mjs`, a real game, desktop and mobile): the line shows with real numbers, fits the page, no page errors.
+
+**Not done:** My Team and Gold Challenge reports (they can read the same counts; their report screens are separate), per-quarter pace, end-of-game core fatigue, the non-double defensive schemes.
