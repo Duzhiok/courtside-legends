@@ -125,6 +125,7 @@ import { installImgErrorFallback } from "./core/imgErrorFallback.js";
 import { careerCoachPrice, rollCareerCoachShop } from "./career/coachMarket.js";
 import { refreshPremium, storedPremium, takePremium, PREMIUM_KINDS } from "./career/premiumMarket.js";
 import { coachMarketCardHtml, skillOfferCardHtml } from "./ui/careerMarketCards.js";
+import { coachCompareHtml, compareHintHtml, toggleCompared } from "./ui/coachCompareView.js";
 import {
   applyLineupPositionEffects,
   isPlayerAvailable,
@@ -6192,6 +6193,8 @@ function sortedMarketShop(shop) {
 function paintFreeAgentList(c, duel = false) {
   const box = $("#free-agent-list");
   if (!box) return;
+  const compareSlot = $("#coach-compare-slot");
+  if (compareSlot) compareSlot.innerHTML = ""; // the duel market has no coach comparison
   const budget =
     c.kind === "duel" ? Math.max(c.goldA || 0, c.goldB || 0) : Number(c.gold) || 0;
   const sortEl = $("#market-sort");
@@ -6241,9 +6244,32 @@ function paintCareerMarketList(c) {
   const playerCards = sortedMarketShop(c.shop || []).map((p) =>
     playerMarketCardHtml(p, c, { duel: false, scoutOn, fitOn: analystFitVisible(c), homeTactic, budget })
   );
-  const coachCards = (c.coachShop || []).map((offer) => coachMarketCardHtml(offer, budget, c.team?.coach));
+  // B213: the coaches you tapped "Compare" on (session only; a coach who left the shelf drops out), beside the one you have.
+  const coachIds = (c.coachShop || []).map((x) => x.id);
+  state.compareCoaches = (state.compareCoaches || []).filter((id) => coachIds.includes(id));
+  const lang = getLang();
+  const compared = new Set(state.compareCoaches);
+  const coachCards = (c.coachShop || []).map((offer) => coachMarketCardHtml(offer, budget, c.team?.coach, { compare: { on: compared.has(offer.id), lang } }));
   const skillCards = (c.skillShop || []).map((offer) => skillOfferCardHtml(offer, budget));
+  const lineUp = [c.team?.coach ? { coach: c.team.coach, tag: L("现任", "Current") } : null, ...state.compareCoaches.map((id) => ({ coach: c.coachShop.find((x) => x.id === id) }))].filter(Boolean);
   box.innerHTML = [...coachCards, ...skillCards, ...playerCards].join("");
+  // The table is wider than the 155px market column on a phone, so it lives in its own full-width slot above the two columns.
+  const slot = $("#coach-compare-slot");
+  if (slot) {
+    slot.innerHTML = state.compareCoaches.length ? coachCompareHtml(lineUp, lang) || compareHintHtml(lang) : "";
+    slot.querySelector("[data-compare-close]")?.addEventListener("click", () => {
+      state.compareCoaches = [];
+      paintCareerMarketList(c);
+    });
+  }
+  box.querySelectorAll("[data-compare-coach]").forEach((btn) => {
+    btn.onclick = () => {
+      const before = state.compareCoaches.length;
+      state.compareCoaches = toggleCompared(state.compareCoaches, btn.dataset.compareCoach, coachIds);
+      paintCareerMarketList(c);
+      if (state.compareCoaches.length > before) $("#coach-compare-slot")?.scrollIntoView({ block: "start" }); // take the player to the table
+    };
+  });
   box.querySelectorAll("[data-buy]").forEach((btn) => {
     if (btn.disabled) return;
     btn.onclick = () => buyPlayer(btn.dataset.buy);

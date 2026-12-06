@@ -15,10 +15,10 @@ import { esc } from "../core/html.js";
 import { STYLE_ENTRIES, coachStyleFor, provenance } from "../data/coachStyle.js";
 
 const pick = (lang, zh, en) => (lang === "en" ? en : zh);
-const LEAN = 15; // a dial this far from 50 is a lean worth saying; the rest is "about like everyone else"
+export const LEAN = 15; // a dial this far from 50 is a lean worth saying; the rest is "about like everyone else"
 
 /** Each trait: which dial, the wording at each end, and where the fact comes from. */
-const TRAITS = [
+export const TRAITS = [
   { key: "coreLoad", high: ["主力打得多", "leans on his stars"], low: ["分钟分散", "spreads the minutes"] },
   { key: "depth", high: ["轮换深", "deep rotation"], low: ["轮换短", "short rotation"] },
   { key: "tempoLean", high: ["节奏偏快", "plays fast"], low: ["节奏偏慢", "plays slow"] },
@@ -29,14 +29,14 @@ const TRAITS = [
 const MAX_TRAITS = 5;
 
 /** Where one trait comes from, as the tag a player reads. */
-const SOURCE = {
+export const SOURCE = {
   measured: ["历史实测", "measured"],
   "measured+style": ["历史实测+设计", "measured + designed"],
   inferred: ["推断", "inferred"],
   designed: ["设计", "designed"],
   tactics: ["由专属战术推出", "from his tactics"],
 };
-const sourceOf = (id, key) => (key === "tempoLean" ? "tactics" : key === "defenseAggression" ? "designed" : provenance(id, key) || "inferred");
+export const sourceOf = (id, key) => (key === "tempoLean" ? "tactics" : key === "defenseAggression" ? "designed" : provenance(id, key) || "inferred");
 
 /**
  * The facts for one coach: `null` when he has no lean worth saying, else

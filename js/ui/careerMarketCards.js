@@ -6,11 +6,12 @@ import { coachTactics, coachSpecialtyLabel, isLegendCoach } from "../data/coache
 import { coachRecordLabel } from "../data/account.js";
 import { esc } from "../core/html.js";
 import { coachStyleHtml } from "./coachStyleView.js";
+import { compareToggleHtml } from "./coachCompareView.js";
 import { shortfallLabel } from "./shortfall.js";
 import { careerCoachPrice } from "../career/coachMarket.js";
 
 /** 单个教练招聘卡的 HTML——被金币晋级赛合并列表和被隐藏的旧面板共用，不重复模板。 */
-export function coachMarketCardHtml(offer, gold, coach) {
+export function coachMarketCardHtml(offer, gold, coach, { compare = null } = {}) {
   const cost = offer.hireCost ?? careerCoachPrice(offer);
   const book = coachTactics(offer)
     .slice(0, 3)
@@ -29,6 +30,7 @@ export function coachMarketCardHtml(offer, gold, coach) {
     <button type="button" class="btn small primary" data-hire-career-coach="${offer.id}" ${
       can && !isCur ? "" : "disabled"
     }>${isCur ? "已是主帅" : can ? `聘请 ¤${cost}` : shortfallLabel(cost, gold)}</button>
+    ${compare ? compareToggleHtml(offer.id, compare.on, compare.lang) : ""}
   </div>`;
 }
 

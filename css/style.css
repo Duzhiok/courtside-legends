@@ -3245,6 +3245,37 @@ select, input[type="number"] {
 .coach-style-chip i { font-style: normal; font-size: 0.7rem; color: #4f5e55; }
 .coach-style-none { border-style: dashed; color: #4f5e55; }
 .coach-style-note { color: #4f5e55; font-size: 0.72rem; }
+/* Coach comparison (B213): the same facts side by side. Full width in the market grid; the table scrolls sideways on a phone instead of squeezing. */
+.coach-compare-slot:empty { display: none; }
+.coach-compare-slot { margin-bottom: 10px; }
+.coach-compare { min-width: 0; max-width: 100%; display: flex; flex-direction: column; gap: 6px; padding: 10px; border: 1px solid var(--line); border-radius: 10px; background: #fff; color: var(--ink); }
+.coach-compare-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 6px; }
+.coach-compare-scroll { overflow-x: auto; min-width: 0; }
+.coach-compare table { border-collapse: collapse; width: 100%; max-width: 920px; min-width: 440px; font-size: 0.82rem; } /* two coaches on a wide screen: the columns stay near each other */
+.coach-compare th, .coach-compare td { padding: 5px 8px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
+.coach-compare thead th small { display: block; font-weight: 400; font-size: 0.7rem; opacity: 0.85; }
+.coach-compare tbody th { font-weight: 500; white-space: nowrap; }
+.coach-compare tr[data-differs="1"] th { font-weight: 700; }
+/* neutral emphasis, no verdict: the rows where the coaches read the same recede, the rows where they differ stay as they are */
+.coach-compare tr[data-differs="0"] th { font-weight: 400; opacity: 0.75; }
+.coach-compare tr[data-differs="0"] td { opacity: 0.75; }
+.coach-compare td i { display: block; font-style: normal; font-size: 0.7rem; opacity: 0.85; }
+.coach-compare td[data-level="mid"] { opacity: 0.8; }
+.coach-compare-toggle { margin-left: 6px; }
+.coach-compare-close { margin-left: auto; }
+/* A phone: no sideways table. Each trait is a block, and each coach a labelled line under it. */
+@media (max-width: 560px) {
+  .coach-compare table { min-width: 0; display: block; }
+  .coach-compare thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); } /* still there for a screen reader */
+  .coach-compare tbody, .coach-compare tr { display: block; }
+  .coach-compare tr { padding: 6px 0; border-bottom: 1px solid var(--line); }
+  .coach-compare th, .coach-compare td { display: block; padding: 2px 0; border: 0; }
+  .coach-compare tbody th { margin-bottom: 2px; }
+  .coach-compare td { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; overflow-wrap: anywhere; }
+  .coach-compare td::before { content: attr(data-label); flex: 0 0 auto; max-width: 100%; font-weight: 600; }
+  .coach-compare td i { display: inline; margin-left: 2px; }
+}
+.coach-compare-hint { grid-column: 1 / -1; margin: 0; }
 .career-skill-heading {
   margin: 14px 0 4px;
   font-size: 0.95rem;

@@ -439,6 +439,16 @@ body.has-tabbar .account-gate { bottom: calc(var(--tabbar-pad, 96px) + env(safe-
 #screen-market.arena .career-skill-card.rarity-legend { border-color: rgba(255, 215, 0, .55); box-shadow: inset 0 0 0 1px rgba(255, 215, 0, .18); }
 #screen-market.arena .career-skill-card.rarity-mythic { border-color: rgba(168, 85, 247, .6); box-shadow: inset 0 0 0 1px rgba(168, 85, 247, .2); }
 #screen-market.arena .career-coach-card.current { border-color: #86efac; }
+/* the coach style block and the comparison sit on these dark cards: the base styles' fixed greys were written for light ones */
+#screen-market.arena .career-coach-card :is(.coach-style-history, .coach-style-note, .coach-style-none, .coach-style-chip i) { color: var(--text-mid); }
+#screen-market.arena .career-coach-card .coach-style-chip { background: rgba(255, 255, 255, .08); border-color: rgba(255, 255, 255, .18); color: var(--text-hi); }
+#screen-market.arena .coach-compare { background: rgba(0, 0, 0, .3); border-color: var(--surface-line); color: var(--text-hi); }
+#screen-market.arena .coach-compare :is(th, td) { border-bottom-color: rgba(255, 255, 255, .12); }
+#screen-market.arena .coach-compare :is(.coach-style-note, .tiny, td i, thead th small) { color: var(--text-mid); opacity: 1; }
+#screen-market.arena .coach-compare td[data-level="mid"] { color: var(--text-mid); opacity: 1; }
+#screen-market.arena .coach-compare td::before { color: var(--text-hi); }
+#screen-market.arena .coach-compare tr[data-differs="0"] :is(th, td) { color: var(--text-mid); opacity: 1; }
+@media (max-width: 560px) { #screen-market.arena .coach-compare tr { border-bottom-color: rgba(255, 255, 255, .12); } }
 /* position dock / form boxes / chips */
 #screen-market.arena .market-pos-dock { background: rgba(6, 17, 11, .94); border-color: var(--surface-line); box-shadow: 0 6px 16px rgba(0, 0, 0, .35); }
 #screen-market.arena #my-market-roster .pos-row-head { background: rgba(246, 200, 112, .08); color: var(--gold); }
