@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { EXP_KEY, EXPERIMENTS, activeExperiments, experimentOn, experimentOptions } from "../js/core/experiments.js";
+import { EXP_KEY, EXPERIMENTS, activeExperiments, experimentOn, experimentOptions, setExperiment } from "../js/core/experiments.js";
 
 const memory = (initial) => {
   const map = new Map(initial === undefined ? [] : [[EXP_KEY, initial]]);
@@ -50,4 +50,16 @@ test("6. every registered experiment has a name in both languages", () => {
   for (const [name, label] of Object.entries(EXPERIMENTS)) {
     assert.ok(label.zh && label.en && label.zh !== label.en, name);
   }
+});
+
+test("7. setExperiment turns ONE on or off and remembers it; the others stay; a name nobody knows changes nothing", () => {
+  const storage = memory('["surge","status"]');
+  assert.deepEqual([...setExperiment("surge", false, { storage })], ["status"], "off removes just that one");
+  assert.equal(storage.getItem(EXP_KEY), '["status"]');
+  assert.deepEqual([...setExperiment("glue", true, { storage })].sort(), ["glue", "status"]);
+  assert.deepEqual([...setExperiment("typo", true, { storage })].sort(), ["glue", "status"], "an unknown name is ignored");
+  setExperiment("glue", false, { storage });
+  setExperiment("status", false, { storage });
+  assert.equal(storage.map.has(EXP_KEY), false, "the last switch off clears the key rather than storing []");
+  assert.deepEqual([...setExperiment("surge", false, { storage: null })], [], "no storage: nothing to remember, no throw");
 });

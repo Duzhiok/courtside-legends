@@ -62,6 +62,17 @@ export function activeExperiments({ search = globalThis.location?.search ?? "", 
 
 export const experimentOn = (name, env) => activeExperiments(env).has(name);
 
+/**
+ * Switch ONE experiment on or off and remember it (the lab page's button; the URL can only add names or clear them all). An unknown name changes
+ * nothing. Returns the set that is on afterwards.
+ */
+export function setExperiment(name, on, { storage = globalThis.localStorage } = {}) {
+  const names = new Set(stored(storage));
+  if (Object.hasOwn(EXPERIMENTS, name)) { if (on) names.add(name); else names.delete(name); }
+  save(storage, [...names]);
+  return names;
+}
+
 /** `{ takeover: true }` for the options a game is played with: only what is on, so an empty object means the default game. */
 export function experimentOptions(env) {
   return Object.fromEntries([...activeExperiments(env)].map((n) => [n, true]));

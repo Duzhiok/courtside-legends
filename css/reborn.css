@@ -148,3 +148,23 @@
 .reborn-skill-mastery .skill-mastery-source,
 .reborn-skill-mastery .skill-mastery-credit { font-size: 0.85em; opacity: 0.85; }
 .reborn-skill-tree [data-testid="skill-source"] { white-space: nowrap; } /* "来源：碎片解锁" wraps as one phrase, never "来源：" alone at a line end */
+
+/* P0-2 the lab: experiment switches and what the games asked. A closed <details> (summary stays a block: display:flex would lose its marker). */
+.reborn-lab { margin: 0.75rem 0; }
+.reborn-lab summary { cursor: pointer; padding: 0.6rem 0; min-height: 44px; box-sizing: border-box; font-weight: 600; }
+.reborn-lab-list { list-style: none; margin: 0.4rem 0; padding: 0; }
+.reborn-lab-list li { display: flex; flex-wrap: wrap; align-items: center; gap: 0.3rem 0.7rem; padding: 0.3rem 0; border-bottom: 1px solid rgba(127, 127, 127, 0.3); }
+.reborn-lab-name { flex: 1 1 12rem; min-width: 0; overflow-wrap: anywhere; }
+.reborn-lab .btn { min-height: 44px; min-width: 44px; }
+.reborn-lab-list .btn[data-lab-toggle] { min-width: 4.5rem; }
+/* ON is a ringed (2px inset), ticked, bold button; a hover only recolours the border (the arena theme's), so a finger passing over an OFF switch never looks like ON.
+   (A background tint was tried and the arena theme wins it: do not rely on one.)
+   Specificity (0,4,0) is there to beat `.screen.arena .btn`, which a plain `.reborn-lab .btn` tied with and lost to. */
+.reborn-lab .reborn-lab-list .btn[aria-pressed="true"] { font-weight: 700; box-shadow: 0 0 0 2px #f2c14e inset; }
+.reborn-lab .reborn-lab-list .btn[aria-pressed="true"]::before { content: "\2713\00a0"; }
+.reborn-lab-list li[data-on="1"] .reborn-lab-name { font-weight: 700; }
+.reborn-lab h4 { margin: 0.9rem 0 0.3rem; font-size: 0.95rem; }
+.reborn-lab-table { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
+.reborn-lab-table th { text-align: left; font-weight: 600; }
+.reborn-lab-table th:not(:first-child), .reborn-lab-table td:not(:first-child) { text-align: right; font-variant-numeric: tabular-nums; }
+.reborn-lab-table th, .reborn-lab-table td { padding: 0.25rem 0.35rem; border-bottom: 1px solid rgba(127, 127, 127, 0.2); }

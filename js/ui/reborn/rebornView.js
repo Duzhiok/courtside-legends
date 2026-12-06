@@ -66,7 +66,8 @@ import { skillStage } from "../../reborn/skillStage.js";
 import { paidOf } from "../../reborn/skillPrep.js";
 import { treeSkillIds } from "../../reborn/skillTree.js";
 import { createSurgeHook, createTakeoverHook, describeTakeoverOutcome } from "./takeover.js";
-import { experimentOn } from "../../core/experiments.js";
+import { activeExperiments, experimentOn, setExperiment } from "../../core/experiments.js";
+import { labClick, labHtml } from "./labView.js";
 import { describeSurge } from "../../reborn/surge.js";
 import { describeProgress, describeStatus, describeStatusChange, statusProgress } from "../../reborn/tacticalStatus.js";
 import { describeOffenseFeedback } from "./offenseMovesView.js";
@@ -554,6 +555,7 @@ export function createRebornView({ getLang, readRootSave, writeRootSave, show, g
     season.index = regularGames(reborn, season.year).length;   // playoff games are logged too, but they are not one of the 82
   }
 
+  let labOpen = false; // the lab panel is shut until he opens it, and stays open after a switch is pressed
   function render() {
     const body = el.querySelector("#reborn-body");
     if (creating) {
@@ -620,6 +622,7 @@ export function createRebornView({ getLang, readRootSave, writeRootSave, show, g
       !done ? recoveryHtml({ reborn, year: season.year, week, card, report: lastTryout?.week === week && lastTryout?.year === season.year ? lastTryout : null, lang: lang() }) : "",
       !done ? competitionHtml({ reborn, rows, year: season.year, card, season, lang: lang() }) : "",
       highlightsHtml({ reborn, card, lang: lang() }),
+      labHtml({ reborn, lang: lang(), on: activeExperiments(), open: labOpen }),
       training && !done
         ? `<p>${L("本周训练：", "This week's training: ", lang)}${TRAINING_FOCUS_LABEL[training.focus][lang() === "en" ? "en" : "zh"]}</p>`
         : "",
@@ -949,6 +952,15 @@ export function createRebornView({ getLang, readRootSave, writeRootSave, show, g
       }
       const legacy = legacyClick(event, reborn, season.year, currentWeek()) || unlockClick(event, reborn, season.year);
       if (legacy) { reborn = legacy; syncAccount(reborn); persist(); render(); return; }   // the jersey reaches the account collection now
+      const lab = labClick(event);
+      if (lab) {
+        setExperiment(lab.name, lab.on);
+        // A page opened with ?exp=name asks for the name again on every read: drop the parameter so the switch the player just pressed holds.
+        try { const url = new URL(globalThis.location.href); if (url.searchParams.has("exp")) { url.searchParams.delete("exp"); globalThis.history.replaceState(null, "", url); } } catch { /* no page to tidy (a test): the storage already holds the answer */ }
+        labOpen = true; // the panel stays open under the finger that pressed it
+        render();
+        return;
+      }
       const train = event.target.closest("[data-train]");
       if (train) {
         try {
