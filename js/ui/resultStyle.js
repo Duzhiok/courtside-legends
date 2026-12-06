@@ -5,7 +5,7 @@ import { styleLine } from "./styleLine.js";
 
 /** `{ poss, tactics, doubles }` for one side of a finished game, or null when nothing was counted (so no sentence is ever made up). A detached copy: safe to keep on a snapshot. */
 export function styleOfSide(sim, side) {
-  if (!sim?.tally) return null;
+  if (!sim?.tally || sim.tallyPartial) return null; // tallyPartial: resumed from a save that carried no tally, so it only counted the second half
   const s = styleOf(sim, side === "away" ? "away" : "home");
   return s.poss > 0 ? s : null;
 }

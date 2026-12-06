@@ -54,3 +54,59 @@ test("counting is free: same rng, same score, with or without reading the tally"
   styleOfSide(b, "home"); resultStyleLine(styleOfSide(b, "away"), "en");
   assert.equal(JSON.stringify(a.score), JSON.stringify(b.score));
 });
+
+// ── a game resumed from a save ─────────────────────────────────────────────
+const midGame = (seed, possessions = 40) => {
+  const sim = new GameSim({ home: realTeam("SEA", 2008), away: realTeam("BOS", 2008), youSide: "home", rng: lcg(seed), injuries: false, speed: 3, onEvent() {}, onTick() {}, onEnd() {} });
+  sim.setPaused?.(false);
+  let guard = 0;
+  while (sim.tally.home.poss + sim.tally.away.poss < possessions && guard++ < 500) sim.step();
+  return sim;
+};
+const resume = (data) => GameSim.fromSave(structuredClone(data), { onEvent() {}, onTick() {}, onEnd() {} });
+
+test("a save carries the tally, and the restored game has exactly it", () => {
+  const sim = midGame(21);
+  const data = sim.exportState();
+  assert.ok(data.tally.home.poss > 10, `half-played: ${data.tally.home.poss}`);
+  const back = resume(data);
+  assert.deepEqual(back.tally, sim.tally);
+  assert.ok(!back.tallyPartial);
+  assert.deepEqual(styleOfSide(back, "home"), styleOfSide(sim, "home"));
+});
+
+test("the finished resumed game counts the whole game: the first half is still in it", () => {
+  const sim = midGame(22);
+  const savedHome = sim.tally.home.poss;
+  const back = resume(sim.exportState());
+  back.runFast();
+  assert.ok(styleOfSide(back, "home").poss > savedHome, "more than the saved half");
+  assert.ok(styleOfSide(back, "home").poss > 60, `a whole game's possessions, not a half's: ${styleOfSide(back, "home").poss}`);
+});
+
+test("an OLD save (no tally) is flagged, and then no sentence is made up for it", () => {
+  const data = midGame(23).exportState();
+  delete data.tally;
+  const back = resume(data);
+  assert.equal(back.tallyPartial, true);
+  back.runFast();
+  assert.equal(styleOfSide(back, "home"), null);
+  assert.equal(resultStyleLine(styleOfSide(back, "home"), "zh"), "");
+});
+
+test("a broken tally in a save counts as no tally (never trusted into a report)", () => {
+  for (const bad of [null, 5, "x", { home: { poss: -3, tactics: {} }, away: { poss: 4, tactics: {} } }, { home: { poss: 4, tactics: {} } }, { home: { poss: NaN, tactics: {} }, away: { poss: 1, tactics: {} } }]) {
+    const data = midGame(24, 20).exportState();
+    data.tally = bad;
+    const back = resume(data);
+    assert.equal(back.tallyPartial, true, JSON.stringify(bad));
+  }
+});
+
+test("saving and resuming does not change the game: same rng, same finished score with or without an export in the middle", () => {
+  const a = midGame(25, 30), b = midGame(25, 30);
+  b.exportState();
+  a.runFast(); b.runFast();
+  assert.equal(JSON.stringify(a.score), JSON.stringify(b.score));
+  assert.deepEqual(a.tally, b.tally);
+});

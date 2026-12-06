@@ -1726,6 +1726,7 @@ function restoreSavedGame({ simSave, context = {}, feed = [], homeTeam, awayTeam
       }
     },
     onEnd: (snap) => {
+      try { snap.style = styleOfSide(sim, snap.youSide); } catch { /* a missing line is better than a missing result */ } // null for an old save with no tally
       state.finishedSim = sim; // from here on this game is a result, not a resumable live game
       syncInjuriesToTeams(sim, homeTeam, awayTeam);
       state.domainEvents?.observeEnd(snap);
@@ -7565,7 +7566,7 @@ function beginGame(homeTeam, awayTeam, youSide) {
     },
     onEnd: (snap) => {
       // B212: what the player's side actually did (the engine's own tally), kept on the result so every screen that shows it can say so.
-      // Only here, not in the resume-from-save game below: the tally is not saved, so a resumed game would count only its second half.
+      // The resume-from-save game does the same: the tally is part of the save now; an older save has none and styleOfSide says nothing for it.
       try { snap.style = styleOfSide(sim, snap.youSide); } catch { /* a missing line is better than a missing result */ }
       state.finishedSim = sim; // from here on this game is a result, not a resumable live game
       syncInjuriesToTeams(sim, homeTeam, awayTeam);

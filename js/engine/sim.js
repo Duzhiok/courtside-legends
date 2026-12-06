@@ -310,6 +310,7 @@ export class GameSim {
       _manageCd: this._manageCd || 0,
       _manageLastTo: this._manageLastTo ?? -999,
       eventSeq: this._eventSeq || 0,
+      tally: clone(this.tally), // B212: what each side has run so far (counts only), so a resumed game's report is whole
     };
   }
 
@@ -382,6 +383,10 @@ export class GameSim {
     sim._manageCd = data._manageCd || 0;
     sim._manageLastTo = data._manageLastTo ?? -999;
     sim._eventSeq = data.eventSeq || 0; // older saves have none: event ids restart at 0, which is all they ever had
+    // B212: an older save has no tally. The new sim's tally starts at zero, so it would only ever count the second half: flag it, and no report speaks for it.
+    const okSide = (t) => t && Number.isFinite(t.poss) && t.poss >= 0 && t.tactics && typeof t.tactics === "object";
+    if (okSide(data.tally?.home) && okSide(data.tally?.away)) sim.tally = JSON.parse(JSON.stringify(data.tally));
+    else sim.tallyPartial = true;
     sim.injuriesEnabled = !!data.injuriesEnabled;
     sim._timer = null;
     sim._quiet = false;
