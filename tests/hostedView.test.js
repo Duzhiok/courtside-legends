@@ -159,7 +159,7 @@ test("a day that paid nothing says why: the weekly reward cap is used up", () =>
     { day: 20000, games: 20, wins: 10, paid: 10, gold: 80, xp: 40 },
   ] } });
   const out = view.hostedLogHtml(acc, ctx());
-  assert.equal((out.match(/本周奖励已满/g) || []).length, 1, "only the unpaid day is explained");
+  assert.equal((out.match(/本周奖励已领满，比赛战绩仍正常累计/g) || []).length, 1, "only the unpaid day is explained");
   assert.match(view.hostedLogHtml(acc, ctx("en")), /weekly rewards used up/);
 });
 

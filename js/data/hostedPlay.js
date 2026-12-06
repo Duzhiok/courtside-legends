@@ -5,7 +5,8 @@
  */
 import { PLAYERS, overall } from "./players.js";
 import { resolveCoach, resolvePlayers, uniqueByPerson } from "./account.js";
-import { GameSim } from "../engine/sim.js";
+import { GameSim, fatigueResist } from "../engine/sim.js";
+import { startFatigue } from "../engine/workload.js";
 import { bestStarters } from "../engine/lineupSlots.js";
 import { seededStream } from "../core/seededRandom.js";
 import { autoCoach } from "../reborn/rosters.js";
@@ -61,15 +62,32 @@ export const hostedReady = (account, pool = PLAYERS) => !!hostedSquad(account, p
 /** The coach of a real opponent team-season ("CHI|1996"): the one on record, else a seeded archetype, like Reborn's clubs. */
 export const opponentCoach = (name) => { const [team, season] = String(name).split("|"); return teamCoach(team, Number(season)); };
 
-/** `playGame({ seed }) -> { won, score, opponent }` for settleHosted. Same seed, same game, always. */
+/** Who played how long for the player's side: `[{ id, min, pts }]`, only the men who got on the floor. This is what makes a coach visible in a game nobody watched. */
+export const usageOf = (side) => side.roster
+  .filter((p) => (p.stats?.min || 0) > 0)
+  .map((p) => ({ id: p.id, min: Math.round(p.stats.min * 10) / 10, pts: p.stats.pts || 0 }));
+
+/**
+ * The squad as it walks in on league day `gameDay`: a man carrying recent minutes starts with tired legs (engine/workload.js, the same rule a My Team season uses).
+ * `workload` is the league's own `{ cardId: { load, day } }`, never the card's: a card that played 42 minutes here is fresh in every other mode. No load, no change.
+ */
+const withLegs = (squad, workload, gameDay) => {
+  const players = squad.players.map((p) => {
+    const tired = startFatigue(workload[p.id], gameDay, { resist: fatigueResist(p), age: p.age });
+    return tired > 0 ? { ...p, startFatigue: tired } : p;
+  });
+  return { ...squad, players };
+};
+
+/** `playGame({ seed, gameDay, workload }) -> { won, score, opponent, usage }` for settleHosted. Same inputs, same game, always. */
 export function createHostedPlayGame(account, { pool = PLAYERS } = {}) {
   const mine = hostedSquad(account, pool);
   const opponents = hostedOpponents(pool);
   if (!mine || !opponents.length) throw new Error("hosted league: no squad or no opponents");
-  return ({ seed }) => {
+  return ({ seed, gameDay = 0, workload = {} }) => {
     const opponent = opponents[seed % opponents.length];
     const sim = autoCoach(new GameSim({
-      home: mine,
+      home: withLegs(mine, workload, gameDay),
       away: { name: opponent.name, players: opponent.players, starterIds: opponent.starterIds, coach: opponentCoach(opponent.name) },
       youSide: "home",
       injuries: false,
@@ -80,6 +98,6 @@ export function createHostedPlayGame(account, { pool = PLAYERS } = {}) {
       onEnd: () => {},
     }));
     const snap = sim.runFast();
-    return { won: snap.score.home > snap.score.away, score: { me: snap.score.home, opponent: snap.score.away }, opponent: opponent.name };
+    return { won: snap.score.home > snap.score.away, score: { me: snap.score.home, opponent: snap.score.away }, opponent: opponent.name, usage: usageOf(sim.home) };
   };
 }

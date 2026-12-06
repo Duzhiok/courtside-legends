@@ -7,12 +7,13 @@
  */
 import { html, raw } from "../core/html.js";
 import { overall } from "../data/players.js";
+import { resolveCoach } from "../data/account.js";
 import { TEAM_NAMES_ZH } from "../data/legends.js";
 import { teamNameL } from "../i18n.js";
 import { trainingInfo } from "../data/trainingCamp.js";
 import { ATTR_LABELS, CAMPS } from "../data/trainingRules.js";
 import {
-  DAILY_GAMES, WEEKLY_PAID_GAMES, clearHostedPlan, dayOf, hostedState, setHostedPlan, settleHostedAsync, weekOf,
+  DAILY_GAMES, WEEKLY_PAID_GAMES, clearHostedPlan, dayOf, hostedState, setHostedPlan, settleHostedAsync, usageSummary, weekOf,
 } from "../data/hostedLeague.js";
 import { createHostedPlayGame, hostedReady } from "../data/hostedPlay.js";
 
@@ -41,8 +42,32 @@ function keyGameLine(key, lang) {
     : pick(lang, `最接近的一场：第 ${key.index} 场 ${score} 惜败 ${opponentLabel(key.opponent, lang)}`, `Closest one: #${key.index}, ${score} against ${opponentLabel(key.opponent, lang)}`);
 }
 
+const coachName = (coach, lang) => (coach ? (lang === "en" ? coach.nameEn || coach.name : coach.name) : pick(lang, "默认教练", "the default coach"));
+const nameOf = (pool, id) => cardOf(pool, id)?.name || id;
+
+/**
+ * How the coach used the squad, in the player's terms: who carried the minutes and how deep the rotation went. This is the one place a hired coach shows in games
+ * nobody watched. "" for days saved before usage was recorded.
+ */
+export function usageLineHtml(days, { pool, lang, coach, top = 3 }) {
+  const { games, rows, deep } = usageSummary(days);
+  if (!games) return "";
+  const who = rows.slice(0, top).map((r) => `${nameOf(pool, r.id)} ${r.mpg.toFixed(1)}`).join(" · ");
+  return pick(lang,
+    `${coachName(coach, lang)}的用人（场均分钟）：${who}；${deep} 人场均打满 10 分钟`,
+    `${coachName(coach, lang)}'s rotation (minutes a game): ${who}; ${deep} men average 10+ minutes`);
+}
+
+/** The log's short form of the same fact: the one core man and the rotation size, nothing a player has already read on the welcome-back card. "" without usage. */
+export function usageShortHtml(days, { pool, lang }) {
+  const { games, rows, deep } = usageSummary(days);
+  if (!games) return "";
+  const core = `${nameOf(pool, rows[0].id)} ${rows[0].mpg.toFixed(1)}`;
+  return pick(lang, `核心 ${core} 分钟 · ${deep} 人轮换`, `Core ${core} min · ${deep}-man rotation`);
+}
+
 /** The "welcome back" card for a settlement that just happened: story first, then the numbers. */
-export function hostedReportHtml(result, plan, { pool, lang }) {
+export function hostedReportHtml(result, plan, { pool, lang, coach = null }) {
   if (!result?.days?.length) return "";
   const { wins, games } = record(result.days);
   const best = result.days.map((d) => d.key).filter(Boolean).sort((a, b) => b.margin - a.margin)[0];
@@ -52,20 +77,23 @@ export function hostedReportHtml(result, plan, { pool, lang }) {
       ? pick(lang, `${card.name} 的${attrName(plan.attr, lang)} +${result.gained}（+${result.xp} 经验）`, `${card.name}: ${attrName(plan.attr, lang)} +${result.gained} (+${result.xp} XP)`)
       : pick(lang, `${card.name} 积累了 ${result.xp} 点${attrName(plan.attr, lang)}经验，再攒一点就会突破`, `${card.name} banked ${result.xp} ${attrName(plan.attr, lang)} XP — close to a breakthrough`))
     : "";
+  const usage = usageLineHtml(result.days, { pool, lang, coach });
   return html`<div class="hl-report" data-hosted-report>
     <h4>${pick(lang, `欢迎回来！你的球队离线打了 ${result.days.length} 天`, `Welcome back! Your team played ${result.days.length} day(s) while you were away`)}</h4>
     <p class="hl-story">${pick(lang, `${games} 场 ${wins} 胜 ${games - wins} 负`, `${wins}–${games - wins} over ${games} games`)}</p>
     ${best ? html`<p class="hl-story">${keyGameLine(best, lang)}</p>` : ""}
+    ${usage ? html`<p class="hl-usage-line" data-hosted-usage>${usage}</p>` : ""}
     ${grew ? html`<p class="hl-story">${grew}</p>` : ""}
     <p class="hl-numbers">${pick(lang, `金币 +¤${result.gold} · 经验 +${result.xp}`, `Gold +¤${result.gold} · XP +${result.xp}`)}</p>
   </div>`.toString();
 }
 
 /** The recent days, newest first (kept in the save, so it survives leaving the screen). */
-export function hostedLogHtml(account, { lang }) {
+export function hostedLogHtml(account, { lang, pool = [] }) {
   const log = hostedState(account).log.slice(0, 7);
+  const usageSmall = (row) => { const line = usageShortHtml([row], { pool, lang }); return line ? html`<small class="hl-usage">${line}</small>` : ""; };
   if (!log.length) return html`<p class="tiny">${pick(lang, "还没有结算过的托管比赛。开启后，从明天起每天的比赛会在你回来时结算。", "No hosted games settled yet. Once it is on, each full day is settled when you come back.")}</p>`.toString();
-  return html`<ul class="hl-log">${log.map((row) => html`<li><b>${dayLabel(row.day)}</b> ${pick(lang, `${row.wins} 胜 ${row.games - row.wins} 负`, `${row.wins}–${row.games - row.wins}`)} · ¤${row.gold} · +${row.xp} XP${row.paid === 0 ? html`<small> · ${pick(lang, "本周奖励已满", "weekly rewards used up")}</small>` : ""}${row.key ? html`<small class="hl-key">${keyGameLine(row.key, lang)}</small>` : ""}</li>`)}</ul>`.toString();
+  return html`<ul class="hl-log">${log.map((row) => html`<li><b>${dayLabel(row.day)}</b> ${pick(lang, `${row.wins} 胜 ${row.games - row.wins} 负`, `${row.wins}–${row.games - row.wins}`)} · ¤${row.gold} · +${row.xp} XP${row.paid === 0 ? html`<small> · ${pick(lang, "本周奖励已领满，比赛战绩仍正常累计", "weekly rewards used up, results still count")}</small>` : ""}${row.key ? html`<small class="hl-key">${keyGameLine(row.key, lang)}</small>` : ""}${usageSmall(row)}</li>`)}</ul>`.toString();
 }
 
 /** Status + plan editor. `sel` = { playerId, attr }. */
@@ -161,7 +189,7 @@ export function createHostedPanel({ root, getAccount, pool, getLang = () => "zh"
           yieldFrame: afterPaint, onProgress: (p) => { progress = p; paintSettling(); },
         });
         if (result.days.length) {
-          reportHtml = hostedReportHtml(result, hostedState(acc).plan, ctx());
+          reportHtml = hostedReportHtml(result, hostedState(acc).plan, { ...ctx(), coach: resolveCoach(acc.coachId) });
           settled = true;
         }
       } catch (error) {

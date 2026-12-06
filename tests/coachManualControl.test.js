@@ -1,4 +1,4 @@
-// Coach Personality 2.0, control boundary (B209): a coach's personality decides only what the player has handed over.
+// Coach Personality 2.0, control boundary (B210): a coach's personality decides only what the player has handed over.
 // Whole live games with a strongly-styled coach on the user's side. Each autopilot switch owns exactly one channel:
 //   autoOffense -> managedOffensePlan (tactic, tempo)   autoDefense -> managedDefense (scheme, defenseAggression)   autoRotation -> autoSubsByFatigue / garbageTimeSubs
 // With a switch off, the matching decision point must never run for the user's side, and what the player set by hand must still be there at the final buzzer.

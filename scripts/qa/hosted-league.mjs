@@ -25,7 +25,7 @@ async function seed(page) {
   await page.evaluate(async () => {
     const { players } = await (await fetch("/js/data/roster.json")).json();
     const ids = [...new Map(players.filter((p) => p.season >= 2000 && p.mpg >= 28).map((p) => [p.bref, p])).values()].slice(0, 14).map((p) => p.id);
-    const account = { id: "qa-hosted", name: "QA", createdAt: 1, playerIds: ids, coachIds: [], cardMods: {}, coachId: "balanced", tacticId: "balanced", gold: 600, onboardingDone: true, rankedWins: 0, rankedLosses: 0 };
+    const account = { id: "qa-hosted", name: "QA", createdAt: 1, playerIds: ids, coachIds: [], cardMods: {}, coachId: "thibs-2011-chi", tacticId: "balanced", gold: 600, onboardingDone: true, rankedWins: 0, rankedLosses: 0 };
     localStorage.setItem("cls_accounts_v1", JSON.stringify({ accounts: [account] }));
     localStorage.setItem("cls_active_account", account.id);
   });
@@ -47,6 +47,7 @@ const browser = await chromium.launch({ executablePath: EXE });
 for (const [name, viewport] of [["desktop", { width: 1440, height: 900 }], ["mobile", { width: 390, height: 844 }]]) {
   console.log(`\n== ${name} ==`);
   const ctx = await browser.newContext({ viewport });
+  await ctx.addInitScript(() => localStorage.setItem("cls_guide_first_run_v1", "seen")); // the first-run guide dialog would cover every click
   const page = await ctx.newPage();
   const errors = [];
   page.on("pageerror", (e) => errors.push(String(e)));
@@ -95,6 +96,11 @@ for (const [name, viewport] of [["desktop", { width: 1440, height: 900 }], ["mob
   check(`[${name}] a "settling" line shows while the games run (so the screen never looks frozen)`, sawSettling);
   const report = await page.$eval("[data-hosted-report]", (el) => el.textContent.replace(/\s+/g, " ").trim());
   check(`[${name}] the welcome-back card tells the story first`, /欢迎回来/.test(report) && /离线打了 3 天/.test(report) && /\d+ 场 \d+ 胜 \d+ 负/.test(report) && /(最精彩|最接近)/.test(report), report.slice(0, 160));
+  const usage = await page.$eval("[data-hosted-usage]", (el) => el.textContent.replace(/\s+/g, " ").trim()).catch(() => "");
+  check(`[${name}] the card shows how the hired coach used the squad: his name, minutes a game, rotation depth`, /汤姆·锡伯杜的用人/.test(usage) && /\d+\.\d/.test(usage) && /人场均打满 10 分钟/.test(usage), usage);
+  check(`[${name}] ...and the legs are the league's own: saved on the hosted state, not on any card`, await page.evaluate(() => { const a = JSON.parse(localStorage.getItem("cls_accounts_v1")).accounts[0]; return !!a.hosted.workload && Object.keys(a.hosted.workload).length > 0 && !Object.values(a.cardMods || {}).some((m) => "workload" in m); }));
+  const weights = await page.evaluate(() => ({ record: +getComputedStyle(document.querySelector("[data-hosted-report] .hl-story")).fontWeight, usage: +getComputedStyle(document.querySelector("[data-hosted-usage]")).fontWeight }));
+  check(`[${name}] the usage line is one step quieter than the record (font weight ${weights.usage} < ${weights.record})`, weights.usage < weights.record, JSON.stringify(weights));
   check(`[${name}] ...and the numbers after it`, /金币 \+¤\d+/.test(report) && /经验 \+\d+/.test(report));
   await shoot(page, `${OUT}/${name}-1-welcome-back.png`);
 
@@ -105,6 +111,9 @@ for (const [name, viewport] of [["desktop", { width: 1440, height: 900 }], ["mob
   check(`[${name}] the focus card's defense XP went through the Training Center bank`, !!bank && ((bank.xp?.defense || 0) > 0 || (bank.attrs?.defense || 0) > 0), JSON.stringify(bank)?.slice(0, 120));
   check(`[${name}] the Training Center header shows the new gold`, (await page.$eval("[data-tc-gold]", (e) => e.textContent)).includes(`¤${acc.gold}`), `${await page.$eval("[data-tc-gold]", (e) => e.textContent)} vs ${acc.gold}`);
   check(`[${name}] the recent-days list shows the days`, (await page.$$(".hl-log li")).length === 3);
+  const rows = await page.$$eval(".hl-log li", (lis) => lis.map((li) => li.textContent.replace(/\s+/g, " ").trim()));
+  check(`[${name}] each day's row is the short form (core man, minutes, rotation size) and does not repeat the coach introduction`, rows.every((r) => /核心 .+ \d+\.\d 分钟 · \d+ 人轮换/.test(r) && !/锡伯杜|用人/.test(r)), rows[0]);
+  check(`[${name}] a day with no paid games says the record still counts`, rows.some((r) => /本周奖励已领满，比赛战绩仍正常累计/.test(r)) || !rows.some((r) => /¤0 · \+0 XP/.test(r)), rows.find((r) => /¤0/.test(r)) || "(no unpaid day in this run)");
   check(`[${name}] no horizontal overflow`, await noOverflow(page));
 
   // ---- reopen: nothing is paid twice ----

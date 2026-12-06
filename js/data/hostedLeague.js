@@ -11,6 +11,7 @@
  */
 import { saveAccount } from "./account.js";
 import { bankXp } from "./trainingCamp.js";
+import { loadAt, settleLoad } from "../engine/workload.js";
 
 export const DAILY_GAMES = 20;
 export const WEEKLY_PAID_GAMES = 25;
@@ -25,6 +26,16 @@ export const TAPER = [
   { upTo: 20, gold: 0, xp: 0.25 },
 ];
 const LOG_KEEP = 20;
+/**
+ * League days between two of the squad's games, on average (a gap of 1.5 alternates a back-to-back with a day off, the shape of a real schedule).
+ * Measured (scripts/measure/hosted-usage-s0.mjs, 560 games a cell, gaps 2 / 1.5 / 1.25 / 1): at 2 the legs never matter (the engine/workload.js baseline is a
+ * starter's ~34-42 minutes every other day); even at 1, every game a back-to-back, the busiest man gives up only 0.4-0.7 minutes and win% moves inside the noise.
+ * So cross-game legs are a small nudge in this mode, not a lever: the injury path is what bit in My Team, and that is a separate audit.
+ */
+export const HOSTED_GAME_GAP = 1.5;
+/** The league day of game `index` (1-based) of calendar day `day`: one unbroken count, so days spent away decay the legs exactly as rest days do. */
+export const hostedGameDay = (day, index, gap = HOSTED_GAME_GAP) => Math.floor((day * DAILY_GAMES + index - 1) * gap);
+const LOAD_KEEP = 0.5; // a load this small is rest: dropped from the save
 /** Hand the thread back every this many games when settling asynchronously (~31 ms a game => ~150 ms chunks). */
 export const YIELD_EVERY_GAMES = 5;
 
@@ -46,7 +57,7 @@ export function hostedSeed(accountId, day, index) {
 
 export function hostedState(account) {
   const h = account?.hosted || {};
-  return { plan: h.plan || null, settledDay: Number.isFinite(h.settledDay) ? h.settledDay : null, paidWeek: h.paidWeek || { week: -1, paid: 0 }, log: Array.isArray(h.log) ? h.log : [] };
+  return { plan: h.plan || null, settledDay: Number.isFinite(h.settledDay) ? h.settledDay : null, paidWeek: h.paidWeek || { week: -1, paid: 0 }, log: Array.isArray(h.log) ? h.log : [], workload: h.workload && typeof h.workload === "object" ? h.workload : {} };
 }
 
 /** Start (or change) the plan. Games begin counting the next day; changing the plan never re-settles old days. */
@@ -74,6 +85,35 @@ const keyGameOf = (res, index) => {
   return { index, me, opponentScore, margin: me - opponentScore, opponent: String(res.opponent || "") };
 };
 
+/** Add one game's `[{ id, min, pts }]` into the day's `row.use` (`{ id: [minutes, points] }`). Games without usage (an older playGame) add nothing. */
+const addUsage = (row, usage) => {
+  if (!Array.isArray(usage)) return;
+  const use = (row.use ||= {});
+  for (const { id, min, pts } of usage) {
+    const a = (use[id] ||= [0, 0]);
+    a[0] += min;
+    a[1] += pts;
+  }
+};
+/** Every man who played adds his minutes to his league load on `gameDay` (the league's own state: never written onto the collection card). */
+const settleUsage = (workload, gameDay, usage) => { for (const { id, min } of Array.isArray(usage) ? usage : []) workload[id] = settleLoad(workload[id], gameDay, min); };
+/** What is left of the loads at `gameDay`, small ones dropped. */
+const prunedLoads = (workload, gameDay) => Object.fromEntries(Object.entries(workload).filter(([, w]) => loadAt(w, gameDay) >= LOAD_KEEP));
+const roundUse = (row) => { for (const a of Object.values(row.use || {})) a[0] = Math.round(a[0] * 10) / 10; };
+
+/** The days' usage as per-game figures, busiest first: `{ games, rows: [{ id, mpg, ppg }], deep }`; `deep` = men averaging 10+ minutes. Rows saved before usage existed give `games: 0`. */
+export function usageSummary(days) {
+  const total = {};
+  let games = 0;
+  for (const d of days || []) {
+    if (!d.use) continue;
+    games += d.games;
+    for (const [id, [min, pts]] of Object.entries(d.use)) { const t = (total[id] ||= [0, 0]); t[0] += min; t[1] += pts; }
+  }
+  const rows = games ? Object.entries(total).map(([id, [min, pts]]) => ({ id, mpg: min / games, ppg: pts / games })).sort((a, b) => b.mpg - a.mpg) : [];
+  return { games, rows, deep: rows.filter((r) => r.mpg >= 10).length };
+}
+
 const addXpToCard = (account, plan, earned, pool) => {
   if (!plan?.playerId || !plan.attr || !(account.playerIds || []).includes(plan.playerId)) return 0;
   const { step, t } = bankXp(account, plan.playerId, plan.attr, earned, pool);
@@ -93,7 +133,7 @@ const addXpToCard = (account, plan, earned, pool) => {
  * when settling began, but the result is written onto whatever the account is at the END: settling can span many frames,
  * and the player may have started a training session (spending gold) in between - writing the old object back would erase it.
  */
-function* settleSteps(accountRef, { now = Date.now(), playGame, pool, save = saveAccount } = {}) {
+function* settleSteps(accountRef, { now = Date.now(), playGame, pool, save = saveAccount, gameGap = HOSTED_GAME_GAP } = {}) {
   const resolve = () => (typeof accountRef === "function" ? accountRef() : accountRef);
   const account = resolve();
   if (!account) return { days: [], gold: 0, xp: 0, gained: 0 };
@@ -108,14 +148,20 @@ function* settleSteps(accountRef, { now = Date.now(), playGame, pool, save = sav
   let xpTotal = 0;
   let gained = 0;
   let done = 0;
+  const workload = { ...state.workload };
+  let lastGameDay = 0;
   for (let day = first; day < today; day += 1) {
     if (weekOf(day) !== paidWeek.week) paidWeek = { week: weekOf(day), paid: 0 };
     const row = { day, games: 0, wins: 0, paid: 0, gold: 0, xp: 0 };
     for (let index = 1; index <= DAILY_GAMES; index += 1) {
-      const result = playGame({ seed: hostedSeed(account.id, day, index), day, index });
+      const gameDay = hostedGameDay(day, index, gameGap);
+      const result = playGame({ seed: hostedSeed(account.id, day, index), day, index, gameDay, workload });
+      settleUsage(workload, gameDay, result.usage);
+      lastGameDay = gameDay;
       const won = !!result.won;
       const key = keyGameOf(result, index);
       if (key && (!row.key || key.margin > row.key.margin)) row.key = key;
+      addUsage(row, result.usage);
       row.games += 1;
       row.wins += won ? 1 : 0;
       done += 1;
@@ -128,6 +174,7 @@ function* settleSteps(accountRef, { now = Date.now(), playGame, pool, save = sav
       row.gold += Math.round((won ? RANKED_PAY.win : RANKED_PAY.loss) * PRICE_SHARE * tier.gold);
       row.xp += Math.round(HOSTED_XP_PER_GAME * tier.xp);
     }
+    roundUse(row);
     goldTotal += row.gold;
     xpTotal += row.xp;
     days.push(row);
@@ -138,7 +185,7 @@ function* settleSteps(accountRef, { now = Date.now(), playGame, pool, save = sav
     const liveState = hostedState(live);
     live.gold = (live.gold || 0) + goldTotal;
     gained = addXpToCard(live, state.plan, xpTotal, pool);
-    live.hosted = { ...liveState, settledDay: today - 1, paidWeek, log: [...days].reverse().concat(liveState.log).slice(0, LOG_KEEP) };
+    live.hosted = { ...liveState, settledDay: today - 1, paidWeek, log: [...days].reverse().concat(liveState.log).slice(0, LOG_KEEP), workload: prunedLoads(workload, lastGameDay) };
     save(live);
   }
   return { days, gold: goldTotal, xp: xpTotal, gained };

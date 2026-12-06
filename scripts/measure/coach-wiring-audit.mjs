@@ -1,4 +1,4 @@
-// Coach Personality 2.0, all-mode wiring audit (B209): for each way a game gets played, does a coach personality actually reach the decisions?
+// Coach Personality 2.0, all-mode wiring audit (B210): for each way a game gets played, does a coach personality actually reach the decisions?
 // Not by reading code: a counter on the engine's own decision points while one real game runs through each mode's own entry point.
 //   profile   do the two sides carry a coach profile (data/coachStyle.js)?     auto  the three autopilot switches the mode left on (offence / defence / rotation)
 //   offence / defence   how many times the managed tactic choice (managedOffensePlan: tactic, tempo) and the managed defence (managedDefense: scheme, defenseAggression) ran
