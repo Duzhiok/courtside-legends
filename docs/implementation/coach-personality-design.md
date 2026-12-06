@@ -369,3 +369,28 @@ What it says: every side in every mode carries a profile, so the **rotation** di
   - So the minutes line alone does not make most coaches recognisable. Pace, offence chosen, defence chosen and the cost of a heavy core are the other things a report could show (see B212); nothing here amplifies a dial to widen the gap.
 
 **What was not done on purpose:** no coach was given more tactical or defensive reach on the opponent's side; My Team's season quick sim was not switched to managed defence; hosted league injuries stay off; Gold Challenge's coach value belongs to the B207 economy work, and only the usage-in-reports half of it is covered here.
+
+## B210 follow-up: coach fit on different squads (2026-12-05)
+
+**Question:** with ability held constant, does a personality help on the squads it suits and cost on the ones it does not, and does any personality win everywhere? Method: `scripts/measure/coach-fit-s0.mjs` (squads from `lib/fitSquads.mjs`, real cards of nine seasons, one strength band; the hosted-league game; the SAME coach with and without his personality, same seeded opponents; 240 games a cell; one standard error of a cell is about 2-3 points). Then `coach-ablation-s0.mjs` (which part of the personality moves the cell) and `coach-dial-sweep-s0.mjs` (one dial 0/50/100, everything else neutral). The ablation uses `STYLE_ENTRIES` (exported) and an optional `entry.tempoLean` pin in `coachStyle.js`; no shipped entry uses either and the game never writes to them.
+
+**dWin of the personality (styled - plain, points of win%), five squads** (`s` = a cell above 90% or below 10%, no room to show anything):
+
+| squad | Thibodeau | Popovich | D'Antoni | Doc Rivers | Kerr |
+|---|---|---|---|---|---|
+| stars + weak bench | -2.1 | -2.1 | -2.9 | -0.4 | **-11.3** |
+| deep, even | -2.5 | +3.3 | -0.8 s | -1.3 | +2.1 |
+| veterans (30+) | -2.1 s | -2.5 s | -3.3 | -0.4 | +3.3 |
+| shooters | -5.8 | +5.4 | **-10.4** | +4.6 | +1.3 |
+| defenders | -1.3 | +2.1 | +2.1 | -2.9 | -0.8 |
+| mean, unsaturated | -2.9 | +2.2 | -3.6 | -0.1 | -1.1 |
+
+**Not run: the young squad.** The pool has only 6 cards of age <= 24 in the 60-72 band (ages are estimated from career spans, the old stars are the ones with long careers), so it was skipped honestly rather than padded; it needs its own band.
+
+**What it says**
+1. **No personality wins everywhere.** The best mean is +2.2 (Popovich) and the worst -3.6, inside what noise and a few real misfits produce. Nobody is strictly better on every squad, nobody strictly worse than plain except by small margins.
+2. **Misfit costs are real and in the right direction.** Kerr (deep, fast) -7.7 on the star-heavy/weak-bench squad (ablation: rotation -5.3, tempo -4.0); D'Antoni (short rotation) -9.7 on the flat shooters squad (rotation -7.3, tempo -3.3, defence +4.0); Popovich's deep rotation gains +3 to +5 on the flat squads.
+3. **D'Antoni on SHOOTERS is not a bug, it is a wrong assumption of mine.** His fast offence and his short rotation are different things: the shooters squad is a flat ten with no star, which is exactly where a short, tired-legs rotation is wasteful. The profile is behaving as designed; the product description "D'Antoni = shooters" confused his offence with his rotation habit. For B213 (Coach Comparison) the rotation habit and the offence style must be described separately.
+4. **Short-rotation / core-heavy coaches have no squad where they clearly win.** On the cliff squad they should gain and do not (D'Antoni rotation +0.0, Thibodeau -1.3). The single-dial sweeps (doc-2008 ability, 300 games a cell, SE 2.7) show why it is small, not absent: `coreLoad` 0->100 raises the busiest man 33.4 -> 36.8 minutes and wins +3.7 on the cliff squad (about one point a minute, the same return as the earlier +3.9 for +4 minutes); `depth` 0->100 returns +0.7 there and -1.7 on the flat squad (depth has no positive return, only a misfit cost); `fatigueTolerance` 0->100 is +6.7 on the cliff squad with no change in minutes (it moves WHEN a tired man is subbed) but 50->100 adds only +0.3; `foulCaution` 100 is -2.7 and `rookieTrust` is 0. So the expected niche for a core-heavy coach is about +1 to +4 points, below what 240-300 games can resolve (a cell needs roughly 1500+ games to see it).
+
+**What was decided not to do:** no dial was retuned and none amplified (owner's rule: do not widen differences by turning parameters up). **Open, for the owner:** (a) accept that core-heavy personalities are style with a small niche, as measured; (b) re-measure the core-heavy niche with 1500+ games a cell before touching anything; (c) split D'Antoni's entry so his offence-driven tempo and his rotation habit are stated separately in the comparison view (B213) - a description change, not a parameter change.

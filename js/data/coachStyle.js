@@ -91,7 +91,9 @@ export const ARCHETYPE_STYLES = Object.freeze({
   stubborn: { defenseAggression: 55, coreLoad: 65, depth: 35, fatigueTolerance: 65, foulCaution: 40, rookieTrust: 35, garbageMargin: 35 },
 });
 
-const BY_ID = new Map(COACH_STYLE_SOURCES.map((e) => [e.id, e]));
+/** The entries by coach id. Exported so a measurement script can register an ablated copy of a coach (some dials on, the rest neutral) under a new id; nothing in the game writes to it. */
+export const STYLE_ENTRIES = new Map(COACH_STYLE_SOURCES.map((e) => [e.id, e]));
+const BY_ID = STYLE_ENTRIES;
 
 /** Provenance of one dimension: "measured" (roster.json, plus any style offset), "style" or "inferred". */
 export function provenance(id, dimension) {
@@ -109,6 +111,6 @@ export function coachStyleFor(coach) {
   const entry = coach?.id ? BY_ID.get(coach.id) : null;
   const base = entry ? designOf(entry) : ARCHETYPE_STYLES[coach?.archetype];
   if (!base) return null;
-  const design = { ...base, tempoLean: tempoLeanOf(coach) };
+  const design = { ...base, tempoLean: entry?.tempoLean ?? tempoLeanOf(coach) }; // `entry.tempoLean` pins it (measurement ablations); no shipped entry sets it
   return [...DIMENSIONS, "tempoLean", "defenseAggression"].every((d) => design[d] === NEUTRAL[d]) ? null : design;
 }

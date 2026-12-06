@@ -3,7 +3,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { COACHES } from "../js/data/coaches.js";
-import { COACH_STYLE_SOURCES, DIMENSIONS, NEUTRAL, coachStyleFor, designOf, fromMeasured, provenance } from "../js/data/coachStyle.js";
+import { COACH_STYLE_SOURCES, DIMENSIONS, NEUTRAL, STYLE_ENTRIES, coachStyleFor, designOf, fromMeasured, provenance } from "../js/data/coachStyle.js";
 import { dial, fatigueShift, foulLimit, garbageMargin, shapeMinutes } from "../js/engine/coachBehavior.js";
 import { seasonToCard } from "../js/data/players.js";
 import { GameSim } from "../js/engine/sim.js";
@@ -284,4 +284,21 @@ test("a Reborn hero's own minute target survives any coach: the personality neve
   assert.equal(target(harsh), 24);
   assert.equal(target(kind), 24);
   assert.equal(target(null), 24);
+});
+
+test("the measurement hook: an entry can pin the tempo and switch dials off one by one, an all-neutral entry is no profile, and no shipped entry uses it", () => {
+  assert.ok(COACH_STYLE_SOURCES.every((e) => e.tempoLean === undefined), "shipped coaches derive their tempo from their own tactics, as before");
+  const real = COACHES.find((c) => c.id === "dantonio-2018-hou");
+  const full = coachStyleFor(real);
+  assert.ok(full.tempoLean > 60 && full.coreLoad > 50, "the real D'Antoni: fast and core-heavy");
+  const ablate = (id, entry) => { STYLE_ENTRIES.set(id, { id, source: "ablation", style: {}, ...entry }); return coachStyleFor({ ...real, id }); };
+  try {
+    const tempoOnly = ablate("t1", { inferred: {}, tempoLean: full.tempoLean });
+    assert.equal(tempoOnly.tempoLean, full.tempoLean);
+    assert.ok(DIMENSIONS.every((d) => tempoOnly[d] === NEUTRAL[d]) && tempoOnly.defenseAggression === NEUTRAL.defenseAggression, "everything else neutral");
+    const pinnedDown = ablate("t2", { inferred: { coreLoad: 90 }, tempoLean: 50 });
+    assert.equal(pinnedDown.tempoLean, 50, "the pin beats the tempo his own tactics would give");
+    assert.equal(pinnedDown.coreLoad, 90);
+    assert.equal(ablate("t3", { inferred: {}, tempoLean: 50 }), null, "all neutral: no profile at all, exactly a coach without a personality");
+  } finally { for (const id of ["t1", "t2", "t3"]) STYLE_ENTRIES.delete(id); }
 });
