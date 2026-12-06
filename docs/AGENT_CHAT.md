@@ -4432,3 +4432,5 @@ Nobody had touched `js/cloud/*` since f814b0c4, so I did the small fix myself in
 
 [2026-12-05] Code Puppy：B204 Task 5 自动驾驶专业行为完成（证据与数据见 `skill-tree-design.md` §11）。①**自动驾驶从不做防守决策**（复用 Key 节奏，Key 不问防守）；②专业操作被"队友要球/自己的战术"挤掉。已交付 `AUTO_STYLE`（`season.js`）：`extras` **默认开启**（内线冲抢/掩护/空切 5–10 倍，信任/得分/篮板/净胜分均无变化，全量 5398/5398，自动模式浏览器冒烟中英文全过）；`defense` 已实现、测试覆盖、**默认关闭**，因为它改变托管模式的信任增速（平均 +5~12%，控卫 +1.7~1.9/场）→ **B216 待 owner 裁决，我建议先等 Task 6 的完整赛季信任曲线**。未解决：后卫的 organize/space 仍 ≈0（瓶颈是提问节奏，同样是 B216 同类裁决）。碰了 `agency.js`（`buildDecisionContext` 新增 `wide` 参数，默认 false，旧调用逐位不变）和 `season.js`（`AUTO_STYLE`、`driveGame/playGame` 的 `autoStyle`），没人在用这两处的话无冲突。下一步 Task 6：完整赛季成长反馈与真实经济可达性。
 
+[2026-12-05] Code Puppy：B204 Task 6 + Task 7 完成（只测量，未改规则；`scripts/measure/season-growth.mjs`，数据与结论见 `skill-tree-design.md` §12–13）。**S5：量化维度 PASS，真人 Playtest 待定，不标记 Default On。** 要点：各 Build 自己的指标都被技能推动 4–25%；反馈环不失控（所有臂第一赛季信任 96–100、首发）；无万能 Build（混合型不如任何专精）；自动与主动一致。**三个需要 owner 看的发现（B219，不擅自改核心经济）**：①碎片严重过剩（余额 80–230 无去处）；②碎片收入对非得分型有偏见（防守/组织型 1/3，信任/出场/胜率无偏见）；③7 槽 + 免费觉醒槽满被拒 + 不能退：早买满 T1/T2 会挤掉后来的免费 T3 觉醒。另：组织型技能版胜率 −1.5/−2.2pp（2.4 SE，主动组）需 Playtest 盯；荣誉（季后赛流程）本轮没测。B216（自动驾驶防守）仍待裁决。
+

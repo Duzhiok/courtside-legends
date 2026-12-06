@@ -252,3 +252,60 @@ Both reuse the autopilot's own `autoAnswer` (true values blurred by basketball I
 
 **Not fixed, and why.** The guards' own moves (organize, space, the sniper's spot-up) stay at ≈ 0: their question is asked 1.7–5.4 times a game (the playmaker 1.7) and the width rule is not what holds them back; the cadence is. Raising the autopilot's offensive pace adds graded decisions too, so it is the same kind of decision as B216 and waits for Task 6. `box` (the box-out) is nearly flat across archetypes (0.6–0.7 for everyone but the playmaker): its value formula does not separate a rebounder from a scorer; not changed without a measurement of the move itself. Of the survivors of 6 mutation checks only the 8-option cap on the wide path is not pinned: it only differs with more than 8 options, which no real question reaches.
 
+## 12. B204 Task 6 — the whole season, nothing pinned, and the real economy (2026-12-05, measurement only)
+
+`scripts/measure/season-growth.mjs`. Custom rookies (age 20, `rookie` origin) on the real flow: `playGame` (growth per game, fragments from the evidence) → `settleSkills` (awakening, proficiency) → the buying policy → `settleContract` + `rolloverSeason`. Trust, minutes, role, autonomy and the fragment income are whatever the game gives him. 16 arms × 8 heroes × 5 seasons = 640 hero-seasons, each arm run in `auto` (the production autopilot, `AUTO_STYLE` as shipped, never trains) and `active` (asked at the High pace, answering with the autopilot's own read, chooses a weekly training focus).
+
+Arms: `none` (allround, spends nothing), `scorer` / `playmaker` / `defender` / `rebounder` (spend on their branches: paint+mid+three / playmaking / defense / rebound), `mixed` (allround, all six branches, cheapest first), and a **twin** of each archetype that has the same rookies and never spends a fragment (`scorer0` …; `none` is the allround twin). The buying policy is a player who reads the tree: every fragment goes to the build's next node he can ever hold (`prepareBlocker`, i.e. pre-study), and a node whose gate, prerequisite, slot and price he meets is bought the moment it is. **build − twin** is what the purchases did, everything else equal.
+
+**1. What the skills bought (build − twin, mean ± SE, 40 paired hero-seasons; auto / active)**
+
+| build | its own number | minutes | win % (pp) | trust | OVR | fragments earned / season | skills owned |
+|---|---|---|---|---|---|---|---|
+| scorer | points/36 **+3.1 ±0.2 / +2.6 ±0.2** (+10%) | +0.9 / +1.1 | **+4.8 ±1.1 / +5.8 ±1.0** | +1.1 ±0.5 / +0.3 | +0.17 / +0.28 | +15.9 / +13.5 | +4.2 (7 vs 3) |
+| playmaker | assists/36 **+1.3 ±0.1 / +1.2 ±0.1** (+12%) | +0.2 / 0.0 | **−1.5 ±1.1 / −2.2 ±0.9** | +3.1 ±1.4 / +0.4 | +0.10 / +0.07 | +7.5 / +3.3 | +3.0 / +2.6 |
+| defender | steals/36 **+1.0 ±0.1 / +1.1 ±0.1** (+25%); rebounds −0.3, blocks −0.2 | +0.3 / +0.2 | **+4.5 ±1.1 / +3.6 ±0.9** | +0.4 / +0.5 | +0.12 / +0.25 | +3.4 / +4.0 | +1.9 / +1.3 |
+| rebounder | rebounds/36 **+0.46 ±0.10 / +0.39 ±0.10** (+4%) | +0.1 / −0.1 | +1.0 ±1.1 / −1.5 ±1.0 | 0.0 / −0.2 | +0.07 / 0.00 | +2.3 / +0.4 | +1.4 / +1.4 |
+| mixed (vs allround) | points/36 +1.4 ±0.2 / +1.1 ±0.5; assists −0.25, steals −0.2 | +0.2 / +0.2 | +3.1 ±1.0 / +0.3 ±1.0 | +0.3 / +0.1 | +0.05 / 0.00 | +7.1 / +4.2 | +1.8 / +1.8 |
+
+Every archetype's skills move **its own number** (scorer points, playmaker assists, defender steals, rebounder rebounds) by 4–25%, and the auto and active arms agree within their SE: the autopilot gets the build's effect, not a lesser one.
+
+**2. The feedback loop does not run away.** Trust is 96–100 and the role "starter" by the end of season 1 in **every** arm (skills or not, scorer or playmaker, auto or active), at 27–33 minutes. So trust, minutes and the role do not separate builds at all, and the skills move them by at most +1 minute and +3 trust points on a saturated scale. OVR grows +0.5 a season on average (+0.1…0.3 more with the skills; the ratings sit near their ceilings and one weekly training focus barely changes it, as in Task 3). The only loop that moves is the fragment income (§3), and fragments buy nothing the player is short of.
+
+**3. The evaluation bias against non-scorers is real in ONE place: the fragment income.** Fragments per season, unspent twins, auto:
+
+| archetype | season 1 | season 2 | seasons 3–5 | points/36 (s1) | assists/36 (s1) |
+|---|---|---|---|---|---|
+| allround | 29.9 | 42.1 | 51.6 | 13.1 | 4.1 |
+| scorer | 27.1 | 33.6 | 33.8 | 25.4 | 2.0 |
+| rebounder | 24.4 | 39.2 | 38.5 | 14.2 | 2.2 |
+| **defender** | **10.1** | 18.1 | 17.5 | 9.3 | 2.5 |
+| **playmaker** | **9.0** | 14.1 | 18.8 | 1.3 | 9.2 |
+
+A defender and a playmaker earn **a third of a scorer's fragments in season 1 and about half later**: the standout test is the Game Score against what the ROLE is expected to produce (`fragments.js`, +3), and Game Score is a scoring formula. Trust has no such bias (the same grading gives every build 96–100), minutes and the win rate have none.
+
+**4. The real economy: fragments are not the bottleneck, the slots and the gates are.**
+- **Oversupplied.** Spenders hold 80–230 unspent fragments by season 5 (the no-spend twins 180–230). A hero earns 10–60 a season and the tree takes 2–16 a branch.
+- **Time to the first tier-1 / tier-2 node**: every spending build, 100% by season 1.0–1.4. **Tier 3** after five seasons with a weekly training focus: playmaker 100% (season 2), rebounder 100% (season 1, by evidence), **scorer 0%, defender 0%, mixed 0%**: the gate is the rating (65–66), not the price (the ratings sit near their ceilings; the same finding as Task 3).
+- **The 7 slots (`MAX_SKILL_SLOTS`) cap everything**: a spending scorer or mixed hero owns 7 skills at the end of season 1; the unspent allround twin reaches 7 in season 4; the unspent scorer twin is stuck at **3** for five seasons (so for a scorer the purchases are the difference between 3 and 7 skills, for an all-rounder they are three seasons of speed).
+- **Early purchases crowd out the free awakenings.** An evidence awakening is refused when the 7 slots are full (`signatureAwakening.js`), so the eager spender, who fills the 7 with tier-1/2 nodes in season 1, can never receive the tier-3 `dream_shake`, `lockdown` ... that the unspent all-rounder earns by playing (88–100% hold a tier-3 node by season 3). There is no way to give a skill back. The tree's `slots-full` note says so at the moment of purchase, but not what it costs.
+- **Mastery** (proficiency level): the top level reached is 2–5 by season 5 for the builds that run their moves (scorer 5, rebounder 5, mixed 5), 2.9 for the playmaker (his moves are the quiet ones).
+
+**Not measured in this pass: honours.** Titles and awards come from the playoff flow (`settlePlayoffSeason`), which this regular-season loop does not play; and the weekly training is the diligent player's only action in `active`. Both are listed for the human playtest.
+
+## 13. B204 Task 7 — S5 final acceptance, by dimension (2026-12-05)
+
+| dimension | evidence | verdict |
+|---|---|---|
+| Direct effect, trust fixed (what the skill itself does) | S5 split (§9): team points **+0.54 ±0.14**, margin +0.54 ±0.13 for a whole branch's skills; hero points about +2.2 | inside the M1b envelope (+0.6) for the team |
+| Each build's own number | §12.1: scorer points +10%, playmaker assists +12%, defender steals +25%, rebounder rebounds +4%, mixed points +10% | present for all; the rebound branch is thin (2 nodes, +4%) |
+| Team result | §12.1 win rate: scorer +4.8, defender +4.5, mixed +3.1 pp; rebounder ±1 (noise); **playmaker −1.5 / −2.2 pp (2.4 SE in active)** | one build is worse with its skills: watch it in the playtest |
+| Long-term feedback (trust, minutes, role, OVR) | §12.2: trust 96–100 and "starter" in season 1 for every arm, skills move minutes ≤ +1, trust ≤ +3, OVR ≤ +0.3 | **no runaway** |
+| Fragment feedback | §12.3: scorer +16 / season with the skills, others +2…7; **non-scorers earn 1/3 (season 1) to 1/2 of a scorer's fragments** | a bias exists in the income only; it has no consequence while fragments are oversupplied (B219) |
+| A low-cost all-round build | `mixed`: 7 skills in season 1, but points +1.4 (a scorer's own +3.1), assists −0.25, steals −0.2: the all-rounder is **not** better than the specialist at anything; the 7 slots stop stacking | no universal build |
+| Autopilot usability | Task 4: the autopilot is not at fault; Task 5: `extras` on (identity moves 5–10×); §12.1: auto ≈ active within SE | usable; autopilot defence waits for B216 |
+| Reachability by the real economy | §12.4: tier 1/2 in season 1 for every spender; tier 3 gated by ratings (scorer/defender/mixed 0%), not price; 7 slots reached in season 1 (scorer, mixed) | the tree is **too easy to fill** and too hard to finish; B219 |
+| Honours and the human feel | not measured / not playable by a script | **human playtest pending** |
+
+**Verdict: PASS on the quantitative dimensions, Human Playtest pending; NOT marked Default On.** No dimension fails: the team effect is inside the envelope, every build's number moves, nothing runs away, there is no universal build, and the autopilot gets the build's effect. What the playtest must answer (none of it is a number a script can settle): (1) is a tier-1/2 tree that a spending player fills in one season, and a fragment balance that grows to 100–230 with nothing to buy, the progression the owner wants; (2) does a playmaker's skill set feel worth it when his win rate does not rise; (3) is the 7-slot crowd-out (an early purchase refuses a later free tier-3 awakening) a strategy or a trap; (4) does the rebound branch (2 nodes, +4%) feel like a build; (5) honours.
+
