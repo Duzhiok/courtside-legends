@@ -1,42 +1,31 @@
 // Player Reborn Playoffs v1, P4: a title is real evidence for the Jersey Exchange (and only real evidence), and the offseason carries on from it.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { advanceLeague } from "../js/reborn/league.js";
-import { nextUserGame } from "../js/reborn/playoffs.js";
-import { enterPlayoffs, playPlayoffGame } from "../js/reborn/playoffFlow.js";
 import { rivalryLedger, recordRivalryMeetings } from "../js/reborn/rivalry.js";
 import { acceptJerseyExchange, expireOffers, jerseyState, offersForGame } from "../js/collectibles/jerseyExchange.js";
 import { EXCHANGE_RULES, evaluateExchangeCandidate, gameEvidenceFromReport, respectFromRival } from "../js/collectibles/jerseyEligibility.js";
 import { rolloverSeason, settleContract } from "../js/reborn/contract.js";
 import { buildSeason } from "../js/reborn/season.js";
 import { rosterCards } from "../js/reborn/rosters.js";
-import { ROWS, coin, fakeUserLog, run, userAlways } from "./helpers/rebornLeagueFixtures.js";
+import { ROWS } from "./helpers/rebornLeagueFixtures.js";
+import { findPlayoffRun, unsettled } from "./helpers/rebornPlayoffRuns.js";
 
 /**
- * A real GameSim playoff run (1997, the player's club first, trust 80) played to its end. Returns the state just before the title game, the title
- * game's real report and the final state. "tx-71" (re-picked 2026-11-26 after the skill change: tx-17 now wins the title without a minute for the
- * player; the first title seeds tx-15/29/35/63/64 yield no keepsake — their earlier playoff games already filled the 2-offer season cap; tx-66
- * yields one but its pre-title ledger already holds a rival, so rivals[0] is not the pushed man and the LOW_RESPECT check reads NOT_A_PARTICIPANT;
- * tx-71 is the first title seed with a clean ledger AND cap room in `node scripts/measure/find-playoff-seeds.mjs tx 1 240 8`)
- * is a fixed seed whose run wins the title with the player on court and yields exactly one keepsake offer; "tx-253" wins it without a minute for
- * him. Re-pick after any GameSim recalibration (the assertions are the design, the seed is not): `node scripts/measure/find-playoff-seeds.mjs tx 1 240 8`.
+ * A real GameSim playoff run that wins the title with him on court AND leaves exactly one keepsake offer for a rival he has met before (found by what it is, not by
+ * a seed: see helpers/rebornPlayoffRuns.js; "tx-17" is only the hint that saves the scan). Returns the state just before the title game, the title game's report and the final state.
  */
-async function realTitleRun(seed) {
-  let reborn = run(seed, 1997);
-  reborn.player.coachTrust = 80;
-  fakeUserLog(reborn, 1997, userAlways(reborn, true));
-  advanceLeague(reborn, ROWS, { year: 1997, simulate: coin });
-  reborn = await enterPlayoffs(reborn, ROWS, { year: 1997 });
-  let before = null, report = null;
-  for (;;) {
-    const next = nextUserGame(reborn.playoffs);
-    if (!next) break;
-    const snapshot = reborn;
-    const out = await playPlayoffGame(reborn, ROWS, {});
-    reborn = out.reborn;
-    if (out.report.isChampionship) { before = snapshot; report = out.report; }
-  }
-  return { before, report, reborn };
+const keepsakeOffers = (before, report) => {
+  const { state } = withRival(before, report);
+  const ledger = rivalryLedger(state);
+  const rivalry = recordRivalryMeetings(ledger, report);
+  return offersForGame(jerseyState(state), { report, ledger: rivalry.ledger, rivalry }).created.length;
+};
+const cleanTitle = (r) => {
+  try { return r.reborn.playoffs.status === "champion" && !!r.title && r.title.report.line.min > 0 && keepsakeOffers(r.title.before, r.title.report) === 1; } catch { return false; }
+};
+async function realTitleRun() {
+  const r = await findPlayoffRun("title", { hint: "tx-17", accept: cleanTitle });
+  return { before: r.title.before, report: r.title.report, reborn: r.reborn };
 }
 
 /** A rival the run already has: a man from the Finals opponent who really played in the title game, with three earlier meetings behind him. */
@@ -50,8 +39,8 @@ function withRival(state, report) {
   return { state: next, opp };
 }
 
-test("the title game's real report carries the evidence a championship keepsake needs: settled, a title, a win, only men who really played", { timeout: 120000 }, async () => {
-  const { before, report, reborn } = await realTitleRun("tx-17"); // re-picked 2026-12-04 after the double-team cost (tx-113 no longer gives a clean title run; tx-17, the first title seed of `find-playoff-seeds.mjs tx 1 240`, passes all three) -- before that: re-picked after the coach tactics + in-game wear (tx-108 no longer gives a clean title run; tx-113 passes all three tests that share it, the first of the title seeds in `find-playoff-seeds.mjs tx 1 240 8` that does). Earlier: re-picked 2026-11-29 (was tx-71) after B160 C2: starters now sit in a blowout, so who shares the floor at the end of a title game moved; tx-61 passes all three title tests below
+test("the title game's real report carries the evidence a championship keepsake needs: settled, a title, a win, only men who really played", { timeout: 900000 }, async () => {
+  const { before, report, reborn } = await realTitleRun();
   assert.equal(reborn.playoffs.status, "champion");
   assert.ok(report && before, "the run has a title game");
   const finals = reborn.playoffs.series.find((s) => s.id === "F");
@@ -68,8 +57,8 @@ test("the title game's real report carries the evidence a championship keepsake 
   assert.equal(report.opponents.filter((o) => o.bref && o.min > 0).length, ev.participants.length);
 });
 
-test("the title is what unlocks the keepsake: the same real game, a man he has met three times: offered with the title, nothing without it", { timeout: 120000 }, async () => {
-  const { before, report } = await realTitleRun("tx-17");
+test("the title is what unlocks the keepsake: the same real game, a man he has met three times: offered with the title, nothing without it", { timeout: 900000 }, async () => {
+  const { before, report } = await realTitleRun();
   const { state, opp } = withRival(before, report);
   const ledger0 = rivalryLedger(state);
   const respect = respectFromRival(ledger0.rivals[0]);
@@ -103,8 +92,8 @@ test("the title is what unlocks the keepsake: the same real game, a man he has m
   assert.equal(acceptJerseyExchange(accepted.state, offer.id).duplicate, true, "accepting twice is a no-op");
 });
 
-test("no title evidence, no championship keepsake: not on court, not a participant, a lost game, or just not flagged", { timeout: 120000 }, async () => {
-  const { before, report } = await realTitleRun("tx-17");
+test("no title evidence, no championship keepsake: not on court, not a participant, a lost game, or just not flagged", { timeout: 900000 }, async () => {
+  const { before, report } = await realTitleRun();
   const { state } = withRival(before, report);
   const ledger0 = rivalryLedger(state);
   const offeredBrefs = (rep) => {
@@ -121,17 +110,35 @@ test("no title evidence, no championship keepsake: not on court, not a participa
   assert.equal(ledgerless.created.length, 0, "and a man the run never met is never invented: with the real ledger, this title game offers nothing");
 });
 
-test("a title won without playing a minute offers nothing (real run, seed tx-640): the keepsake is for men he really shared the floor with", { timeout: 120000 }, async () => {
-  const { before, report, reborn } = await realTitleRun("tx-640"); // re-picked 2026-12-04 after the double-team cost (tx-62 no longer ends in a title without a minute; tx-640 is the first title-dnp seed of `find-playoff-seeds.mjs tx 241 720`, none in 1-240); earlier re-pick after the coach tactics + in-game wear (was tx-119; tx-62 is the title-dnp seed in `find-playoff-seeds.mjs tx 1 240 8`). Earlier: re-picked 2026-11-29 after B160 C3b (was tx-122, tx-253 before): title-dnp seeds are rare (tx-320, tx-484 in `find-playoff-seeds.mjs tx 241 640 8`; none in 1-240): tx-320 is a title won without a minute for him // re-picked 2026-11-24 after the B35 §27 blue-collar widening (tx-236 now eliminated; tx 1-240 has no title-dnp seed under the new engine — first found in 241-480)
-  assert.equal(reborn.playoffs.status, "champion");
-  assert.equal(report.line.min, 0);
-  assert.equal(report.isChampionship, true, "it is still the title game");
-  assert.equal(gameEvidenceFromReport(report, rivalryLedger(before)).settled, false);
-  assert.ok(!jerseyState(reborn).offers.some((o) => o.gameId === report.gameId), "no offer from that game");
+test("a title game he did not play a minute of offers nothing: the evidence is unsettled, the keepsake is for men he really shared the floor with (the rule, on the real title report with his minutes taken out)", { timeout: 900000 }, async () => {
+  const { before, report } = await realTitleRun();
+  const dnp = unsettled(report);
+  assert.equal(dnp.line.min, 0);
+  assert.equal(dnp.isChampionship, true, "it is still the title game");
+  assert.equal(gameEvidenceFromReport(dnp, rivalryLedger(before)).settled, false);
+  assert.equal(gameEvidenceFromReport(report, rivalryLedger(before)).settled, true, "the control: with his minutes it is settled");
+  assert.equal(keepsakeOffers(before, report), 1, "the control: the same game offers with his minutes");
+  assert.equal(keepsakeOffers(before, dnp), 0, "and nothing without them");
+  // the eligibility rule on its own too (offersForGame filters first, so the offer count alone cannot tell whether this gate is still there)
+  const ledger0 = rivalryLedger(withRival(before, report).state);
+  const asked = (game) => evaluateExchangeCandidate({ opponent: ledger0.rivals[0], game, respect: respectFromRival(ledger0.rivals[0]), meetings: 4 }).reason;
+  assert.equal(asked(gameEvidenceFromReport(dnp, ledger0)), "GAME_NOT_SETTLED");
+  assert.notEqual(asked(gameEvidenceFromReport(report, ledger0)), "GAME_NOT_SETTLED", "the control: his title game gets past that gate");
 });
 
-test("the offseason carries on from a title: contract, rollover, the next season starts clean; the honour, the jersey and the history stay", { timeout: 120000 }, async () => {
-  const { before, report, reborn } = await realTitleRun("tx-17"); // re-picked 2026-12-04 after the block-skill gate change (tx-144 no longer wins the title; tx-17 is the first title seed in `find-playoff-seeds.mjs tx 1 240 6`, and tx-27/66/71/80 pass the same assertions). Earlier pick 2026-11-26 after the pace three-tier build (tx-17 now loses the Finals; tx-144 is the first title seed with a clean pre-title ledger, 10 title-game minutes and cap room in the probe over tx-28/61/119/121/136/144)
+// The same rule through the real flow needs a title won with him on the bench: about 1 run in 700, so no scan can find one. `tx-640` was the first in
+// `find-playoff-seeds.mjs tx 241 720`; when a GameSim change moves it, this test SKIPS (visibly) and the rule above still runs on the fixture.
+test("a title won without playing a minute offers nothing (real run, the flow end to end; skipped when its rare seed has drifted)", { timeout: 900000 }, async (t) => {
+  const r = await findPlayoffRun("title-dnp", { hint: "tx-640", scan: false, accept: (x) => x.reborn.playoffs.status === "champion" && x.title?.report.line.min === 0 });
+  if (!r) return t.skip("tx-640 no longer wins a title without a minute after a GameSim change: re-find one with `node scripts/measure/find-playoff-seeds.mjs tx 241 1200 8` (the rule itself is covered by the fixture test above)");
+  assert.equal(r.reborn.playoffs.status, "champion");
+  assert.equal(r.title.report.line.min, 0);
+  assert.equal(gameEvidenceFromReport(r.title.report, rivalryLedger(r.title.before)).settled, false);
+  assert.ok(!jerseyState(r.reborn).offers.some((o) => o.gameId === r.title.report.gameId), "no offer from that game");
+});
+
+test("the offseason carries on from a title: contract, rollover, the next season starts clean; the honour, the jersey and the history stay", { timeout: 900000 }, async () => {
+  const { before, report, reborn } = await realTitleRun();
   const { state } = withRival(before, report);
   // the title game's offer, as the player would have got it, then the season ends
   const rivalry = recordRivalryMeetings(rivalryLedger(state), report);

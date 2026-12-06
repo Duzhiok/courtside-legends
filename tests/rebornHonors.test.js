@@ -3,12 +3,13 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { advanceLeague, leagueStandings } from "../js/reborn/league.js";
 import { startPlayoffs } from "../js/reborn/playoffs.js";
-import { enterPlayoffs, playPlayoffGame } from "../js/reborn/playoffFlow.js";
+import { playPlayoffGame } from "../js/reborn/playoffFlow.js";
 import { archivePlayoffSeason, championships, mirrorHonorsToAccount, playoffGames, playoffStats, settlePlayoffSeason } from "../js/reborn/honors.js";
 import { rolloverSeason, seasonSummary } from "../js/reborn/contract.js";
 import { buildSeason } from "../js/reborn/season.js";
 import { legacyOf } from "../js/career/careerRelationships.js";
 import { ROWS, coin, fakeUserLog, playRun, run, userAlways } from "./helpers/rebornLeagueFixtures.js";
+import { findPlayoffRun } from "./helpers/rebornPlayoffRuns.js";
 
 /** A run at the end of its regular season (the player's club first), the bracket started, and the player's playoff run played to `winRounds` wins. */
 function finished(seed, year, winRounds, { minutes = 20 } = {}) {
@@ -154,18 +155,14 @@ test("rollover closes the season's books: the bracket and league results go, a o
   assert.deepEqual(archivePlayoffSeason(run("ho-roll-3", 2003), 2003).seasonHistory, undefined);
 });
 
-test("real GameSim run, a title: the clinching game (and only it) carries isChampionship, the honour and one timeline line follow, a reload settles nothing twice", { timeout: 120000 }, async () => {
-  let reborn = run("tx-17", 1997); // re-picked 2026-12-04 after the coach tactics + in-game wear (tx-15 goes out earlier; tx-17 is the first title seed in `find-playoff-seeds.mjs tx 1 240 8`)
-  reborn.player.coachTrust = 80;
-  fakeUserLog(reborn, 1997, userAlways(reborn, true));
-  advanceLeague(reborn, ROWS, { year: 1997, simulate: coin });
-  reborn = await enterPlayoffs(reborn, ROWS, { year: 1997 });
-  const flags = [];
-  for (let out = await playPlayoffGame(reborn, ROWS, {}); out; out = await playPlayoffGame(reborn, ROWS, {})) {
-    reborn = out.reborn;
-    flags.push({ title: !!out.report.isChampionship, won: out.report.won, po: out.report.po });
-  }
-  assert.equal(reborn.playoffs.status, "champion", "this seed wins it (fixed seed, real engine)");
+const wonTitle = (r) => r.reborn.playoffs.status === "champion";
+const lostFinals = (r) => r.reborn.playoffs.status === "eliminated" && r.reborn.honors.map((h) => h.id).join() === "finalist:1997";
+
+// The real runs are found by what they are (a title, a Finals loss), not by a hard-coded seed that happens to: see helpers/rebornPlayoffRuns.js. The hints only save the scan.
+test("real GameSim run, a title: the clinching game (and only it) carries isChampionship, the honour and one timeline line follow, a reload settles nothing twice", { timeout: 900000 }, async () => {
+  const { reborn, games } = await findPlayoffRun("title", { hint: "tx-17", accept: wonTitle });
+  const flags = games.map(({ report }) => ({ title: !!report.isChampionship, won: report.won, po: report.po }));
+  assert.equal(reborn.playoffs.status, "champion");
   assert.equal(flags.filter((f) => f.title).length, 1);
   assert.deepEqual(flags.at(-1).po.series, "F");
   assert.ok(flags.at(-1).title && flags.at(-1).won, "it is the last game, and he won it");
@@ -178,20 +175,9 @@ test("real GameSim run, a title: the clinching game (and only it) carries isCham
   assert.equal(await playPlayoffGame(reloaded, ROWS, {}), null, "no more games after the title");
 });
 
-test("real GameSim run, a Finals loss: finalist honour, no title flag anywhere", { timeout: 120000 }, async () => {
-  // Fixed seed on the real engine that happens to reach the Finals and lose them. Re-pick it after any GameSim recalibration (the assertions
-  // are the design, the seed is not): `node scripts/measure/find-playoff-seeds.mjs tx 1 240 8` lists title / title-dnp / finals-loss seeds.
-  let reborn = run("tx-7", 1997); // re-picked 2026-12-04 after the coach tactics + in-game wear (tx-3 goes out earlier; tx-7 is the first finals-loss seed in `find-playoff-seeds.mjs tx 1 240 8`)
-  reborn.player.coachTrust = 80;
-  fakeUserLog(reborn, 1997, userAlways(reborn, true));
-  advanceLeague(reborn, ROWS, { year: 1997, simulate: coin });
-  reborn = await enterPlayoffs(reborn, ROWS, { year: 1997 });
-  let titleFlags = 0;
-  for (let out = await playPlayoffGame(reborn, ROWS, {}); out; out = await playPlayoffGame(reborn, ROWS, {})) {
-    reborn = out.reborn;
-    if (out.report.isChampionship) titleFlags += 1;
-  }
-  assert.equal(titleFlags, 0);
+test("real GameSim run, a Finals loss: finalist honour, no title flag anywhere", { timeout: 900000 }, async () => {
+  const { reborn, games } = await findPlayoffRun("finalsLoss", { hint: "tx-7", accept: lostFinals });
+  assert.equal(games.filter(({ report }) => report.isChampionship).length, 0);
   assert.equal(reborn.playoffs.status, "eliminated");
   assert.deepEqual(reborn.honors.map((h) => h.id), ["finalist:1997"]);
   assert.notEqual(reborn.playoffs.championId, reborn.player.teamId);
