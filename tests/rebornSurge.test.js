@@ -211,26 +211,76 @@ test("12. fast play asks nothing: the surge option reaches every game with no qu
   assert.equal(seen[1], null, "with the experiment off, no surge at all");
 });
 
+// Two kinds of claim, kept apart (B214). "Every surge possession costs him the fatigue it says" is exact, so it is asserted on EVERY game. "The ball ends with him" is a rate: a
+// foul or a rebound can take the odd possession, so a single game proves nothing either way (it held for 7 of 12 seeds before the coach change and 10 of 12 after, and a
+// seed was picked for it). Measured over 24 real games, 20 had a surge and in all 20 it ended with him on >= 4 of 5 (95%); the test reads six games for the rate.
 test("13. the ball is really his on every surge possession, and every one of them costs him the fatigue it says", async () => {
-  const taps = [];
   const orig = GameSim.prototype.step;
+  let taps = [];
+  let lastPoss = -1;
   GameSim.prototype.step = function tapped(...a) {
     const r = orig.apply(this, a);
-    if (this._surgeLive) taps.push((this.home.roster.concat(this.away.roster).find((p) => p.id === this._surgeLive) || {}).fatigue);
+    const poss = this.tally.home.poss + this.tally.away.poss;
+    // only a step that played a possession counts: the one at a quarter break plays none, and the break gives him his rest back
+    if (this._surgeLive && poss !== lastPoss) taps.push({ q: this.quarter, fatigue: (this.home.roster.concat(this.away.roster).find((p) => p.id === this._surgeLive) || {}).fatigue });
+    lastPoss = poss;
     return r;
   };
+  const surges = [];
   try {
-    // Seed re-picked 2026-12-04 after the coach tactics + in-game wear (surge-t1 ended with the ball on him for 3 of 6; surge-t2 passes), after an earlier re-pick that left surge-t2 for surge-t1 (it ended with the ball on him for 3 of 5 once the coach reached the engine). Measured over surge-t1..t12 on the real engine:
-    // "the ball ended with him on >= 4 of 5" holds for 7/12 seeds before the coach change and 10/12 after, so this is seed luck, not a regression; surge-t1 passes both before and after.
-    const out = await heroGame("surge-t2", { surge: { onSurge: async ({ sim }) => (sim.quarter >= 3 ? "surge" : "hold"), startLevel: SURGE_FULL, kind: "scoring" } });
-    const use = out.report.surge.uses[0];
-    assert.equal(use.possessions, SURGE_POSSESSIONS, "a whole surge was played");
-    assert.ok(use.fga + use.tov >= SURGE_POSSESSIONS - 1, `the ball ended with him on ${use.fga + use.tov} of ${SURGE_POSSESSIONS} possessions (a shot or a turnover; a foul or a rebound can take the odd one)`);
-    assert.equal(taps.length, SURGE_POSSESSIONS);
-    for (let i = 1; i < taps.length; i++) assert.ok(taps[i] - taps[i - 1] >= SURGE_FATIGUE - 1e-9, `each possession costs at least ${SURGE_FATIGUE}: ${taps.join(",")}`);
+    for (const seed of ["surge-t1", "surge-t2", "surge-t3", "surge-t4", "surge-t5", "surge-t6"]) {
+      taps = [];
+      lastPoss = -1;
+      const out = await heroGame(seed, { surge: { onSurge: async ({ sim }) => (sim.quarter >= 3 ? "surge" : "hold"), startLevel: SURGE_FULL, kind: "scoring" } });
+      const use = out.report.surge.uses[0];
+      if (!use) continue; // no chance to surge came up in this game: nothing to check in it
+      surges.push(use);
+      assert.equal(use.possessions, SURGE_POSSESSIONS, `${seed}: a whole surge was played`);
+      assert.equal(taps.length, SURGE_POSSESSIONS, `${seed}: one tap per surge possession`);
+      for (let k = 1; k < taps.length; k++) {
+        if (taps[k].q !== taps[k - 1].q) continue; // across a quarter break he rests: the cost is per possession within a quarter
+        assert.ok(taps[k].fatigue - taps[k - 1].fatigue >= SURGE_FATIGUE - 1e-9, `${seed}: each possession costs at least ${SURGE_FATIGUE}: ${taps.map((t) => `q${t.q}:${Math.round(t.fatigue)}`).join(",")}`);
+      }
+      assert.ok(use.fga + use.tov >= SURGE_POSSESSIONS - 2, `${seed}: even a bad game ends the ball with him on most of them (${use.fga + use.tov} of ${SURGE_POSSESSIONS})`);
+    }
   } finally {
     GameSim.prototype.step = orig;
   }
+  assert.ok(surges.length >= 3, `the premise: at least 3 of 6 games had a surge to read (${surges.length})`);
+  const ended = surges.reduce((n, u) => n + u.fga + u.tov, 0);
+  const share = ended / (surges.length * SURGE_POSSESSIONS);
+  assert.ok(share >= 0.85, `the ball ended with him on ${Math.round(share * 100)}% of the surge possessions over ${surges.length} games (a shot or a turnover; a foul or a rebound can take the odd one; measured 95%)`);
+});
+
+// The loose "at least SURGE_FATIGUE per possession" above cannot tell a surge that charges the full cost from one that charges half: normal wear adds 2-8 a possession on its own.
+// So the cost is measured the exact way, as a pair: the same game and the same first surge possession with the surge charging 0, then 20, then what it really charges.
+async function firstSurgeFatigue(seed, cost) {
+  const orig = GameSim.prototype.step;
+  let first = null;
+  let charged = null;
+  GameSim.prototype.step = function tapped(...a) {
+    if (this.surge && cost !== null && first === null) { charged = this.surge.fatigue; this.surge.fatigue = cost; }
+    const r = orig.apply(this, a);
+    if (this._surgeLive && first === null) first = (this.home.roster.concat(this.away.roster).find((p) => p.id === this._surgeLive) || {}).fatigue;
+    return r;
+  };
+  try { await heroGame(seed, { surge: { onSurge: async ({ sim }) => (sim.quarter >= 3 ? "surge" : "hold"), startLevel: SURGE_FULL, kind: "scoring" } }); } finally { GameSim.prototype.step = orig; }
+  return { first, charged };
+}
+
+test("13b. a surge possession costs him exactly what the surge says, on top of ordinary wear: 0 vs 20 differ by 20, and the real surge charges SURGE_FATIGUE", async () => {
+  let paired = 0;
+  for (const seed of ["surge-t2", "surge-t4", "surge-t5"]) {
+    const free = await firstSurgeFatigue(seed, 0);
+    if (free.first === null) continue; // no surge in this game
+    const dear = await firstSurgeFatigue(seed, 20);
+    const real = await firstSurgeFatigue(seed, null);
+    assert.ok(Math.abs(dear.first - free.first - 20) < 1e-6, `${seed}: a surge charging 20 leaves him ${dear.first - free.first} above one charging 0`);
+    assert.ok(Math.abs(real.first - free.first - SURGE_FATIGUE) < 1e-6, `${seed}: the real surge charges ${real.first - free.first}, not ${SURGE_FATIGUE}`);
+    assert.ok(free.first > 0, `${seed}: ordinary wear is still there with a free surge (${free.first})`);
+    paired += 1;
+  }
+  assert.ok(paired >= 2, `the premise: at least 2 of 3 games had a surge to pair (${paired})`);
 });
 
 test("14. a surge for a man who is not on the floor ends at once, and never gives anyone the ball", async () => {

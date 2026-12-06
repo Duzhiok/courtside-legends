@@ -38,23 +38,26 @@ test("every team in the league has a full roster in every season from 1997 on, n
   for (const id of Object.keys(FRANCHISE_CODES)) assert.ok(known.has(id), `${id} is a league team id`);
 });
 
-test("a second-season game against the renamed franchise is a real game: both teams score, the player plays, the opponent is that year's roster", async () => {
-  // Seed re-picked 2026-12-04 (was franchise-check-2: its hero team scored 62 before the coach tactics and 50 after; the >60 floor is a real-game sanity check, so it needs a seed that is not borderline).
-  let reborn = createRebornState("franchise-check-3", ROWS);
-  reborn.player.coachTrust = 80;
-  const first = buildSeason(reborn, ROWS);
-  reborn = rolloverSeason(reborn, { year: first.year, players: ROWS }).reborn;
-  const season = buildSeason(reborn, ROWS);
-  assert.equal(season.year, first.year + 1);
-  season.index = season.games.findIndex((g) => g.homeId === "WSB" || g.awayId === "WSB");
-  assert.ok(season.index >= 0, "the schedule has a Washington game");
-  const { report } = await playGame(reborn, season, ROWS, { onTakeover: takeover });
-  assert.ok(report.score.home > 60 && report.score.away > 60, `scores ${JSON.stringify(report.score)}`);
-  assert.ok(report.line.min > 0, "the player was on the floor");
-  assert.ok(report.opponents.length >= 8, "the opponent has a roster");
-  assert.ok(report.opponents.every((p) => p.id.includes(`-${season.year}-`)), "every opposing card is from the season being played");
-  assert.equal(report.opp, "WSB", "the stable Reborn id is what the run records");
-});
+// "A real game": both teams score and the player plays. The floor is a sanity bound, not a balance claim: a game that did not run scores nowhere near it (12 real games
+// scored 50-108 a side), so no seed has to be picked to clear it, and three seeds are read (B214: this used a `> 60` floor and a seed chosen so it was not borderline).
+for (const seed of ["franchise-check-1", "franchise-check-2", "franchise-check-3"]) {
+  test(`a second-season game against the renamed franchise is a real game: both teams score, the player plays, the opponent is that year's roster (${seed})`, async () => {
+    let reborn = createRebornState(seed, ROWS);
+    reborn.player.coachTrust = 80;
+    const first = buildSeason(reborn, ROWS);
+    reborn = rolloverSeason(reborn, { year: first.year, players: ROWS }).reborn;
+    const season = buildSeason(reborn, ROWS);
+    assert.equal(season.year, first.year + 1);
+    season.index = season.games.findIndex((g) => g.homeId === "WSB" || g.awayId === "WSB");
+    assert.ok(season.index >= 0, "the schedule has a Washington game");
+    const { report } = await playGame(reborn, season, ROWS, { onTakeover: takeover });
+    assert.ok(report.score.home > 40 && report.score.away > 40, `scores ${JSON.stringify(report.score)}`);
+    assert.ok(report.line.min > 0, "the player was on the floor");
+    assert.ok(report.opponents.length >= 8, "the opponent has a roster");
+    assert.ok(report.opponents.every((p) => p.id.includes(`-${season.year}-`)), "every opposing card is from the season being played");
+    assert.equal(report.opp, "WSB", "the stable Reborn id is what the run records");
+  });
+}
 
 test("the league grows only by real expansion: the 29 clubs of 1996-97 until the Charlotte expansion team joins in 2005, as a NEW club (not a relocation)", () => {
   for (let year = 1997; year <= 2004; year += 1) {
