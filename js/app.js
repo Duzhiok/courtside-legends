@@ -9082,7 +9082,9 @@ for (const { btn: sel, tier } of TIMEOUT_TIER_BUTTONS) {
 /** Instant-sim the rest of the live game with auto rotation on both sides. */
 $("#btn-quick-sim").onclick = async () => {
   const sim = state.sim;
-  if (!sim || !sim.running) return;
+  // Not `!sim.running`: a game resumed from a save opens paused with running = false, and the button (on screen) did nothing at all.
+  // runFast() starts the game itself; only a game that is already over must not be simulated again.
+  if (!sim || state.finishedSim === sim) return;
   const anyOn = sim.isAutopilotOn();
   const ok = await confirmAction(L(
     "将用当前阵容、战术与指令立刻打完剩余比赛。\n" +
