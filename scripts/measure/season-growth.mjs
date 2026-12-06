@@ -10,6 +10,7 @@
 // Modes: auto (the production autopilot, AUTO_STYLE as shipped) · active (asked at the High pace, answering with the autopilot's own read: a player who plays well but does not click wrong).
 // Training: `active` is a diligent player and chooses a weekly focus (chooseFocus; every 4 games, the build's own focus, rotating for the all-rounder); `auto` never touches it (the
 // automatic path, as growth-career.mjs's AUTO profile), so its OVR growth is the games' own: a floor. SG_TRAIN=0 turns the training off for `active` too.
+// SG_PLAYOFFS=1 also plays the playoffs after the 82 games (enterPlayoffs completes the whole league first: several times slower) and records the run and the honours.
 // Usage: SG_BUILD=playmaker SG_MODE=auto SG_OUT=/tmp/sg node scripts/measure/season-growth.mjs [heroes=6] [seasons=5]      one arm, rows to SG_OUT/<build>-<mode>.json
 //        SG_LOAD=/tmp/sg node scripts/measure/season-growth.mjs                                                        the report
 import { readdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -28,6 +29,7 @@ import { loadoutOf } from "../../js/reborn/loadout.js";
 import { levelOf } from "../../js/reborn/proficiency.js";
 import { roleForTrust } from "../../js/reborn/trust.js";
 import { chooseFocus } from "../../js/reborn/training.js";
+import { enterPlayoffs, playPlayoffGame } from "../../js/reborn/playoffFlow.js";
 import { SKILL_PACKS } from "../../js/data/skills.js";
 import { ROWS, cardFor, equipNode } from "./lib/s5Hero.mjs";
 
@@ -50,6 +52,7 @@ const BUILDS = {
 const MODES = ["auto", "active"];
 const FOCUS = { none: ["shooting", "defense", "playmaking"], scorer: ["shooting"], playmaker: ["playmaking"], defender: ["defense"], rebounder: ["defense"], mixed: ["shooting", "defense", "playmaking"], scorer0: ["shooting"], playmaker0: ["playmaking"], defender0: ["defense"], rebounder0: ["defense"] };
 const TRAIN = process.env.SG_TRAIN !== "0";
+const PLAYOFFS = process.env.SG_PLAYOFFS === "1";
 const mean = (xs) => (xs.length ? xs.reduce((s, x) => s + x, 0) / xs.length : 0);
 const isSignature = (id) => !!SKILL_PACKS[id]?.signature && SKILL_PACKS[id]?.kind === "offense";
 
@@ -79,6 +82,10 @@ function spend(reborn, year, branches, season, game, log) {
   return cur;
 }
 
+const optsFor = (cur, mode, trains, week) => (mode === "auto"
+  ? { skillTree: true, activeSkills: true, participation: { getMode: () => "auto" } }
+  : { skillTree: true, activeSkills: true, trainingDone: trains && cur.player.training?.week === week, participation: { getMode: () => "high" }, onTakeover: async ({ context }) => autoAnswer(context, context.playerState?.iq) });
+
 async function playHero(buildName, mode, k) {
   const { arch, branches } = BUILDS[buildName];
   const spec = { ...newSpec({ archetype: arch, origin: process.env.SG_ORIGIN || "rookie", heightCm: HEIGHT[arch] }), name: `SG-${arch}-${k}`, age: 20 };
@@ -95,9 +102,7 @@ async function playHero(buildName, mode, k) {
       const week = Math.floor(season.index / 4) + 1;
       const trains = mode === "active" && TRAIN;
       if (trains && cur.player.training?.week !== week) cur = chooseFocus(cur, FOCUS[buildName][(week - 1) % FOCUS[buildName].length], week);
-      const opts = mode === "auto"
-        ? { skillTree: true, activeSkills: true, participation: { getMode: () => "auto" } }
-        : { skillTree: true, activeSkills: true, trainingDone: trains && cur.player.training?.week === week, participation: { getMode: () => "high" }, onTakeover: async ({ context }) => autoAnswer(context, context.playerState?.iq) };
+      const opts = optsFor(cur, mode, trains, week);
       const g = await playGame(cur, season, ROWS, opts);
       if (!g) break;
       cur = g.reborn;
@@ -107,14 +112,30 @@ async function playHero(buildName, mode, k) {
       for (const id of [...awakenedSkillIds(cur.player.awakening), ...treeSkillIds(cur)]) if (!seen.has(id)) { seen.add(id); if (!log.bought.some((b) => b.id === id)) log.evidence.push({ id, season: s, game: season.index }); }
       cur = spend(cur, year, branches, s, season.index, log);
     }
-    const entries = (cur.player.seasonLog || []).filter((e) => e.year === year && e.min > 0);
+    const po = { status: null, games: 0, round: 0, title: 0, finalsLoss: 0 };
+    if (PLAYOFFS) {
+      const honorsBefore = (cur.honors || []).length;
+      cur = await enterPlayoffs(cur, ROWS, { year });
+      po.status = cur.playoffs?.status;
+      for (let guard = 0; guard < 40 && cur.playoffs?.status === "active"; guard++) {
+        const out = await playPlayoffGame(cur, ROWS, optsFor(cur, mode, false, 0));
+        if (!out) break;
+        cur = out.reborn;
+        settleSkills(cur, out.report, cardFor);
+        po.games += 1;
+        po.round = Math.max(po.round, out.report.po?.round || out.report.playoffs?.round || 0);
+      }
+      po.status = cur.playoffs?.status;
+      for (const h of (cur.honors || []).slice(honorsBefore)) { if (h.type === "champion") po.title += 1; else po.finalsLoss += 1; }
+    }
+    const entries = (cur.player.seasonLog || []).filter((e) => e.year === year && e.min > 0 && !e.po);
     const min = entries.reduce((t, e) => t + e.min, 0) || 1;
     const per36 = (key) => (entries.reduce((t, e) => t + (e[key] || 0), 0) / min) * 36;
     const card = cardFor(cur, year);
     const xp = loadoutOf(cur.player).xp || {};
     const owned = ownedTreeSkillIds(cur, card);
     rows.push({
-      build: buildName, mode, hero: k, season: s, games: entries.length, mpg: min / Math.max(1, entries.length), wins: (cur.player.seasonLog || []).filter((e) => e.year === year && e.won).length,
+      build: buildName, mode, hero: k, season: s, games: entries.length, mpg: min / Math.max(1, entries.length), wins: (cur.player.seasonLog || []).filter((e) => e.year === year && e.won && !e.po).length, po,
       pts: per36("pts"), reb: per36("reb"), ast: per36("ast"), stl: per36("stl"), blk: per36("blk"), tov: per36("tov"),
       trust: cur.player.coachTrust, role: roleForTrust(cur.player.coachTrust), autonomy: cur.player.autonomy ?? 0,
       ovr0, ovr1: overall(card), earned: log.earned, spent: log.spent, prepared: log.prepared, balance: fragmentLedger(cur).balance,

@@ -291,7 +291,17 @@ A defender and a playmaker earn **a third of a scorer's fragments in season 1 an
 - **Early purchases crowd out the free awakenings.** An evidence awakening is refused when the 7 slots are full (`signatureAwakening.js`), so the eager spender, who fills the 7 with tier-1/2 nodes in season 1, can never receive the tier-3 `dream_shake`, `lockdown` ... that the unspent all-rounder earns by playing (88–100% hold a tier-3 node by season 3). There is no way to give a skill back. The tree's `slots-full` note says so at the moment of purchase, but not what it costs.
 - **Mastery** (proficiency level): the top level reached is 2–5 by season 5 for the builds that run their moves (scorer 5, rebounder 5, mixed 5), 2.9 for the playmaker (his moves are the quiet ones).
 
-**Not measured in this pass: honours.** Titles and awards come from the playoff flow (`settlePlayoffSeason`), which this regular-season loop does not play; and the weekly training is the diligent player's only action in `active`. Both are listed for the human playtest.
+**5. Honours and the playoffs** (`SG_PLAYOFFS=1`: `enterPlayoffs` + `playPlayoffGame` after the 82 games, the real flow; auto, 10 arms × 8 heroes × 3 seasons = 240 hero-seasons, a first pass: titles are rare, so only the large effects show).
+
+| arm | made the playoffs | playoff games / season | rounds played | titles | Finals lost |
+|---|---|---|---|---|---|
+| scorer / twin | 92% / 88% | 9.6 / 7.0 | 1.83 / 1.33 | 2 / 0 | 1 / 0 |
+| playmaker / twin | 92% / 96% | 12.1 / 12.7 | 2.38 / 2.50 | 4 / 6 | 2 / 2 |
+| defender / twin | 96% / 92% | 14.3 / 13.2 | 2.83 / 2.54 | 7 / 5 | 5 / 4 |
+| rebounder / twin | 100% / 92% | 13.3 / 12.6 | 2.50 / 2.46 | 3 / 6 | 4 / 4 |
+| mixed / allround | 96% / 88% | 14.5 / 14.2 | 2.83 / 2.75 | 7 / 8 | 4 / 3 |
+
+Skills do **not** buy titles: 23 titles with the purchases against 25 for the twins over 120 hero-seasons each, and no arm differs in playoff reach beyond noise. The one signal is the scorer, +0.5 ±0.2 rounds (2.4 SE), and his twin is a club that wins 46 games, so a better scorer lifts a weak team past a round it would not have played. No honours runaway. (A title is about 1 in 5 hero-seasons here for the strong custom rookies, which says the rookies are strong, not that the skills are.) Not measured: the weekly training is the diligent player's only action in `active`.
 
 ## 13. B204 Task 7 — S5 final acceptance, by dimension (2026-12-05)
 
@@ -305,7 +315,8 @@ A defender and a playmaker earn **a third of a scorer's fragments in season 1 an
 | A low-cost all-round build | `mixed`: 7 skills in season 1, but points +1.4 (a scorer's own +3.1), assists −0.25, steals −0.2: the all-rounder is **not** better than the specialist at anything; the 7 slots stop stacking | no universal build |
 | Autopilot usability | Task 4: the autopilot is not at fault; Task 5: `extras` on (identity moves 5–10×); §12.1: auto ≈ active within SE | usable; autopilot defence waits for B216 |
 | Reachability by the real economy | §12.4: tier 1/2 in season 1 for every spender; tier 3 gated by ratings (scorer/defender/mixed 0%), not price; 7 slots reached in season 1 (scorer, mixed) | the tree is **too easy to fill** and too hard to finish; B219 |
-| Honours and the human feel | not measured / not playable by a script | **human playtest pending** |
+| Honours | §12.5: 23 titles with the purchases vs 25 for the twins, playoff reach within noise, scorer +0.5 rounds | no runaway |
+| The human feel | not something a script can settle | **human playtest pending** |
 
-**Verdict: PASS on the quantitative dimensions, Human Playtest pending; NOT marked Default On.** No dimension fails: the team effect is inside the envelope, every build's number moves, nothing runs away, there is no universal build, and the autopilot gets the build's effect. What the playtest must answer (none of it is a number a script can settle): (1) is a tier-1/2 tree that a spending player fills in one season, and a fragment balance that grows to 100–230 with nothing to buy, the progression the owner wants; (2) does a playmaker's skill set feel worth it when his win rate does not rise; (3) is the 7-slot crowd-out (an early purchase refuses a later free tier-3 awakening) a strategy or a trap; (4) does the rebound branch (2 nodes, +4%) feel like a build; (5) honours.
+**Verdict: PASS on the quantitative dimensions, Human Playtest pending; NOT marked Default On.** No dimension fails: the team effect is inside the envelope, every build's number moves, nothing runs away, there is no universal build, and the autopilot gets the build's effect. What the playtest must answer (none of it is a number a script can settle): (1) is a tier-1/2 tree that a spending player fills in one season, and a fragment balance that grows to 100–230 with nothing to buy, the progression the owner wants; (2) does a playmaker's skill set feel worth it when his win rate does not rise; (3) is the 7-slot crowd-out (an early purchase refuses a later free tier-3 awakening) a strategy or a trap; (4) does the rebound branch (2 nodes, +4%) feel like a build; (5) whether the strong custom rookies winning a title in about 1 of 5 seasons is the difficulty the owner wants (a rookie question, not a skills one).
 

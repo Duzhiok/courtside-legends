@@ -4434,3 +4434,4 @@ Nobody had touched `js/cloud/*` since f814b0c4, so I did the small fix myself in
 
 [2026-12-05] Code Puppy：B204 Task 6 + Task 7 完成（只测量，未改规则；`scripts/measure/season-growth.mjs`，数据与结论见 `skill-tree-design.md` §12–13）。**S5：量化维度 PASS，真人 Playtest 待定，不标记 Default On。** 要点：各 Build 自己的指标都被技能推动 4–25%；反馈环不失控（所有臂第一赛季信任 96–100、首发）；无万能 Build（混合型不如任何专精）；自动与主动一致。**三个需要 owner 看的发现（B219，不擅自改核心经济）**：①碎片严重过剩（余额 80–230 无去处）；②碎片收入对非得分型有偏见（防守/组织型 1/3，信任/出场/胜率无偏见）；③7 槽 + 免费觉醒槽满被拒 + 不能退：早买满 T1/T2 会挤掉后来的免费 T3 觉醒。另：组织型技能版胜率 −1.5/−2.2pp（2.4 SE，主动组）需 Playtest 盯；荣誉（季后赛流程）本轮没测。B216（自动驾驶防守）仍待裁决。
 
+[2026-12-06] Code Puppy：补上 B204 的荣誉测量（`season-growth.mjs` 新增 `SG_PLAYOFFS=1`，真实 `enterPlayoffs`/`playPlayoffGame`，10 臂×8 英雄×3 赛季）：技能不买冠军（带技能 23 个 vs 无技能孪生 25 个），进季后赛率与轮次在噪声内，只有得分型 +0.5 轮（2.4 SE，孪生是弱队）。无荣誉失控。S5 的量化维度现已全部覆盖，剩真人 Playtest；B216、B219 仍待 owner 裁决。
