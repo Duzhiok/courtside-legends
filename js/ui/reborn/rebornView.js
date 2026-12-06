@@ -610,25 +610,9 @@ export function createRebornView({ getLang, readRootSave, writeRootSave, show, g
       experimentOn("skilltree") ? skillMasteryBannerHtml({ notes: lastSkillNotes, reborn, lang: lang() }) : "",
       levelUpBannerHtml({ levelUps: lastLeveled, lang: lang() }),
       promiseBannerHtml({ settled: lastPromises, lang: lang() }),
-      loadoutHtml({ reborn, card, lang: lang() }),
-      experimentOn("skilltree") ? skillTreeHtml({ reborn, card, lang: lang() }) : "",
-      awakeningProgressHtml({ awakening: reborn.player.awakening, card, lang: lang(), study: ["learn", "mentor"].includes(activeStudy(reborn, week)?.kind) ? activeStudy(reborn, week).skillId : null }),
       `<p>${L("赛季", "Season", lang)} ${season.year} · ${L("第", "Game ", lang)}${Math.min(season.index + 1, season.games.length)}/${season.games.length} ${L("场", "", lang)} · ${summary.wins}${L("胜", "W", lang)}${summary.games - summary.wins}${L("负", "L", lang)}</p>`,
-      rebornOpportunityHtml({ report: lastReport, lang: lang() }),
-      canTrain
-        ? `<section class="reborn-training"><h3>${L(`第 ${week} 周训练`, `Week ${week} training`, lang)}</h3><p>${L("每周选一个训练方向。", "Pick one training focus per week.", lang)}</p><p><small>${trainingPayLine(reborn, lang)}</small></p><div class="reborn-training-options">${TRAINING_FOCI.map((f) => {
-          const label = TRAINING_FOCUS_LABEL[f][lang() === "en" ? "en" : "zh"];
-          return `<button type="button" class="btn" data-train="${f}">${label}</button>`;
-        }).join("")}</div></section>`
-        : "",
       !done ? recoveryHtml({ reborn, year: season.year, week, card, report: lastTryout?.week === week && lastTryout?.year === season.year ? lastTryout : null, lang: lang() }) : "",
       !done ? competitionHtml({ reborn, rows, year: season.year, card, season, lang: lang() }) : "",
-      highlightsHtml({ reborn, card, lang: lang() }),
-      labHtml({ reborn, lang: lang(), on: activeExperiments(), open: labOpen }),
-      training && !done
-        ? `<p>${L("本周训练：", "This week's training: ", lang)}${TRAINING_FOCUS_LABEL[training.focus][lang() === "en" ? "en" : "zh"]}</p>`
-        : "",
-      done ? "" : fragmentsPanelHtml({ reborn, week, card, year: season.year, lang: lang(), mentor: experimentOn("mentor") ? mentorStudyProps({ reborn, rows, year: season.year, card }) : null }),
       !done
         ? rivalryPregameHtml({ reborn, rows, nextGame, year: season.year, lang: lang(), card, rivalry: experimentOn("rivalry") })
         : "",
@@ -648,13 +632,29 @@ export function createRebornView({ getLang, readRootSave, writeRootSave, show, g
         ? `<section class="reborn-contract"><p>${describeContract(contractOutcome, lang())}</p>${developmentHtml({ summer: seasonDevelopment(reborn, { year: season.year, players: rows }), plan: reborn.player.offseasonPlan, choose: true, lang: lang() })}${experimentOn("offers") ? offersHtml({ reborn, year: season.year, rows, card: tradeCard(), lang: lang() }) : ""}${experimentOn("negotiate") ? negotiationHtml({ reborn, year: season.year, rows, card: tradeCard(), ui: negotiationUi, offersOn: experimentOn("offers"), lang: lang() }) : ""}${experimentOn("mentor") ? mentorshipHtml({ reborn, year: season.year, rows, card: tradeCard(), lang: lang() }) : ""}${tradeHtml({ reborn, year: season.year, rows, card: tradeCard(), ui: tradeUi, lang: lang() })}<button type="button" class="btn" data-rollover="1">${L("开始下赛季", "Start next season", lang)}</button></section>`
         : "",
       ffSummary,
-      standingsHtml({ reborn, year: season.year, lang: lang() }),
       rebornReportHtml({ report: lastReport, lang: lang() }),
       // Right after the report in the DOM: both are in the play group of the arena layout, so it is read next, before the awakening panel.
       !done ? askHtml({ reborn, facts: askContext(reborn, { rows, year: season.year, week, card }), last: lastCoach, lang: lang() }) : "",
+      rebornOpportunityHtml({ report: lastReport, lang: lang() }),
       !done && experimentOn("status") ? statusPanelHtml({ reborn, card, report: lastReport, lang: lang() }) : "",
       !done && experimentOn("glue") ? gluePanelHtml({ reborn, lang: lang() }) : "",
       rivalryReportHtml({ report: lastReport, reborn, lang: lang() }),
+      canTrain
+        ? `<section class="reborn-training"><h3>${L(`第 ${week} 周训练`, `Week ${week} training`, lang)}</h3><p>${L("每周选一个训练方向。", "Pick one training focus per week.", lang)}</p><p><small>${trainingPayLine(reborn, lang)}</small></p><div class="reborn-training-options">${TRAINING_FOCI.map((f) => {
+          const label = TRAINING_FOCUS_LABEL[f][lang() === "en" ? "en" : "zh"];
+          return `<button type="button" class="btn" data-train="${f}">${label}</button>`;
+        }).join("")}</div></section>`
+        : "",
+      training && !done
+        ? `<p>${L("本周训练：", "This week's training: ", lang)}${TRAINING_FOCUS_LABEL[training.focus][lang() === "en" ? "en" : "zh"]}</p>`
+        : "",
+      loadoutHtml({ reborn, card, lang: lang() }),
+      experimentOn("skilltree") ? skillTreeHtml({ reborn, card, lang: lang() }) : "",
+      awakeningProgressHtml({ awakening: reborn.player.awakening, card, lang: lang(), study: ["learn", "mentor"].includes(activeStudy(reborn, week)?.kind) ? activeStudy(reborn, week).skillId : null }),
+      done ? "" : fragmentsPanelHtml({ reborn, week, card, year: season.year, lang: lang(), mentor: experimentOn("mentor") ? mentorStudyProps({ reborn, rows, year: season.year, card }) : null }),
+      highlightsHtml({ reborn, card, lang: lang() }),
+      labHtml({ reborn, lang: lang(), on: activeExperiments(), open: labOpen }),
+      standingsHtml({ reborn, year: season.year, lang: lang() }),
       jerseyOffersHtml({ reborn, lang: lang() }),
       rivalsPanelHtml({ reborn, lang: lang() }),
       careerTimelineHtml({ reborn, lang: lang() }),

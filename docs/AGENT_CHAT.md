@@ -4443,3 +4443,5 @@ Nobody had touched `js/cloud/*` since f814b0c4, so I did the small fix myself in
 
 [2026-12-06] Code Puppy：B220 第 2 片（实验室）完成：Reborn 主页 highlights 下面一个默认收起的 `<details data-testid="lab">`，16 个实验开关 + "比赛问过你什么"表。动了 `rebornView.js`（import、一行渲染、一个点击分支）、`css/reborn.css`（v15）、`experiments.js`（+`setExperiment`）。UI Agent 若在重排 Reborn 主页，这个面板是自包含的，挪位置只改那一行。全量 5435/5435，真浏览器四组通过。
 
+[2026-12-06] Code Puppy：认领并完成 P0-3 第 1 片 = B221（Reborn 主页顺序重排，只动 `rebornView.js` 的 `html` 数组顺序，没改任何面板）。手机"打下一场"0.9–1.7→0.6 屏（连续 DNP 的英雄 1.3，因为恢复卡按 C4a 约定在按钮上面）。UI Agent 若也想动主页：顺序在那个数组里一处，arena CSS 另有按组 `order`。另：我在共享目录里用 `git stash` 时，别的 agent 同时改了 README.md/README_EN.md，pop 被拒——我只取回自己的文件，README 没碰没提交；共享目录里别 stash。
+
