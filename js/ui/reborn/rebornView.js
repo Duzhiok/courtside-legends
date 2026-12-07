@@ -70,7 +70,10 @@ import { paidOf } from "../../reborn/skillPrep.js";
 import { treeSkillIds } from "../../reborn/skillTree.js";
 import { createSurgeHook, createTakeoverHook, describeTakeoverOutcome } from "./takeover.js";
 import { activeExperiments, experimentOn, setExperiment } from "../../core/experiments.js";
-import { labClick, labHtml } from "./labView.js";
+import { labClick, labCopyClick, labCopyMessage, labHtml } from "./labView.js";
+import { playtestRecord, recordedErrors, watchErrors } from "../../reborn/playtestRecord.js";
+
+watchErrors(); // the lab's record lists what broke on this page load, so the listener starts when the view loads, not when the lab opens
 import { describeSurge } from "../../reborn/surge.js";
 import { describeProgress, describeStatus, describeStatusChange, statusProgress } from "../../reborn/tacticalStatus.js";
 import { describeOffenseFeedback } from "./offenseMovesView.js";
@@ -558,6 +561,27 @@ export function createRebornView({ getLang, readRootSave, writeRootSave, show, g
   }
 
   let labOpen = false; // the lab panel is shut until he opens it, and stays open after a switch is pressed
+  /** B232: the lab's "Copy record": the text, to the clipboard; if the browser refuses, into a box he can select by hand. No re-render: the line under the button is set in place. */
+  async function copyRecord() {
+    const mode = readParticipation();
+    const text = playtestRecord({
+      reborn, card: playerCardFor(reborn, season.year), experiments: [...activeExperiments()], participation: mode, autoDefense: mode === "auto" ? readAutoDefense() : null,
+      page: { styles: [...document.querySelectorAll('link[rel="stylesheet"]')].map((l) => l.getAttribute("href")).filter((h) => /(?:reborn|arena)\.css\?v=/.test(h || "")).map((h) => h.split("/").pop()).join(" "), lang: lang(), viewport: `${globalThis.innerWidth}x${globalThis.innerHeight}` },
+      errors: recordedErrors(),
+    });
+    let ok = false;
+    try { await globalThis.navigator.clipboard.writeText(text); ok = true; } catch { /* no clipboard permission (a file:// page, an old webview): fall through to the box */ }
+    const status = el.querySelector("[data-testid=lab-copy-status]");
+    if (status) status.textContent = labCopyMessage(ok, lang());
+    el.querySelectorAll(".reborn-lab-record").forEach((old) => old.remove()); // pressing it twice must not stack boxes
+    if (!ok && status) {
+      const box = Object.assign(document.createElement("textarea"), { value: text, readOnly: true, rows: 8, className: "reborn-lab-record" });
+      box.setAttribute("aria-label", lang() === "en" ? "Playtest record" : "试玩记录");
+      status.after(box);
+      box.select();
+    }
+  }
+
   function render() {
     const body = el.querySelector("#reborn-body");
     if (creating) {
@@ -960,6 +984,7 @@ export function createRebornView({ getLang, readRootSave, writeRootSave, show, g
       }
       const legacy = legacyClick(event, reborn, season.year, currentWeek()) || unlockClick(event, reborn, season.year);
       if (legacy) { reborn = legacy; syncAccount(reborn); persist(); render(); return; }   // the jersey reaches the account collection now
+      if (labCopyClick(event)) { await copyRecord(); return; }
       const lab = labClick(event);
       if (lab) {
         setExperiment(lab.name, lab.on);

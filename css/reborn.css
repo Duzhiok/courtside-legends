@@ -165,6 +165,9 @@
 .reborn-lab-list li[data-on="1"] .reborn-lab-name { font-weight: 700; }
 .reborn-lab h4 { margin: 0.9rem 0 0.3rem; font-size: 0.95rem; }
 .reborn-lab-table { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
+/* B232: "Copy record" and its fallback box (a browser that refuses the clipboard shows the text here, selectable). */
+.reborn-lab-copy .btn { min-height: 44px; }
+.reborn-lab-record { display: block; width: 100%; box-sizing: border-box; margin-top: 8px; padding: 8px; font: 0.8rem/1.4 ui-monospace, Menlo, Consolas, monospace; background: #fff; color: #111; border: 1px solid #888; border-radius: 6px; }
 .reborn-lab-table th { text-align: left; font-weight: 600; }
 .reborn-lab-table th:not(:first-child), .reborn-lab-table td:not(:first-child) { text-align: right; font-variant-numeric: tabular-nums; }
 .reborn-lab-table th, .reborn-lab-table td { padding: 0.25rem 0.35rem; border-bottom: 1px solid rgba(127, 127, 127, 0.2); }

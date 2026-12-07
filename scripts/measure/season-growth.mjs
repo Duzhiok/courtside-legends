@@ -29,6 +29,7 @@ import { AWAKENING_RULES, awakenedSkillIds } from "../../js/career/player/signat
 import { loadoutOf } from "../../js/reborn/loadout.js";
 import { levelOf } from "../../js/reborn/proficiency.js";
 import { expectedGameScore, roleForTrust } from "../../js/reborn/trust.js";
+import { buildOf } from "../../js/reborn/tacticalStatus.js";
 import { STANDOUT_MARGIN } from "../../js/reborn/fragments.js";
 import { chooseFocus } from "../../js/reborn/training.js";
 import { enterPlayoffs, playPlayoffGame } from "../../js/reborn/playoffFlow.js";
@@ -37,7 +38,7 @@ import { ROWS, cardFor, equipNode } from "./lib/s5Hero.mjs";
 
 const HEROES = Number(process.argv[2]) || 6;
 const SEASONS = Number(process.argv[3]) || 5;
-const HEIGHT = { playmaker: 188, scorer: 193, defender: 200, rebounder: 205, allround: 198 };
+const HEIGHT = { playmaker: 188, scorer: 193, defender: 200, rebounder: 205, allround: 198, sniper: 196, rimProtector: 210, inside: 208 };
 const BUILDS = {
   none: { arch: "allround", branches: [] },
   scorer: { arch: "scorer", branches: ["paint", "mid", "three"] },
@@ -50,6 +51,10 @@ const BUILDS = {
   playmaker0: { arch: "playmaker", branches: [] },
   defender0: { arch: "defender", branches: [] },
   rebounder0: { arch: "rebounder", branches: [] },
+  // B219 B: the archetypes the six arms above do not cover, without purchases, so the income can be read for every Build the game itself classifies (tacticalStatus.buildOf).
+  sniper0: { arch: "sniper", branches: [] },
+  rimProtector0: { arch: "rimProtector", branches: [] },
+  inside0: { arch: "inside", branches: [] },
 };
 // auto = the production automatic mode (autoStyle's defaults: the hero's own moves yes, the defense no); autodef = the same with the player's opt-in to the defense switch (B216).
 const AUTO_MODES = { auto: null, autodef: { defense: true } };
@@ -147,7 +152,7 @@ async function playHero(buildName, mode, k) {
       build: buildName, mode, hero: k, season: s, games: entries.length, margin, mpg: min / Math.max(1, entries.length), wins: (cur.player.seasonLog || []).filter((e) => e.year === year && e.won && !e.po).length, po,
       pts: per36("pts"), reb: per36("reb"), ast: per36("ast"), stl: per36("stl"), blk: per36("blk"), tov: per36("tov"),
       trust: cur.player.coachTrust, role: roleForTrust(cur.player.coachTrust), autonomy: cur.player.autonomy ?? 0,
-      reasons: log.reasons, gaps: log.gaps, standoutMargin: STANDOUT_MARGIN,
+      reasons: log.reasons, gaps: log.gaps, standoutMargin: STANDOUT_MARGIN, kind: buildOf(card), arch: BUILDS[buildName].arch,
       ovr0, ovr1: overall(card), earned: log.earned, spent: log.spent, prepared: log.prepared, balance: fragmentLedger(cur).balance,
       bought: log.bought, evidence: log.evidence, ownedTree: owned.length, ownedAll: [...new Set([...owned, ...awakenedSkillIds(cur.player.awakening)])].length,
       topLevel: Math.max(1, ...Object.values(xp).map((v) => levelOf(v))),

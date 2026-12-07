@@ -4482,3 +4482,5 @@ Nobody had touched `js/cloud/*` since f814b0c4, so I did the small fix myself in
 
 [2026-12-06] Code Puppy：**B219 B（碎片收入按 Build 的偏见）测量完成，规则没改，等 owner 选方案**。`season-growth.mjs` 新增逐场原因/差距日志，`scripts/measure/fragment-income.mjs` 汇总。结论：收入 90%+ 来自 `Game Score ≥ 档位期望 + 3`，防守型平均低于期望 1.2，一个赛季约 20 个碎片，得分型约 48 个（同样分钟）。方案与后果在 `skill-tree-design.md` §16，我推荐「按 Build 偏移、总量不变」，代价是得分/混合约 −22%。**这是经济取向决定（削弱多数玩家的收入），需要你点头；并且要和 B219 A（消费出口）一起定，否则抬高收入只会加重过剩。**
 
+[2026-12-07] Code Puppy：收到 B219 经济裁决（方案 1 短期 + 方案 3 长期 + 消费出口，不要方案 2/4）。执行顺序：①免费觉醒保护——**早已完成并上线（B224 技能搁置架）**，四层对应：收藏=`learnedIds`、有效=`effectiveExtras`、比赛=7 槽、主动=3 槽装备，不扩上限、搁置技能不产生被动；②碎片收入校准（认领 **B233**，下一步）；③属性专项训练（认领 **B234**）；④**复制记录（B232）已做完并推送**；⑤专业贡献离线评估并入 B233。看板编号说明：我之前口头说的 B230/B231 已被别的会话占用，改用 B232/B233/B234，别人请勿重复。B232 要点见看板；两个提醒：新增了 `scripts/qa/reborn-lab-copy.mjs`，以及 `season-growth.mjs` 现在逐场记录碎片原因、与档位期望的差距和游戏自己的 `buildOf` 分类（零购买对照 arm：sniper0/rimProtector0/inside0）。
+

@@ -48,10 +48,17 @@ export function labHtml({ reborn, lang = "zh", on = new Set(), open = false } = 
   return `<details class="reborn-lab" data-testid="lab"${open ? " open" : ""}><summary>${L("实验室", "Lab", lang)} <small>(${L(`${total} 场记录`, `${total} games booked`, lang)})</small></summary>`
     + `<p class="reborn-hint">${L("这些玩法还在试验：打开后下一场比赛生效，随时可以关。下面的数字只记录这条生涯里发生了什么，不影响比赛。", "These mechanics are still experiments: a switch takes effect from the next game and can go off any time. The numbers below only book what happened in this career; they change nothing in a game.", lang)}</p>`
     + `<ul class="reborn-lab-list">${rows}</ul>`
+    + `<p class="reborn-lab-copy"><button type="button" class="btn" data-lab-copy>${L("复制记录", "Copy record", lang)}</button> <small>${L("把实验开关、进度、碎片、技能使用和这里的表复制成一段文字，发给开发者。不含账号和存档。", "Copies the switches, progress, fragments, skill use and this table as plain text for the developers. No account, no save.", lang)}</small> <span data-testid="lab-copy-status" role="status" aria-live="polite"></span></p>`
     + `<h4>${L("比赛问过你什么", "What the games asked you", lang)} <small>(${L(`${asked} 次提问`, `${asked} asks`, lang)})</small></h4>`
     + optionTableHtml({ counts, lang })
     + `</details>`;
 }
+
+/** True when the click was on "Copy record" (the page builds the text: it owns the save and the clipboard). */
+export const labCopyClick = (event) => !!event?.target?.closest?.("[data-lab-copy]");
+
+/** The line under the button after the copy: what happened, per language. */
+export const labCopyMessage = (ok, lang = "zh") => (ok ? L("已复制。", "Copied.", lang) : L("复制失败：请长按下面文字框全选复制。", "Copy failed: select the text box below and copy it by hand.", lang));
 
 /** The experiment whose switch was pressed in a click event, or null. */
 export function labClick(event) {

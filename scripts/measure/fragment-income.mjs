@@ -2,25 +2,28 @@
 //   for b in none scorer playmaker defender rebounder mixed; do SG_BUILD=$b SG_MODE=auto SG_OUT=/tmp/sgF node scripts/measure/season-growth.mjs 8 5 & done; wait
 // Per build: fragments per played game, split by reason (standout = Game Score >= what his role is expected to make + the margin; rivalry-win; duel-win), the gap
 // (his Game Score minus the role's expectation), and the standout bar that would give THIS build the same standout rate as everybody pooled (what a fair bar is).
-// Usage: node scripts/measure/fragment-income.mjs [dir=/tmp/sgF]
+// FI_GROUP=kind (default: the Build the GAME classifies him as, tacticalStatus.buildOf, which is what a production offset must key on) | arch (the custom archetype of the arm) | build (the arm)
+// Usage: FI_GROUP=kind node scripts/measure/fragment-income.mjs [dir=/tmp/sgG]
 import { readdirSync, readFileSync } from "node:fs";
 
-const DIR = process.argv[2] || "/tmp/sgF";
+const DIR = process.argv[2] || "/tmp/sgG";
+const GROUP = process.env.FI_GROUP || "kind";
 const rows = readdirSync(DIR).filter((n) => n.endsWith(".json")).flatMap((n) => JSON.parse(readFileSync(`${DIR}/${n}`, "utf8"))).filter((r) => r.mode === "auto" && r.gaps);
 const mean = (xs) => (xs.length ? xs.reduce((s, x) => s + x, 0) / xs.length : 0);
 const quant = (xs, q) => { const a = [...xs].sort((x, y) => x - y); return a.length ? a[Math.min(a.length - 1, Math.floor(q * a.length))] : 0; };
-const builds = [...new Set(rows.map((r) => r.build))];
+const keyOf = (r) => r[GROUP] ?? r.build;
+const builds = [...new Set(rows.map(keyOf))].sort();
 const margin = rows[0]?.standoutMargin ?? 3;
 const pooledGaps = rows.flatMap((r) => r.gaps);
 const pooledRate = pooledGaps.filter((g) => g >= margin).length / Math.max(1, pooledGaps.length);
 // the bar (gap) that gives the pooled standout rate in a given set of gaps
 const fairBar = (gaps) => quant(gaps, 1 - pooledRate);
 
-console.log(`== fragments by build (auto mode, ${rows.length} hero-seasons); standout bar = expected + ${margin}; pooled standout rate ${(100 * pooledRate).toFixed(1)}% of played games`);
+console.log(`== fragments by ${GROUP} (auto mode, ${rows.length} hero-seasons); standout bar = expected + ${margin}; pooled standout rate ${(100 * pooledRate).toFixed(1)}% of played games`);
 console.log(["build".padEnd(10), "games".padStart(6), "frag/g".padStart(7), "stand".padStart(6), "rival".padStart(6), "duel".padStart(6), "gap mean".padStart(9), "gap p90".padStart(8), "over bar".padStart(9), "fair bar".padStart(9)].join(" "));
 const per = (arr, f) => arr.reduce((s, r) => s + f(r), 0);
 for (const b of [...builds, "ALL"]) {
-  const rs = b === "ALL" ? rows : rows.filter((r) => r.build === b);
+  const rs = b === "ALL" ? rows : rows.filter((r) => keyOf(r) === b);
   const gaps = rs.flatMap((r) => r.gaps);
   const n = Math.max(1, gaps.length);
   const frag = per(rs, (r) => r.earned) / n;
