@@ -1,7 +1,7 @@
 // B212 slice 6: an instant-simmed game of the user's (My Team season, "sim my game") carries the coach report like a live one does: the engine's counts, the box score's minutes, the bench's coach.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { simScheduledGame } from "../js/engine/season.js";
+import { simScheduledGame, simUserNextGame } from "../js/engine/season.js";
 import { historicalSeasonState } from "./helpers/historicalSeasonState.js";
 
 /** Sim only the games this file reads (a whole league night is ~15 games a night for nothing): the user's first `userGames` and the first `cpuGames` of two CPU teams. */
@@ -37,4 +37,14 @@ test("a game already played is not replayed, and its report is the one it had", 
   const again = simScheduledGame(st, g);
   assert.equal(again, snap, "the same snapshot, not a second game");
   assert.deepEqual(again.style, snap.style);
+});
+
+test("the door the batch buttons use (sim my next game) hands out the same report, and spreading it into a batch entry keeps it", () => {
+  const st = historicalSeasonState(1996, 1);
+  const r = simUserNextGame(st);
+  assert.ok(r?.snap?.style?.poss > 60, "the next game of his carries the report");
+  const youSide = r.game.homeId === st.userTeamId ? "home" : "away";
+  const entry = { ...r.snap, youSide }; // what the quick-sim loops push into resultBatch
+  assert.deepEqual(entry.style, r.snap.style);
+  assert.equal(entry.style.core, Math.max(...minsOf(r.snap[youSide])));
 });
