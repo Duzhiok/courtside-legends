@@ -13,6 +13,7 @@ import { ACTIVE_DEFENSE, APPLIES, BASE_BOOST, DEFENSE_MOVES, boxFactor, createCo
 import { DEFENSE_COOLDOWN, buildDefenseContext, defenseExecution, defenseStakes, playMovePossession } from "../js/reborn/defense.js";
 import { agencyBubbleHtml, describeDefenseFeedback } from "../js/ui/reborn/agencyView.js";
 import { takeoverDialogHtml as dialogHtml } from "../js/ui/reborn/takeover.js";
+import { findRun } from "./helpers/findRun.js";
 
 const ROWS = JSON.parse(readFileSync(new URL("../js/data/roster.json", import.meta.url), "utf8")).players;
 const CJK = /[\u4e00-\u9fff\uff0c\uff1a\uff08\uff09\u3001\u3002\u300c\u300d]/;
@@ -246,15 +247,23 @@ function coolingPairs(g) {
   return pairs;
 }
 
-test("10. a real game: off, no skill option is ever offered; on, a lockdown defender is offered the press and uses it; the cooldown keeps it off the very next question", async () => {
-  // Seed re-picked 2026-12-04 (was "ad-t10"); "ad-t10-5" held before and after the coach reached the engine. The cooldown check below is CONDITIONAL, and in a real game it
-  // usually has nothing to check: questions come 25-70 of their possessions apart (they must clear the stakes line), the press cools down in 8, so a second question inside one
-  // cooldown is rare (none in 16 seeds). When it does happen (coolingPairs) it is exact; the cooldown itself is pinned deterministically above (createCooldowns, and
-  // playMovePossession starting it only for a press that really reached him), and the season-loop wiring (a tick per possession of theirs, the ready filter, the ask
-  // interval) is pinned deterministically in test 20 below (stepDefenseAsk).
-  const seed = "ad-t10-5";
-  const on = await game(seed, { skills: ["lockdown"], activeSkills: true, answer: (c) => (c.options.includes("press") ? "press" : "stay") });
-  const off = await game(seed, { skills: ["lockdown"], activeSkills: false, answer: () => "stay" });
+test("10. a real game: off, no skill option is ever offered; on, a lockdown defender is offered the press and uses it; the cooldown keeps it off the very next question", { timeout: 900000 }, async () => {
+  // The premise is a property of the run, so the seed is found by it (B214; it was re-picked by hand on 2026-12-04 and "ad-t10-5" is only the hint now): a lockdown defender
+  // is offered the press and one really reaches him. The cooldown check below is CONDITIONAL, and in a real game it usually has nothing to check: questions come 25-70 of
+  // their possessions apart (they must clear the stakes line), the press cools down in 8, so a second question inside one cooldown is rare (none in 16 seeds). When it does
+  // happen (coolingPairs) it is exact; the cooldown itself is pinned deterministically above (createCooldowns, and playMovePossession starting it only for a press that
+  // really reached him), and the season-loop wiring (a tick per possession of theirs, the ready filter, the ask interval) is pinned deterministically in test 20 below.
+  const pressRuns = (g) => (g.out.report.defense || []).filter((d) => d.move === "press");
+  const { on, off } = await findRun("active-defense-press", {
+    hint: "ad-t10-5",
+    seedOf: (n) => `ad-t10-${n}`,
+    play: async (seed) => ({
+      seed,
+      on: await game(seed, { skills: ["lockdown"], activeSkills: true, answer: (c) => (c.options.includes("press") ? "press" : "stay") }),
+      off: await game(seed, { skills: ["lockdown"], activeSkills: false, answer: () => "stay" }),
+    }),
+    accept: (r) => r.on.asked.some((o) => o.includes("press")) && pressRuns(r.on).some((d) => d.used),
+  });
   // (with the experiment off he is asked about nothing: his gamble alone is below the stakes line, which is exactly why the skill option exists)
   assert.ok(off.asked.every((o) => !o.includes("press") && !o.includes("rim")), "with the experiment off nothing new appears");
   assert.deepEqual(off.out.report.defense ?? [], [], "and nothing is reported");
@@ -266,18 +275,20 @@ test("10. a real game: off, no skill option is ever offered; on, a lockdown defe
   for (const [first, next] of coolingPairs(on)) assert.ok(!on.asked[next].includes("press"), `cooling down: question ${next} came ${on.at[next] - on.at[first]} of their possessions after a used press`);
 });
 
-test("11. nobody needs a skill: a player with none is offered the BASIC moves, with the basic boost, and the skill is the better version of the same option", async () => {
-  let none = null;
-  for (const seed of ["ad-t11", "ad-t11b", "ad-t11c", "ad-t11d", "ad-t11e", "ad-t11f"]) {
-    none = await game(seed, { skills: [], activeSkills: true, answer: (c) => (c.options.includes("press") ? "press" : "stay") });
-    if (none.asked.length) break; // an ordinary hero is only asked when it matters (a late chase, a strong stealer): not every game
-  }
+test("11. nobody needs a skill: a player with none is offered the BASIC moves, with the basic boost, and the skill is the better version of the same option", { timeout: 900000 }, async () => {
+  // An ordinary hero is only asked when it matters (a late chase, a strong stealer): not every game, so the game is found by that (B214), not by a list of seeds tried in order.
+  const { seed, none } = await findRun("active-defense-basic", {
+    hint: "ad-t11-1",
+    seedOf: (n) => `ad-t11-${n}`,
+    play: async (s) => ({ seed: s, none: await game(s, { skills: [], activeSkills: true, answer: (c) => (c.options.includes("press") ? "press" : "stay") }) }),
+    accept: (r) => r.none.asked.some((o) => o.includes("press") || o.includes("rim")),
+  });
   assert.ok(none.asked.length > 0, "a hero with no skill is asked about the defense now");
   assert.ok(none.asked.some((o) => o.includes("press") || o.includes("rim")), "and the basic moves are on offer");
   const runs = (none.out.report.defense || []).filter((d) => d.move);
   assert.ok(runs.every((d) => d.skill === null), "reported as basic, not as a skill he does not have");
   // off: not a trace of any of it
-  const off = await game("ad-t11", { skills: [], activeSkills: false, answer: () => "stay" });
+  const off = await game(seed, { skills: [], activeSkills: false, answer: () => "stay" });
   assert.ok(off.asked.every((o) => o.join() === "gamble,stay"));
 });
 
