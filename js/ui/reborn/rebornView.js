@@ -54,7 +54,7 @@ import { mirrorJerseysToAccount } from "../../collectibles/jerseyCollection.js";
 import { jerseyOffersHtml } from "./jerseyOfferView.js";
 import { promiseBannerHtml } from "../promiseBannerView.js";
 import { chooseFocus, TRAINING_FOCI, TRAINING_FOCUS_LABEL, describeGrowth } from "../../reborn/training.js";
-import { fragmentsPanelHtml, fragmentsReportLines, intensiveClick, legacyClick, specializeClick, studyClick, unlockClick } from "./fragmentsView.js";
+import { aimClick, fragmentsPanelHtml, fragmentsReportLines, intensiveClick, legacyClick, specializeClick, studyClick, unlockClick } from "./fragmentsView.js";
 import { mirrorUnlocksToAccount, runUnlockIds } from "../../collectibles/legacyCosmetics.js";
 import { readAutoDefense, readParticipation, writeAutoDefense, writeParticipation } from "../../reborn/participation.js";
 import { settleSkills } from "../../reborn/skillSettle.js";
@@ -944,6 +944,7 @@ export function createRebornView({ getLang, readRootSave, writeRootSave, show, g
       if (tree) { noteSkillTreeClick(reborn, tree); reborn = tree; persist(); render(); return; }
       const bought = intensiveClick(event, reborn, currentWeek())
         || specializeClick(event, reborn, currentWeek(), playerCardFor(reborn, season.year))
+        || aimClick(event, reborn, currentWeek(), playerCardFor(reborn, season.year))
         || studyClick(event, reborn, currentWeek(), playerCardFor(reborn, season.year))
         || (experimentOn("mentor") ? mentorStudyClick(event, reborn, currentWeek(), playerCardFor(reborn, season.year), mentorStudyProps({ reborn, rows, year: season.year, card: playerCardFor(reborn, season.year) })?.mentorCard) : null);
       if (bought) { reborn = bought; persist(); render(); return; }

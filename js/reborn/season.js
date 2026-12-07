@@ -49,7 +49,7 @@ import { REL_START, acceptanceChance, playScreenPossession, playSpotPossession, 
 import { assessStatus, buildOf, statusFacts, statusOf } from "./tacticalStatus.js";
 import { applyGameGrowth } from "./training.js";
 import { settleMilestones } from "./milestones.js";
-import { activeSpecialty, earnFromGame, fragmentLedger, intensiveMultiplier } from "./fragments.js";
+import { activeSpecialty, earnFromGame, fragmentLedger, intensiveMultiplier, specialtyAttributes } from "./fragments.js";
 import { gameEvidenceId } from "./promiseEvidence.js";
 import {
   DEFAULT_TAKEOVER_WINDOW,
@@ -1004,6 +1004,7 @@ export async function playGame(
       growth: growthOut.entries,
       intensive: intensiveMultiplier(reborn, gameWeek) > 1,
       specialty: activeSpecialty(reborn, gameWeek),
+      specialtyAttrs: specialtyAttributes(reborn, gameWeek), // B234: what that week's levels were aimed at (an aimed week has no skill family to read it from)
       study: activeStudy(reborn, gameWeek),
       fragments: { earned: fragments.earned, reasons: fragments.reasons, balance: fragments.ledger.balance, build: fragmentBuild },
       takeover: takeoverOutcome

@@ -7,6 +7,7 @@ import {
   INTENSIVE_COST, INTENSIVE_XP_MULTIPLIER, LEGACY_COST, SPECIALIZE_COST, activeSpecialty, buyIntensive, buyLegacyJersey, buySpecialization,
   buyUnlock, fragmentLedger, intensiveBlocker, legacyBlocker, specializableSkills, specializeBlocker, unlockBlocker,
 } from "../../reborn/fragments.js";
+import { aimBlocker, aimable, buyAim } from "../../reborn/aim.js";
 import { STUDY_COST, STUDY_QUALIFYING, STUDY_XP_MULTIPLIER, activeStudy, buyStudy, studyBlocker, studyTargets } from "../../reborn/study.js";
 import { mentorStudyHtml } from "./mentorshipView.js";
 import { LEGACY_UNLOCKS, unlockLabel } from "../../collectibles/legacyCosmetics.js";
@@ -36,7 +37,7 @@ const LEGACY_BLOCKER = {
 const ATTR = {
   pass: { zh: "传球", en: "passing" }, iq: { zh: "球商", en: "IQ" }, three: { zh: "三分", en: "three" }, mid: { zh: "中投", en: "mid-range" },
   scoring: { zh: "得分", en: "scoring" }, paint: { zh: "内线", en: "paint" }, strength: { zh: "力量", en: "strength" },
-  rebound: { zh: "篮板", en: "rebounding" }, block: { zh: "盖帽", en: "blocks" }, defense: { zh: "防守", en: "defense" }, steal: { zh: "抢断", en: "steals" },
+  rebound: { zh: "篮板", en: "rebounding" }, speed: { zh: "速度", en: "speed" }, stamina: { zh: "耐力", en: "stamina" }, clutch: { zh: "关键球", en: "clutch" }, block: { zh: "盖帽", en: "blocks" }, defense: { zh: "防守", en: "defense" }, steal: { zh: "抢断", en: "steals" },
 };
 const pick = (map, key, lang) => (map[key] ? map[key][lang === "en" ? "en" : "zh"] : key);
 const skillName = (id, lang) => skillNameL(SKILL_PACKS[id]?.name || id, lang === "en" ? "en" : "zh");
@@ -46,7 +47,7 @@ const attrList = (attrs, lang) => attrs.map((a) => pick(ATTR, a, lang)).join(lan
 function specializeHtml(reborn, week, card, lang) {
   const skills = specializableSkills(card);
   if (!skills.length) return "";
-  const on = activeSpecialty(reborn, week);
+  const on = fragmentLedger(reborn).specialAttrs ? null : activeSpecialty(reborn, week); // an AIMED week is aimHtml's to show
   const head = `<h4>${L("技能专精", "Skill specialisation", lang)}</h4><p class="tiny">${L(`本周训练的升级全部投向所选技能对应的能力（−${SPECIALIZE_COST} 碎片）。不增加升级次数，能力上限不变。`, `This week's training levels all go into the chosen skill's attributes (−${SPECIALIZE_COST} fragments). No extra levels; ceilings unchanged.`, lang)}</p>`;
   if (on) {
     const s = skills.find((x) => x.skillId === on);
@@ -59,6 +60,26 @@ function specializeHtml(reborn, week, card, lang) {
   }).join(" ");
   const blocker = specializeBlocker(reborn, week, card, skills[0].skillId);
   return `${head}<div class="reborn-specialize">${buttons}</div>${blocker && blocker !== "not-owned" ? `<small> ${pick(SPECIAL_BLOCKER, blocker, lang)}</small>` : ""}`;
+}
+
+/** B234: how many skills the aim lists at once (the nearest ones: the panel is not the skill tree). */
+const AIM_SHOWN = 4;
+
+/** Aim a week's training at a skill he does not have yet (js/reborn/aim.js): one button per skill his ceilings reach, with the ratings it would train. Nothing to aim at = no block. */
+function aimHtml(reborn, week, card, lang) {
+  const ledger = fragmentLedger(reborn);
+  const head = `<h4>${L("瞄准一个技能", "Aim at a skill", lang)}</h4>`;
+  if (ledger.specialAttrs && activeSpecialty(reborn, week)) {
+    return `${head}<p class="reborn-fragments-on" data-aim-on="${esc(ledger.specialSkill)}">${L(`本周瞄准：${skillName(ledger.specialSkill, lang)}（训练升级投向${attrList(ledger.specialAttrs, lang)}）`, `Aiming this week: ${skillName(ledger.specialSkill, lang)} (training levels go to ${attrList(ledger.specialAttrs, lang)})`, lang)}</p>`;
+  }
+  const targets = aimable(reborn, card).slice(0, AIM_SHOWN);
+  if (!targets.length) return "";
+  const buttons = targets.map((t) => {
+    const blocker = aimBlocker(reborn, week, card, t.skillId);
+    return `<button type="button" class="btn small" data-aim="${esc(t.skillId)}" ${blocker ? "disabled" : ""} title="${esc(blocker ? pick(SPECIAL_BLOCKER, blocker, lang) : "")}">${esc(skillName(t.skillId, lang))} → ${esc(attrList(t.attributes, lang))}</button>`;
+  }).join(" ");
+  const first = aimBlocker(reborn, week, card, targets[0].skillId);
+  return `${head}<p class="tiny">${L(`本周训练的升级投向你离某个技能门槛还差的那几项能力（−${SPECIALIZE_COST} 碎片）。不增加升级次数，能力上限不变；只列出你的上限够得着的技能。`, `This week's training levels go to the ratings you still lack for a skill you can reach (−${SPECIALIZE_COST} fragments). No extra levels, ceilings unchanged; only skills your ceilings reach are listed.`, lang)}</p><div class="reborn-specialize">${buttons}</div>${first ? `<small> ${pick(SPECIAL_BLOCKER, first, lang)}</small>` : ""}`;
 }
 
 const STUDY_BLOCKER = {
@@ -119,7 +140,7 @@ export function fragmentsPanelHtml({ reborn, week, card = null, year = null, lan
   const status = on
     ? `<p class="reborn-fragments-on">${L(`本周强化训练已开启：训练经验 ×${INTENSIVE_XP_MULTIPLIER}（能力上限不变）`, `Intensive training on this week: training XP ×${INTENSIVE_XP_MULTIPLIER} (ceilings unchanged)`, lang)}</p>`
     : `<button type="button" class="btn" data-buy-intensive ${blocker ? "disabled" : ""} title="${blocker ? BLOCKER[blocker][lang === "en" ? "en" : "zh"] : ""}">${L(`强化训练（−${INTENSIVE_COST} 碎片，本周训练经验 ×${INTENSIVE_XP_MULTIPLIER}）`, `Intensive training (−${INTENSIVE_COST} fragments, this week's training XP ×${INTENSIVE_XP_MULTIPLIER})`, lang)}</button>${blocker ? `<small> ${BLOCKER[blocker][lang === "en" ? "en" : "zh"]}</small>` : ""}`;
-  return `<section class="reborn-fragments"><h3>${L("职业碎片", "Career fragments", lang)} <strong data-fragment-balance>${ledger.balance}</strong></h3><p>${L("只能靠比赛表现获得：高光表现、宿敌对决获胜。", "Earned only by play: standout games and rivalry wins.", lang)}</p>${status}${specializeHtml(reborn, week, card, lang)}${studyHtml(reborn, week, card, lang, mentor)}${legacyHtml(reborn, year, lang)}${honoursHtml(reborn, lang)}</section>`;
+  return `<section class="reborn-fragments"><h3>${L("职业碎片", "Career fragments", lang)} <strong data-fragment-balance>${ledger.balance}</strong></h3><p>${L("只能靠比赛表现获得：高光表现、宿敌对决获胜。", "Earned only by play: standout games and rivalry wins.", lang)}</p>${status}${specializeHtml(reborn, week, card, lang)}${aimHtml(reborn, week, card, lang)}${studyHtml(reborn, week, card, lang, mentor)}${legacyHtml(reborn, year, lang)}${honoursHtml(reborn, lang)}</section>`;
 }
 
 /** Post-game lines: what this game paid and whether it trained intensively. */
@@ -129,7 +150,7 @@ export function fragmentsReportLines(report, lang = "zh") {
     lines.push(L(`职业碎片 +1：${REASON[reason]?.zh || reason}`, `Career fragment +1: ${REASON[reason]?.en || reason}`, lang));
   }
   if (report?.specialty) {
-    const attrs = attrList(specializableSkills({ skills: [report.specialty] })[0]?.attributes || [], lang);
+    const attrs = attrList(report.specialtyAttrs || specializableSkills({ skills: [report.specialty] })[0]?.attributes || [], lang);
     lines.push(L(`本周技能专精：${skillName(report.specialty, "zh")}（训练升级投向${attrs}）`, `This week's specialisation: ${skillName(report.specialty, "en")} (training levels go to ${attrs})`, lang));
   }
   if (report?.study) {
@@ -159,6 +180,18 @@ export function specializeClick(event, reborn, week, card) {
   if (!button) return null;
   try {
     return buySpecialization(reborn, week, card, button.dataset.specialize);
+  } catch (e) {
+    console.warn(e);
+    return null;
+  }
+}
+
+/** Click on an aim button: the new reborn state, or null. */
+export function aimClick(event, reborn, week, card) {
+  const button = event?.target?.closest?.("[data-aim]");
+  if (!button) return null;
+  try {
+    return buyAim(reborn, week, card, button.dataset.aim);
   } catch (e) {
     console.warn(e);
     return null;

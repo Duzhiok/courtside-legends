@@ -68,7 +68,11 @@ const SPECIALTY_ATTRIBUTES = Object.freeze({
 });
 
 // studyWeek/studySkill/studyKind: Skills M3a (js/reborn/study.js) - one skill study a week, cleared at rollover like the others.
-const WEEKLY = Object.freeze({ intensiveWeek: null, specialWeek: null, specialSkill: null, studyWeek: null, studySkill: null, studyKind: null });
+// specialAttrs: B234 - the attributes an AIMED specialisation (js/reborn/aim.js) points this week's levels at, fixed when it is bought; null for a plain one (the owned skill's family).
+/** At most this many ratings at once: the season's levels are few (4 at the most), spread over more they would not finish any of them. */
+export const AIM_MAX_ATTRIBUTES = 3;
+
+const WEEKLY = Object.freeze({ intensiveWeek: null, specialWeek: null, specialSkill: null, specialAttrs: null, studyWeek: null, studySkill: null, studyKind: null });
 const EMPTY = Object.freeze({ balance: 0, ...WEEKLY, history: [] });
 const intOrNull = (v) => (Number.isInteger(v) ? v : null);
 
@@ -80,6 +84,7 @@ export function fragmentLedger(reborn) {
     intensiveWeek: intOrNull(f?.intensiveWeek),
     specialWeek: intOrNull(f?.specialWeek),
     specialSkill: typeof f?.specialSkill === "string" ? f.specialSkill : null,
+    specialAttrs: Array.isArray(f?.specialAttrs) && f.specialAttrs.length && f.specialAttrs.every((a) => typeof a === "string") ? f.specialAttrs.slice(0, AIM_MAX_ATTRIBUTES) : null,
     studyWeek: intOrNull(f?.studyWeek),
     studySkill: typeof f?.studySkill === "string" ? f.studySkill : null,
     studyKind: f?.studyKind === "practice" || f?.studyKind === "learn" || f?.studyKind === "mentor" ? f.studyKind : null,
@@ -158,12 +163,31 @@ export function specializableSkills(card) {
 
 /** Why `skillId` can't be specialised this week (null when it can). `card` is the player's current card (his skills). */
 export function specializeBlocker(reborn, week, card, skillId) {
-  const ledger = fragmentLedger(reborn);
-  if (reborn?.player?.training?.week !== week) return "no-focus";
-  if (ledger.specialWeek === week) return "already";
+  const slot = specialSlotBlocker(reborn, week);
+  if (slot) return slot;
   if (!specializableSkills(card).some((s) => s.skillId === skillId)) return "not-owned";
-  if (ledger.balance < SPECIALIZE_COST) return "short";
-  return null;
+  return fragmentLedger(reborn).balance < SPECIALIZE_COST ? "short" : null;
+}
+
+/** The part of "can I specialise this week" that does not depend on WHICH skill: a focus must be chosen and the week's one specialisation unspent (null when free). Plain and aimed specialisation share it. */
+export function specialSlotBlocker(reborn, week) {
+  if (reborn?.player?.training?.week !== week) return "no-focus";
+  return fragmentLedger(reborn).specialWeek === week ? "already" : null;
+}
+
+/**
+ * B234: spend SPECIALIZE_COST to point this week's training levels at `attributes` for a skill he does NOT own yet (js/reborn/aim.js decides which skills and which
+ * attributes). Same price and one-a-week slot as the plain specialisation, same levels, same ceilings: it only changes where the levels go. Throws when blocked.
+ */
+export function buyAimedSpecialization(reborn, week, skillId, attributes) {
+  const blocker = specialSlotBlocker(reborn, week);
+  if (blocker) throw new Error(`specialisation unavailable: ${blocker}`);
+  if (!Array.isArray(attributes) || !attributes.length || attributes.length > 3 || !attributes.every((a) => typeof a === "string")) throw new Error("aimed specialisation needs one to three attributes");
+  const ledger = fragmentLedger(reborn);
+  if (ledger.balance < SPECIALIZE_COST) throw new Error("specialisation unavailable: short");
+  const next = structuredClone(reborn);
+  next.player.fragments = { ...ledger, balance: ledger.balance - SPECIALIZE_COST, specialWeek: week, specialSkill: skillId, specialAttrs: [...attributes] };
+  return next;
 }
 
 /** Spend SPECIALIZE_COST: this week's training levels go into `skillId`'s attributes. Returns a new reborn state; throws when blocked. */
@@ -172,7 +196,7 @@ export function buySpecialization(reborn, week, card, skillId) {
   if (blocker) throw new Error(`specialisation unavailable: ${blocker}`);
   const ledger = fragmentLedger(reborn);
   const next = structuredClone(reborn);
-  next.player.fragments = { ...ledger, balance: ledger.balance - SPECIALIZE_COST, specialWeek: week, specialSkill: skillId };
+  next.player.fragments = { ...ledger, balance: ledger.balance - SPECIALIZE_COST, specialWeek: week, specialSkill: skillId, specialAttrs: null };
   return next;
 }
 
@@ -183,13 +207,14 @@ export function buySpecialization(reborn, week, card, skillId) {
 export function activeSpecialty(reborn, week) {
   const ledger = fragmentLedger(reborn);
   if (!Number.isInteger(week) || ledger.specialWeek !== week || reborn?.player?.training?.week !== week) return null;
-  return familyOf(ledger.specialSkill) ? ledger.specialSkill : null;
+  return ledger.specialAttrs || familyOf(ledger.specialSkill) ? ledger.specialSkill : null;
 }
 
 /** The attributes a game of `week` levels when a specialisation is on, else null (training.js trainingPlan reads it). */
 export function specialtyAttributes(reborn, week) {
   const skillId = activeSpecialty(reborn, week);
-  return skillId ? [...SPECIALTY_ATTRIBUTES[familyOf(skillId)]] : null;
+  if (!skillId) return null;
+  return fragmentLedger(reborn).specialAttrs || [...SPECIALTY_ATTRIBUTES[familyOf(skillId)]];
 }
 
 // ---- the legacy jersey ------------------------------------------------------------------------------------------

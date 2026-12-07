@@ -462,3 +462,11 @@ So it is real and not only a spender's problem (the no-spend control is stuck to
 3. The fragment balance by season with A and B bought at candidate prices, against the issue per Build after B233 (about 32 a season): the price at which a normal player spends most of what he earns, not all and not none.
 4. Whether players find the summer `skill` plan at all (Playtest, with the new Copy record).
 
+
+### 18.x Plan A implemented: "aim a skill" (2026-12-07)
+
+- Code: `js/reborn/aim.js` (aimable / aimBlocker / buyAim), `fragments.js` (ledger `specialAttrs`, `specialSlotBlocker`, `buyAimedSpecialization`, `AIM_MAX_ATTRIBUTES = 3`), `skillTree.js` (`aimAttributes`, shared with `skillAccess`), panel in `fragmentsView.js`.
+- Rules: 2 fragments (SPECIALIZE_COST), one specialisation a week, only skills `skillAccess` says are `future`, at most 3 ratings, no extra levels, ceilings untouched; old saves without the field fall back safely; a rollover clears the aim.
+- Measure (`scripts/measure/aim-effect.mjs`, 8 archetypes x 8 heroes, 999 fragments to isolate the effect): total levels are identical to control (no points added); levels move onto the missing ratings. Skills buyable sooner within a season: inside +4, rimProtector +0.5, the rest 0. Honest read: a modest lever, not a growth boost; real play affords ~16 aims a season at ~32 fragments, so it competes with the other sinks.
+- Verified: 12 tests (`tests/rebornAim.test.js`), 11/14 mutations caught (the 3 survivors are equivalent: NOW skills have no ratings to raise, a plain buy can't share a week with an aim, the 3-cap lives in one constant now), browser QA `scripts/qa/reborn-aim.mjs` en/zh x desktop/mobile all pass.
+- Plan B (summer fragment bonus) still needs measuring before any price or cap.

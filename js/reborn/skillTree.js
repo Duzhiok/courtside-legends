@@ -229,6 +229,15 @@ const abilityGaps = (card, node) => (node.gate || [])
 
 const unmetBody = (card, skillId) => retentionGatesFor(card, skillId).filter((g) => !g.met);
 
+/** The trainable ratings a list of unmet lines is made of (athleticism, handle and off-dribble broken into what they are built from), in the order of the lines. */
+const raisingOf = (gaps) => [...new Set(gaps.flatMap((g) => g.key.split("/").flatMap((k) => LINE_SOURCES[k] || [k])).filter((k) => CUSTOM_ATTRIBUTES.includes(k)))];
+
+/** What `skillId` still needs from training: the ratings of its unmet gate lines and body limits (the single definition `skillAccess` and the aimed specialisation, js/reborn/aim.js, both use). [] when nothing is unmet; null for an unknown id. */
+export function aimAttributes(card, skillId) {
+  const node = SKILL_TREE_BY_ID[skillId];
+  return node ? raisingOf([...abilityGaps(card, node), ...unmetBody(card, skillId)]) : null;
+}
+
 /** One node judged on its own (prerequisite, price and slots aside): { state: now | future | potential | body | exclusive, reasons }. */
 function ownAccess(card, node) {
   const id = node.id;
@@ -239,7 +248,7 @@ function ownAccess(card, node) {
   }
   if (gateMet(card, node) && canRetainSkill(card, id)) return { state: ACCESS.NOW, reasons: [] };
   const gaps = [...abilityGaps(card, node), ...unmetBody(card, id)];
-  const raising = [...new Set(gaps.flatMap((g) => g.key.split("/").flatMap((k) => LINE_SOURCES[k] || [k])).filter((k) => CUSTOM_ATTRIBUTES.includes(k)))];
+  const raising = raisingOf(gaps);
   const grown = atCeilings(card, { gain: reachablePoints(card, id, raising), only: raising });
   if (gateMet(grown, node) && canRetainSkill(grown, id)) return { state: ACCESS.FUTURE, reasons: gaps };
   const reasons = [...abilityGaps(grown, node), ...unmetBody(grown, id)];
