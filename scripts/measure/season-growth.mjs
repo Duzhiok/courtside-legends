@@ -11,6 +11,7 @@
 // Training: `active` is a diligent player and chooses a weekly focus (chooseFocus; every 4 games, the build's own focus, rotating for the all-rounder); `auto` never touches it (the
 // automatic path, as growth-career.mjs's AUTO profile), so its OVR growth is the games' own: a floor. SG_TRAIN=0 turns the training off for `active` too.
 // SG_PLAYOFFS=1 also plays the playoffs after the 82 games (enterPlayoffs completes the whole league first: several times slower) and records the run and the honours.
+// SG_MODE=autodef is the automatic mode with the defense switch on (B216: the player's opt-in).
 // Usage: SG_BUILD=playmaker SG_MODE=auto SG_OUT=/tmp/sg node scripts/measure/season-growth.mjs [heroes=6] [seasons=5]      one arm, rows to SG_OUT/<build>-<mode>.json
 //        SG_LOAD=/tmp/sg node scripts/measure/season-growth.mjs                                                        the report
 import { readdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -49,6 +50,8 @@ const BUILDS = {
   defender0: { arch: "defender", branches: [] },
   rebounder0: { arch: "rebounder", branches: [] },
 };
+// auto = the production automatic mode (autoStyle's defaults: the hero's own moves yes, the defense no); autodef = the same with the player's opt-in to the defense switch (B216).
+const AUTO_MODES = { auto: null, autodef: { defense: true } };
 const MODES = ["auto", "active"];
 const FOCUS = { none: ["shooting", "defense", "playmaking"], scorer: ["shooting"], playmaker: ["playmaking"], defender: ["defense"], rebounder: ["defense"], mixed: ["shooting", "defense", "playmaking"], scorer0: ["shooting"], playmaker0: ["playmaking"], defender0: ["defense"], rebounder0: ["defense"] };
 const TRAIN = process.env.SG_TRAIN !== "0";
@@ -82,8 +85,8 @@ function spend(reborn, year, branches, season, game, log) {
   return cur;
 }
 
-const optsFor = (cur, mode, trains, week) => (mode === "auto"
-  ? { skillTree: true, activeSkills: true, participation: { getMode: () => "auto" } }
+const optsFor = (cur, mode, trains, week) => (mode in AUTO_MODES
+  ? { skillTree: true, activeSkills: true, participation: { getMode: () => "auto" }, autoStyle: AUTO_MODES[mode] }
   : { skillTree: true, activeSkills: true, trainingDone: trains && cur.player.training?.week === week, participation: { getMode: () => "high" }, onTakeover: async ({ context }) => autoAnswer(context, context.playerState?.iq) });
 
 async function playHero(buildName, mode, k) {
@@ -130,12 +133,13 @@ async function playHero(buildName, mode, k) {
     }
     const entries = (cur.player.seasonLog || []).filter((e) => e.year === year && e.min > 0 && !e.po);
     const min = entries.reduce((t, e) => t + e.min, 0) || 1;
+    const margin = entries.length ? entries.reduce((t, e) => t + ((e.ptsFor ?? 0) - (e.ptsAgainst ?? 0)), 0) / entries.length : 0;
     const per36 = (key) => (entries.reduce((t, e) => t + (e[key] || 0), 0) / min) * 36;
     const card = cardFor(cur, year);
     const xp = loadoutOf(cur.player).xp || {};
     const owned = ownedTreeSkillIds(cur, card);
     rows.push({
-      build: buildName, mode, hero: k, season: s, games: entries.length, mpg: min / Math.max(1, entries.length), wins: (cur.player.seasonLog || []).filter((e) => e.year === year && e.won && !e.po).length, po,
+      build: buildName, mode, hero: k, season: s, games: entries.length, margin, mpg: min / Math.max(1, entries.length), wins: (cur.player.seasonLog || []).filter((e) => e.year === year && e.won && !e.po).length, po,
       pts: per36("pts"), reb: per36("reb"), ast: per36("ast"), stl: per36("stl"), blk: per36("blk"), tov: per36("tov"),
       trust: cur.player.coachTrust, role: roleForTrust(cur.player.coachTrust), autonomy: cur.player.autonomy ?? 0,
       ovr0, ovr1: overall(card), earned: log.earned, spent: log.spent, prepared: log.prepared, balance: fragmentLedger(cur).balance,
@@ -159,7 +163,7 @@ function report(rows) {
   for (const r of rows) (arms[`${r.build}/${r.mode}`] ||= []).push(r);
   const keys = Object.keys(arms).sort();
   console.log("== season-growth: real seasons, nothing pinned. Per arm and season (mean over heroes).");
-  console.log("arm                 s  n  mpg  trust role      auton  win%   pts36 reb36 ast36 stl36 blk36 | ovr0 ovr+  | earned spent  bal  | skills(tree/all) topLv");
+  console.log("arm                 s  n  mpg  trust role      auton  win%  marg  pts36 reb36 ast36 stl36 blk36 | ovr0 ovr+  | earned spent  bal  | skills(tree/all) topLv");
   for (const key of keys) {
     for (let s = 1; s <= SEASONS; s++) {
       const rs = arms[key].filter((r) => r.season === s);
@@ -168,7 +172,7 @@ function report(rows) {
       const win = (100 * mean(rs.map((r) => r.wins / Math.max(1, r.games)))).toFixed(0).padStart(4);
       const roles = {}; for (const r of rs) roles[r.role] = (roles[r.role] || 0) + 1;
       const role = Object.entries(roles).sort((a, b) => b[1] - a[1])[0][0].padEnd(9);
-      console.log(`${key.padEnd(19)} ${s}  ${String(rs.length).padStart(2)} ${m("mpg", 1, 4)} ${m("trust", 0, 5)} ${role} ${m("autonomy", 0, 5)} ${win}   ${m("pts")} ${m("reb")} ${m("ast")} ${m("stl")} ${m("blk")} | ${m("ovr0", 0, 4)} ${(mean(rs.map((r) => r.ovr1 - r.ovr0))).toFixed(1).padStart(5)} | ${m("earned", 1, 6)} ${m("spent", 1, 5)} ${m("balance", 1, 4)} | ${m("ownedTree", 1, 4)}/${m("ownedAll", 1, 4)} ${m("topLevel", 1, 4)}`);
+      console.log(`${key.padEnd(19)} ${s}  ${String(rs.length).padStart(2)} ${m("mpg", 1, 4)} ${m("trust", 0, 5)} ${role} ${m("autonomy", 0, 5)} ${win} ${m("margin", 1, 5)}   ${m("pts")} ${m("reb")} ${m("ast")} ${m("stl")} ${m("blk")} | ${m("ovr0", 0, 4)} ${(mean(rs.map((r) => r.ovr1 - r.ovr0))).toFixed(1).padStart(5)} | ${m("earned", 1, 6)} ${m("spent", 1, 5)} ${m("balance", 1, 4)} | ${m("ownedTree", 1, 4)}/${m("ownedAll", 1, 4)} ${m("topLevel", 1, 4)}`);
     }
   }
   console.log("\n== reachability by the end of the last season: share of heroes who hold a node of each tier, and the season each tier first arrived (mean over those who got it)");

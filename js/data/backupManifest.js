@@ -51,6 +51,7 @@ export const EXACT_KEYS = {
   // preferences: cheap to redo, and importing someone else's look would be a surprise
   "courtside.lang": { kind: "preference" },
   cls_reborn_participation_v1: { kind: "preference" },
+  cls_reborn_autodefense_v1: { kind: "preference" },
   cls_exp_v1: { kind: "preference" },
   cls_coach_mode_v1: { kind: "preference" },
   cls_arena_v1: { kind: "preference" },

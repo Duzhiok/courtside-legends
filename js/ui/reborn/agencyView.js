@@ -117,11 +117,16 @@ function optionLabel(id, context, lang) {
 
 /** The agency version of the takeover dialog. */
 /** The four participation modes as a switch (used in the dialog footer and on the Reborn screen). Pure HTML. */
-export function participationBarHtml(mode, lang = "zh") {
+export function participationBarHtml(mode, lang = "zh", { autoDefense = null } = {}) {   // autoDefense: null = no switch (the dialogs that swap the mode do not own its click); true/false = the Reborn screen
   const m = sanitizeMode(mode);
   const chips = Object.values(PARTICIPATION_MODES).map((id) => `<button type="button" class="reborn-mode-chip" data-mode="${id}" aria-pressed="${id === m}">${T(MODE_LABELS[id].zh, MODE_LABELS[id].en, lang)}</button>`).join("");
+  // B216: only in Automatic mode (the others already ask you about the defense). An opt-in with its price said out loud; nothing is promised about trust.
+  const defend = m === "auto" && autoDefense !== null
+    ? `<button type="button" class="reborn-mode-chip reborn-mode-defend" data-auto-defense="${autoDefense ? "off" : "on"}" aria-pressed="${autoDefense}" data-testid="auto-defense">${T("也自己防守：", "Also defend on his own: ", lang)}${autoDefense ? T("开", "on", lang) : T("关", "off", lang)}</button>`
+      + `<small class="reborn-mode-desc">${T("开启后他会自己做防守判断（压迫、补防、卡位、赌抢断）：会消耗体力（测试中每场约少打 2 分钟）、可能犯规，每次判断照常评分，信任涨跌跟着判断走。", "On: he also makes the defensive calls himself (press, rim help, box out, gamble). It costs stamina (about 2 fewer minutes a game in testing), can foul, and each call is graded like any other, so trust moves with them.", lang)}</small>`
+    : "";
   return `<div class="reborn-mode" role="group" aria-label="${T("比赛参与程度", "Match involvement", lang)}">${chips}`
-    + `<small class="reborn-mode-desc">${T(MODE_LABELS[m].descZh, MODE_LABELS[m].descEn, lang)} ${T("每场预计决策", "Decisions per game", lang)}: ${MODE_PACING[m].target}</small></div>`;
+    + `<small class="reborn-mode-desc">${T(MODE_LABELS[m].descZh, MODE_LABELS[m].descEn, lang)} ${T("每场预计决策", "Decisions per game", lang)}: ${MODE_PACING[m].target}</small>${defend}</div>`;
 }
 
 const STEAL_WORD = { high: ["出色", "strong"], mid: ["一般", "average"], low: ["偏弱", "weak"] };

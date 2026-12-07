@@ -56,7 +56,7 @@ import { promiseBannerHtml } from "../promiseBannerView.js";
 import { chooseFocus, TRAINING_FOCI, TRAINING_FOCUS_LABEL, describeGrowth } from "../../reborn/training.js";
 import { fragmentsPanelHtml, fragmentsReportLines, intensiveClick, legacyClick, specializeClick, studyClick, unlockClick } from "./fragmentsView.js";
 import { mirrorUnlocksToAccount, runUnlockIds } from "../../collectibles/legacyCosmetics.js";
-import { readParticipation, writeParticipation } from "../../reborn/participation.js";
+import { readAutoDefense, readParticipation, writeAutoDefense, writeParticipation } from "../../reborn/participation.js";
 import { settleSkills } from "../../reborn/skillSettle.js";
 import { activeStudy } from "../../reborn/study.js";
 import { levelUpBannerHtml, loadoutClick, loadoutHtml } from "./loadoutView.js";
@@ -155,7 +155,7 @@ function autonomyLine(reborn, lang) {
   return `<p class="reborn-autonomy" data-testid="autonomy">${L("战术自主权", "Tactical autonomy", lang)} ${a} / 100 · ${lang === "en" ? tier.en : tier.zh}</p>`;
 }
 
-export function rebornIdentityHtml({ reborn, card, lang = "zh", mode = null, experiments = {}, rows = null } = {}) {
+export function rebornIdentityHtml({ reborn, card, lang = "zh", mode = null, autoDefense = null, experiments = {}, rows = null } = {}) {
   const name = reborn.identity.revealed ? reborn.identity.name : L("无名试训球员", "Unnamed camp player", lang);
   const trust = reborn.player.coachTrust;
   const role = roleForTrust(trust);
@@ -177,7 +177,7 @@ export function rebornIdentityHtml({ reborn, card, lang = "zh", mode = null, exp
     + (experiments.rep ? `<p class="reborn-reputation" data-testid="reputation">${esc(reputationLine(reborn, lang))}</p>` : "")
     + (experiments.endorse ? `<p class="reborn-endorsement" data-testid="endorsement">${esc(endorsementLine(reborn, lang, rows))}</p>` : "")
     + (experiments.skilltree ? buildLabelHtml({ reborn, card, lang }) : "")
-    + (mode ? participationBarHtml(mode, lang) : "")
+    + (mode ? participationBarHtml(mode, lang, { autoDefense }) : "")
     + (experiments.surge ? `<p class="reborn-hint" data-testid="exp-surge">${esc(L("实验玩法已开启：球星爆发。打得好能量槽就会充满，满了会问你要不要接管比赛——球在你手里，但会更累。（地址里加 ?exp=off 关闭）", "Experiment on: Star Surge. Play well and the meter fills; when it is full you are asked whether to take the game over: the ball is yours, and it tires you. (Add ?exp=off to the address to turn it off)", lang))}</p>` : "")
     + (experiments.milestones ? `<p class="reborn-hint" data-testid="exp-milestones">${esc(L("实验玩法已开启：里程碑。第一次、单场表现和生涯累积会记在这里，赛后立刻告诉你。（地址里加 ?exp=off 关闭）", "Experiment on: Milestones. Firsts, single-game marks and career totals are recorded here and told to you right after the game. (Add ?exp=off to the address to turn it off)", lang))}</p>` : "")
     + (experiments.status ? `<p class="reborn-hint" data-testid="exp-status">${esc(L("实验玩法已开启：战术地位。按你的打法打好比赛，球队会越来越围绕你打球——地位只决定球队怎么用你，不决定上场时间。（地址里加 ?exp=off 关闭）", "Experiment on: Tactical status. Play your game well and the team will run through you more and more — status only decides how the team uses you, never your minutes. (Add ?exp=off to the address to turn it off)", lang))}</p>` : "")
@@ -604,7 +604,7 @@ export function createRebornView({ getLang, readRootSave, writeRootSave, show, g
         ? `<section class="reborn-ff"><p>${describeFastForwardEvent(ffState.event, lang())}</p><p>${L("模拟了", "Simmed ", lang)}${ffState.reports.length}${L(" 场", " games", lang)} · ${ffState.reports.filter((r) => r.won).length}${L("胜", "W", lang)}${ffState.reports.length - ffState.reports.filter((r) => r.won).length}${L("负", "L", lang)} · ${L("信任", "Trust", lang)} ${ffState.trustBefore} → ${reborn.player.coachTrust}</p></section>`
         : "";
     const html = [
-      rebornIdentityHtml({ reborn, card, lang: lang(), mode: readParticipation(), rows, experiments: { surge: experimentOn("surge"), skilltree: experimentOn("skilltree"), milestones: experimentOn("milestones"), status: experimentOn("status"), glue: experimentOn("glue"), offers: experimentOn("offers"), negotiate: experimentOn("negotiate"), mentor: experimentOn("mentor"), rivalry: experimentOn("rivalry"), rep: experimentOn("rep"), endorse: experimentOn("endorse") } }),
+      rebornIdentityHtml({ reborn, card, lang: lang(), mode: readParticipation(), autoDefense: readAutoDefense(), rows, experiments: { surge: experimentOn("surge"), skilltree: experimentOn("skilltree"), milestones: experimentOn("milestones"), status: experimentOn("status"), glue: experimentOn("glue"), offers: experimentOn("offers"), negotiate: experimentOn("negotiate"), mentor: experimentOn("mentor"), rivalry: experimentOn("rivalry"), rep: experimentOn("rep"), endorse: experimentOn("endorse") } }),
       customProfileHtml({ reborn, card, lang: lang() }),
       revealBanner,
       awakeningBannerHtml({ awakened: lastAwakened, lang: lang() }),
@@ -684,6 +684,7 @@ export function createRebornView({ getLang, readRootSave, writeRootSave, show, g
       const out = await playGame(reborn, season, rows, {
         onTakeover: createTakeoverHook({ root: readRootSave(), getLang: lang, getMode: readParticipation, onMode: writeParticipation }),
         participation: { getMode: readParticipation },
+        autoStyle: { defense: readAutoDefense() },
         surge: surgeOption(),
         activeSkills: experimentOn("askills"),
         status: experimentOn("status"),
@@ -737,6 +738,7 @@ export function createRebornView({ getLang, readRootSave, writeRootSave, show, g
       const out = await playPlayoffGame(reborn, rows, {
         onTakeover: createTakeoverHook({ root: readRootSave(), getLang: lang, getMode: readParticipation, onMode: writeParticipation }),
         participation: { getMode: readParticipation },
+        autoStyle: { defense: readAutoDefense() },
         surge: surgeOption(),
         activeSkills: experimentOn("askills"),
         status: experimentOn("status"),
@@ -774,6 +776,7 @@ export function createRebornView({ getLang, readRootSave, writeRootSave, show, g
       const out = await fastForward(reborn, season, rows, {
         onTakeover: createTakeoverHook({ root: readRootSave(), getLang: lang, getMode: readParticipation, onMode: writeParticipation }),
         participation: { getMode: readParticipation },
+        autoStyle: { defense: readAutoDefense() },
         surge: surgeOption(),
         activeSkills: experimentOn("askills"),
         status: experimentOn("status"),
@@ -977,6 +980,12 @@ export function createRebornView({ getLang, readRootSave, writeRootSave, show, g
         } catch (e) {
           console.warn(e);
         }
+        return;
+      }
+      const defendChip = event.target.closest("[data-auto-defense]");
+      if (defendChip) { // B216: the opt-in; the next game reads it
+        writeAutoDefense(defendChip.dataset.autoDefense === "on");
+        render();
         return;
       }
       const modeChip = event.target.closest("[data-mode]");

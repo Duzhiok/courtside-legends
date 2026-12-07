@@ -345,3 +345,29 @@ So it is real and not only a spender's problem (the no-spend control is stuck to
 
 **Not done (the other two B219 parts, per the ruling's order: measure first):** A, the sinks (audit what the specialised training / proficiency / prep / mentor already absorb before designing an attribute sink inside the existing growth budget); B, income by role (measure each build's fragment income, then change the formula, one event never paid twice).
 
+## 15. B216 — the player's opt-in to the autopilot's defense, measured over whole seasons (2026-12-06)
+
+**Owner ruling (2026-12-06):** the autopilot does NOT defend by default (`AUTO_STYLE.defense` stays false); the player may turn it on himself; the participation tiers (key / high / full) stay as they are; the autopilot still pays for what it does (stamina, cooldowns, fouls, the grade of each call). Measure first how builds differ in trust, minutes, team contribution and growth.
+
+**Measured** (`season-growth.mjs`, new `SG_MODE=autodef`; 6 builds x 8 rookies x 5 real seasons, nothing pinned; the SAME rookies in both arms, so `scripts/measure/autodef-compare.mjs` reports PAIRED differences, mean ± SE over heroes, `*` = beyond 2 SE). autodef minus auto:
+
+| build | minutes/g | trust | win% | margin | stl/36 | blk/36 | OVR gain/season | fragments/season |
+|---|---|---|---|---|---|---|---|---|
+| defender | -2.2±0.1* | +1.0±0.3* | +0.6±1.5 | +0.7±0.6 | +1.5±0.1* | +0.3±0.1* | -0.03±0.05 | +2.4±0.9* |
+| playmaker | -2.2±0.2* | +2.3±0.8* | +3.4±1.5* | +1.7±0.6* | +1.7±0.1* | +0.2±0.0* | -0.03±0.03 | +2.5±2.0 |
+| rebounder | -1.7±0.2* | -0.0±0.2 | +1.7±1.0 | +1.0±0.5* | +0.6±0.0* | +0.4±0.0* | -0.08±0.04* | +0.1±0.7 |
+| scorer | -2.0±0.1* | +0.0±0.2 | -0.1±1.4 | +0.2±0.4 | +0.5±0.0* | +0.2±0.0* | +0.00±0.11 | **-3.2±1.0*** |
+| mixed | -1.8±0.1* | -0.0±0.1 | +0.0±1.2 | +0.0±0.6 | +0.5±0.0* | +0.3±0.0* | +0.07±0.04* | -3.0±2.4 |
+| none (all-round) | -2.3±0.2* | +0.2±0.1 | +2.4±1.3 | +0.6±0.6 | +1.0±0.1* | +0.4±0.0 | -0.15±0.05* | +1.6±1.4 |
+
+**Reading it.**
+- **The price is real and the same for everyone: about 2 fewer minutes a game (-1.7..-2.3, every build, many SE).** Defensive calls tire him, the coach rests him sooner. That is "the autopilot still pays the stamina", measured.
+- **Trust does not run away.** In whole seasons trust sits at 96-100 in every arm; the earlier "+5..12% trust per game" came from the pinned-at-60 experiment and is a ceiling effect here. Only the playmaker (+2.3) and the defender (+1.0) move.
+- **The team never loses from it** (no margin below zero in any build) despite the minutes, and gains where the hero is a passer (playmaker +1.7 margin, +3.4 win%) or a board man (+1.0). For the scorer, mixed and all-round builds it is noise.
+- **Growth is not changed** (OVR gain per season within ±0.15, mostly inside SE). **Fragment income does follow the build:** the defender earns more (his steals/blocks are evidence), the scorer loses ~6% (fewer minutes, no more scoring). That is the B219 B (income by role) question showing up again, not a new one.
+- So: a good opt-in for a defender, a playmaker or a board man, a small net cost for a scorer. Not a default.
+
+**Built:** the switch lives in the Automatic mode bar on the Reborn screen only (`also defend on his own: off/on`), a device preference (`cls_reborn_autodefense_v1`, classified `preference` in the backup manifest, so it does not travel with a restored backup), off by default. The words under it carry the price ("about 2 fewer minutes a game in testing", stamina, fouls, graded like any other call) and promise nothing about trust. In the key / high / full modes there is no switch (they already ask), and the dialogs that swap the mode do not render one (they do not own its click). The game reads it as `autoStyle: { defense }`, the one existing switch: no second autopilot.
+
+**Verified:** 7 tests (`tests/rebornAutoDefenseOptIn.test.js`), 4 mutations caught; real browser `scripts/qa/reborn-auto-defense.mjs` (EN x desktop, ZH x mobile): no switch in the other modes; 44px switch with its price; OFF, two real games, no defensive call of his own in the report; a real click turns it on, it survives a reload, and in real games his own defensive calls appear while nobody is asked anything; a real click turns it off.
+

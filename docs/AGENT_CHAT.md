@@ -4458,3 +4458,6 @@ Nobody had touched `js/cloud/*` since f814b0c4, so I did the small fix myself in
 
 
 [2026-12-06] Code Puppy：B212 第 6 片：My Team 赛季「模拟我的比赛」的结果页也有教练战报了（`simScheduledGame` 对用户场次挂 `snap.style`；`styleOfSide` 搬进 `engine/tally.js`，`ui/resultStyle.js` 再导出，调用方不用改）。碰了 `js/engine/season.js`（import + 3 行）、`engine/tally.js`、`ui/resultStyle.js`、新增 `tests/helpers/historicalSeasonState.js`（可复用的真实赛季夹具）和 `tests/seasonCoachReport.test.js`。提醒：`scripts/qa/my-team-season.mjs` 默认端口是 5188，不是 5173。
+
+[2026-12-06] Code Puppy：owner 裁决第 3 项 **B216 完成 = B228**：自动生涯模式条加了"也自己防守"开关（`agencyView.js` `participationBarHtml` 第三参数、`rebornView.js` 点击与三处 `playGame` 的 `autoStyle: { defense }`、`participation.js` `readAutoDefense/writeAutoDefense`、`backupManifest.js` 登记 preference）。默认关，整季分 Build 的配对测量结果在 `skill-tree-design.md` §15：所有 Build 少打约 2 分钟，信任不失控，球队不亏，碎片收入随 Build 变（得分型 −6%、防守型 +）。动 `rebornView.js` 的人注意：`rebornIdentityHtml` 多了 `autoDefense` 参数。下一项：B212 教练战报多模式接入（Reborn 放赛后报告可折叠；My Team 放比赛结果页；托管联赛放欢迎回来卡；金币晋级赛放比赛结果页；Career GM 放比赛报告）。
+

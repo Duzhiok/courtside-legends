@@ -35,6 +35,20 @@ export function writeParticipation(mode, storage = globalThis.localStorage) {
   return sanitizeMode(mode);
 }
 
+/**
+ * B216 (owner ruling 2026-12-06): in Automatic mode the player may OPT IN to his hero also making the defensive calls (press the ball, rim help, box out, gamble)
+ * on his own. Off by default; a device preference like the mode itself. It only matters in Automatic mode (the other modes already ask), and the hero still pays
+ * for it: the stamina, the cooldowns, the fouls, and the grade of each call like any other.
+ */
+export const AUTO_DEFENSE_STORAGE_KEY = "cls_reborn_autodefense_v1";
+export function readAutoDefense(storage = globalThis.localStorage) {
+  try { return storage?.getItem(AUTO_DEFENSE_STORAGE_KEY) === "1"; } catch { return false; }
+}
+export function writeAutoDefense(on, storage = globalThis.localStorage) {
+  try { storage?.setItem(AUTO_DEFENSE_STORAGE_KEY, on ? "1" : "0"); } catch { /* private mode: the choice lasts for this page */ }
+  return !!on;
+}
+
 /** 0..1: how much this possession matters. Close and late is 1; a blowout in the first half is ~0. */
 export function importanceOf(sim) {
   const margin = Math.abs(sim.score.home - sim.score.away);

@@ -179,3 +179,6 @@
 .reborn-recovery details { margin: 6px 0; }
 .reborn-recovery details > summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; }
 
+/* B216: the Automatic mode's own switch (also defend on his own): a full-width 44px row of its own, its price printed under it. */
+.reborn-mode .reborn-mode-defend { grid-column: 1 / -1; width: 100%; min-height: 44px; margin-top: 4px; }
+
