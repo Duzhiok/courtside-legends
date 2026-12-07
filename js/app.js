@@ -123,7 +123,7 @@ import { makeFranchiseCareerTeam, makeRandomCareerTeam, makeYearChallengeTeam } 
 import { esc } from "./core/html.js";
 import { installImgErrorFallback } from "./core/imgErrorFallback.js";
 import { careerCoachPrice, rollCareerCoachShop } from "./career/coachMarket.js";
-import { refreshPremium, storedPremium, takePremium, PREMIUM_KINDS } from "./career/premiumMarket.js";
+import { refreshPremium, storedPremium, takePremium, featuredPlayerIds, PREMIUM_KINDS } from "./career/premiumMarket.js";
 import { coachMarketCardHtml, skillOfferCardHtml } from "./ui/careerMarketCards.js";
 import { coachCompareHtml, compareHintHtml, toggleCompared } from "./ui/coachCompareView.js";
 import {
@@ -279,6 +279,8 @@ import {
 import {
   buildAffordableShop,
   careerRefreshCost,
+  CAREER_SHOP_SIZE,
+  MARKET_REFRESH_COST,
   rollScoutPackOffer,
   chargeScoutPack,
   scoutPacksOn,
@@ -4756,12 +4758,10 @@ $("#btn-legend-finish").onclick = () => {
   openSetup(home, away, "home");
 };
 
-const MARKET_REFRESH_COST = 50;
 const COACH_REFRESH_COST = 30;
 const SKILL_REFRESH_COST = 25;
 // 金币晋级赛合并列表固定 10 行：1 教练 + 1 技能包 + 8 球员（教练/技能包固定在第 1、2 行，
 // 球员在后按排序下拉框排好），不再随机穿插。
-const CAREER_SHOP_SIZE = 8;
 const SKILL_SHOP_SIZE = 1;
 
 /** 刷新教练货架 + 技能包货架（可只刷其一） */
@@ -5865,7 +5865,8 @@ async function openMarket({ career = false, duel = false, afterWin = false, refi
   ensureSkillInventory(c);
 
   if (refillShop || !c.shop || !c.shop.length) {
-    c.shop = buildAffordableShop(c, isDuel ? 12 : CAREER_SHOP_SIZE);
+    // The ordinary shelf never stocks a featured card that is already on offer above it.
+    c.shop = buildAffordableShop(c, isDuel ? 12 : CAREER_SHOP_SIZE, isDuel ? null : featuredPlayerIds(c));
     rollScoutPackOffer(c, "round");
   }
   if (!isDuel && (refillShop || !c.coachShop?.length || !c.skillShop?.length)) {
@@ -6326,7 +6327,7 @@ $("#btn-refresh-market").onclick = () => {
       return;
     }
     c.gold -= refreshCost;
-    c.shop = buildAffordableShop(c, CAREER_SHOP_SIZE);
+    c.shop = buildAffordableShop(c, CAREER_SHOP_SIZE, featuredPlayerIds(c));
     rollScoutPackOffer(c, "refresh");
     // 球员市场刷新时，教练与技能包也一起随机换一批
     rollCareerStaffShops(c, { coaches: true, skills: true });

@@ -185,9 +185,16 @@ export function careerRefreshCost(c, baseCost) {
   return baseCost;
 }
 
-/** Build a shop skewed toward what you can afford now. */
-export function buildAffordableShop(c, size = 12) {
-  const exclude = c.used || new Set();
+/** The career (Gold League) player shelf: 8 listings. The duel shelf is 12. */
+export const CAREER_SHOP_SIZE = 8;
+
+/** What an ordinary career refresh costs (free while the roster is under 8, see above). */
+export const MARKET_REFRESH_COST = 50;
+
+/** Build a shop skewed toward what you can afford now. `extraExclude` is a set of card ids that must not be
+ * stocked either (the premium market's featured cards: they are already on offer above the shelf). */
+export function buildAffordableShop(c, size = 12, extraExclude = null) {
+  const exclude = new Set([...(c.used || []), ...(extraExclude || [])]);
   const budget = Math.max(80, budgetGold(c));
   // 一人一卡是按「人」算的（WORKNOTE 决策：同一真人只有时空对决允许重复）：
   // 已用卡的 bref 集合要挡住同人其他赛季的卡，否则市场能买到第二个乔丹。

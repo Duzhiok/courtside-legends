@@ -1,20 +1,24 @@
 /**
- * Gold League premium market (E2, owner-approved 2026-12-05). Pure state functions, no DOM, no `state`: a premium refresh
- * is a PAID, GUARANTEED look at the top of a band, next to the ordinary cabinet (which is left alone).
+ * Gold League premium market (E2, owner-approved 2026-12-05). Pure state functions, no DOM, no `state`.
+ *
+ * The model (owner 2026-12-06, supersedes the Dec-5 "two guaranteed cards in the panel" and the Dec-6
+ * "one-card swap" slices): a premium refresh is an ORDINARY refresh PLUS one extra guaranteed card.
+ * Pay the fee and the ordinary 8-card shelf is re-rolled exactly as a ¤50 refresh would re-roll it
+ * (same budget, same distribution — the premium fee buys nothing off the ordinary shelf), then one
+ * extra card of the band is added in a FEATURED slot at the top of the market. The featured card is
+ * picked from the whole band before the shelf is built, so the "short" blocker already guarantees it
+ * is affordable after the full fee; the shelf build then excludes it (and its person). Coaches and
+ * skills still use the old per-kind offer (their featured turn comes next); their shelf is untouched
+ * by a player refresh, and an ordinary refresh never touches a featured card.
  *
  * Six kinds: all-star / legend players, famous / legend coaches, premium / legend skill packs (legend skills = legendary + mythic).
- *
- * Why a guarantee instead of "better odds": measured on the real engine (docs/implementation/gold-win-ab-e1.md, slices
- * 4-5), a cheap refresh that shows cards of the top band is worth +7..+10 starting-five OVR; more ordinary refreshes are
- * worth nothing. So the contract here is: you pay the fee, you get `count` cards of the band whenever the band still has
- * them. Not luck.
  *
  * Buying power after the refresh is part of the contract: a refresh that cannot show you anything you could afford is
  * refused BEFORE it charges (`short`), and when only some cards are affordable the rest are shown at their price,
  * flagged `affordable: false`, so the player sees what to save for.
  *
- * FEES AND BANDS BELOW ARE OWNER-CALIBRATED (2026-12-06): legend players were too cheap to refresh, so the
- * legend fee is ¤300 and the all-star fee ¤100; a player refresh now swaps ONE card only (see refreshPremium).
+ * FEES AND BANDS BELOW ARE OWNER-CALIBRATED (2026-12-06): legend players ¤300, all-stars ¤100; the bands are
+ * OVR 85-92 / 93+ (owner 2026-12-06 — a 92 is an all-star, a legend starts at 93, matching the gacha legend band).
  * They are one table on purpose: change them here only.
  */
 import { PLAYERS, overall } from "../data/players.js";
@@ -22,16 +26,17 @@ import { playerPrice } from "../data/intangibles.js";
 import { COACHES, isLegendCoach } from "../data/coaches.js";
 import { careerCoachPrice } from "./coachMarket.js";
 import { listBuyableSkillPacks, skillPackShopPrice, skillRarity } from "../data/skills.js";
+import { buildAffordableShop, CAREER_SHOP_SIZE, MARKET_REFRESH_COST, careerRefreshCost } from "../engine/careerEconomy.js";
 
 // `isLegendCoach` is true for EVERY named (real) coach in the data (Doc, Nurse and Bud included), so it cannot tell a famous
 // coach from a legend: the split is the hidden tier. Legend = hall of fame and up (today: Jackson x2, Popovich).
 const LEGEND_COACH_TIERS = new Set(["hof", "nba50"]);
 const isNamedCoach = (x) => isLegendCoach(x);
 
-/** domain, how many cards the guarantee shows, the fee, and the band test. */
+/** domain, how many cards the guarantee shows, the fee, and the band test. Players show ONE featured card. */
 export const PREMIUM_KINDS = Object.freeze({
-  player_allstar: { domain: "player", count: 2, fee: 100, zh: "全明星球员", en: "All-Star players", inBand: (p) => overall(p) >= 85 && overall(p) < 92 },
-  player_legend: { domain: "player", count: 2, fee: 300, zh: "传奇球员", en: "Legend players", inBand: (p) => overall(p) >= 92 },
+  player_allstar: { domain: "player", count: 1, fee: 100, zh: "全明星球员", en: "All-Star players", inBand: (p) => overall(p) >= 85 && overall(p) < 93 },
+  player_legend: { domain: "player", count: 1, fee: 300, zh: "传奇球员", en: "Legend players", inBand: (p) => overall(p) >= 93 },
   coach_famous: { domain: "coach", count: 1, fee: 30, zh: "名帅", en: "Famous coaches", inBand: (x) => isNamedCoach(x) && !LEGEND_COACH_TIERS.has(x.hiddenTier) },
   coach_legend: { domain: "coach", count: 1, fee: 60, zh: "传奇教练", en: "Legend coaches", inBand: (x) => isNamedCoach(x) && LEGEND_COACH_TIERS.has(x.hiddenTier) },
   skill_premium: { domain: "skill", count: 2, fee: 25, zh: "高级技能", en: "Premium skills", inBand: (x) => skillRarity(x) === "epic" },
@@ -149,46 +154,43 @@ export function premiumBlocker(kind, c, { pool } = {}) {
   return null;
 }
 
+/** Ids of the stored featured (player-kind) cards: the ordinary shelf must never stock them. */
+export function featuredPlayerIds(c) {
+  const ids = new Set();
+  for (const [kind, k] of Object.entries(PREMIUM_KINDS)) {
+    if (k.domain !== "player") continue;
+    for (const x of c?.premium?.[kind]?.items || []) if (x?.id) ids.add(x.id);
+  }
+  return ids;
+}
+
 /**
  * Pay the fee once and store the offer on the career (`c.premium[kind]`), so a reload shows the same cards instead of
  * re-rolling for free. Mutates `c`. Returns { ok, error?, offer? }.
  *
- * Players (owner 2026-12-06): one refresh swaps ONE card only. The first look still shows the full guarantee
- * (`count` cards); a later refresh keeps the last `count - 1` stored cards and rolls exactly one fresh card from
- * the band, so the offer stays at `count` cards and only one of them is new. Coaches (count 1) already swap one;
- * skill packs still re-roll the whole shelf. When the band has no fresh card left for the swap, the refresh is
- * refused without charging (`band-exhausted`); a stored offer that went stale falls back to a full fresh roll.
+ * Players (owner 2026-12-06): a premium refresh is an ordinary refresh PLUS one featured card. The featured card is
+ * picked first, from the whole band (the `short` blocker above already guarantees one is affordable after the full
+ * fee); then the ordinary shelf is re-rolled exactly as an ordinary refresh would re-roll it — the base refresh cost
+ * (free while the roster is under 8, else ¤50) is deducted first so the shelf budget sees the same gold a plain
+ * refresh would leave, the featured card is excluded from the new shelf, and the rest of the fee is deducted after.
+ * Coaches and skills keep the old behaviour (the whole stored offer is re-rolled; their featured turn comes next).
+ * Staff shops and the scout offer are untouched by a player refresh; an ordinary refresh never touches a featured card.
  */
 export function refreshPremium(c, kind, opts = {}) {
   const why = premiumBlocker(kind, c, opts);
   if (why) return { ok: false, error: why };
   const k = PREMIUM_KINDS[kind];
   const saved = c?.premium?.[kind];
-  const stored = saved?.items || [];
-  if (k.domain === "player" && stored.length) {
-    const left = Math.max(0, (c?.gold || 0) - k.fee);
-    const rng = opts.rng || Math.random;
-    const band = bandPool(kind, c, opts.pool).map((item) => ({ item, price: priceOf(k.domain, item) }));
-    const byId = new Map(band.map((x) => [x.item.id, x]));
-    const wantKept = Math.min(stored.length, k.count - 1);
-    const kept = (wantKept ? stored.slice(-wantKept) : []).map((s) => byId.get(s.id)).filter(Boolean);
-    if (kept.length === wantKept) {
-      const keptIds = new Set(kept.map((x) => x.item.id));
-      const keptPeople = new Set(kept.map((x) => x.item.bref).filter(Boolean));
-      const freshPool = band.filter((x) => !keptIds.has(x.item.id) && !(x.item.bref && keptPeople.has(x.item.bref)));
-      const fresh = pickBandCards(freshPool, 1, left, rng, (x) => x.item.bref);
-      if (fresh.length) {
-        const items = [...kept, ...fresh].map((x) => ({ id: x.item.id, item: x.item, price: x.price, affordable: x.price <= left }));
-        const affordableCount = items.filter((x) => x.affordable).length;
-        const met = items.length >= k.count;
-        const offer = { kind, fee: k.fee, items, guarantee: { wanted: k.count, count: items.length, met, affordableCount, reason: met ? "ok" : "band-exhausted" } };
-        c.gold = (c.gold || 0) - offer.fee;
-        c.premium = { ...(c.premium || {}), [kind]: { items: offer.items.map((x) => ({ id: x.id, price: x.price })), refreshes: (saved?.refreshes || 0) + 1 } };
-        return { ok: true, offer };
-      }
-      return { ok: false, error: "band-exhausted" };
-    }
-    // a stored card left the pool since it was offered: fall through to a full fresh roll below
+  if (k.domain === "player") {
+    const offer = previewPremium(kind, c, opts);
+    if (!offer.items.length) return { ok: false, error: "band-exhausted" };
+    const featured = offer.items[0];
+    const base = careerRefreshCost(c, MARKET_REFRESH_COST);
+    c.gold = (c.gold || 0) - base;
+    c.shop = buildAffordableShop(c, CAREER_SHOP_SIZE, new Set([featured.id]));
+    c.gold = (c.gold || 0) - (offer.fee - base);
+    c.premium = { ...(c.premium || {}), [kind]: { items: offer.items.map((x) => ({ id: x.id, price: x.price })), refreshes: (saved?.refreshes || 0) + 1 } };
+    return { ok: true, offer };
   }
   const offer = previewPremium(kind, c, opts);
   c.gold = (c.gold || 0) - offer.fee;

@@ -19,7 +19,7 @@ test("outside the Gold League market there is no panel", () => {
   assert.equal(premiumPanelHtml(null, "zh"), "");
 });
 
-test("all six kinds are listed with their fee and what is left after paying", () => {
+test("all six kinds are listed with their fee and what is left after paying; players live in the featured section", () => {
   const html = premiumPanelHtml(career(2000), "zh");
   for (const [kind, k] of Object.entries(PREMIUM_KINDS)) {
     assert.ok(html.includes(`data-prem-refresh="${kind}"`), kind);
@@ -27,7 +27,21 @@ test("all six kinds are listed with their fee and what is left after paying", ()
     assert.ok(html.includes(BAND_NOTE[kind].zh) && html.includes(`保底 ${k.count} 张`), kind);
   }
   assert.ok(html.includes("不代表这个人真实获得过全明星、名人堂"), "the band is a game class, not a real honour");
+  assert.ok(html.includes("特别招募") && html.includes("普通刷新"), "a premium refresh is an ordinary refresh plus one featured card");
   assert.ok(buttons(html, "data-prem-refresh").every((b) => !b.disabled));
+});
+
+test("the featured section: player refreshes live in 特别招募, one card each, above the coach/skill panel", () => {
+  const c = career(5000);
+  refreshPremium(c, "player_allstar", { rng: lcg(2) });
+  refreshPremium(c, "player_legend", { rng: lcg(2) });
+  const html = premiumPanelHtml(c, "zh");
+  assert.ok(html.includes("特别招募") && html.includes("本次高级刷新额外提供"));
+  const featured = html.split('data-prem-group="featured"')[1].split('data-prem-group=')[0];
+  assert.ok(featured.includes('data-prem-refresh="player_allstar"') && featured.includes('data-prem-refresh="player_legend"'));
+  assert.equal(buttons(featured, "data-prem-buy").length, 2, "one featured card per player kind");
+  assert.ok(!html.includes('data-prem-group="player"'), "players left the panel groups");
+  assert.ok(html.indexOf("特别招募") < html.indexOf("教练"), "featured sits above the coach/skill panel");
 });
 
 test("no gold: every refresh is off and says why; the panel does not pretend", () => {

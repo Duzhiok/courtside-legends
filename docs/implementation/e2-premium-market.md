@@ -1,21 +1,23 @@
 # E2 — Gold League premium market (owner-approved 2026-12-05) — slice 1: the mechanism
 
-Status: **slice 1 (pure logic + tests) shipped; slice 2 (UI wiring) shipped (B218); fees are OWNER-CALIBRATED 2026-12-06 (see below).**
+Status: **slice 1 (pure logic + tests) shipped; slice 2 (UI wiring) shipped (B218); fees are OWNER-CALIBRATED 2026-12-06; the player model is now "ordinary refresh + one featured card" (owner 2026-12-06, see below).**
 Owner decision: six premium refreshes (all-star / legend players, famous / legend coaches, premium / legend skills), each with a
 real guarantee; directed position/type search is P1; game rewards are NOT cut; price spread at the top is an approved direction
 awaiting calibration; skills and coaches are neither buffed nor discounted across the board.
 
 **Owner calibration 2026-12-06:** the legend-player refresh was too cheap — legend fee ¤100 → **¤300**, all-star fee ¤50 → **¤100**;
-and a player refresh now swaps **ONE card only** (first look still shows the full guarantee; later refreshes keep the last shown
-card and roll one fresh one — coaches already swap one, skill packs still re-roll the whole shelf). The panel says so on player rows.
+bands are **all-star OVR 85–92, legend OVR ≥ 93** (a 92 is an all-star; legend starts at 93, matching the gacha legend band).
 
-## What exists (`js/career/premiumMarket.js`, `tests/premiumMarket.test.js`, 13 tests)
-Pure state functions; nothing imports the module yet, so shipped behaviour is unchanged.
+**Owner redesign 2026-12-06 (supersedes the one-card swap shipped the same day):** a premium PLAYER refresh is an ordinary
+refresh PLUS one extra guaranteed card. It re-rolls the ordinary 8-card shelf exactly as a ¤50 refresh would (same budget,
+same distribution — the premium fee buys nothing off the ordinary shelf), then adds one card of the band in a FEATURED slot
+at the top of the market ("特别招募"). Even if the ordinary shelf already contains a band card, the featured card is still
+added. Coaches and skills still use the old per-kind offer (their featured turn comes next).
 
 | kind | band | shows | fee (owner-calibrated 2026-12-06) |
 |---|---|---|---|
-| `player_allstar` | OVR 85-91 (188 people at 85-90 alone) | 2 | ¤100 |
-| `player_legend` | OVR >= 92 (about 80 people at 90+, 25 at 95+) | 2 | ¤300 |
+| `player_allstar` | OVR 85-92 (640 cards) | 1 featured | ¤100 |
+| `player_legend` | OVR >= 93 (131 cards) | 1 featured | ¤300 |
 | `coach_famous` | named coach below hall of fame (8 today) | 1 | ¤30 |
 | `coach_legend` | named coach, tier `hof` / `nba50` (3 today: Jackson x2, Popovich) | 1 | ¤60 |
 | `skill_premium` | pack rarity `epic` | 2 | ¤25 |
@@ -28,13 +30,15 @@ Contract:
    it charges (`short`). When only some are affordable the rest are shown at their real price with `affordable:false` (the
    cheapest of the rest, so the player sees what to save for).
 3. Fee charged **once**; the offer is stored on the career (`c.premium[kind]`), so a reload shows the same cards (no free re-roll);
-   an item bought through any route drops out of the stored offer. **Players (owner 2026-12-06): one refresh swaps ONE card
-   only** — the first look shows the full guarantee; a later refresh keeps the last shown card and rolls one fresh card
-   (after buying one card the refresh refills the offer to the guarantee with one new card; when the band has no fresh
-   card left the refresh is refused without charging). Coaches (count 1) already swap one; skill packs re-roll whole.
+   an item bought through any route drops out of the stored offer. **Players (owner 2026-12-06): the refresh re-rolls the
+   ordinary 8-card shelf and adds one featured card** — the featured card is picked from the whole band first (the `short`
+   blocker already guarantees it is affordable after the full fee), then the shelf is rebuilt excluding it (and its person);
+   an ordinary refresh never touches a featured card, and a premium refresh never touches the coach/skill shops or the
+   scout offer. Each premium refresh replaces the previous shelf and its own kind's featured card — no accumulation.
+   Coaches (count 1) already swap one; skill packs re-roll whole.
 4. No two seasons of one man; never a man already on the roster; never a card already bought this run; never the current
    coach or a skill the roster already has. Deterministic given a seeded `rng`.
-5. The ordinary cabinet and its refresh are untouched.
+5. The ordinary cabinet and its refresh are untouched — except that no shelf build ever stocks a featured card that is already on offer above it (`buildAffordableShop` takes an `extraExclude` set; the ordinary refresh and the market refill pass the stored featured ids).
 
 ## Finding that changed the design
 `isLegendCoach` is true for **every** named coach in the data (Doc, Nurse and Bud included), so it cannot separate "famous" from
@@ -45,8 +49,10 @@ after they are hired `coach_legend` is refused as `band-exhausted`. If the owner
 ## Not done / next
 - **Slice 2 (UI): DONE, see below.**
 - Save: `c.premium` is an additive optional field (old saves have none; `storedPremium` returns null).
-- Calibration of fees: **player tiers calibrated by the owner 2026-12-06** (legend ¤300, all-star ¤100, one-card player
-  refresh); coach/skill fees and the OVR edges are still starting values.
+- Calibration of fees: **player tiers calibrated by the owner 2026-12-06** (legend ¤300, all-star ¤100, bands 85–92 / ≥ 93,
+  ordinary shelf + one featured card); coach/skill fees and their featured turn are still open. The 50/100/300 prices are
+  first-version values — calibrate against real play (measure gold spend, legend acquisition speed, lineup growth over a
+  full challenge) before changing them.
 - Not covered: directed position/type search (P1), top-of-market price spread, how premium skills/coaches interact with the
   coach-personality rollout (do not buff coaches before that wiring is finished: owner ruling).
 
@@ -56,10 +62,11 @@ Where: `#premium-market` in the Gold League market (between the coach panel and 
 (`paintPremiumMarket`, also called from `refreshMarketGoldUi` because its buy buttons depend on gold) and wires
 `data-prem-refresh` / `data-prem-buy`. Styles: `css/premiumMarket.css`.
 
-What the player sees: three groups (players / coaches / skill packs), two tiers each; per row the band meaning, "N guaranteed", the
+What the player sees: a featured section ("特别招募", the two player tiers, one card each) above two groups (coaches /
+skill packs), two tiers each; per row the band meaning, "N guaranteed", the
 fee, "left after the fee", and a plain reason when the button is off (no gold; fee payable but nothing in the band affordable, with
 the cheapest price and what you would have left; band exhausted). Stored cards show price, "can't afford" and, for players, "roster
-full". A note says the tier is an in-game rating class, not a real honour, and that fees are provisional.
+full". A note says a premium refresh is an ordinary refresh plus one extra guaranteed card, and that the tier is an in-game rating class, not a real honour.
 
 Behaviour decisions:
 - **Buying reuses the existing rules**: `buyPlayer(id, kind)`, `hireCareerCoach(id, kind)`, `buyCareerSkillPack(id, kind)` take an
@@ -80,6 +87,6 @@ dedupe caught); `scripts/qa/premium-market.mjs` 92/92 on desktop 1280 and mobile
 other refreshes, real buy of player / coach / skill, blockers, 44x44 targets, no overflow, English has no Chinese, no JS-accident text,
 AA contrast). Screenshots: `/tmp/cls-qa/premium-market/`.
 
-Not done: coach/skill fee calibration (player tiers calibrated by the owner 2026-12-06: legend ¤300, all-star ¤100, one-card
-player refresh), the headline-slot count (ADR-007 Q3), directed
+Not done: coach/skill fee calibration and their featured turn (player tiers calibrated by the owner 2026-12-06: legend ¤300,
+all-star ¤100, bands 85–92 / ≥ 93, ordinary shelf + one featured card), the headline-slot count (ADR-007 Q3), directed
 position/type search, and **no coach is buffed** (owner ruling until the coach-personality wiring is finished).

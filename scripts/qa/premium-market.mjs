@@ -86,13 +86,17 @@ async function run(width, height, tag, lang) {
   await settle(page);
   const g1 = await gold(page);
   check(`[${tag}] a double click on a refresh charges ONCE (fee 30)`, g0 - g1 === 30, `${g0} -> ${g1}`);
+  const shelfBefore = await page.$$eval("#free-agent-list [data-buy]", (els) => els.map((e) => e.dataset.buy));
   await page.click('[data-prem-refresh="player_allstar"]');
   await settle(page);
   const g2 = await gold(page);
   check(`[${tag}] all-star refresh charges its fee (100)`, g1 - g2 === 100, `${g1} -> ${g2}`);
   const ids = await cardIds(page);
   const allstar = ids.filter((i) => i.startsWith("player_allstar:"));
-  check(`[${tag}] the guarantee shows 2 all-star cards and 1 coach`, allstar.length === 2 && ids.filter((i) => i.startsWith("coach_famous:")).length === 1, ids.join(","));
+  check(`[${tag}] the featured slot shows 1 all-star card and the coach offer is still there`, allstar.length === 1 && ids.filter((i) => i.startsWith("coach_famous:")).length === 1, ids.join(","));
+  const shelfAfter = await page.$$eval("#free-agent-list [data-buy]", (els) => els.map((e) => e.dataset.buy));
+  check(`[${tag}] the premium refresh also re-rolls the ordinary shelf (8 fresh cards, none from before)`, shelfAfter.length === 8 && shelfBefore.every((id) => !shelfAfter.includes(id)), `${shelfBefore.length} -> ${shelfAfter.length}`);
+  check(`[${tag}] the featured card is not on the ordinary shelf`, !shelfAfter.includes(allstar[0]?.replace("player_allstar:", "")), allstar.join(","));
   await page.click('[data-prem-refresh="skill_premium"]');
   await settle(page);
 

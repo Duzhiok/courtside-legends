@@ -172,6 +172,50 @@ test("rollScoutPackOffer: a forced-high roll (above both chances) never produces
   }
 });
 
+test("buildAffordableShop: extraExclude keeps a featured card (and its person) off the shelf", () => {
+  const originalLength = PLAYERS.length;
+  const realIds = new Set(PLAYERS.map((p) => p.id));
+  const synthetic = Array.from({ length: 20 }, (_, i) =>
+    seasonToCard({
+      bref: i < 2 ? "featuredx" : `featuredx${i}`,
+      id: `featuredx${i}-2020-syn`,
+      name: `Featured X ${i}`,
+      season: 2020,
+      team: "SYN",
+      pos: "SF",
+      gp: 70,
+      mpg: 28,
+      ppg: 10,
+      rpg: 5,
+      apg: 3,
+      spg: 1,
+      bpg: 0.5,
+      tpg: 2,
+      fg: 0.45,
+      tp: 0.35,
+      ft: 0.8,
+      fga: 12,
+      tpa: 4,
+      src: "test",
+    })
+  );
+  PLAYERS.push(...synthetic);
+  const realRandom = Math.random;
+  Math.random = () => 0; // deterministic first-index picks
+  try {
+    const control = buildAffordableShop({ gold: 1000, used: realIds, shop: [] }, 8);
+    assert.equal(control.length, 8);
+    assert.ok(control.some((p) => p.id === synthetic[0].id), "without the exclusion the first card is stocked");
+    const excluded = buildAffordableShop({ gold: 1000, used: realIds, shop: [] }, 8, new Set([synthetic[0].id]));
+    assert.equal(excluded.length, 8, "the shelf still fills to 8");
+    assert.ok(!excluded.some((p) => p.id === synthetic[0].id), "the excluded card is not stocked");
+    assert.ok(!excluded.some((p) => p.id === synthetic[1].id), "neither is another season of the same man");
+  } finally {
+    Math.random = realRandom;
+    PLAYERS.splice(originalLength);
+  }
+});
+
 test("buildAffordableShop: respects the exclude set and never re-offers an already-owned player", () => {
   const originalLength = PLAYERS.length;
   const synthetic = Array.from({ length: 20 }, (_, i) =>

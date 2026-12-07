@@ -1,23 +1,28 @@
 /**
- * Premium market panel (E2 slice 2): pure HTML for the six guaranteed refreshes, their fee, what is left after paying,
- * why a button is off, and the stored offers. No DOM, no `state`: the market screen in app.js mounts the string and wires
+ * Premium market panel (E2): the featured player slots plus the coach/skill guaranteed refreshes.
+ * Pure HTML, no DOM, no `state`: the market screen in app.js mounts the string and wires
  * `data-prem-refresh="<kind>"` / `data-prem-buy="<kind>:<id>"`. All rules live in js/career/premiumMarket.js.
+ *
+ * Players (owner 2026-12-06): a premium refresh is an ordinary refresh PLUS one featured card of the band,
+ * shown in the featured section at the top; the ordinary 8-card shelf is re-rolled by the same refresh.
+ * Coaches and skills still show their guaranteed offer in the panel below (their featured turn comes next).
  */
 import { esc } from "../core/html.js";
 import { overall } from "../data/players.js";
 import { offerFromPack } from "../data/skills.js";
 import { PREMIUM_KINDS, bandCheapest, premiumBlocker, storedPremium } from "../career/premiumMarket.js";
 
+const FEATURED_KINDS = ["player_allstar", "player_legend"];
+
 const GROUPS = [
-  { domain: "player", zh: "球员", en: "Players", kinds: ["player_allstar", "player_legend"] },
   { domain: "coach", zh: "教练", en: "Coaches", kinds: ["coach_famous", "coach_legend"] },
   { domain: "skill", zh: "技能包", en: "Skill packs", kinds: ["skill_premium", "skill_legend"] },
 ];
 
 /** What a band means in the GAME. It is a rating/rarity class, not a claim about real honours. */
 export const BAND_NOTE = {
-  player_allstar: { zh: "游戏内 OVR 85–91", en: "In-game OVR 85–91" },
-  player_legend: { zh: "游戏内 OVR ≥ 92", en: "In-game OVR 92+" },
+  player_allstar: { zh: "游戏内 OVR 85–92", en: "In-game OVR 85–92" },
+  player_legend: { zh: "游戏内 OVR ≥ 93", en: "In-game OVR 93+" },
   coach_famous: { zh: "有名号的教练（名人堂以下）", en: "Named coaches below hall-of-fame class" },
   coach_legend: { zh: "名人堂级教练", en: "Hall-of-fame class coaches" },
   skill_premium: { zh: "史诗技能", en: "Epic skills" },
@@ -85,7 +90,7 @@ function rowHtml(kind, c, lang, opts) {
   const offers = stored?.items?.length ? `<ul class="prem-offers">${stored.items.map((x) => offerHtml(kind, x, lang, opts)).join("")}</ul>` : "";
   return `<div class="prem-row" data-prem-kind="${esc(kind)}">
     <div class="prem-row-head"><strong>${esc(lang === "en" ? k.en : k.zh)}</strong>
-      <span class="tiny">${esc(BAND_NOTE[kind][lang === "en" ? "en" : "zh"])} · ${L(lang, `保底 ${k.count} 张`, `${k.count} guaranteed`)}${k.domain === "player" ? ` · ${L(lang, "每次刷新换 1 张", "1 card per refresh")}` : ""}</span></div>
+      <span class="tiny">${esc(BAND_NOTE[kind][lang === "en" ? "en" : "zh"])} · ${L(lang, `保底 ${k.count} 张`, `${k.count} guaranteed`)}</span></div>
     <div class="prem-row-act">
       <button type="button" class="btn small" data-prem-refresh="${esc(kind)}"${code ? " disabled" : ""}>${L(lang, `刷新 ${gold(k.fee)}`, `Refresh ${gold(k.fee)}`)}</button>
       <span class="tiny">${L(lang, `刷新后剩余 ${gold(left)}`, `${gold(left)} left after`)}</span></div>
@@ -96,13 +101,14 @@ function rowHtml(kind, c, lang, opts) {
 /** The whole panel. Empty string outside the Gold League market. `opts.pool` is for tests; `opts.rosterFull` disables player buys. */
 export function premiumPanelHtml(c, lang = "zh", opts = {}) {
   if (c?.kind !== "career") return "";
+  const featured = `<section class="prem-group prem-featured" data-prem-group="featured"><h5>${esc(L(lang, "特别招募", "Featured recruitment"))}</h5><p class="tiny">${esc(L(lang, "本次高级刷新额外提供", "Extra card from a premium refresh"))}</p>${FEATURED_KINDS.map((kind) => rowHtml(kind, c, lang, opts)).join("")}</section>`;
   const groups = GROUPS.map(
     (g) => `<section class="prem-group" data-prem-group="${g.domain}"><h5>${esc(L(lang, g.zh, g.en))}</h5>${g.kinds.map((kind) => rowHtml(kind, c, lang, opts)).join("")}</section>`
   ).join("");
   return `<div class="prem-head"><h4>${L(lang, "高级招募市场", "Premium recruiting")}</h4><span class="prem-gold">${gold(c.gold)}</span></div>
     <p class="tiny">${L(
       lang,
-      "付费后保证给你这一档的人选，不是提高概率；普通刷新不受影响。档位是游戏内的评分/稀有度分类，不代表这个人真实获得过全明星、名人堂等荣誉。刷新价为暂定值。",
-      "Pay and you are guaranteed cards of that tier (not better odds); the ordinary refresh is unchanged. Tiers are in-game rating / rarity classes, not a claim that the person won real All-Star or Hall of Fame honours. Fees are provisional."
-    )}</p>${groups}`;
+      "高级刷新 = 普通刷新 + 额外保底：先按普通刷新重摇 8 格货架，再额外给你这一档的一张，放在特别招募区；普通货架的概率不变。档位是游戏内的评分/稀有度分类，不代表这个人真实获得过全明星、名人堂等荣誉。",
+      "A premium refresh is an ordinary refresh plus one extra guaranteed card: it re-rolls the 8-card shelf first, then adds one card of this tier in the featured slot; the ordinary shelf's odds are unchanged. Tiers are in-game rating / rarity classes, not a claim that the person won real All-Star or Hall of Fame honours."
+    )}</p>${featured}${groups}`;
 }

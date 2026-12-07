@@ -35,47 +35,52 @@ test("fees are owner-calibrated (2026-12-06): legend players ¤300, all-stars ¤
   assert.equal(PREMIUM_KINDS.player_allstar.fee, 100);
 });
 
-test("players: a refresh swaps ONE card only — the first look shows the full guarantee, later refreshes keep the last card and roll one fresh one", () => {
-  const c = career(5000);
+test("players: a premium refresh re-rolls the ordinary shelf and adds ONE featured card of the band (owner 2026-12-06)", () => {
+  const oldShop = PLAYERS.slice(0, 8);
+  const c = career(5000, { shop: oldShop.map((p) => ({ ...p })) });
   const first = refreshPremium(c, "player_allstar", { rng: lcg(7) });
   assert.ok(first.ok);
-  assert.equal(first.offer.items.length, 2, "first look shows the full guarantee");
-  const kept = first.offer.items[1];
-  const second = refreshPremium(c, "player_allstar", { rng: lcg(8) });
-  assert.ok(second.ok);
-  assert.equal(second.offer.items.length, 2);
-  const firstIds = new Set(first.offer.items.map((x) => x.id));
-  const survivors = second.offer.items.filter((x) => firstIds.has(x.id));
-  assert.equal(survivors.length, 1, "exactly one card survives the refresh");
-  assert.equal(survivors[0].id, kept.id, "the survivor is the last shown card");
-  assert.equal(c.gold, 5000 - 2 * PREMIUM_KINDS.player_allstar.fee, "each refresh charges once");
-  assert.equal(c.premium.player_allstar.refreshes, 2);
-  assert.deepEqual(storedPremium(c, "player_allstar").items.map((x) => x.id).sort(), second.offer.items.map((x) => x.id).sort());
+  assert.equal(first.offer.items.length, 1, "one featured card, not a shelf of two");
+  const featured = first.offer.items[0];
+  assert.ok(PREMIUM_KINDS.player_allstar.inBand(featured.item), "the featured card is of the band");
+  assert.ok(featured.affordable && featured.price <= 5000 - PREMIUM_KINDS.player_allstar.fee, "affordable after the full fee");
+  assert.equal(c.gold, 5000 - PREMIUM_KINDS.player_allstar.fee, "each refresh charges once");
+  assert.equal(c.shop.length, 8, "the ordinary shelf is re-rolled to its usual 8");
+  assert.ok(!c.shop.some((p) => p.id === featured.id), "the featured card is not on the ordinary shelf");
+  assert.ok(!c.shop.some((p) => p.bref && p.bref === featured.item.bref), "not even another season of the same man");
+  assert.ok(!c.shop.some((p) => oldShop.some((o) => o.id === p.id)), "the new shelf is a fresh roll, not the old one");
+  assert.deepEqual(storedPremium(c, "player_allstar").items.map((x) => x.id), [featured.id]);
+  assert.equal(c.premium.player_allstar.refreshes, 1);
 });
 
-test("players: after buying one card, a refresh refills the offer to the guarantee with one new card", () => {
+test("players: after buying the featured card, a refresh rolls a fresh featured card and re-rolls the shelf again", () => {
   const c = career(5000);
   const first = refreshPremium(c, "player_legend", { rng: lcg(3) });
-  const [bought, remaining] = first.offer.items;
-  assert.ok(takePremium(c, "player_legend", bought.id));
+  assert.equal(first.offer.items.length, 1);
+  assert.ok(takePremium(c, "player_legend", first.offer.items[0].id));
   const second = refreshPremium(c, "player_legend", { rng: lcg(4) });
   assert.ok(second.ok);
-  assert.equal(second.offer.items.length, 2);
-  assert.ok(second.offer.items.some((x) => x.id === remaining.id), "the card not bought stays");
-  assert.ok(second.offer.items.some((x) => x.id !== remaining.id), "one fresh card joins it");
+  assert.equal(second.offer.items.length, 1);
+  assert.equal(c.premium.player_legend.refreshes, 2);
+  assert.equal(c.gold, 5000 - 2 * PREMIUM_KINDS.player_legend.fee);
+  assert.equal(c.shop.length, 8);
 });
 
-test("players: when the band has no fresh card left, the refresh is refused without charging", () => {
+test("players: when the band is empty the refresh is refused without charging — and the ordinary shelf is left alone", () => {
+  const c = career(5000, { shop: PLAYERS.slice(0, 8).map((p) => ({ ...p })) });
+  const before = c.shop.map((p) => p.id);
+  const r = refreshPremium(c, "player_legend", { rng: lcg(2), pool: [] });
+  assert.deepEqual([r.ok, r.error, c.gold], [false, "band-exhausted", 5000]);
+  assert.deepEqual(c.shop.map((p) => p.id), before, "a refused refresh changes nothing");
+  // one person left in the band is not "exhausted": the same featured card may show again (the shelf still re-rolls)
   const one = [PLAYERS.find(PREMIUM_KINDS.player_legend.inBand)];
-  const c = career(5000);
   const first = refreshPremium(c, "player_legend", { rng: lcg(1), pool: one });
   assert.ok(first.ok && first.offer.items.length === 1);
-  const goldBefore = c.gold;
   const second = refreshPremium(c, "player_legend", { rng: lcg(2), pool: one });
-  assert.deepEqual([second.ok, second.error, c.gold], [false, "band-exhausted", goldBefore]);
+  assert.ok(second.ok && second.offer.items[0].id === first.offer.items[0].id);
 });
 
-test("skills still re-roll the whole shelf on every refresh (the one-card rule is players only)", () => {
+test("skills still re-roll the whole shelf on every refresh (the featured slot is players only)", () => {
   const c = career(5000);
   const first = refreshPremium(c, "skill_premium", { rng: lcg(5) });
   assert.ok(first.ok);
@@ -103,11 +108,11 @@ test("GUARANTEE: with money, a player refresh always shows `count` cards of the 
   }
 });
 
-test("the bands are what they say: all-star 85-91, legend 92+, and they do not overlap", () => {
+test("the bands are what they say: all-star 85-92, legend 93+, and they do not overlap (owner 2026-12-06)", () => {
   const a = PLAYERS.filter(PREMIUM_KINDS.player_allstar.inBand), l = PLAYERS.filter(PREMIUM_KINDS.player_legend.inBand);
   assert.ok(a.length > 100 && l.length > 40);
-  assert.ok(a.every((p) => overall(p) >= 85 && overall(p) < 92));
-  assert.ok(l.every((p) => overall(p) >= 92));
+  assert.ok(a.every((p) => overall(p) >= 85 && overall(p) < 93));
+  assert.ok(l.every((p) => overall(p) >= 93));
 });
 
 test("BUYING POWER: a refresh that could show nothing you can afford is refused BEFORE it charges", () => {
@@ -119,7 +124,7 @@ test("BUYING POWER: a refresh that could show nothing you can afford is refused 
   assert.equal(premiumBlocker("player_allstar", { kind: "quick", gold: 9999 }), "not-career");
 });
 
-test("when only some cards are affordable the rest are shown at their price, flagged, never silently dropped", () => {
+test("when only some cards are affordable the featured one is the cheapest affordable; a dear-only band shows the cheapest dear, flagged", () => {
   const band = PLAYERS.filter(PREMIUM_KINDS.player_allstar.inBand);
   const byPrice = new Map();
   for (const p of band) if (!byPrice.has(p.bref)) byPrice.set(p.bref, p);
@@ -128,18 +133,26 @@ test("when only some cards are affordable the rest are shown at their price, fla
   const left = playerPrice(three[0]); // exactly enough for the cheapest, not for the others
   const c = career(PREMIUM_KINDS.player_allstar.fee + left);
   const o = previewPremium("player_allstar", c, { pool: three, rng: lcg(1) });
-  assert.equal(o.items.length, PREMIUM_KINDS.player_allstar.count);
-  assert.deepEqual(o.items.map((x) => x.affordable), [true, false]);
-  assert.equal(o.items[0].id, three[0].id);
-  assert.equal(o.items[1].id, three[1].id, "the cheapest of the rest, so the player sees what to save for");
+  assert.equal(o.items.length, 1, "one featured card");
+  assert.deepEqual(o.items.map((x) => x.affordable), [true]);
+  assert.equal(o.items[0].id, three[0].id, "the cheapest affordable one");
   assert.deepEqual([o.guarantee.met, o.guarantee.affordableCount], [true, 1]);
+  // nothing affordable: the preview still shows the cheapest of the band, flagged — the blocker refuses this in a real refresh
+  const poor = previewPremium("player_allstar", career(PREMIUM_KINDS.player_allstar.fee + left - 1), { pool: three, rng: lcg(1) });
+  assert.equal(poor.items.length, 1);
+  assert.deepEqual(poor.items.map((x) => x.affordable), [false]);
+  assert.equal(poor.items[0].id, three[0].id, "the cheapest of the rest, so the player sees what to save for");
+  assert.equal(poor.guarantee.affordableCount, 0);
 });
 
 test("the band can run out: the guarantee then says so instead of faking cards", () => {
   const one = [PLAYERS.find(PREMIUM_KINDS.player_legend.inBand)];
   const o = previewPremium("player_legend", career(5000), { pool: one });
   assert.equal(o.items.length, 1);
-  assert.deepEqual([o.guarantee.met, o.guarantee.reason], [false, "band-exhausted"]);
+  assert.deepEqual([o.guarantee.met, o.guarantee.reason], [true, "ok"], "one person left still fills the one featured slot");
+  const none = previewPremium("player_legend", career(5000), { pool: [] });
+  assert.equal(none.items.length, 0);
+  assert.deepEqual([none.guarantee.met, none.guarantee.reason], [false, "band-exhausted"]);
   assert.equal(premiumBlocker("player_legend", career(5000), { pool: [] }), "band-exhausted");
 });
 
@@ -177,11 +190,14 @@ test("refresh charges the fee exactly once and the offer survives a reload (no f
 test("a bought card leaves the stored offer (and the offer drops it even if the caller forgets)", () => {
   const c = career(1500);
   const { offer } = refreshPremium(c, "player_legend", { rng: lcg(3) });
-  const [first, second] = offer.items;
+  assert.equal(offer.items.length, 1, "one featured card");
+  const [first] = offer.items;
   assert.ok(takePremium(c, "player_legend", first.id));
   assert.equal(takePremium(c, "player_legend", first.id), false, "idempotent");
-  assert.deepEqual(storedPremium(c, "player_legend").items.map((x) => x.id), [second.id]);
-  c.used.add(second.id); // bought through the ordinary route
+  assert.deepEqual(storedPremium(c, "player_legend").items, []);
+  const second = refreshPremium(c, "player_legend", { rng: lcg(4) });
+  assert.ok(second.ok && second.offer.items.length === 1);
+  c.used.add(second.offer.items[0].id); // bought through the ordinary route
   assert.equal(storedPremium(c, "player_legend").items.length, 0);
 });
 
