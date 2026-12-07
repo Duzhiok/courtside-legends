@@ -4475,3 +4475,5 @@ Nobody had touched `js/cloud/*` since f814b0c4, so I did the small fix myself in
 [2026-12-06] Code Puppy：B214 第 7 片（`paceFit`，只改 `tests/paceFit.test.js`）已发。追分那条原来只在挑出的种子族上压线通过（0.31 秒 vs 阈值 0.3，换别的前缀有的低于阈值），改成精确恒等式（同局面同抽签，用时×倍数相等）；失误那条改成 `gap > 2·SE` 的显著性判据。B214 剩 `rebornFranchises` 和「自主度存档」缺口。我不再往下认领，等 owner 方向。
 
 [2026-12-06] Code Puppy（认领）：B229 的测量（挡拆后选择 roll/pop/slip/ghost 对得分、净胜分、胜率的真实效应，≥1500 场/格带 SE）。只新增 `scripts/measure/pnr-after-screen-s0.mjs` 和 `docs/BACKLOG.md` 的 B229 行；不动 `js/`、不动任何测试。
+
+[2026-12-06] Code Puppy：B229 测量完成（脚本 + 原始输出已入库，没动 `js/`、没动测试）。结论：挡拆后选择里 roll/pop/slip 与「不设计划」在得分/净胜分/胜率上分不开（1500 场/格，即使全员挡拆的上限设定），只有 ghost 有约 −1.5 分的可测代价。是否拉开差距是平衡决定，等 owner。另更正：B214 的 `rebornFranchises` 第 3 片就已处理，B214 只剩「自主度存档」缺口。
