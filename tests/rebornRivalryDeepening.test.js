@@ -17,7 +17,7 @@ import {
   seriesStakesText,
   settleDuel,
 } from "../js/reborn/rivalry.js";
-import { earnFromGame, fragmentLedger, STANDOUT_MARGIN } from "../js/reborn/fragments.js";
+import { earnFromGame, fragmentLedger, standoutMargin } from "../js/reborn/fragments.js";
 import { expectedGameScore } from "../js/reborn/trust.js";
 import { chargeOf, createSurgeMeter } from "../js/reborn/surge.js";
 import { buildSeason, playGame } from "../js/reborn/season.js";
@@ -282,7 +282,7 @@ test("real game, default path bit-for-bit: off, no duel anywhere; on, the same g
         h.earned -= 1;
         f.balance -= 1;
         // The cap kept the two rivalry reasons and dropped the standout: put it back when this game earned one.
-        if (h.gameId === report.gameId && (report.line?.min || 0) > 0 && report.gameScore >= expectedGameScore(report.roleBefore) + STANDOUT_MARGIN && !h.reasons.includes("standout")) {
+        if (h.gameId === report.gameId && (report.line?.min || 0) > 0 && report.gameScore >= expectedGameScore(report.roleBefore) + standoutMargin(report.fragments?.build) && !h.reasons.includes("standout")) {
           h.reasons.unshift("standout");
           h.earned += 1;
           f.balance += 1;

@@ -952,7 +952,8 @@ export async function playGame(
     ? rivalry.met.map(({ rival, meeting }) => ({ ...settleDuel(duelGoal, meeting), season: seasonHeadToHead(rival, year) }))
     : [];
   // Career fragments (decision 4): paid by this game's evidence only, once per gameId.
-  const fragments = earnFromGame(fragmentLedger(reborn), { gameId, min: line.min, gameScore: gs, role, rivalryWon: won && rivalry.met.length > 0, duelWon: rivalryExp && duels.some((d) => d.won) });
+  const fragmentBuild = buildOf(playerCard); // B233: the standout bar is the Build's own
+  const fragments = earnFromGame(fragmentLedger(reborn), { gameId, min: line.min, gameScore: gs, role, build: fragmentBuild, rivalryWon: won && rivalry.met.length > 0, duelWon: rivalryExp && duels.some((d) => d.won) });
   next.player.fragments = fragments.ledger;
   if (rivalry.formed.length) {
     next.timeline = { ...(next.timeline || {}), events: [...(next.timeline?.events || []), ...rivalry.formed.map(rivalryTimelineEvent)] };
@@ -1002,7 +1003,7 @@ export async function playGame(
       intensive: intensiveMultiplier(reborn, gameWeek) > 1,
       specialty: activeSpecialty(reborn, gameWeek),
       study: activeStudy(reborn, gameWeek),
-      fragments: { earned: fragments.earned, reasons: fragments.reasons, balance: fragments.ledger.balance },
+      fragments: { earned: fragments.earned, reasons: fragments.reasons, balance: fragments.ledger.balance, build: fragmentBuild },
       takeover: takeoverOutcome
         ? {
             option: takeover.actionHint,

@@ -398,3 +398,33 @@ So it is real and not only a spender's problem (the no-spend control is stuck to
 
 **Not done on purpose:** the rule, the offsets, the sinks (B219 A). The income side and the sink side have to be decided together: option 2 without sinks is the worst of the four.
 
+## 17. B233 — fragment income calibrated per Build (option 1, shipped 2026-12-07; the experiment's starting point, not final)
+
+**Owner ruling (B219):** option 1 as the short-term fix, option 3 (income by specialty contribution) as the long-term design, option 2 and 4 rejected. Keep the pooled issue about the same, cut the scorer/mixed advantage, lift the organizer and the defender, do not require equal incomes, judge ONLY the fragment award (trust, tactical status and minutes keep the one expectation table).
+
+**What was checked first (owner asked for the mapping).** The six arms of §16 are an ARCHETYPE each (`BUILDS[arm].arch`, eight rookies of the same archetype with different seeds), not only a buying policy; what the game itself classifies a hero as is `tacticalStatus.buildOf(card)`. So the calibration is keyed on `buildOf` and was re-measured on every archetype with NOTHING bought (twins, so the skills' own effect is out of the income): 8 archetypes x 8 rookies x 5 real seasons, Automatic, 26,239 played games (`season-growth.mjs` rows now carry `kind` = buildOf and `arch`; `FI_GROUP=kind|arch|build node scripts/measure/fragment-income.mjs /tmp/sgG`).
+- `buildOf` returned **allround, defender, organizer, rebounder, scorer** for the generated rookies. **`shooter` never appeared**: the `sniper` archetype is classed a scorer (a specialist must beat his scoring by 10). So the shooter has NO measurement; it takes the all-round bar until a historical shooter is measured (open item).
+- Bar that would give each kind the pooled 34% standout rate: scorer +5.1, all-round +3.7, rebounder +3.6, defender +0.3, organizer +0.7. (The §16 figure for the defender was -0.2 because that run bought skills; with nothing bought it is +0.3, so the owner's worry that a defender's bar sits below the role's own expectation is gone.)
+
+**Shipped:** `STANDOUT_MARGIN_BY_BUILD = { scorer: 5, allround: 3.5, rebounder: 3.5, defender: 0.5, organizer: 0.5, shooter: 3.5 }` (rounded to 0.5, none below 0), `standoutMargin(build)` (an unknown or missing build keeps the old +3; a prototype key such as `__proto__` too: `hasOwn`, found by a test). `season.js` passes `build: buildOf(playerCard)` to `earnFromGame` and the report's `fragments` now carries that `build`.
+
+**Re-measured after (same 320 hero-seasons, nothing bought):**
+
+| kind | fragments per game before -> after | per 82-game season |
+|---|---|---|
+| scorer | 0.51 -> 0.39 | 42 -> 32 (-24%) |
+| all-round | 0.43 -> 0.39 | 36 -> 32 |
+| rebounder | 0.44 -> 0.40 | 36 -> 33 |
+| defender | 0.22 -> 0.38 | 18 -> 31 (+72%) |
+| organizer | 0.19 -> 0.42 | 16 -> 34 (+110%) |
+| pooled | 0.39 -> 0.39 | issue unchanged |
+
+**Known limits, said plainly (all go to Task 2, the specialty evidence):**
+1. **The kind is a coarse key.** Inside the "scorer" kind the archetypes differ a lot: sniper 0.47, inside 0.35, the scorer archetype itself **0.30** per game (it was already the lowest scorer-ish arm: 0.40 vs the sniper's 0.58). The calibration is neutral across kinds, not within one; the pure scorer archetype ends up the slowest earner of all eight. Owner: equal incomes are not required, but this is the next thing to look at.
+2. **Re-classification is a way to lower the bar.** The kind comes from ratings, not from a label he picks, but a hero whose passing is trained past his scoring by 10 becomes an organizer and is judged at +0.5 instead of +5 while he may still play as a scorer. Not measured; the owner's "no label arbitrage" constraint is NOT yet met. Option 3 (judge the game by what he actually did, not by what he is classified as) is what closes it.
+3. The organizer lands a little above the pool (0.42 vs 0.39) because 0.7 was rounded down to 0.5.
+4. With skills bought the specialists score better in their own stat, so a purchasing scorer earns more than the nothing-bought twin: this table is the bias of the rule, not a forecast of a real career's total (that is Task 6, the full-career economy check).
+5. Trust and tactical status are untouched, so the §16 note stands: the same expectation table still grades a defender 1.2 below a starter's average for trust; trust sits at 96-100 so it is hidden, not fixed.
+
+**Task 2 (option 3), already half there:** `tacticalStatus.BUILD_EVIDENCE` is the engine's own per-36 specialty rate and thresholds per Build (scorer pts, organizer ast, shooter 3PM, defender stl+blk, rebounder reb, all-round Game Score). The offline comparison of option 1 against option 3 reads the same season logs; nothing the engine does not record is invented.
+

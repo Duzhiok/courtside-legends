@@ -37,7 +37,18 @@ import { awakenedSkillIds } from "../career/player/signatureAwakening.js";
 import { rivalryLedger } from "./rivalry.js";
 import { championships } from "./honors.js";
 
-export const STANDOUT_MARGIN = 3; // Game Score above what the role is expected to produce
+export const STANDOUT_MARGIN = 3; // Game Score above what the role is expected to produce (the bar for a game that names no Build: old calls, old tests)
+/**
+ * B233 (owner, B219 B option 1): the standout bar per Build. Game Score prices scoring (a point is worth 1, a steal or a block less), so ONE bar for everyone paid a scorer
+ * about 2.5x what a defender earned for the same minutes (measured over 26,239 real games, `scripts/measure/fragment-income.mjs`, nothing bought, the game's own `buildOf`):
+ * a game cleared the old +3 bar 46% of the time for a scorer, 40% all-round, 39% rebounder, 18% defender, 14% organizer. Each Build's bar is the one that gives it the pooled
+ * 34%, rounded to 0.5; the pooled issue stays the same, a scorer earns less and a defender and an organizer more. NOT final: it is the experiment's starting point (owner),
+ * and it judges the fragment award only: trust, tactical status and minutes still use the one expectation table.
+ * `shooter` has no measurement (a generated rookie that shoots first is classed a scorer by buildOf), so it takes the all-round bar until a historical shooter is measured.
+ */
+export const STANDOUT_MARGIN_BY_BUILD = Object.freeze({ scorer: 5, allround: 3.5, rebounder: 3.5, defender: 0.5, organizer: 0.5, shooter: 3.5 });
+// hasOwn, not `??`: "__proto__" or "constructor" are not nullish on a plain object and would turn the bar into NaN (no award at all).
+export const standoutMargin = (build) => (typeof build === "string" && Object.hasOwn(STANDOUT_MARGIN_BY_BUILD, build) ? STANDOUT_MARGIN_BY_BUILD[build] : STANDOUT_MARGIN);
 const MAX_PER_GAME = 2;
 export const INTENSIVE_COST = 3;
 export const INTENSIVE_XP_MULTIPLIER = 1.5;
@@ -85,9 +96,9 @@ export function seasonResetFragments(reborn) {
 }
 
 /** Why this game pays, from its evidence only. */
-function fragmentReasons({ min = 0, gameScore = 0, role = "bench", rivalryWon = false, duelWon = false } = {}) {
+function fragmentReasons({ min = 0, gameScore = 0, role = "bench", build = null, rivalryWon = false, duelWon = false } = {}) {
   let reasons = [];
-  if (min > 0 && gameScore >= expectedGameScore(role) + STANDOUT_MARGIN) reasons.push("standout");
+  if (min > 0 && gameScore >= expectedGameScore(role) + standoutMargin(build)) reasons.push("standout");
   if (rivalryWon) reasons.push("rivalry-win");
   if (duelWon) reasons.push("duel-win"); // #6 S1: won the matchup itself, whether or not the team won
   if (reasons.length > MAX_PER_GAME) {
