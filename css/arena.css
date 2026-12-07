@@ -604,7 +604,7 @@ body.has-tabbar .account-gate { bottom: calc(var(--tabbar-pad, 96px) + env(safe-
 #screen-reborn.arena #reborn-body > .reborn-identity { order: -4; }
 #screen-reborn.arena #reborn-body > :is(.reborn-reveal, .reborn-contract) { order: -3; }
 #screen-reborn.arena #reborn-body > p:not([class]) { order: -2; }
-#screen-reborn.arena #reborn-body > :is(.reborn-opportunity, .reborn-recovery, .reborn-training, .reborn-competition, .reborn-highlights, .reborn-report, .reborn-ask, .btn[data-play], .btn[data-ff], .reborn-ff-progress, .reborn-ff) { order: -1; }
+#screen-reborn.arena #reborn-body > :is(.reborn-opportunity, .reborn-recovery, .reborn-training, .reborn-training-brief, .reborn-competition, .reborn-highlights, .reborn-report, .reborn-ask, .btn[data-play], .btn[data-ff], .reborn-ff-progress, .reborn-ff) { order: -1; }
 /* The result of the game just played sits in the play group, right under the game buttons: it used to be below the awakening and fragment
    panels (about 3700px down on a phone, five screens). Those panels stay visible below it. */
 /* A chance to take, not a log line: it sits in the play group and is marked like the coach's own words. */

@@ -168,3 +168,14 @@
 .reborn-lab-table th { text-align: left; font-weight: 600; }
 .reborn-lab-table th:not(:first-child), .reborn-lab-table td:not(:first-child) { text-align: right; font-variant-numeric: tabular-nums; }
 .reborn-lab-table th, .reborn-lab-table td { padding: 0.25rem 0.35rem; border-bottom: 1px solid rgba(127, 127, 127, 0.2); }
+
+/* B221: the one-line training state above the play button, and the recovery card that folds its long reading (the state line and the tryout button never fold). */
+#screen-reborn #reborn-body > .reborn-training-brief { margin: 6px 0; } /* a state line, not a card: the play button must not pay for it twice */
+.reborn-training-brief[data-state="open"] { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 0 10px; }
+.reborn-training-brief[data-state="open"] > span { grid-column: 1; grid-row: 1; }
+.reborn-training-brief[data-state="open"] .btn { grid-column: 2; grid-row: 1; min-height: 44px; }
+.reborn-training-brief[data-state="open"] small { opacity: .85; }
+.reborn-recovery [data-testid="recovery-summary"] { margin: 4px 0 6px; font-weight: 600; }
+.reborn-recovery details { margin: 6px 0; }
+.reborn-recovery details > summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; }
+

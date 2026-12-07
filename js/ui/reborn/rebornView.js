@@ -61,6 +61,7 @@ import { settleSkills } from "../../reborn/skillSettle.js";
 import { activeStudy } from "../../reborn/study.js";
 import { levelUpBannerHtml, loadoutClick, loadoutHtml } from "./loadoutView.js";
 import { shelfClick, shelfHtml } from "./shelfView.js";
+import { trainingBriefHtml } from "./trainingBrief.js";
 import { effectiveExtras } from "../../reborn/skillShelf.js";
 import { buildLabelHtml, skillTreeClick, skillTreeHtml } from "./skillTreeView.js";
 import { emptySkillNotes, skillMasteryBannerHtml } from "./skillStageView.js";
@@ -590,6 +591,7 @@ export function createRebornView({ getLang, readRootSave, writeRootSave, show, g
     const week = currentWeek();
     const training = reborn.player.training;
     const canTrain = !done && (!training || training.week < week);
+    const trainPay = trainingTrust(roleForTrust(reborn.player.coachTrust)); // what a finished week pays (doubled while he is not playing)
     const nextGame = done ? null : season.games[season.index];
     const ffTarget = done ? null : nextFastForwardTarget(reborn, season, rows);
     const ffLabel = ffTarget ? describeFastForwardTarget(ffTarget, lang()) : null;
@@ -612,6 +614,7 @@ export function createRebornView({ getLang, readRootSave, writeRootSave, show, g
       `<p>${L("赛季", "Season", lang)} ${season.year} · ${L("第", "Game ", lang)}${Math.min(season.index + 1, season.games.length)}/${season.games.length} ${L("场", "", lang)} · ${summary.wins}${L("胜", "W", lang)}${summary.games - summary.wins}${L("负", "L", lang)}</p>`,
       !done ? recoveryHtml({ reborn, year: season.year, week, card, report: lastTryout?.week === week && lastTryout?.year === season.year ? lastTryout : null, lang: lang() }) : "",
       !done ? competitionHtml({ reborn, rows, year: season.year, card, season, lang: lang() }) : "",
+      !done ? trainingBriefHtml({ canTrain, focusLabel: training ? TRAINING_FOCUS_LABEL[training.focus][lang() === "en" ? "en" : "zh"] : null, pay: trainPay, catchUp: trainPay > TRAINING_TRUST, lang: lang() }) : "",
       !done
         ? rivalryPregameHtml({ reborn, rows, nextGame, year: season.year, lang: lang(), card, rivalry: experimentOn("rivalry") })
         : "",
@@ -643,9 +646,6 @@ export function createRebornView({ getLang, readRootSave, writeRootSave, show, g
           const label = TRAINING_FOCUS_LABEL[f][lang() === "en" ? "en" : "zh"];
           return `<button type="button" class="btn" data-train="${f}">${label}</button>`;
         }).join("")}</div></section>`
-        : "",
-      training && !done
-        ? `<p>${L("本周训练：", "This week's training: ", lang)}${TRAINING_FOCUS_LABEL[training.focus][lang() === "en" ? "en" : "zh"]}</p>`
         : "",
       loadoutHtml({ reborn, card, lang: lang() }),
       shelfHtml({ reborn, card, lang: lang() }), // B219 C: only when a free awakening waits behind a full card, or something is shelved
@@ -908,6 +908,7 @@ export function createRebornView({ getLang, readRootSave, writeRootSave, show, g
         render();
         return;
       }
+      if (event.target.closest("[data-train-jump]")) { document.querySelector("#reborn-body .reborn-training")?.scrollIntoView({ block: "start" }); return; }
       const swapped = loadoutClick(event, reborn, playerCardFor(reborn, season.year));
       if (swapped) { reborn = swapped; persist(); render(); return; }
       const shelved = shelfClick(event, reborn, playerCardFor(reborn, season.year));

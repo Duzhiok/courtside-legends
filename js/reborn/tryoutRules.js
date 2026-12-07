@@ -20,6 +20,23 @@ export function unplayedStreak(log) {
   return n;
 }
 
+/**
+ * How many separate cold-bench stretches he has been through: back-to-back runs of games too short to be judged that reached STREAK_NEEDED games (the length
+ * the recovery card shows from). B221: the first one opens the card in full, a later one shows its summary (the same words, one tap away). Derived from the
+ * season log, so nothing new is saved and an old save answers the same way.
+ */
+export function unplayedEpisodes(log) {
+  let episodes = 0;
+  let run = 0;
+  for (const g of log || []) {
+    if ((g.min ?? 0) < MIN_JUDGED_MINUTES) {
+      run += 1;
+      if (run === STREAK_NEEDED) episodes += 1;
+    } else run = 0;
+  }
+  return episodes;
+}
+
 /** The coach arranged this week's tryout when he was asked (C5a): it needs no DNP streak. */
 export const tryoutOffered = (reborn, year, week) => {
   const w = reborn?.player?.ask?.tryoutWeek;
