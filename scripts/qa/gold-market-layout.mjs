@@ -1,0 +1,69 @@
+// B223: how usable is the Gold-challenge transfer market on a phone, MEASURED (width the content really gets, clipped text, tap targets, how far down things are) and shot.
+// Usable, not merely "no overflow". Read-only; run before and after a layout change and compare the numbers.
+// Usage: node scripts/qa/gold-market-layout.mjs [outDir] [baseUrl]
+import { chromium } from "playwright-core";
+import { mkdirSync } from "node:fs";
+const OUT = process.argv[2] || "/tmp/cls-qa/gold-market";
+const BASE = process.argv[3] || "http://127.0.0.1:5173/";
+mkdirSync(OUT, { recursive: true });
+const EXE = `${process.env.HOME}/Library/Caches/ms-playwright/chromium_headless_shell-1208/chrome-headless-shell-mac-arm64/chrome-headless-shell`;
+const VIEWS = [["phone", { width: 390, height: 844 }], ["phone-small", { width: 360, height: 740 }], ["tablet", { width: 768, height: 1024 }], ["desktop", { width: 1280, height: 800 }]];
+const browser = await chromium.launch({ executablePath: EXE });
+
+const MEASURE = () => {
+  const vis = (e) => { const r = e.getBoundingClientRect(); const cs = getComputedStyle(e); return r.width > 0 && r.height > 0 && cs.visibility !== "hidden" && cs.display !== "none"; };
+  const root = document.querySelector("#screen-market");
+  const grid = [...root.querySelectorAll(".market-grid")].find(vis);
+  const cols = grid ? [...grid.children].filter(vis).map((c) => ({ id: c.id || c.className.split(" ")[0], w: Math.round(c.getBoundingClientRect().width), h: Math.round(c.getBoundingClientRect().height) })) : [];
+  const cards = [...root.querySelectorAll(".player-card, .mini-card, .market-card, .career-coach-card, .prem-card, .skill-card")].filter(vis);
+  const clipped = [...root.querySelectorAll("*")].filter((e) => vis(e) && e.scrollWidth > e.clientWidth + 1 && getComputedStyle(e).overflowX !== "visible" && e.clientWidth > 0 && !e.closest("[data-coach-compare]")).slice(0, 8).map((e) => `${e.tagName.toLowerCase()}.${(e.className + "").split(" ")[0]} ${e.clientWidth}<${e.scrollWidth}`);
+  const buttons = [...root.querySelectorAll("button, .btn, [role=button], a.btn")].filter(vis);
+  const small = buttons.filter((b) => { const r = b.getBoundingClientRect(); return r.height < 36 || r.width < 36; }).map((b) => `${(b.textContent || b.getAttribute("aria-label") || b.className).trim().slice(0, 14)} ${Math.round(b.getBoundingClientRect().width)}x${Math.round(b.getBoundingClientRect().height)}`);
+  const done = [...root.querySelectorAll("button")].find((b) => /完成备战|Done/.test(b.textContent) && vis(b));
+  const seq = (sel) => { const e = [...root.querySelectorAll(sel)].find(vis); return e ? Math.round(e.getBoundingClientRect().top + scrollY) : null; };
+  const own = [...root.querySelectorAll("#market-roster, #roster-list, .market-roster, #my-roster, #your-roster")].find(vis);
+  return {
+    pageH: Math.round(document.documentElement.scrollHeight), vh: innerHeight, sideScroll: document.documentElement.scrollWidth - innerWidth,
+    cols, cardCount: cards.length, cardW: cards.slice(0, 40).map((c) => Math.round(c.getBoundingClientRect().width)).sort((a, b) => a - b),
+    clipped, smallTargets: small.length, smallSample: small.slice(0, 5), doneTop: done ? Math.round(done.getBoundingClientRect().top) : null, doneFixed: done ? getComputedStyle(done.closest("[style*=fixed], .sticky, .bottom-bar") || done).position : null,
+    rosterTop: own ? Math.round(own.getBoundingClientRect().top + scrollY) : null, rosterH: own ? Math.round(own.getBoundingClientRect().height) : null,
+    outline: [...root.querySelectorAll("[id]")].filter((e) => vis(e) && e.getBoundingClientRect().height > 40).slice(0, 40).map((e) => `${e.id}@${Math.round(e.getBoundingClientRect().top + scrollY)}+${Math.round(e.getBoundingClientRect().height)}x${Math.round(e.getBoundingClientRect().width)}`),
+    firstPlayer: seq(".market-grid .player-card, .market-grid .mini-card, #market-player-list > *"), firstCoach: seq(".career-coach-card"), premium: seq("#premium-market"),
+  };
+};
+
+for (const [tag, viewport] of VIEWS) {
+  const page = await browser.newPage({ viewport });
+  await page.addInitScript(() => localStorage.setItem("cls_guide_first_run_v1", "seen"));
+  const errors = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  page.on("dialog", (d) => d.accept());
+  await page.goto(BASE, { waitUntil: "domcontentloaded" });
+  await page.evaluate(() => { localStorage.clear(); sessionStorage.clear(); });
+  await page.reload({ waitUntil: "domcontentloaded" });
+  await page.waitForFunction(() => document.querySelector("#screen-home")?.classList.contains("active"), null, { timeout: 60000 });
+  await page.evaluate(async () => {
+    const acc = await import("/js/data/account.js"); const players = await import("/js/data/players.js");
+    const a = acc.createAccount("QA"); a.playerIds = players.PLAYERS.slice(0, 2).map((p) => p.id); a.onboardingDone = true;
+    acc.saveAccount(a); acc.setActiveAccountId(a.id);
+  });
+  await page.reload({ waitUntil: "domcontentloaded" });
+  await page.waitForFunction(() => document.querySelector("#screen-home")?.classList.contains("active"), null, { timeout: 60000 });
+  await page.click('.home-tab[data-category="custom"]');
+  await page.click('.mode-card[data-mode="career"]');
+  await page.waitForSelector("#screen-market.active #free-agent-list .career-coach-card", { timeout: 20000 });
+  await page.waitForTimeout(400);
+  const m = await page.evaluate(MEASURE);
+  console.log(`\n[${tag} ${viewport.width}x${viewport.height}] page ${m.pageH}px = ${(m.pageH / m.vh).toFixed(1)} screens, side-scroll ${m.sideScroll}px, errors ${errors.length}`);
+  console.log("  columns:", JSON.stringify(m.cols));
+  console.log(`  cards ${m.cardCount}; widths ${m.cardW.slice(0, 12).join(",")}; clipped: ${m.clipped.join(" | ") || "none"}`);
+  console.log(`  tap targets <36px: ${m.smallTargets} ${JSON.stringify(m.smallSample)}; "Done" button top ${m.doneTop}px (${m.doneFixed})`);
+  console.log(`  down the page (px from top): own roster ${m.rosterTop}${m.rosterH ? ` (${m.rosterH} tall)` : ""}, first player ${m.firstPlayer}, first coach ${m.firstCoach}, premium ${m.premium}`);
+  console.log("  blocks (id@top+height x width):", "\n    " + m.outline.join("\n    "));
+  await page.screenshot({ path: `${OUT}/${tag}-viewport.png` });
+  // the whole page in readable chunks (one viewport tall each), so every part can be looked at, not only the top
+  if (viewport.width <= 560) for (let n = 0; n * viewport.height < m.pageH; n += 1) await page.screenshot({ path: `${OUT}/${tag}-part${n + 1}.png`, fullPage: true, clip: { x: 0, y: n * viewport.height, width: viewport.width, height: Math.min(viewport.height, m.pageH - n * viewport.height) } });
+  await page.screenshot({ path: `${OUT}/${tag}-full.png`, fullPage: true });
+  await page.close();
+}
+await browser.close();

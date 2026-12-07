@@ -1,0 +1,9 @@
+/* B223 (Gold Challenge transfer market on a phone). Layout only: no panel's content changes, the markup and the render code are untouched.
+   Slice 1: on a phone the two columns (my roster | free market) were 2.4 screens down, behind the 853px premium-recruit block. Put that block after the columns.
+   Not moved on purpose: #scout-pack-offer (the "challenge ready - start it" banner is an action the player must see) and #market-scout (the opponent and
+   your next match, which is what you buy against). Desktop keeps its order. */
+@media (max-width: 560px) {
+  #screen-market.active { display: flex; flex-direction: column; }   /* flex so `order` works; the children are the direct blocks of the screen */
+  #screen-market.active > #premium-market { order: 1; }              /* after the columns ... */
+  #screen-market.active > .market-grid ~ * { order: 2; }             /* ... and before the bid panel / the done bar, which follow the columns in the markup */
+}
