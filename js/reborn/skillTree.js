@@ -42,12 +42,19 @@ export function treeStateOf(reborn) {
 /** Skill ids recorded in the tree ledger (any provenance). */
 export const treeSkillIds = (reborn) => treeStateOf(reborn).unlocked.map((u) => u.skillId);
 
+/** The shelved skill ids of a Reborn save (js/reborn/skillShelf.js owns the rules; the read lives here so the tree can count them as mastered without a cycle). */
+export function shelfOf(reborn) {
+  const ids = reborn?.player?.skillShelf?.ids;
+  return Array.isArray(ids) ? [...new Set(ids.filter((id) => typeof id === "string"))] : [];
+}
+
 /**
- * Everything this career owns of the tree: the card's skills (innate or awakened by evidence) plus the ledger.
+ * Everything this career owns of the tree: the card's skills (innate or awakened by evidence) plus the ledger, plus what he shelved (B219 C: a shelved skill is still
+ * MASTERED, so a prerequisite built on it holds and it is never bought twice).
  * The card is the truth for ownership — a skill awakened before the tree existed still counts.
  */
 export function ownedTreeSkillIds(reborn, card) {
-  return [...new Set([...(card?.skills || []).filter((id) => SKILL_TREE_BY_ID[id]), ...treeSkillIds(reborn)])];
+  return [...new Set([...(card?.skills || []).filter((id) => SKILL_TREE_BY_ID[id]), ...treeSkillIds(reborn), ...shelfOf(reborn).filter((id) => SKILL_TREE_BY_ID[id])])];
 }
 
 const checkMet = (card, check) => {

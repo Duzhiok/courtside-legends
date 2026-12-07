@@ -22,8 +22,7 @@ import { GameSim } from "../engine/sim.js";
 import { gameScore } from "../engine/matchExplain.js";
 import { styleOf } from "../engine/tally.js";
 import { overall } from "../data/players.js";
-import { awakenedSkillIds } from "../career/player/signatureAwakening.js";
-import { treeSkillIds } from "./skillTree.js";
+import { effectiveExtras } from "./skillShelf.js";
 import { emptyTally, foldPlaytest, noteAsk, noteSurge } from "./playtest.js";
 import { createdOf, shotLogOf } from "../engine/shotLog.js";
 import { seededStream, hashSeed } from "../core/seededRandom.js";
@@ -562,7 +561,7 @@ export async function playGame(
     // Signature Awakening (workstream D): skills awakened through real game
     // performance ride on the card from the next game on. Skill tree (S2/S3,
     // behind `?exp=skilltree`): unlocked nodes ride the same way.
-    extraSkills: [...awakenedSkillIds(reborn.player.awakening), ...(skillTree ? treeSkillIds(reborn) : [])],
+    extraSkills: effectiveExtras(reborn, { tree: skillTree }),
   });
   // C1 (B160): a teammate who really missed this stretch of the season (history's games played, not an invented injury) is not on the
   // floor tonight, in either team; when that leaves his team short-handed and the missing man is a rotation player the hero can

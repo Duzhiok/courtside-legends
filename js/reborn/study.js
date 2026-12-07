@@ -10,6 +10,7 @@
  */
 import { fragmentLedger } from "./fragments.js";
 import { STUDY_QUALIFYING, studyableRules } from "../career/player/signatureAwakening.js";
+import { shelfOf } from "./skillTree.js";
 import { signaturesOf } from "./signature.js";
 
 export { STUDY_QUALIFYING };
@@ -20,7 +21,7 @@ export const STUDY_XP_MULTIPLIER = 1.5;
 export function studyTargets(reborn, card) {
   return {
     practice: signaturesOf(card),
-    learn: studyableRules(reborn?.player?.awakening, card).map((rule) => rule.skillId),
+    learn: studyableRules(reborn?.player?.awakening, card, { shelved: shelfOf(reborn) }).map((rule) => rule.skillId),
   };
 }
 

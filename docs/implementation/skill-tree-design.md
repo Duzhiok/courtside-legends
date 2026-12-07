@@ -320,3 +320,28 @@ Skills do **not** buy titles: 23 titles with the purchases against 25 for the tw
 
 **Verdict: PASS on the quantitative dimensions, Human Playtest pending; NOT marked Default On.** No dimension fails: the team effect is inside the envelope, every build's number moves, nothing runs away, there is no universal build, and the autopilot gets the build's effect. The session sheet is `skill-tree-playtest.md`. What the playtest must answer (none of it is a number a script can settle): (1) is a tier-1/2 tree that a spending player fills in one season, and a fragment balance that grows to 100–230 with nothing to buy, the progression the owner wants; (2) does a playmaker's skill set feel worth it when his win rate does not rise; (3) is the 7-slot crowd-out (an early purchase refuses a later free tier-3 awakening) a strategy or a trap; (4) does the rebound branch (2 nodes, +4%) feel like a build; (5) whether the strong custom rookies winning a title in about 1 of 5 seasons is the difficulty the owner wants (a rookie question, not a skills one).
 
+## 14. B219 C — a free awakening is never lost to a full card (2026-12-06)
+
+**Owner ruling (2026-12-06):** a player must not lose a free awakening because he bought skills early. Keep three things apart: **mastered** (everything this career learned) ⊇ **effective** (on the card now: the 7 slots, only what body, age and ratings keep) ⊇ **equipped** (the up-to-3 signature moves he chose to use). Do not widen the 7, do not bypass the gates.
+
+**What the code already did (audited, nothing re-built).** The awakening is not discarded when the card is full: `recordGame` leaves the finished rule in `awakening.ready` ("waiting-slot" in `skillStageView`) and fires it the first game a slot is free. The loadout already separates collection from equipped. What was missing is any way to FREE a slot: the only exit was a skill aging out.
+
+**Measured (`season-growth.mjs`, 8 heroes × 5 seasons × 6 builds, `active` mode, real flow; new `stuckReport`):** a free awakening whose evidence is complete, whose ratings and body allow it and which only the full card holds back:
+
+| build | hero-seasons with one waiting | heroes still holding one after season 5 | longest wait (seasons, mean) |
+|---|---|---|---|
+| mixed | 90% | **100%** | 4.5 |
+| scorer | 75% | **75%** | 3.8 |
+| none (spends nothing) | 23% | 63% | 1.1 |
+| defender | 13% | 25% | 0.6 |
+| playmaker | 0% | 0% | 0 |
+| rebounder | 0% | 0% | 0 |
+
+So it is real and not only a spender's problem (the no-spend control is stuck too), and it is concentrated in the builds that fill the card early.
+
+**Built (the smallest thing that answers the ruling): the SHELF.** `reborn.player.skillShelf = { version, ids }`, additive; an old save reads as empty and is built exactly as before. A learned skill (an awakening or a tree purchase; never an innate one, that is the card's own) can be shelved: it is **off the card** (takes no slot), **still mastered** (counts as owned for a prerequisite, is never bought twice, nothing refunded, nothing exchanged), and comes back whenever a slot is free and his body still keeps it. The card never holds more than 7. `js/reborn/skillShelf.js` is the pure rule (`shelve`, `unshelve`, `unshelveBlocker`, `waitingForSlot`, `effectiveExtras`); `effectiveExtras` is now the ONE recipe for the card's extra skills (season, contract, retirement, tryout and the UI's own copy of it in `rebornView.js`, which had drifted). `recordGame` / `studyableRules` count slots without the shelved skills. The panel (`shelfView.js`, reuses the loadout's classes) shows only when something waits or is shelved: it names the waiting awakening, lists what can be shelved, and says it fires in the next game with real minutes.
+
+**Verified:** 13 tests (`tests/skillShelf.test.js`), 7 mutations, all caught (the first round caught 6 of 7: the 7th showed test 3 could not tell the shelf from the tree ledger, so a case "awakened before the tree existed" was added); real browser `scripts/qa/reborn-shelf.mjs` (EN/ZH × desktop/mobile): fresh run has no panel; injected 7/7 card + a finished awakening; real click shelves one (6/7, save and reload keep it); **one real game fires the waiting awakening into the freed slot**, card 7/7, "bring back" disabled with the reason. Full suite 5479/5479.
+
+**Not done (the other two B219 parts, per the ruling's order: measure first):** A, the sinks (audit what the specialised training / proficiency / prep / mentor already absorb before designing an attribute sink inside the existing growth budget); B, income by role (measure each build's fragment income, then change the formula, one event never paid twice).
+

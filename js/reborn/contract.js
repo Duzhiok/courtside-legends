@@ -18,7 +18,7 @@ import { GROWTH_CARRYOVER } from "../core/tuning.js";
 import { developOffseason } from "./development.js";
 import { focusAttributes } from "./training.js";
 import { seasonResetFragments } from "./fragments.js";
-import { awakenedSkillIds } from "../career/player/signatureAwakening.js";
+import { effectiveExtras } from "./skillShelf.js";
 import { buildPlayerCard, REBORN_SEASON } from "./identity.js";
 import { roleForTrust, TRUST_START } from "./trust.js";
 import { archivePlayoffSeason } from "./honors.js";
@@ -152,7 +152,7 @@ export function nextSeasonCard(reborn, { year, players } = {}) {
     season: nextYear,
     // Signature Awakening (workstream D): awakened skills survive the
     // rollover — the next season's card is a new roster row.
-    extraSkills: awakenedSkillIds(reborn.player.awakening),
+    extraSkills: effectiveExtras(reborn),
   });
 }
 
@@ -171,7 +171,7 @@ export function rolloverSeason(reborn, { year, players } = {}) {
   const card = players ? nextSeasonCard(reborn, { year: nextYear, players }) : null;
   const next = archivePlayoffSeason(reborn, seasonYear);   // a clone: the year's bracket and league results become a one-line history
   // The closing season's real card (the ledger as the season ended): the career record's peak and retirement snapshots read it.
-  if (players) recordSeasonSnapshot(next, seasonYear, buildPlayerCard(reborn.identity, players, { growth: reborn.player.growth, season: seasonYear, extraSkills: awakenedSkillIds(reborn.player.awakening) }));
+  if (players) recordSeasonSnapshot(next, seasonYear, buildPlayerCard(reborn.identity, players, { growth: reborn.player.growth, season: seasonYear, extraSkills: effectiveExtras(reborn) }));
   const { entry, summer } = rolloverEntry(next, seasonYear, nextYear, players);
   next.player.growth = { [next.identity.bref]: entry };
   if (summer) next.player.development = { year: nextYear, age: summer.age, points: summer.points, spent: summer.spent, held: summer.held, bank: summer.bank, direction: summer.direction, factors: summer.factors };   // last summer, for the report; `bank` is what the next summer starts with

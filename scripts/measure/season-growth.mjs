@@ -24,13 +24,13 @@ import { autoAnswer } from "../../js/reborn/agency.js";
 import { fragmentLedger } from "../../js/reborn/fragments.js";
 import { BRANCH_ORDER, SKILL_TREE } from "../../js/data/skillTree.js";
 import { canUnlock, ownedTreeSkillIds, prepare, prepareBlocker, treeSkillIds, unlock } from "../../js/reborn/skillTree.js";
-import { awakenedSkillIds } from "../../js/career/player/signatureAwakening.js";
+import { AWAKENING_RULES, awakenedSkillIds } from "../../js/career/player/signatureAwakening.js";
 import { loadoutOf } from "../../js/reborn/loadout.js";
 import { levelOf } from "../../js/reborn/proficiency.js";
 import { roleForTrust } from "../../js/reborn/trust.js";
 import { chooseFocus } from "../../js/reborn/training.js";
 import { enterPlayoffs, playPlayoffGame } from "../../js/reborn/playoffFlow.js";
-import { SKILL_PACKS } from "../../js/data/skills.js";
+import { SKILL_PACKS, canRetainSkill, isLearnableSkill, skillSlotsFull } from "../../js/data/skills.js";
 import { ROWS, cardFor, equipNode } from "./lib/s5Hero.mjs";
 
 const HEROES = Number(process.argv[2]) || 6;
@@ -141,6 +141,11 @@ async function playHero(buildName, mode, k) {
       ovr0, ovr1: overall(card), earned: log.earned, spent: log.spent, prepared: log.prepared, balance: fragmentLedger(cur).balance,
       bought: log.bought, evidence: log.evidence, ownedTree: owned.length, ownedAll: [...new Set([...owned, ...awakenedSkillIds(cur.player.awakening)])].length,
       topLevel: Math.max(1, ...Object.values(xp).map((v) => levelOf(v))),
+      // B219 C: an awakening whose evidence is complete and whose ratings and body allow it, held back by NOTHING but the full card (the free skill waiting for a slot).
+      waitSlots: (cur.player.awakening?.ready || []).map((r) => r.skillId).filter((id) => {
+        const rule = AWAKENING_RULES.find((x) => x.skillId === id);
+        return rule && skillSlotsFull(card) && isLearnableSkill(id) && rule.abilityMet(card) && canRetainSkill(card, id);
+      }),
     });
     const settled = settleContract(cur, { year });
     cur = rolloverSeason(settled.reborn, { year, players: ROWS }).reborn;
@@ -185,10 +190,28 @@ function report(rows) {
   }
 }
 
+// B219 C: how often is a free awakening stuck behind a full card? (the share of hero-seasons with one waiting, and of heroes still holding one when the run ends)
+function stuckReport(rows) {
+  const arms = {};
+  for (const r of rows) (arms[`${r.build}/${r.mode}`] ||= []).push(r);
+  console.log("\n== free awakenings waiting for a slot (evidence done, ratings and body allow it, only the full 7-skill card holds it back)");
+  console.log("arm                 hero-seasons with one waiting | heroes holding one at the end | longest wait (seasons) mean");
+  for (const key of Object.keys(arms).sort()) {
+    const rs = arms[key];
+    const heroes = [...new Set(rs.map((r) => r.hero))];
+    const last = Math.max(...rs.map((r) => r.season));
+    const endHolders = heroes.filter((h) => (rs.find((r) => r.hero === h && r.season === last)?.waitSlots || []).length > 0).length;
+    const longest = heroes.map((h) => { let run = 0, best = 0; for (const r of rs.filter((x) => x.hero === h).sort((a, b) => a.season - b.season)) { run = (r.waitSlots || []).length ? run + 1 : 0; best = Math.max(best, run); } return best; });
+    const withOne = rs.filter((r) => (r.waitSlots || []).length).length;
+    console.log(`${key.padEnd(19)} ${String(withOne).padStart(3)}/${rs.length} (${Math.round((100 * withOne) / rs.length)}%)${" ".repeat(18)}| ${endHolders}/${heroes.length} (${Math.round((100 * endHolders) / heroes.length)}%)${" ".repeat(12)}| ${mean(longest).toFixed(1)}`);
+  }
+}
+
 if (process.env.SG_LOAD) {
   const rows = [];
   for (const f of readdirSync(process.env.SG_LOAD).filter((n) => n.endsWith(".json"))) rows.push(...JSON.parse(readFileSync(`${process.env.SG_LOAD}/${f}`, "utf8")));
   report(rows);
+  stuckReport(rows);
 } else {
   const builds = process.env.SG_BUILD ? [process.env.SG_BUILD] : Object.keys(BUILDS);
   const modes = process.env.SG_MODE ? [process.env.SG_MODE] : MODES;

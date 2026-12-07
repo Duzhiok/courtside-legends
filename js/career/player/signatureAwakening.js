@@ -499,8 +499,9 @@ function ruleComplete(rule, state, study = null) {
  * whose rating gate is met and which could actually fire (learnable, retainable, a free skill slot). The SAME conditions the firing loop
  * below uses, so a study can never be bought for a move that could not awaken anyway.
  */
-export function studyableRules(state, card = null) {
+export function studyableRules(state, card = null, { shelved = [] } = {}) {
   const s = normalizeAwakeningState(state);
+  const off = new Set(shelved); // B219 C: a shelved skill is mastered but takes no slot
   const have = new Set([...(card?.skills || []), ...s.awakened.map((a) => a.skillId), ...s.ready.map((r) => r.skillId)]);
   return AWAKENING_RULES.filter(
     (rule) =>
@@ -509,7 +510,7 @@ export function studyableRules(state, card = null) {
       isLearnableSkill(rule.skillId) &&
       rule.abilityMet(card) &&
       canRetainSkill(card, rule.skillId) &&
-      !skillSlotsFull({ skills: [...have] }),
+      !skillSlotsFull({ skills: [...have].filter((id) => !off.has(id)) }),
   );
 }
 
@@ -525,8 +526,9 @@ export function studyableRules(state, card = null) {
  * `studyKind: "mentor"` (a #7 mentor study) records a fired skill with
  * source "mentor" instead: same evidence bar, a named teacher.
  */
-export function recordGame(state, { evidence = {}, card = null, study = null, canAwaken = null, studyKind = null } = {}) {
+export function recordGame(state, { evidence = {}, card = null, study = null, canAwaken = null, studyKind = null, shelved = [] } = {}) {
   const next = normalizeAwakeningState(state);
+  const off = new Set(shelved); // B219 C: skills on the player's shelf are mastered but take no slot (the card is built without them)
   const season = evidence.season ?? next.season;
   // A new season resets the form (like epiphany) but keeps what was learned.
   if (next.season != null && season != null && season !== next.season) {
@@ -571,7 +573,7 @@ export function recordGame(state, { evidence = {}, card = null, study = null, ca
       if (!isLearnableSkill(rule.skillId)) continue;
       if (!rule.abilityMet(card)) continue;
       if (!canRetainSkill(card, rule.skillId)) continue;
-      if (skillSlotsFull({ skills: [...have, ...fired] })) continue;
+      if (skillSlotsFull({ skills: [...have, ...fired.map((f) => f.skillId)].filter((id) => !off.has(id)) })) continue;
       if (have.has(rule.skillId) || fired.some((f) => f.skillId === rule.skillId)) continue;
       next.ready = next.ready.filter((r) => r.skillId !== rule.skillId);
       const record = {

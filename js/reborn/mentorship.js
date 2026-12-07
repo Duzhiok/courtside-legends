@@ -27,6 +27,7 @@
 import { EPIPHANY_RULES } from "../data/epiphany.js";
 import { overall } from "../data/players.js";
 import { studyableRules } from "../career/player/signatureAwakening.js";
+import { shelfOf } from "./skillTree.js";
 import { fragmentLedger } from "./fragments.js";
 import { STUDY_COST } from "./study.js";
 import { focusAttributes } from "./training.js";
@@ -88,7 +89,7 @@ export function directionFamilies(reborn, card) {
   for (const attr of focusAttributes(reborn?.player?.training?.focus || "")) {
     for (const f of attrToFamily[attr] || []) families.add(f);
   }
-  for (const rule of studyableRules(reborn?.player?.awakening, card)) {
+  for (const rule of studyableRules(reborn?.player?.awakening, card, { shelved: shelfOf(reborn) })) {
     const f = skillFamily(rule.skillId);
     if (f) families.add(f);
   }
@@ -147,7 +148,7 @@ export function mentorCandidates({ reborn, card, mates = [], players = [], year 
 /** The skills the mentor can teach the hero right now: the mentor's signatures ∩ the hero's studyable rules. */
 export function teachableSkills(reborn, card, mentorCard) {
   if (!mentorCard) return [];
-  const studyable = new Set(studyableRules(reborn?.player?.awakening, card).map((r) => r.skillId));
+  const studyable = new Set(studyableRules(reborn?.player?.awakening, card, { shelved: shelfOf(reborn) }).map((r) => r.skillId));
   return skillIdsOf(mentorCard).filter((s) => studyable.has(s));
 }
 

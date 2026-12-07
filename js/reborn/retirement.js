@@ -15,7 +15,7 @@
  * Pure: no DOM, no storage. Idempotent: retiring a retired run returns it unchanged; mirroring twice adds once.
  */
 import { overall } from "../data/players.js";
-import { awakenedSkillIds } from "../career/player/signatureAwakening.js";
+import { effectiveExtras } from "./skillShelf.js";
 import { appendLegacyEvent } from "../career/careerRelationships.js";
 import { CUSTOM_ATTRIBUTES } from "./customPlayer.js";
 import { buildPlayerCard } from "./identity.js";
@@ -47,7 +47,7 @@ function cardIn(reborn, players, year) {
   return buildPlayerCard(reborn.identity, players, {
     growth: reborn.player.growth,
     season: year,
-    extraSkills: awakenedSkillIds(reborn.player.awakening),
+    extraSkills: effectiveExtras(reborn),
   });
 }
 

@@ -8,7 +8,7 @@
 import { GameSim } from "../engine/sim.js";
 import { gameScore } from "../engine/matchExplain.js";
 import { seededStream, hashSeed } from "../core/seededRandom.js";
-import { awakenedSkillIds } from "../career/player/signatureAwakening.js";
+import { effectiveExtras } from "./skillShelf.js";
 import { applyIdentityToRoster, buildPlayerCard, maybeReveal } from "./identity.js";
 import { bestFive, rosterCards } from "./rosters.js";
 import { seatStarter } from "./minutes.js";
@@ -32,7 +32,7 @@ export async function playTryout(reborn, season, players, week) {
   const year = season.year;
   const blocker = tryoutBlocker(reborn, { year, week });
   if (blocker) throw new Error(`tryout unavailable: ${blocker}`);
-  const playerCard = buildPlayerCard(reborn.identity, players, { growth: reborn.player.growth, season: year, extraSkills: awakenedSkillIds(reborn.player.awakening) });
+  const playerCard = buildPlayerCard(reborn.identity, players, { growth: reborn.player.growth, season: year, extraSkills: effectiveExtras(reborn) });
   playerCard.roleExpectation = "role";
   playerCard.targetMinutes = TRYOUT_MINUTES;
   const teamId = reborn.player.teamId;

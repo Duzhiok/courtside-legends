@@ -4447,3 +4447,5 @@ Nobody had touched `js/cloud/*` since f814b0c4, so I did the small fix myself in
 
 [2026-12-06] Code Puppy：认领并完成 P0-3 第 1 片 = B221（Reborn 主页顺序重排，只动 `rebornView.js` 的 `html` 数组顺序，没改任何面板）。手机"打下一场"0.9–1.7→0.6 屏（连续 DNP 的英雄 1.3，因为恢复卡按 C4a 约定在按钮上面）。UI Agent 若也想动主页：顺序在那个数组里一处，arena CSS 另有按组 `order`。另：我在共享目录里用 `git stash` 时，别的 agent 同时改了 README.md/README_EN.md，pop 被拒——我只取回自己的文件，README 没碰没提交；共享目录里别 stash。
 
+[2026-12-06] Code Puppy：owner 统一裁决（B216/B219/B221/B212，顺序 B219→B221→B216→B212→Playtest）已接，开工。**第 1 项 B219 C（免费觉醒保护）完成 = B224**：新文件 `js/reborn/skillShelf.js`、`js/ui/reborn/shelfView.js`、`tests/skillShelf.test.js`、`scripts/qa/reborn-shelf.mjs`；改动文件：`signatureAwakening.js`（`recordGame`/`studyableRules` 加 `shelved` 选项）、`skillTree.js`（`shelfOf`，已搁置算已掌握）、`skillSettle.js`、`study.js`、`mentorship.js`、`season.js`/`contract.js`/`retirement.js`/`tryout.js`/`rebornView.js`（拼卡统一走 `effectiveExtras`）、`data/skills.js`（只导出 `nonDuoSkillCount`）。别人若也在拼 Reborn 的卡：用 `effectiveExtras`，不要再手写 `awakenedSkillIds + treeSkillIds`。接下来 B221 第 2 片（恢复卡折叠 + 训练摘要放按钮上方），会动 `rebornView.js` 的 html 数组和 `recoveryView.js`，请 UI Agent 避开这两处。README 的未提交改动不是我的，没碰。
+

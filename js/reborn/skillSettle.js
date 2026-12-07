@@ -21,7 +21,7 @@ import { loadoutOf, recordUsage, syncLoadout } from "./loadout.js";
 import { levelUps } from "./proficiency.js";
 import { signaturesOf } from "./signature.js";
 import { STUDY_XP_MULTIPLIER } from "./study.js";
-import { evidenceBlockedSkillIds, recordEvidenceUnlock, sweepPrep } from "./skillTree.js";
+import { evidenceBlockedSkillIds, recordEvidenceUnlock, shelfOf, sweepPrep } from "./skillTree.js";
 import { collectReadyNotices } from "./skillStage.js";
 
 export function settleSkills(reborn, report, cardFor, { skillTree = false } = {}) {
@@ -36,6 +36,7 @@ export function settleSkills(reborn, report, cardFor, { skillTree = false } = {}
     study: study?.kind === "learn" || study?.kind === "mentor" ? study.skillId : null,
     studyKind: study?.kind === "mentor" ? "mentor" : null,
     canAwaken: blocked ? (skillId) => !blocked.has(skillId) : null,
+    shelved: shelfOf(reborn),
   });
   reborn.player.awakening = out.state;
   if (skillTree) {

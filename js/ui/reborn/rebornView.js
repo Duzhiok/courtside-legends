@@ -60,6 +60,8 @@ import { readParticipation, writeParticipation } from "../../reborn/participatio
 import { settleSkills } from "../../reborn/skillSettle.js";
 import { activeStudy } from "../../reborn/study.js";
 import { levelUpBannerHtml, loadoutClick, loadoutHtml } from "./loadoutView.js";
+import { shelfClick, shelfHtml } from "./shelfView.js";
+import { effectiveExtras } from "../../reborn/skillShelf.js";
 import { buildLabelHtml, skillTreeClick, skillTreeHtml } from "./skillTreeView.js";
 import { emptySkillNotes, skillMasteryBannerHtml } from "./skillStageView.js";
 import { skillStage } from "../../reborn/skillStage.js";
@@ -91,9 +93,6 @@ import { clubCode } from "../../reborn/clubLabel.js";
 import { setIdentity } from "../../career/careerIdentity.js";
 // Signature Awakening (workstream D): evidence-based skill awakening for the
 // Player career — no skill books, no purchases, no dice.
-import {
-  awakenedSkillIds,
-} from "../../career/player/signatureAwakening.js";
 import {
   awakeningProgressHtml,
   awakeningBannerHtml,
@@ -508,7 +507,7 @@ export function createRebornView({ getLang, readRootSave, writeRootSave, show, g
       season: year,
       // Signature Awakening (workstream D): awakened skills ride on the card.
       // Skill tree (S2/S3, behind `?exp=skilltree`): unlocked nodes ride the same way.
-      extraSkills: [...awakenedSkillIds(rebornState.player.awakening), ...(experimentOn("skilltree") ? treeSkillIds(rebornState) : [])],
+      extraSkills: effectiveExtras(rebornState, { tree: experimentOn("skilltree") }), // the one recipe (season.js builds the same card for the game)
     });
   }
 
@@ -649,6 +648,7 @@ export function createRebornView({ getLang, readRootSave, writeRootSave, show, g
         ? `<p>${L("本周训练：", "This week's training: ", lang)}${TRAINING_FOCUS_LABEL[training.focus][lang() === "en" ? "en" : "zh"]}</p>`
         : "",
       loadoutHtml({ reborn, card, lang: lang() }),
+      shelfHtml({ reborn, card, lang: lang() }), // B219 C: only when a free awakening waits behind a full card, or something is shelved
       experimentOn("skilltree") ? skillTreeHtml({ reborn, card, lang: lang() }) : "",
       awakeningProgressHtml({ awakening: reborn.player.awakening, card, lang: lang(), study: ["learn", "mentor"].includes(activeStudy(reborn, week)?.kind) ? activeStudy(reborn, week).skillId : null }),
       done ? "" : fragmentsPanelHtml({ reborn, week, card, year: season.year, lang: lang(), mentor: experimentOn("mentor") ? mentorStudyProps({ reborn, rows, year: season.year, card }) : null }),
@@ -910,6 +910,8 @@ export function createRebornView({ getLang, readRootSave, writeRootSave, show, g
       }
       const swapped = loadoutClick(event, reborn, playerCardFor(reborn, season.year));
       if (swapped) { reborn = swapped; persist(); render(); return; }
+      const shelved = shelfClick(event, reborn, playerCardFor(reborn, season.year));
+      if (shelved) { reborn = shelved; persist(); render(); return; }
       const tree = experimentOn("skilltree") ? skillTreeClick(event, reborn, playerCardFor(reborn, season.year)) : null;
       if (tree) { noteSkillTreeClick(reborn, tree); reborn = tree; persist(); render(); return; }
       const bought = intensiveClick(event, reborn, currentWeek())
