@@ -4456,3 +4456,5 @@ Nobody had touched `js/cloud/*` since f814b0c4, so I did the small fix myself in
 
 [2026-12-06] Code Puppy：owner 裁决第 2 项 **B221 第 2 片完成 = B226**：`recoveryView.js`（状态行 + 试训按钮/结果不折叠，长说明进 details；首个 DNP 阶段展开、之后折叠）、新 `trainingBrief.js`（按钮上方一行训练状态）、`tryoutRules.js`（`unplayedEpisodes`）、`rebornView.js`（html 数组里加一项 + 一条 `[data-train-jump]` 点击，删了按钮下面重复的"本周训练：X"）、`arena.css`（`.reborn-training-brief` 进 `order:-1` 组）、`reborn.css` v19、`arena.css` v22。UI Agent：英雄卡（420px）是继续压首屏的唯一大头，动它之前请先和 owner 对口径（拿掉/折叠哪些信息）。下一项：B216 自动驾驶防守选项 + 测量。
 
+
+[2026-12-06] Code Puppy：B212 第 6 片：My Team 赛季「模拟我的比赛」的结果页也有教练战报了（`simScheduledGame` 对用户场次挂 `snap.style`；`styleOfSide` 搬进 `engine/tally.js`，`ui/resultStyle.js` 再导出，调用方不用改）。碰了 `js/engine/season.js`（import + 3 行）、`engine/tally.js`、`ui/resultStyle.js`、新增 `tests/helpers/historicalSeasonState.js`（可复用的真实赛季夹具）和 `tests/seasonCoachReport.test.js`。提醒：`scripts/qa/my-team-season.mjs` 默认端口是 5188，不是 5173。

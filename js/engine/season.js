@@ -30,6 +30,7 @@ import {
 } from "./seasonMarket.js";
 import { accumulateGameToAllTeamBoard, allTeamFromSeasonRows, selectAllTeamByPos, selectFinalsMvp } from "./allTeam.js";
 import { GameSim, fatigueResist } from "./sim.js";
+import { styleOfSide } from "./tally.js";
 import { hashSeed, seededStream, shuffle } from "../core/seededRandom.js";
 import { absenceGames, injuryHazard, settleLoad, startFatigue } from "./workload.js";
 import { prunePickLedger } from "./pickLedger.js";
@@ -899,6 +900,8 @@ export function simScheduledGame(st, game, { youSide = null, recordStandings = t
     injuries: seasonHasWorkload(st),
   });
   const snap = sim.runFast();
+  // The coach report on the result page (B212): only the user's own game, counted by the engine; two CPU teams have nobody reading it.
+  if (game.homeId === st.userTeamId || game.awayId === st.userTeamId) snap.style = styleOfSide(sim, side);
   game._lastSnap = snap;
   if (recordStandings) applyGameResult(st, game, snap);
   else applyGameResult(st, game, snap, { recordStandings: false, recordLog: false });

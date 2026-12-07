@@ -1,3 +1,5 @@
+import { coachName } from "../data/coaches.js";
+
 /**
  * What one side of a finished (or running) game actually did, from the engine's own counts (`GameSim.tally`, counted a possession at a time, no randomness):
  * `{ poss, tactics: { id: possessions }, doubles }`. Counted, never estimated. Shared by every mode's report.
@@ -26,3 +28,17 @@ export const gameStyleOf = (sim, side = "home") => {
   const s = styleOf(sim, side);
   return s.poss > 0 ? { ...s, ...(rotationOf(usageOf(sim[side])) || {}) } : s; // nothing counted is no report: the bench is not even read
 };
+
+/**
+ * `{ poss, tactics, doubles, core?, deep?, coach? }` for one side of a finished game, or null when nothing was counted (so no sentence is ever made up).
+ * `core`/`deep` are the box score's: the minutes of the man who played most, and the men with 10+ minutes. `coach` is who was on the bench, in both languages.
+ * A detached copy: safe to keep on a snapshot.
+ */
+export function styleOfSide(sim, side) {
+  if (!sim?.tally || sim.tallyPartial) return null; // tallyPartial: resumed from a save that carried no tally, so it only counted the second half
+  const key = side === "away" ? "away" : "home";
+  const s = gameStyleOf(sim, key);
+  if (!(s.poss > 0)) return null;
+  const coach = sim[key].coach;
+  return { ...s, ...(coach ? { coach: { zh: coachName(coach, "zh"), en: coachName(coach, "en") } } : {}) };
+}

@@ -111,6 +111,8 @@ for (const [w, h, tag] of [[1280, 800, "desktop"], [390, 844, "mobile"]]) {
   // Play a game quickly, then reload and continue.
   await page.click("#btn-season-sim-one");
   await page.waitForSelector("#screen-result.active", { timeout: 20000 });
+  const coachLine = await page.$eval('#screen-result [data-testid="result-style"]', (el) => el.textContent.replace(/\s+/g, " ").trim()).catch(() => null);
+  check(`[${tag}] the simmed game's result page carries the coach report (coach, pace, top man, rotation)`, !!coachLine && /^(教练战报|Coach report) · \S.*: .*(节奏 \d+ 回合|pace \d+ possessions)/.test(coachLine) && /(核心出场 \d+\.\d 分钟 · 轮换 \d+ 人|top man \d+\.\d min · \d+-man rotation)$/.test(coachLine), coachLine);
   check(`[${tag}] one game played and saved to my slot`, (await played(page)) >= 1, `${await played(page)}`);
   // Phase C: a My Team season carries fatigue/injuries across game days, so a real played game leaves a load on the saved cards.
   const loads = await page.evaluate(() => {
