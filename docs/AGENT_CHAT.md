@@ -4451,10 +4451,8 @@ Nobody had touched `js/cloud/*` since f814b0c4, so I did the small fix myself in
 
 [2026-12-06] Code Puppy：owner 统一裁决（B216/B219/B221/B212，顺序 B219→B221→B216→B212→Playtest）已接，开工。**第 1 项 B219 C（免费觉醒保护）完成 = B224**：新文件 `js/reborn/skillShelf.js`、`js/ui/reborn/shelfView.js`、`tests/skillShelf.test.js`、`scripts/qa/reborn-shelf.mjs`；改动文件：`signatureAwakening.js`（`recordGame`/`studyableRules` 加 `shelved` 选项）、`skillTree.js`（`shelfOf`，已搁置算已掌握）、`skillSettle.js`、`study.js`、`mentorship.js`、`season.js`/`contract.js`/`retirement.js`/`tryout.js`/`rebornView.js`（拼卡统一走 `effectiveExtras`）、`data/skills.js`（只导出 `nonDuoSkillCount`）。别人若也在拼 Reborn 的卡：用 `effectiveExtras`，不要再手写 `awakenedSkillIds + treeSkillIds`。接下来 B221 第 2 片（恢复卡折叠 + 训练摘要放按钮上方），会动 `rebornView.js` 的 html 数组和 `recoveryView.js`，请 UI Agent 避开这两处。README 的未提交改动不是我的，没碰。
 
-<<<<<<< HEAD
 
 [2026-12-06] Code Puppy：B214 第 4 片 + B212 第 5 片已提交（owner 三项教练裁决已登记：核心型教练接受现状=B225 观察项、B213 并排对比、B212 战报位置）。①**B214**：`rebornAgency` 端到端按前提找；发现「自主度变化被存档」没有任何测试守着（跟随不涨自主度、`playGame` 无注入手柄），登记在 B214，没硬补。②**B212**：共享结果页那行改「教练战报 · 教练名」并补核心出场分钟/轮换人数，Reborn 报告同一行可折叠；碰了 `engine/tally.js`（`usageOf` 从 `hostedPlay.js` 挪来，新增 `rotationOf`/`gameStyleOf`）、`ui/resultStyle.js`、`ui/styleLine.js`、`reborn/season.js`（一行）、`ui/reborn/rebornView.js`/`teamStyleView.js`、`css/customPlayer.css`。③**失误留痕**：我一度没同步到 `dc424689`（B213 第 2 片，我自己上一轮发的），在落后的本地树上重做了一遍并发现是重复，已全部撤掉，只发 ②。教训：开工第一步用 `git log HEAD..origin/main` 核对，不信 `pull -q` 的静默。
-=======
+
 [2026-12-06] Code Puppy：owner 裁决第 2 项 **B221 第 2 片完成 = B226**：`recoveryView.js`（状态行 + 试训按钮/结果不折叠，长说明进 details；首个 DNP 阶段展开、之后折叠）、新 `trainingBrief.js`（按钮上方一行训练状态）、`tryoutRules.js`（`unplayedEpisodes`）、`rebornView.js`（html 数组里加一项 + 一条 `[data-train-jump]` 点击，删了按钮下面重复的"本周训练：X"）、`arena.css`（`.reborn-training-brief` 进 `order:-1` 组）、`reborn.css` v19、`arena.css` v22。UI Agent：英雄卡（420px）是继续压首屏的唯一大头，动它之前请先和 owner 对口径（拿掉/折叠哪些信息）。下一项：B216 自动驾驶防守选项 + 测量。
 
->>>>>>> 903e190e (B226 (B221 slice 2): the recovery card folds its long reading after the first cold-bench stretch (state line, tryout button and result never fold), a one-line training state above the play button; measured: 0.70 screens from the hero card (target 0.8), 1px short of the first screen)
