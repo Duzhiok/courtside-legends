@@ -150,8 +150,10 @@ test("every cell carries its coach's label (the phone layout prints it), the cur
   const cells = html.match(/<td [^>]*>/g) || [];
   assert.equal(cells.length, 7 * 3, "7 rows (6 traits + history) x 3 coaches");
   assert.ok(cells.every((c) => /data-label="[^"]+"/.test(c)));
-  assert.equal((html.match(/data-label="现任 · /g) || []).length, 7, "the coach you have, in every row");
-  assert.match(coachCompareHtml(trio().map((e) => ({ ...e, tag: e.tag ? "Current" : "" })), "en"), /data-label="Current · /);
+  assert.equal((html.match(/data-label="[^"]*（现任）"/g) || []).length, 7, "the coach you have, in every row, marked in brackets");
+  assert.ok(!/data-label="现任 · /.test(html), "no ' · ' separator: the dot is already inside Chinese names");
+  assert.match(coachCompareHtml(trio().map((e) => ({ ...e, tag: e.tag ? "Current" : "" })), "en"), /data-label="[^"]* \(Current\)"/);
+  assert.match(html, /<small>现任<\/small> /, "a space between the tag and the name in the column head, so a screen reader does not run them together");
   const evil = coachCompareHtml([{ coach: { id: "e", name: '"><script>x</script>' } }, { coach: POP }], "zh");
   assert.doesNotMatch(evil, /<script>/);
   assert.match(evil, /data-label="&quot;&gt;&lt;script&gt;/);

@@ -51,8 +51,8 @@ export function coachCompareHtml(entries, lang = "zh") {
   const { columns, rows } = compareFacts(entries);
   if (columns.length < 2) return "";
   // the coach's name (and "Current" for the one you have): each cell carries it, because the phone layout stacks the table and the column heads are gone
-  const labels = columns.map((c) => `${c.tag ? `${c.tag} · ` : ""}${coachName(c.coach, lang)}`);
-  const head = columns.map((c) => `<th scope="col" data-compare-col="${esc(c.id)}">${c.tag ? `<small>${esc(c.tag)}</small>` : ""}${esc(coachName(c.coach, lang))}</th>`).join("");
+  const labels = columns.map((c) => `${coachName(c.coach, lang)}${c.tag ? (lang === "en" ? ` (${c.tag})` : `（${c.tag}）`) : ""}`); // a bracket, not " · ": the dot is already inside Chinese names
+  const head = columns.map((c) => `<th scope="col" data-compare-col="${esc(c.id)}">${c.tag ? `<small>${esc(c.tag)}</small> ` : ""}${esc(coachName(c.coach, lang))}</th>`).join("");
   const body = rows.map((r) => {
     const cells = r.cells.map((c, i) => {
       const src = c.source ? `<i>${esc(pick(lang, SOURCE[c.source][0], SOURCE[c.source][1]))}</i>` : "";
