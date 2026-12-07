@@ -9225,7 +9225,8 @@ function renderResultExplain(snap) {
     ? `<ul>${summary.factors.map((line) => `<li>${esc(line)}</li>`).join("")}</ul>`
     : `<p class="tiny">${L("比赛各项数据较为接近，胜负更多取决于关键回合的质量。", "The numbers were close; the game came down to the big possessions.")}</p>`;
   const styleLine = resultStyleLine(snap.style, getLang());
-  const styleHtml = styleLine ? `<p class="tiny result-style" data-testid="result-style">${L("你的打法", "How you played")}: ${esc(styleLine)}</p>` : "";
+  const coachLabel = snap.style?.coach ? ` · ${esc(getLang() === "en" ? snap.style.coach.en : snap.style.coach.zh)}` : "";
+  const styleHtml = styleLine ? `<p class="tiny result-style" data-testid="result-style">${L("教练战报", "Coach report")}${coachLabel}: ${esc(styleLine)}</p>` : "";
   box.innerHTML = `<h3>${L("赛后解析", "Why it went this way")}</h3>${styleHtml}<div class="result-explain-grid">${rows}</div>${factors}`;
   box.hidden = false;
 }

@@ -3,6 +3,9 @@ import assert from "node:assert/strict";
 import { styleOfSide, resultStyleLine } from "../js/ui/resultStyle.js";
 import { realTeam } from "./helpers/realGame.js";
 import { GameSim } from "../js/engine/sim.js";
+import { rotationOf, usageOf } from "../js/engine/tally.js";
+import { styleLine } from "../js/ui/styleLine.js";
+import { COACHES, coachName } from "../js/data/coaches.js";
 
 // GameSim takes `rng` (a function); a `seed:` option is silently ignored.
 const lcg = (seed) => { let s = seed >>> 0; return () => ((s = (Math.imul(s, 1664525) + 1013904223) >>> 0) / 4294967296); };
@@ -109,4 +112,54 @@ test("saving and resuming does not change the game: same rng, same finished scor
   a.runFast(); b.runFast();
   assert.equal(JSON.stringify(a.score), JSON.stringify(b.score));
   assert.deepEqual(a.tally, b.tally);
+});
+
+// B212 slice 5: the first man's minutes, the men at 10+, and who was on the bench: all of it the box score's and the bench's own, never the personality's.
+test("core minutes and rotation depth are the box score's, side by side with each side's own roster", () => {
+  const sim = play(7);
+  for (const side of ["home", "away"]) {
+    const mins = sim[side].roster.map((p) => Math.round((p.stats?.min || 0) * 10) / 10).filter((m) => m > 0);
+    const got = styleOfSide(sim, side);
+    assert.equal(got.core, Math.max(...mins), `${side} first man`);
+    assert.equal(got.deep, mins.filter((m) => m >= 10).length, `${side} men at 10+`);
+    assert.ok(got.core > 20 && got.core <= 48, `${side} core ${got.core}`);
+  }
+  assert.notEqual(styleOfSide(sim, "home").core, styleOfSide(sim, "away").core, "two benches, two answers (not one side's number printed twice)");
+});
+
+test("rotationOf: nobody played is no rotation; the 10-minute line is inclusive; usage leaves out the men who never got on", () => {
+  assert.equal(rotationOf([]), null);
+  assert.deepEqual(rotationOf([{ min: 38.2 }, { min: 10 }, { min: 9.9 }, { min: 2 }]), { core: 38.2, deep: 2 });
+  const side = { roster: [{ id: "a", stats: { min: 30.04, pts: 12 } }, { id: "b", stats: { min: 0 } }, { id: "c" }] };
+  assert.deepEqual(usageOf(side), [{ id: "a", min: 30, pts: 12 }], "rounded to a tenth, DNP and no-stats men out");
+});
+
+test("the sentence gains the two facts only when a game gives them: a hosted summary over days passes none and reads as before", () => {
+  const base = { pace: 94, doubles: 3, tactics: [{ id: "iso", share: 0.4 }] };
+  assert.doesNotMatch(styleLine(base, { lang: "zh", perGame: false }), /核心|轮换/);
+  assert.match(styleLine({ ...base, core: 38.24, deep: 8 }, { lang: "zh", perGame: false }), /包夹 3 次 · 核心出场 38\.2 分钟 · 轮换 8 人$/);
+  assert.match(styleLine({ ...base, core: 38.24, deep: 8 }, { lang: "en", perGame: false }), /3 doubles · top man 38\.2 min · 8-man rotation$/);
+  assert.doesNotMatch(styleLine({ ...base, core: 0, deep: 0 }, { lang: "zh" }), /核心|轮换/, "zeroes are not facts");
+});
+
+test("the coach on the bench is named in both languages, and nobody is named when there was no coach", () => {
+  const sim = play(7);
+  assert.equal("coach" in styleOfSide(sim, "home"), false, "this test team has no coach: no key, not an empty name");
+  const thibs = COACHES.find((c) => c.id === "thibs-2011-chi");
+  sim.home.coach = thibs;
+  const got = styleOfSide(sim, "home");
+  assert.equal(got.coach.zh, coachName(thibs, "zh"));
+  assert.equal(got.coach.en, coachName(thibs, "en"));
+  assert.ok(got.coach.zh && got.coach.en && got.coach.zh !== got.coach.en);
+  assert.equal("coach" in styleOfSide(sim, "away"), false, "the other bench is not named for him");
+  assert.ok(styleOfSide(sim, "home").poss > 0, "the counts do not depend on the coach");
+});
+
+test("a game where nobody has minutes still reports the counts and says nothing about a rotation", () => {
+  const sim = play(7);
+  for (const p of sim.home.roster) p.stats = { ...p.stats, min: 0 };
+  const got = styleOfSide(sim, "home");
+  assert.ok(got.poss > 0);
+  assert.equal("core" in got || "deep" in got, false);
+  assert.doesNotMatch(resultStyleLine(got, "zh"), /核心|轮换/);
 });

@@ -89,3 +89,8 @@
 @media (max-width: 480px) { .reborn-legacy-seasons { font-size: 0.85rem; } .reborn-legacy-seasons td, .reborn-legacy-seasons th { padding: 0.2rem 0.25rem; } }
 .reborn-legacy-unknown, .reborn-legacy-note { opacity: 0.75; font-size: 0.9rem; }
 .reborn-legends ul { list-style: none; padding: 0; display: grid; gap: 0.4rem; }
+
+/* The coach report in a Reborn game report (B212): folds, open by default. */
+details.reborn-team-style { margin: 6px 0; font-size: 0.88rem; }
+details.reborn-team-style > summary { cursor: pointer; font-weight: 600; }
+details.reborn-team-style > p { margin: 4px 0 0; overflow-wrap: anywhere; }

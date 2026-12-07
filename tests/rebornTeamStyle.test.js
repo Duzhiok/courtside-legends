@@ -38,7 +38,8 @@ test("the report carries the hero's own side's count: every possession under one
   for (const { report, sim } of games) {
     const mine = sim.tally[sim.youSide];
     const other = sim.tally[sim.youSide === "home" ? "away" : "home"];
-    assert.deepEqual(report.team, styleOf(sim, sim.youSide), "the hero's side, not always home");
+    const { core: _core, deep: _deep, ...counts } = report.team; // the rotation is tested on its own below
+    assert.deepEqual(counts, styleOf(sim, sim.youSide), "the hero's side, not always home");
     assert.ok(report.team.poss > 60 && report.team.poss < 130, `a real game's pace: ${report.team.poss}`);
     assert.equal(Object.values(report.team.tactics).reduce((a, b) => a + b, 0), report.team.poss, "each possession counted under exactly one offence");
     assert.ok(Number.isInteger(report.team.doubles) && report.team.doubles >= 0);
@@ -79,4 +80,29 @@ test("the Reborn report shows it from a real game, and not at all on an old repo
   delete old.team;
   assert.doesNotMatch(rebornReportHtml({ report: old, lang: "zh" }), /team-style/);
   assert.match(strip(rebornReportHtml({ report, lang: "en" })), new RegExp(`How the team played: pace ${report.team.poss} possessions`));
+});
+
+// B212 slice 5: the coach report also says the first man's minutes and the rotation, from the box score of the hero's side, and folds.
+test("the report's core minutes and rotation depth are the box score of the hero's side, not the other bench's", async () => {
+  const games = await playGames(4);
+  let differed = 0;
+  for (const { report, sim } of games) {
+    const mine = sim[sim.youSide].roster.map((p) => Math.round((p.stats?.min || 0) * 10) / 10).filter((m) => m > 0);
+    const other = sim[sim.youSide === "home" ? "away" : "home"].roster.map((p) => Math.round((p.stats?.min || 0) * 10) / 10).filter((m) => m > 0);
+    assert.equal(report.team.core, Math.max(...mine));
+    assert.equal(report.team.deep, mine.filter((m) => m >= 10).length);
+    if (Math.max(...other) !== report.team.core || other.filter((m) => m >= 10).length !== report.team.deep) differed += 1;
+  }
+  assert.ok(differed >= 1, "across games the two benches differ somewhere, so the check can tell them apart");
+});
+
+test("the line says them in both languages, folds open by default, and a report saved without them reads as before", async () => {
+  const [{ report }] = await playGames(1);
+  const zh = rebornReportHtml({ report, lang: "zh" });
+  assert.match(zh, /<details class="reborn-team-style" open><summary>教练战报<\/summary><p data-testid="team-style">/);
+  assert.match(strip(zh), new RegExp(`核心出场 ${report.team.core.toFixed(1)} 分钟 · 轮换 ${report.team.deep} 人`));
+  assert.match(strip(rebornReportHtml({ report, lang: "en" })), new RegExp(`Coach report .*top man ${report.team.core.toFixed(1)} min · ${report.team.deep}-man rotation`));
+  const before = { ...report, team: { poss: report.team.poss, tactics: report.team.tactics, doubles: report.team.doubles } };
+  assert.doesNotMatch(strip(rebornReportHtml({ report: before, lang: "zh" })), /核心出场|轮换 \d+ 人/, "a report saved before they were counted never prints a made-up rotation");
+  assert.match(strip(rebornReportHtml({ report: before, lang: "zh" })), /球队今晚的打法：节奏/);
 });

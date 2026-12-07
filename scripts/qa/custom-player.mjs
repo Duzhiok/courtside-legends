@@ -72,6 +72,12 @@ async function run(browser, { label, width, height }) {
   const teamStyle = await page.$eval('.reborn-report [data-testid="team-style"]', (el) => el.innerText.replace(/\s+/g, " ").trim()).catch(() => "");
   check(`${label}: the report says how the team actually played (pace, main offence), counted by the engine`, /^(球队今晚的打法：节奏 \d+ 回合|How the team played: pace \d+ possessions)/.test(teamStyle) && /(主要进攻|main offence)/.test(teamStyle), teamStyle);
   check(`${label}: ...and the line fits the page`, await page.$eval('.reborn-report [data-testid="team-style"]', (el) => el.scrollWidth <= el.clientWidth + 1));
+  const fold = '.reborn-report details.reborn-team-style';
+  check(`${label}: the coach report is a fold, open by default`, await page.$eval(fold, (d) => d.open && !!d.querySelector("summary")));
+  await page.click(`${fold} > summary`);
+  check(`${label}: folding it hides the line`, !(await page.$eval('.reborn-report [data-testid="team-style"]', (el) => el.checkVisibility())));
+  await page.click(`${fold} > summary`);
+  check(`${label}: opening it again shows the line`, await page.$eval('.reborn-report [data-testid="team-style"]', (el) => el.checkVisibility()));
   // His face on the panels that talk about him: a real portrait image (not blank), on the report and on the other panels that are on screen.
   await page.waitForSelector(".reborn-report .reborn-chip img", { timeout: 15000 }).catch(() => null);
   const chips = await page.$$eval(".reborn-chip img", (imgs) => imgs.map((img) => ({ jpeg: img.src.startsWith("data:image/jpeg"), w: img.naturalWidth, inReport: !!img.closest(".reborn-report"), panel: img.closest("section")?.className.split(" ")[0] })));

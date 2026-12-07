@@ -45,7 +45,8 @@ async function oneGame(tag, viewport, lang) {
     check(`[${tag}] pace is a real possession count (60..140)`, pace >= 60 && pace <= 140, `pace ${pace}`);
     check(`[${tag}] no JS accident text`, !/\[object|undefined|NaN|null/.test(line));
     if (lang === "en") check(`[${tag}] English line has no Chinese`, !CJK.test(line), line);
-    else check(`[${tag}] Chinese line starts with the label`, line.startsWith("你的打法"), line.slice(0, 20));
+    else check(`[${tag}] Chinese line starts with the label, then the coach`, /^教练战报 · \S+: 节奏 \d+ 回合/.test(line), line.slice(0, 30));
+    check(`[${tag}] and says the top man's minutes and the rotation`, (lang === "en" ? /^Coach report · .+: .*top man \d+\.\d min · \d+-man rotation$/ : /核心出场 \d+\.\d 分钟 · 轮换 \d+ 人$/).test(line), line.slice(-34));
     const low = await textContrast(page, '[data-testid="result-style"]', { min: 4.5 }).catch((e) => `contrast probe failed: ${e.message}`);
     check(`[${tag}] AA contrast`, Array.isArray(low) ? low.length === 0 : !low, JSON.stringify(low).slice(0, 200));
   }

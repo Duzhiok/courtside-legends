@@ -11,7 +11,7 @@ import { bestStarters } from "../engine/lineupSlots.js";
 import { seededStream } from "../core/seededRandom.js";
 import { autoCoach } from "../reborn/rosters.js";
 import { teamCoach } from "../reborn/agency.js";
-import { styleOf } from "../engine/tally.js";
+import { styleOf, usageOf } from "../engine/tally.js";
 
 export const OPPONENT_MIN_SEASON = 1985;
 const SQUAD_SIZE = 10;
@@ -62,11 +62,6 @@ export const hostedReady = (account, pool = PLAYERS) => !!hostedSquad(account, p
 
 /** The coach of a real opponent team-season ("CHI|1996"): the one on record, else a seeded archetype, like Reborn's clubs. */
 export const opponentCoach = (name) => { const [team, season] = String(name).split("|"); return teamCoach(team, Number(season)); };
-
-/** Who played how long for the player's side: `[{ id, min, pts }]`, only the men who got on the floor. This is what makes a coach visible in a game nobody watched. */
-export const usageOf = (side) => side.roster
-  .filter((p) => (p.stats?.min || 0) > 0)
-  .map((p) => ({ id: p.id, min: Math.round(p.stats.min * 10) / 10, pts: p.stats.pts || 0 }));
 
 /**
  * The squad as it walks in on league day `gameDay`: a man carrying recent minutes starts with tired legs (engine/workload.js, the same rule a My Team season uses).

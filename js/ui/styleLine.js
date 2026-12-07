@@ -11,15 +11,17 @@ const HABIT = 0.15;      // share of the possessions that makes a tactic a habit
 const DOUBLES_WORTH = 0.5; // doubles a game worth a mention
 
 /**
- * @param {{ pace: number, doubles: number, tactics: {id: string, share: number}[] }} s  per-game figures (one game's are the same shape)
+ * @param {{ pace: number, doubles: number, tactics: {id: string, share: number}[], core?: number, deep?: number }} s  per-game figures (one game's are the same shape); `core`/`deep` (the first man's minutes, men at 10+) only where one game is being reported
  * @param {{ lang: string, perGame?: boolean }} o  `perGame`: "91 possessions a game" (a summary over days) rather than "91 possessions" (one game)
  */
-export function styleLine({ pace, doubles, tactics }, { lang, perGame = true }) {
+export function styleLine({ pace, doubles, tactics, core, deep }, { lang, perGame = true }) {
   const main = tactics.filter((t) => t.share >= HABIT).slice(0, 2).map((t) => `${tacticName(t.id, lang)} ${Math.round(t.share * 100)}%`).join(pick(lang, "、", ", "));
   const parts = [
     perGame ? pick(lang, `节奏 ${Math.round(pace)} 回合/场`, `pace ${Math.round(pace)} possessions a game`) : pick(lang, `节奏 ${Math.round(pace)} 回合`, `pace ${Math.round(pace)} possessions`),
     main && pick(lang, `主要进攻：${main}`, `main offence: ${main}`),
     doubles >= DOUBLES_WORTH && (perGame ? pick(lang, `包夹 ${doubles.toFixed(1)} 次/场`, `${doubles.toFixed(1)} doubles a game`) : pick(lang, `包夹 ${Math.round(doubles)} 次`, `${Math.round(doubles)} doubles`)),
+    core > 0 && pick(lang, `核心出场 ${core.toFixed(1)} 分钟`, `top man ${core.toFixed(1)} min`), // one game only: a result page passes these, a summary over days (hosted) has its own usage line
+    deep > 0 && pick(lang, `轮换 ${deep} 人`, `${deep}-man rotation`),
   ].filter(Boolean);
   return parts.join(" · ");
 }

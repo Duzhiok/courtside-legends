@@ -12,3 +12,17 @@ export const sharesOf = (counts) => {
   const total = Object.values(counts || {}).reduce((a, b) => a + b, 0);
   return total ? Object.entries(counts).map(([id, n]) => ({ id, share: n / total })).sort((a, b) => b.share - a.share) : [];
 };
+
+/** Who played how long for one side: `[{ id, min, pts }]`, only the men who got on the floor. This is what makes a coach visible in a game nobody watched. */
+export const usageOf = (side) => side.roster
+  .filter((p) => (p.stats?.min || 0) > 0)
+  .map((p) => ({ id: p.id, min: Math.round(p.stats.min * 10) / 10, pts: p.stats.pts || 0 }));
+
+/** What a game's usage says about the rotation: `core` = the minutes of the man who played most, `deep` = men with 10+ minutes. `null` when nobody played. */
+export const rotationOf = (usage) => (usage.length ? { core: Math.max(...usage.map((u) => u.min)), deep: usage.filter((u) => u.min >= 10).length } : null);
+
+/** One side of a finished game as a coach's report needs it: the counts (`styleOf`) plus the box score's `core` and `deep` (absent when nobody has minutes). Shared by the result page and Reborn's report. */
+export const gameStyleOf = (sim, side = "home") => {
+  const s = styleOf(sim, side);
+  return s.poss > 0 ? { ...s, ...(rotationOf(usageOf(sim[side])) || {}) } : s; // nothing counted is no report: the bench is not even read
+};

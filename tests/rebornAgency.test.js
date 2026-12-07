@@ -13,6 +13,7 @@ import { updateTrust } from "../js/reborn/trust.js";
 import { buildSeason, driveGame, playGame } from "../js/reborn/season.js";
 import { createRebornState } from "../js/reborn/identity.js";
 import { agencyDialogHtml, describeAgencyFeedback } from "../js/ui/reborn/agencyView.js";
+import { findRun } from "./helpers/findRun.js";
 
 const ROWS = JSON.parse(readFileSync(new URL("../js/data/roster.json", import.meta.url), "utf8")).players;
 
@@ -132,16 +133,18 @@ test("every team has a coach: the real one on record, else a fixed archetype; he
   assert.equal(A.coachInstruction(late, phil, me)?.action, "find_shooter", "a flexible one hunts the tying three");
 });
 
-test("end to end: a real Reborn game asks with a context, plays the choice, grades it once and stores autonomy", async () => {
+/**
+ * Up to 14 real games on the engine's own stream, answering every takeover window, until one is graded. What the end-to-end test needs (a window comes up, and the coach has
+ * called a play at least once) is a property of the run, so the seed is found by it, not hard-coded (B214): the rules themselves are tested on built states (`clutchSim`) above.
+ */
+async function agencyRun(seed) {
   const contexts = [];
   const hook = ({ context }) => {
     if (!context) return null;
     contexts.push(context);
     return { choiceId: context.options.includes("follow") ? "follow" : "pass" };
   };
-  // Seed re-picked 2026-11-26 after the skill change: "agency-e2e-1" plays 14 games with no takeover window (0 asks) under the new skills.
-  // Scanned agency-e2e-2..9: e2e-2 and e2e-4 get a window but without a coach instruction; e2e-3 gets one in game 11 with a coach instruction.
-  let reborn = createRebornState("agency-e2e-6", ROWS);
+  let reborn = createRebornState(seed, ROWS);
   const season = buildSeason(reborn, ROWS);
   let report = null;
   for (let i = 0; i < 14 && !report?.agency; i++) {
@@ -149,6 +152,16 @@ test("end to end: a real Reborn game asks with a context, plays the choice, grad
     reborn = out.reborn;
     report = out.report;
   }
+  return { seed, reborn, report, contexts };
+}
+
+test("end to end: a real Reborn game asks with a context, plays the choice, grades it once and stores autonomy", { timeout: 900000 }, async () => {
+  const { reborn, report, contexts } = await findRun("agency", {
+    hint: "agency-e2e-6",
+    seedOf: (n) => `agency-e2e-${n}`,
+    play: agencyRun,
+    accept: (r) => !!r.report?.agency && r.contexts.some((c) => c.coachInstruction),
+  });
   assert.ok(report?.agency, `a takeover window came up within 14 games (${contexts.length} asks)`);
   assert.ok(contexts.some((c) => c.coachInstruction), "the team's coach actually called a play at least once");
   const a = report.agency;
