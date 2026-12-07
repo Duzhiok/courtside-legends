@@ -371,3 +371,30 @@ So it is real and not only a spender's problem (the no-spend control is stuck to
 
 **Verified:** 7 tests (`tests/rebornAutoDefenseOptIn.test.js`), 4 mutations caught; real browser `scripts/qa/reborn-auto-defense.mjs` (EN x desktop, ZH x mobile): no switch in the other modes; 44px switch with its price; OFF, two real games, no defensive call of his own in the report; a real click turns it on, it survives a reload, and in real games his own defensive calls appear while nobody is asked anything; a real click turns it off.
 
+## 16. B219 B — where the fragment income comes from, by build (measured 2026-12-06; no rule changed)
+
+**Question (owner, B219 B):** is the income biased towards scorers? **Measured** (`season-growth.mjs` now also logs the reasons each game paid and the gap between his Game Score and what his role is expected to make; `scripts/measure/fragment-income.mjs` summarises): 6 builds x 8 rookies x 5 real seasons, Automatic mode, nothing pinned; 19,680 played games.
+
+| build | frag per game | from "standout" | rivalry-win | gap mean (GmSc - role expectation) | games over the bar (+3) | bar that would match the pooled rate |
+|---|---|---|---|---|---|---|
+| mixed | 0.64 | 0.58 | 0.06 | +4.3 | 58% | +5.4 |
+| scorer | 0.59 | 0.55 | 0.04 | +4.0 | 55% | +5.4 |
+| all-round (none) | 0.55 | 0.50 | 0.05 | +3.0 | 50% | +4.1 |
+| rebounder | 0.46 | 0.42 | 0.05 | +2.0 | 42% | +3.0 |
+| playmaker | 0.29 | 0.24 | 0.05 | +0.5 | 24% | +1.1 |
+| defender | 0.24 | 0.19 | 0.05 | **-1.2** | 19% | **-0.2** |
+| pooled | 0.46 | 0.41 | 0.05 | +2.1 | 41% | +3.0 |
+
+**Reading it.**
+- **The income is the standout rule, not the rivalry.** "Standout" (`Game Score >= expectedGameScore(role) + 3`) is 90%+ of every build's income. Rivalry-win is a flat ~0.05 per game for everyone. Duel-win pays 0 in these runs (the code only pays it with the rivalry experiment on, `season.js` near the `earnFromGame` call).
+- **Game Score prices scoring.** A defender's average game is 1.2 BELOW what a starter is "expected" to make; a playmaker's is at the bar's doorstep. A scorer or a mixed hero clears the bar in more than half of his games, a defender in one game in five, so over a season the same minutes pay a scorer about 2.5x the fragments of a defender (0.59 vs 0.24 per game; about 48 vs 20 a season at 82 games). That is the "income bias" the owner suspected, now with its size and its cause.
+- The same expectation table is what grades the hero for trust (`expectedGameScore`). Trust sits at 96-100 in whole seasons so it hides the effect there; it is the same bias, not a second one.
+
+**Options (no code changed; this is an economy decision, so it is the owner's):**
+1. **Pooled-neutral per-build bar** (recommended). Judge a game against `expected(role) + a build offset`, where the offset is the build's average shortfall or surplus against the pool (rounded to 0.5, from `buildOf(card)`, which the tactical-status panel already uses). Every build then pays about 0.46 a game (about 38 a season); total income stays the same, so it does not make the oversupply in B219 A worse. **Cost: scorers and mixed heroes earn about 22% less (48 -> 38 a season), defenders about 90% more (20 -> 38).** Needs the offsets for the shooter and organizer builds measured too (this run's six arms are buying policies on top of an archetype; map them with `buildOf` first).
+2. **Lift the low builds to the scorer's level.** No one earns less, but the pooled income rises about a third (0.41 -> 0.55 standout per game), and the free-fragment oversupply (100+ unused after season 1 for a spender) gets worse before any sink exists.
+3. **Evidence by specialty** (a defender's steals and blocks, a playmaker's assists at low turnovers, a rebounder's boards count as a standout on their own). The most faithful to "paid for what your role is for", the most work (needs per-36 thresholds for each specialty, measured), and it moves the economy the least predictably.
+4. **Leave it** and say so in the tree (the defender and the playmaker are the slow-fragment builds).
+
+**Not done on purpose:** the rule, the offsets, the sinks (B219 A). The income side and the sink side have to be decided together: option 2 without sinks is the worst of the four.
+

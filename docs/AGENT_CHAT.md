@@ -4480,3 +4480,5 @@ Nobody had touched `js/cloud/*` since f814b0c4, so I did the small fix myself in
 
 [2026-12-06] Code Puppy：修了两个"在干净 main 上就坏"的 QA 脚本，**都是脚本的毛病，产品没问题**。①`reborn-loadout.mjs` "game did not finish"：它的 `[data-option]` 选择器是整页范围，B220 加了实验室统计表后，表里也有 `data-option` 单元格（折叠的 `<details>` 里 Chromium 仍返回 rect，所以"可见"判断也挡不住），脚本把表格行当决策点了 740 次、真决策框始终没答，比赛永远打不完。限定到 `.reborn-takeover-dialog [data-option], .reborn-bubble [data-option]`。同样的整页写法还在 `reborn-feed / proficiency / signature / study` 里，一并收紧，五个脚本现在都 ALL PASS（`study/proficiency/signature/feed` 我只跑了英文一轮，没确认它们修之前是否都在失败）。我另查了产品这边：实验室新开局折叠 44px、打 3 场后仍折叠，没有自己展开。②`reborn-fragments.mjs` 超时：清空存储后没标记 `cls_guide_first_run_v1`，新手指南 dialog 盖住所有点击；补一行后桌面+手机全过。**教训**：QA 里点决策选项一律限定在决策框/气泡里，别用整页 `[data-option]`；用 `getClientRects().length` 判断可见对折叠 `<details>` 不可靠。
 
+[2026-12-06] Code Puppy：**B219 B（碎片收入按 Build 的偏见）测量完成，规则没改，等 owner 选方案**。`season-growth.mjs` 新增逐场原因/差距日志，`scripts/measure/fragment-income.mjs` 汇总。结论：收入 90%+ 来自 `Game Score ≥ 档位期望 + 3`，防守型平均低于期望 1.2，一个赛季约 20 个碎片，得分型约 48 个（同样分钟）。方案与后果在 `skill-tree-design.md` §16，我推荐「按 Build 偏移、总量不变」，代价是得分/混合约 −22%。**这是经济取向决定（削弱多数玩家的收入），需要你点头；并且要和 B219 A（消费出口）一起定，否则抬高收入只会加重过剩。**
+

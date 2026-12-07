@@ -28,7 +28,8 @@ import { canUnlock, ownedTreeSkillIds, prepare, prepareBlocker, treeSkillIds, un
 import { AWAKENING_RULES, awakenedSkillIds } from "../../js/career/player/signatureAwakening.js";
 import { loadoutOf } from "../../js/reborn/loadout.js";
 import { levelOf } from "../../js/reborn/proficiency.js";
-import { roleForTrust } from "../../js/reborn/trust.js";
+import { expectedGameScore, roleForTrust } from "../../js/reborn/trust.js";
+import { STANDOUT_MARGIN } from "../../js/reborn/fragments.js";
 import { chooseFocus } from "../../js/reborn/training.js";
 import { enterPlayoffs, playPlayoffGame } from "../../js/reborn/playoffFlow.js";
 import { SKILL_PACKS, canRetainSkill, isLearnableSkill, skillSlotsFull } from "../../js/data/skills.js";
@@ -99,7 +100,7 @@ async function playHero(buildName, mode, k) {
     const season = { ...buildSeason(cur, ROWS), league: false };
     const year = season.year;
     const ovr0 = overall(cardFor(cur, year));
-    const log = { bought: [], spent: 0, prepared: 0, earned: 0, evidence: [] };
+    const log = { bought: [], spent: 0, prepared: 0, earned: 0, evidence: [], reasons: {}, gaps: [] };
     while (season.index < season.games.length) {
       const balanceBefore = fragmentLedger(cur).balance;
       const week = Math.floor(season.index / 4) + 1;
@@ -110,6 +111,10 @@ async function playHero(buildName, mode, k) {
       if (!g) break;
       cur = g.reborn;
       log.earned += fragmentLedger(cur).balance - balanceBefore;
+      // B219 B: where the income comes from, and how far each played game's Game Score is from what his role is expected to make (the standout bar is +STANDOUT_MARGIN).
+      for (const why of g.report?.fragments?.reasons || []) log.reasons[why] = (log.reasons[why] || 0) + 1;
+      const last = (cur.player.seasonLog || []).at(-1);
+      if (last && last.min > 0 && !last.po && Number.isFinite(last.gs) && g.report?.roleBefore) log.gaps.push(Math.round((last.gs - expectedGameScore(g.report.roleBefore)) * 10) / 10);
       settleSkills(cur, g.report, cardFor);
       // Skills that arrived by the evidence (an awakening, free) rather than by his purchase: noticed by the set difference.
       for (const id of [...awakenedSkillIds(cur.player.awakening), ...treeSkillIds(cur)]) if (!seen.has(id)) { seen.add(id); if (!log.bought.some((b) => b.id === id)) log.evidence.push({ id, season: s, game: season.index }); }
@@ -142,6 +147,7 @@ async function playHero(buildName, mode, k) {
       build: buildName, mode, hero: k, season: s, games: entries.length, margin, mpg: min / Math.max(1, entries.length), wins: (cur.player.seasonLog || []).filter((e) => e.year === year && e.won && !e.po).length, po,
       pts: per36("pts"), reb: per36("reb"), ast: per36("ast"), stl: per36("stl"), blk: per36("blk"), tov: per36("tov"),
       trust: cur.player.coachTrust, role: roleForTrust(cur.player.coachTrust), autonomy: cur.player.autonomy ?? 0,
+      reasons: log.reasons, gaps: log.gaps, standoutMargin: STANDOUT_MARGIN,
       ovr0, ovr1: overall(card), earned: log.earned, spent: log.spent, prepared: log.prepared, balance: fragmentLedger(cur).balance,
       bought: log.bought, evidence: log.evidence, ownedTree: owned.length, ownedAll: [...new Set([...owned, ...awakenedSkillIds(cur.player.awakening)])].length,
       topLevel: Math.max(1, ...Object.values(xp).map((v) => levelOf(v))),
