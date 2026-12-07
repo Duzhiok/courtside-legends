@@ -15,6 +15,7 @@ const browser = await chromium.launch({ executablePath: EXE });
 
 async function run(width, height, tag) {
   const ctx = await browser.newContext({ viewport: { width, height } });
+  await ctx.addInitScript(() => localStorage.setItem("cls_guide_first_run_v1", "seen")); // else the first-run guide dialog covers the home tabs
   const page = await ctx.newPage();
   const errors = [];
   page.on("pageerror", (e) => errors.push(e.message));

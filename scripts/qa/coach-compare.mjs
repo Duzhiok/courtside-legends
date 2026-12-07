@@ -11,14 +11,18 @@ mkdirSync(OUT, { recursive: true });
 const EXE = `${process.env.HOME}/Library/Caches/ms-playwright/chromium_headless_shell-1208/chrome-headless-shell-mac-arm64/chrome-headless-shell`;
 const report = [];
 const check = (l, ok, d = "") => { report.push(`${ok ? "PASS" : "FAIL"} ${l}${d ? ` — ${d}` : ""}`); console.log(report.at(-1)); };
-// Contrast of what the page really shows. A selector that matched nothing is never a silent pass: the note is always there once a style block is (so no element = FAIL),
-// chips / history exist only for some coaches (the shelf is random), so no element = an explicit SKIP line in the log, and the run says how much it could not measure.
+// Contrast of what the page really shows. A selector that matched nothing is never a silent pass. A card with a style block always shows EITHER the note OR (a coach with no
+// measured lean) the "no strong lean" line, so for each card group at least one of the two must be there (none of them = FAIL: nothing about the text was measured).
+// Chips / history exist only for some coaches (the shelf is random), so no element = an explicit SKIP line in the log, and the run says how much it could not measure.
 const skipped = [];
-const checkContrast = (results, name, T, required = "coach-style-note") => {
+const checkContrast = (results, name, T) => {
+  const group = (sel) => sel.replace(/\.coach-style-(note|none)$/, "");
+  const textOf = (r) => /\.coach-style-(note|none)$/.test(r.s);
+  const hasText = (g) => results.some((x) => x.n && textOf(x) && group(x.s) === g);
   for (const r of results) {
     const label = `${T} contrast ${name(r.s)} >= 4.5:1`;
     if (r.n) check(label, r.min >= 4.5, `${r.min.toFixed(2)}:1 over ${r.n}`);
-    else if (r.s.includes(required)) check(label, false, "no element matched: nothing was measured");
+    else if (textOf(r) && !hasText(group(r.s))) check(label, false, "neither the style note nor the 'no strong lean' line matched: nothing was measured");
     else { skipped.push(label); console.log(`SKIP ${label} — no such element in this run's coaches`); }
   }
 };
@@ -129,7 +133,7 @@ async function run(tag, viewport, lang) {
   });
   check(`${T} rows where the coaches differ are visibly set apart from rows where they read the same (measured: heavier weight or a different colour)`, emph.nd === 0 || emph.ns === 0 || emph.wd > emph.ws || emph.cd !== emph.cs, JSON.stringify(emph));
   const sel = `${SLOT} .coach-compare`, card = "#free-agent-list .career-coach-card";
-  const list = [`${sel} td`, `${sel} tbody th`, `${sel} td i`, `${sel} [data-compare-summary]`, `${sel} .coach-style-note`, `${sel} .coach-compare-close`, `${card} .coach-style-history`, `${card} .coach-style-note`, `${card} .coach-style-chip`, `${card} .coach-style-chip i`, `${card} .coach-compare-toggle`];
+  const list = [`${sel} td`, `${sel} tbody th`, `${sel} td i`, `${sel} [data-compare-summary]`, `${sel} .coach-style-note`, `${sel} .coach-compare-close`, `${card} .coach-style-history`, `${card} .coach-style-note`, `${card} .coach-style-none`, `${card} .coach-style-chip`, `${card} .coach-style-chip i`, `${card} .coach-compare-toggle`];
   checkContrast(await page.evaluate(CONTRAST, { sels: list, pseudo: null }), (x) => x.replace(SLOT + " ", "").replace("#free-agent-list ", ""), T);
   if (mobile) for (const r of await page.evaluate(CONTRAST, { sels: [`${sel} td`], pseudo: "::before" })) check(`${T} contrast of the coach labels in the stacked layout >= 4.5:1`, r.n > 0 && r.min >= 4.5, `${r.min?.toFixed(2)}:1 over ${r.n}`);
   await page.locator(SLOT).scrollIntoViewIfNeeded(); // the slot is above the two columns: bring it into the shot
@@ -185,7 +189,7 @@ async function run(tag, viewport, lang) {
     check(`${T} premium: ${want} real coaches: full content width, no inner scroll, nothing clipped, every coach reads on every row`, u4.content > 100 && u4.width >= u4.content * 0.98 && u4.innerScroll <= 1 && u4.clipped.length === 0 && u4.outside.length === 0 && u4.readable && u4.pageOverflow <= 1, JSON.stringify({ w: u4.width, c: u4.content, s: u4.innerScroll, cl: u4.clipped.slice(0, 2), r: u4.readable }));
     const states = await page.evaluate(() => [...document.querySelectorAll("[data-compare-coach]")].map((b) => b.getAttribute("aria-pressed")));
     check(`${T} premium: every toggle of every picked coach reads pressed, on both lists (a coach on two shelves lights both)`, states.length >= 3 && states.every((v) => v === "true"), states.join(","));
-    checkContrast(await page.evaluate(CONTRAST, { sels: ["#premium-market .prem-card .coach-style-history", "#premium-market .prem-card .coach-style-note", "#premium-market .prem-card .coach-style-chip", "#premium-market .prem-card .coach-style-chip i", "#premium-market .prem-card .coach-compare-toggle"], pseudo: null }), (x) => `premium: ${x.replace("#premium-market .prem-card ", "")}`, T);
+    checkContrast(await page.evaluate(CONTRAST, { sels: ["#premium-market .prem-card .coach-style-history", "#premium-market .prem-card .coach-style-note", "#premium-market .prem-card .coach-style-none", "#premium-market .prem-card .coach-style-chip", "#premium-market .prem-card .coach-style-chip i", "#premium-market .prem-card .coach-compare-toggle"], pseudo: null }), (x) => `premium: ${x.replace("#premium-market .prem-card ", "")}`, T);
     await page.locator("#premium-market").scrollIntoViewIfNeeded();
     await page.screenshot({ path: `${OUT}/${tag}-premium-cards.png` });
     await page.locator(SLOT).scrollIntoViewIfNeeded();
