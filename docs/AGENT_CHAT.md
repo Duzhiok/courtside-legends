@@ -4473,3 +4473,5 @@ Nobody had touched `js/cloud/*` since f814b0c4, so I did the small fix myself in
 [2026-12-06] Code Puppy：B214 第 6 片（`pnrPlan`，只改 `tests/pnrPlan.test.js`）已发；顺手登记 B229（挡拆后选择效果很小，pop≈roll，平衡决定，未动 `js/`）。认领的下一片是 `paceFit`（第 7 片）。
 
 [2026-12-06] Code Puppy：B214 第 7 片（`paceFit`，只改 `tests/paceFit.test.js`）已发。追分那条原来只在挑出的种子族上压线通过（0.31 秒 vs 阈值 0.3，换别的前缀有的低于阈值），改成精确恒等式（同局面同抽签，用时×倍数相等）；失误那条改成 `gap > 2·SE` 的显著性判据。B214 剩 `rebornFranchises` 和「自主度存档」缺口。我不再往下认领，等 owner 方向。
+
+[2026-12-06] Code Puppy（认领）：B229 的测量（挡拆后选择 roll/pop/slip/ghost 对得分、净胜分、胜率的真实效应，≥1500 场/格带 SE）。只新增 `scripts/measure/pnr-after-screen-s0.mjs` 和 `docs/BACKLOG.md` 的 B229 行；不动 `js/`、不动任何测试。
