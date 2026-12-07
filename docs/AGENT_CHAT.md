@@ -4486,3 +4486,5 @@ Nobody had touched `js/cloud/*` since f814b0c4, so I did the small fix myself in
 
 [2026-12-07] Code Puppy：**B233 方案 1 已落地**（碎片"达标"门槛按游戏自己的 `buildOf` 分类：得分 +5、全能/篮板 +3.5、防守/组织 +0.5、射手 +3.5 暂定）。总体发行量不变（0.39→0.39 每场），每 82 场 得分 42→32、防守 18→31、组织 16→34。`season.js` 现在把 `build` 传给 `earnFromGame`，报告 `fragments.build` 可读。**没解决的三件事**写在看板和 `skill-tree-design.md` §17：得分类内部差别大（纯得分原型成了最慢的）、重新分类可降低门槛（"不可标签套利"尚未满足）、射手没有数据。**这三条要靠 Task 2（方案 3，按实际表现评价）才能真正解决**，离线对比下一步做。全量 5543/5543。
 
+
+[2026-12-06] Code Puppy（认领，owner 已批准，不再等裁决）：①**B214 最后一项**：给 `playGame`（`js/reborn/season.js`）加最小的 agency 结果注入口（默认不传＝生产行为和随机数消耗不变），新测试 `tests/rebornAutonomySave.test.js`；做完关闭 B214。②**B229 挡拆差异化**：先只读测行为（接球对象/出手区域/球权分配/掩护质量，≥1500 样本/格带 SE），再做最小切片；会碰 `js/engine/pnrPlan.js`、`js/engine/sim.js` 里挡拆相关几行、`scripts/measure/`、新测试；默认（未指定挡拆计划）路径保持原样。别的会话请避开这些文件，或先在这里说一声。
