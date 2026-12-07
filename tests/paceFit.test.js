@@ -55,62 +55,83 @@ test("chase pace follows the urgency (clock per point of deficit) and the lineup
 
 // ---- engine side ----
 
-// Seeds re-picked 2026-11-26 after the skill change (Kerr rainmaker + Kukoc positionless + motor_engine funnel): the old `b26chase` set's
-// deficit mix shifted (426 → 335 chase possessions, big-deficit chases 93 → 138) and the aggregate quartile margin flipped to -0.18s,
-// though the engine still spends the multiplier where it varies (within-band margins +1.66s / +1.37s at deficit ≥ 4). All four scanned
-// prefixes pass under the new skills; b26chase2 has the widest margin (1.61s). Re-pick again after any GameSim recalibration.
-function chasePossessions(games) {
-  const out = [];
-  for (let g = 0; g < games; g += 1) {
-    const sim = new GameSim({ home: realTeam("CHI", 1996), away: realTeam("SEA", 1996), youSide: "home", injuries: false, speed: 3, rng: seededStream(hashSeed(`b26chase2|${g}`)), onEvent() {}, onTick() {}, onEnd() {} });
+// B214: this half used to read a hand-picked seed family ("b26chase2", the widest margin of four scanned prefixes) and a 0.3 s margin that the picked family cleared by 0.01 s;
+// five other prefixes read 0.25-1.50 s, so the test only passed on the one it was picked for. The effect is real but small next to a possession's own noise (a 90-game run cannot
+// separate it), so the claim is pinned where it is exact instead: the engine draws a possession's length as draw / pace, and the chase multiplier is one factor of pace.
+
+/** The home team, down `deficit` with 2:30 left in the fourth, on its next possession: the multiplier the engine chose and the seconds it spent. Same seed, same state, only the score moves, so the draw is the same. */
+function chaseStep(seed, deficit) {
+  const sim = new GameSim({ home: realTeam("CHI", 1996), away: realTeam("SEA", 1996), youSide: "home", injuries: false, speed: 3, rng: seededStream(hashSeed(seed)), onEvent() {}, onTick() {}, onEnd() {} });
+  sim.running = true;
+  sim.quarter = 4; sim.clock = 150; sim.score = { home: 70, away: 70 + deficit }; sim.possession = "home";
+  for (let n = 0; n < 6; n += 1) {
+    sim.step(); if (sim.paused) sim.setPaused(false);
+    const c = sim.home.temp?.lateChase;
+    if (c?.paceBoost && c.paceMult !== undefined) return { mult: c.paceMult, used: sim._lastPossessionSec };
+  }
+  return null;
+}
+const CLAMP = { lo: 4, hi: 11 }; // a chase possession is clamped to these seconds (sim.js usedLo/usedHi): a clamped one has lost the draw, so it says nothing about the multiplier
+const unclamped = (r) => r && r.used > CLAMP.lo + 1e-9 && r.used < CLAMP.hi - 1e-9;
+
+test("engine: the chase multiplier is graded by the deficit, and the engine spends exactly that multiplier (the same draw takes 1/mult of the time)", () => {
+  const deficits = [3, 6, 9];
+  let compared = 0;
+  for (let i = 0; i < 10; i += 1) {
+    const runs = deficits.map((d) => chaseStep(`chase-pair|${i}`, d));
+    assert.ok(runs.every(Boolean), `seed ${i}: the chase script is on at every one of ${deficits}`);
+    assert.ok(runs[0].mult < runs[1].mult && runs[1].mult < runs[2].mult, `seed ${i}: a bigger hole is chased harder (${runs.map((r) => r.mult.toFixed(2))})`);
+    assert.ok(runs.every((r) => r.mult > 1 && r.mult < 1.7), "inside the multiplier's bounds");
+    for (let a = 0; a < runs.length; a += 1) for (let b = a + 1; b < runs.length; b += 1) {
+      if (!unclamped(runs[a]) || !unclamped(runs[b])) continue;
+      // used = draw / pace and pace carries the multiplier: the same draw makes used * mult the same number at any deficit
+      assert.ok(Math.abs(runs[a].used * runs[a].mult - runs[b].used * runs[b].mult) < 1e-9, `seed ${i}: ${runs[a].used.toFixed(3)}s x ${runs[a].mult.toFixed(3)} vs ${runs[b].used.toFixed(3)}s x ${runs[b].mult.toFixed(3)}`);
+      compared += 1;
+    }
+  }
+  assert.ok(compared >= 10, `only ${compared} unclamped pairs: the check would be vacuous`);
+});
+
+// (only the multiplier is bounded here: the trailing side may be the one defending in this possession, and then the length just spent is the other side's, which no chase clamp applies to)
+test("engine: real games produce chase possessions, inside the multiplier's bounds", () => {
+  let rows = 0;
+  for (let g = 0; g < 30; g += 1) {
+    const sim = new GameSim({ home: realTeam("CHI", 1996), away: realTeam("SEA", 1996), youSide: "home", injuries: false, speed: 3, rng: seededStream(hashSeed(`chase-real|${g}`)), onEvent() {}, onTick() {}, onEnd() {} });
     sim.running = true;
     for (let n = 0; sim.running && n < 2000; n += 1) {
       sim.step(); if (sim.paused) sim.setPaused(false);
-      // only the trailing side has a chase script; it may be the defence in this possession, which dilutes (not biases) the comparison below
       for (const side of [sim.home, sim.away]) {
         const c = side.temp?.lateChase;
-        if (c?.paceBoost && c.paceMult !== undefined && !c.needThree) out.push({ deficit: c.deficit, mult: c.paceMult, used: sim._lastPossessionSec });
+        if (!(c?.paceBoost && c.paceMult !== undefined && !c.needThree)) continue;
+        rows += 1;
+        assert.ok(c.paceMult > 1 && c.paceMult < 1.7, `mult ${c.paceMult}`);
       }
     }
   }
-  return out;
-}
-
-test("engine: the late-game chase's pace multiplier is graded by the deficit AND the engine spends it (a bigger multiplier means a shorter possession)", () => {
-  const rows = chasePossessions(90);
-  assert.ok(rows.length > 300, `only ${rows.length} chase possessions`);
-  assert.ok(rows.every((c) => c.mult > 1 && c.mult < 1.7));
-  const mean = (xs) => xs.reduce((a, b) => a + b, 0) / xs.length;
-  const small = rows.filter((c) => c.deficit <= 3), big = rows.filter((c) => c.deficit >= 7);
-  assert.ok(small.length > 50 && big.length > 50, `${small.length} / ${big.length}`);
-  assert.ok(mean(big.map((c) => c.mult)) > mean(small.map((c) => c.mult)) + 0.1, "a 7-9 point hole is chased harder than a 1-3 point one");
-  const sorted = [...rows].sort((a, b) => a.mult - b.mult), q = Math.floor(sorted.length / 4);
-  const slowest = mean(sorted.slice(0, q).map((c) => c.used)), fastest = mean(sorted.slice(-q).map((c) => c.used));
-  assert.ok(fastest < slowest - 0.3, `the quarter chased hardest used ${fastest.toFixed(2)}s a possession, the gentlest quarter ${slowest.toFixed(2)}s`);
+  assert.ok(rows > 50, `only ${rows} chase possessions in 30 games`);
 });
 
-// Difference in differences: a slow lineup should turn the ball over MORE than a fast one when it pushes, by more than it does when it does not.
-function turnovers(tempoId, speed, games) {
-  let tov = 0;
+// Pushing a slow lineup costs it turnovers: a difference of means over whole games, so it is judged as one, not against a margin tuned to a seed family. The per-game noise (sd ~3.9) is
+// large next to the effect (~1.2 a game, flat in the lineup's speed because the cost is bounded), so the claim is "the gap is more than two standard errors", with the numbers in the message.
+// (The earlier form, `gap > 0.6` on a re-measured 240 games, was re-measured three times after GameSim changes moved the seeded streams; four unrelated prefixes at 360 games read z 2.6-6.4.)
+function turnoversPerGame(tempoId, speed, games) {
+  const out = [];
   for (let g = 0; g < games; g += 1) {
     const home = realTeam("CHI", 1996);
     for (const p of home.players) p.speed = speed;
     home.gameplan = { ...(home.gameplan || {}), tempo: tempoId };
     const sim = new GameSim({ home, away: realTeam("SEA", 1996), youSide: "home", injuries: false, speed: 3, rng: seededStream(hashSeed(`b26push|${g}`)), onEvent() {}, onTick() {}, onEnd() {} });
     sim.runFast();
-    tov += sim.home.roster.reduce((a, p) => a + (p.stats.tov || 0), 0);
+    out.push(sim.home.roster.reduce((a, p) => a + (p.stats.tov || 0), 0));
   }
-  return tov / games;
+  return out;
 }
+const meanOf = (xs) => xs.reduce((a, b) => a + b, 0) / xs.length;
+const varOf = (xs) => { const m = meanOf(xs); return xs.reduce((a, x) => a + (x - m) ** 2, 0) / (xs.length - 1); };
 
-test("engine: pushing costs a slow lineup more turnovers than a fast one", () => {
-  // Re-measured 2026-11-24 (code review: late-Q3 no longer runs the endgame scripts, which reshuffled every seeded stream). The old
-  // 40-game difference-of-differences (> 1.4) sat inside the seed noise: on 240 games the scaled engine reads DiD +0.98 and an engine
-  // that does not scale -0.32, but any 40 of them swing by +-0.6. The normal tempo has no costs to scale, so its gap only added noise;
-  // the push gap alone separates cleanly: 240 games, scaled +1.13 vs unscaled -0.18; these 120 read +1.15.
-  // Re-measured 2026-11-26 (pace three-tier build reshuffled the seeded streams again: the 120-game push gap read +0.59, inside the
-  // noise band). 240 games now read push gap +0.87, normal gap -0.04, DiD +0.91 — the effect is intact, so the test runs 240 games.
-  const G = 240;
-  const pushGap = turnovers("push", 36, G) - turnovers("push", 92, G);
-  assert.ok(pushGap > 0.6, `push gap slow - fast ${pushGap.toFixed(2)}`);
+test("engine: pushing costs a slow lineup more turnovers than a fast one (a gap of more than two standard errors)", () => {
+  const G = 360;
+  const slow = turnoversPerGame("push", 36, G), fast = turnoversPerGame("push", 92, G);
+  const gap = meanOf(slow) - meanOf(fast), se = Math.sqrt(varOf(slow) / G + varOf(fast) / G);
+  assert.ok(gap > 2 * se, `push gap slow - fast ${gap.toFixed(2)} +- ${se.toFixed(2)} (z ${(gap / se).toFixed(1)}) over ${G} games a side`);
 });
