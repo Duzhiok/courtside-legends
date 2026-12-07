@@ -40,10 +40,10 @@ const USABILITY = ({ root, coaches }) => {
       const shownLabel = label && label !== "none" && label !== "normal";
       const tb = td.getBoundingClientRect();
       const inCol = !shownLabel && !!panel.querySelector(`thead th[scope=col]`);
-      return tb.width > 20 && tb.right <= innerWidth + 1 && (shownLabel ? label.replace(/["']/g, "") === td.dataset.label : inCol) && td.textContent.trim().length > 0;
+      return tb.width > 20 && tb.right <= innerWidth + 1 && (shownLabel ? label.replace(/["']/g, "") === td.dataset.label.replace(/["']/g, "") : inCol) && td.textContent.trim().length > 0;
     });
   });
-  const grid = document.querySelector(".market-grid").getBoundingClientRect();
+  const grid = document.querySelector("#free-agent-list").closest(".market-grid").getBoundingClientRect(); // the visible market, not the (hidden) duel one that comes first in the page
   return { width: Math.round(r.width), content: Math.round(grid.width), vw: innerWidth, innerScroll: scroll ? scroll.scrollWidth - scroll.clientWidth : 0, clipped, outside, readable, rows: rows.length,
     stacked: getComputedStyle(panel.querySelector("table")).display === "block", pageOverflow: document.documentElement.scrollWidth - innerWidth };
 };
@@ -102,7 +102,7 @@ async function run(tag, viewport, lang) {
   if (lang === "en") check(`${T} English: no Chinese outside the coach names`, !CJK.test(await page.$eval(`${SLOT} [data-coach-compare]`, (el) => { const c = el.cloneNode(true); c.querySelectorAll("[data-compare-col],[data-label]").forEach((x) => { x.removeAttribute("data-label"); }); c.querySelectorAll("[data-compare-col]").forEach((x) => x.remove()); return c.textContent; })));
 
   const u = await page.evaluate(USABILITY, { root: `${SLOT} [data-coach-compare]`, coaches: 2 });
-  check(`${T} the table gets the whole content width, not a market column (>= 98% of the page content)`, u.width >= u.content * 0.98, `${u.width}px of ${u.content}px content (viewport ${u.vw})`);
+  check(`${T} the table gets the whole content width, not a market column (>= 98% of the page content)`, u.content > 100 && u.width >= u.content * 0.98, `${u.width}px of ${u.content}px content (viewport ${u.vw})`);
   check(`${T} ${mobile ? "stacked, not a sideways table" : "a real table (columns side by side)"}`, u.stacked === mobile, `stacked=${u.stacked}`);
   check(`${T} no scrolling sideways inside the table`, u.innerScroll <= 1, `${u.innerScroll}px`);
   check(`${T} no text clipped, nothing past the screen edge`, u.clipped.length === 0 && u.outside.length === 0, JSON.stringify({ clipped: u.clipped.slice(0, 3), outside: u.outside.slice(0, 3) }));
@@ -135,6 +135,61 @@ async function run(tag, viewport, lang) {
   await (await toggle()).click();
   check(`${T} tapping the picked coach again takes him out and the table goes with it`, !(await tableUp()) && (await pressed()) === "false");
 
+  // premium shelves: the one place a player really gets several coaches at once (shelf 1 + a famous one + a legend, fees 30 + 60). Real market, no synthetic.
+  const gold = await page.$eval("#gold-amt", (e) => Number(e.textContent.replace(/\D/g, "")));
+  for (const kind of ["coach_famous", "coach_legend"]) {
+    const btn = await page.$(`#premium-market [data-prem-refresh="${kind}"]`);
+    if (btn && !(await btn.isDisabled())) await btn.click();
+    await page.waitForTimeout(500);
+  }
+  const premCards = await page.$$eval('#premium-market [data-prem-kind^="coach_"] .prem-card', (c) => c.map((x) => ({ style: !!x.querySelector("[data-coach-style]"), toggle: !!x.querySelector("[data-compare-coach]") })));
+  check(`${T} premium: refreshing the famous and legend coach shelves (gold ¤${gold}) puts a coach on each`, premCards.length === 2, `cards=${premCards.length}`);
+  check(`${T} premium: each premium coach card shows his style block and a compare toggle`, premCards.length > 0 && premCards.every((x) => x.style && x.toggle));
+  if (premCards.length === 2) {
+    // The same coach can sit on the shelf AND on a premium shelf at once (the premium market does not hide the shelf's coaches), so count DISTINCT coaches, not buttons.
+    const ids = await page.$$eval("[data-compare-coach]", (els) => [...new Set(els.map((e) => e.dataset.compareCoach))]);
+    const dupes = (await page.$$("[data-compare-coach]")).length - ids.length;
+    const tog = (id) => page.locator(`[data-compare-coach="${id}"]`).first();
+    await tog(ids[0]).click();
+    const y1 = await page.evaluate(() => scrollY);
+    await page.locator("#premium-market").scrollIntoViewIfNeeded();
+    // Where the tapped toggle sits ON THE SCREEN is what the player feels. (scrollY alone lies: the table above grows, the browser re-anchors scrollY to keep the card where it was.)
+    const topOf = (id) => tog(id).evaluate((el) => Math.round(el.getBoundingClientRect().top));
+    await tog(ids[1]).scrollIntoViewIfNeeded(); // on screen first, or Playwright scrolls it there itself while clicking and that is what we would measure
+    const tBefore = await topOf(ids[1]);
+    const wBefore = await tog(ids[1]).evaluate((el) => Math.round(el.getBoundingClientRect().width));
+    await tog(ids[1]).click(); // the 2nd coach, from a card far down the page
+    await page.waitForTimeout(250);
+    const tAfter = await topOf(ids[1]);
+    const wAfter = await tog(ids[1]).evaluate((el) => Math.round(el.getBoundingClientRect().width));
+    check(`${T} premium: pressing a toggle does not change its width (${wBefore} -> ${wAfter}px), so the card does not reflow`, wAfter === wBefore);
+    const tableTop = await page.$eval(SLOT, (e) => Math.round(e.getBoundingClientRect().top));
+    check(`${T} premium: adding a 2nd coach from a card far down the page leaves the card where it was on screen (top ${tBefore} -> ${tAfter}px) (the table is ${tableTop}px from the top of the screen)`, Math.abs(tAfter - tBefore) <= 1, `first jump landed at ${y1}`);
+    if (ids[2]) await tog(ids[2]).click();
+    await page.waitForTimeout(150);
+    const want = 1 + ids.length;
+    const names = await page.$$eval(`${SLOT} [data-compare-col]`, (hs) => hs.map((h) => h.textContent.replace(/\s+/g, " ").trim()));
+    check(`${T} premium: ${ids.length} distinct coaches offered${dupes ? ` (${dupes} also on a second shelf)` : ""} + the current one = ${want} columns, current first`, names.length === want && /现任|Current/.test(names[0]), names.join(" | "));
+    const u4 = await page.evaluate(USABILITY, { root: `${SLOT} [data-coach-compare]`, coaches: want });
+    check(`${T} premium: ${want} real coaches: full content width, no inner scroll, nothing clipped, every coach reads on every row`, u4.content > 100 && u4.width >= u4.content * 0.98 && u4.innerScroll <= 1 && u4.clipped.length === 0 && u4.outside.length === 0 && u4.readable && u4.pageOverflow <= 1, JSON.stringify({ w: u4.width, c: u4.content, s: u4.innerScroll, cl: u4.clipped.slice(0, 2), r: u4.readable }));
+    const states = await page.evaluate(() => [...document.querySelectorAll("[data-compare-coach]")].map((b) => b.getAttribute("aria-pressed")));
+    check(`${T} premium: every toggle of every picked coach reads pressed, on both lists (a coach on two shelves lights both)`, states.length >= 3 && states.every((v) => v === "true"), states.join(","));
+    for (const r of await page.evaluate(CONTRAST, { sels: ["#premium-market .prem-card .coach-style-history", "#premium-market .prem-card .coach-style-note", "#premium-market .prem-card .coach-style-chip", "#premium-market .prem-card .coach-style-chip i", "#premium-market .prem-card .coach-compare-toggle"], pseudo: null })) if (r.n) check(`${T} premium: contrast ${r.s.replace("#premium-market .prem-card ", "")} >= 4.5:1`, r.min >= 4.5, `${r.min.toFixed(2)}:1 over ${r.n}`);
+    await page.locator("#premium-market").scrollIntoViewIfNeeded();
+    await page.screenshot({ path: `${OUT}/${tag}-premium-cards.png` });
+    await page.locator(SLOT).scrollIntoViewIfNeeded();
+    await page.locator(SLOT).screenshot({ path: `${OUT}/${tag}-coaches-only.png` });
+    await tog(ids[0]).click();
+    const afterOne = await page.$$eval(`${SLOT} [data-compare-col]`, (hs) => hs.length);
+    const off = await page.evaluate((id) => [...document.querySelectorAll(`[data-compare-coach="${id}"]`)].map((b) => b.getAttribute("aria-pressed")), ids[0]);
+    const others = await page.evaluate((id) => [...document.querySelectorAll("[data-compare-coach]")].filter((b) => b.dataset.compareCoach !== id).map((b) => b.getAttribute("aria-pressed")), ids[0]);
+    check(`${T} premium: taking one coach out drops one column and unpresses all of his toggles only`, afterOne === want - 1 && off.every((v) => v === "false") && others.every((v) => v === "true"), `${afterOne} cols; his ${off.join(",")}; others ${others.join(",")}`);
+    await page.click(`${SLOT} [data-compare-close]`);
+    const st2 = await page.evaluate(() => [...document.querySelectorAll("[data-compare-coach]")].map((b) => b.getAttribute("aria-pressed")));
+    check(`${T} premium: Close clears the table and every toggle on both lists`, !(await tableUp()) && st2.every((v) => v === "false"), st2.join(","));
+    check(`${T} premium: the Buy buttons are still there and untouched`, (await page.$$("#premium-market [data-prem-buy]")).length >= 2);
+  }
+
   // synthetic: three coaches, a very long name, the real module in the real slot
   await page.evaluate(async (lg) => {
     const { coachCompareHtml } = await import("/js/ui/coachCompareView.js");
@@ -144,7 +199,7 @@ async function run(tag, viewport, lang) {
     document.querySelector("#coach-compare-slot").innerHTML = coachCompareHtml([{ coach: by("thibs-2011-chi"), tag: lg === "en" ? "Current" : "现任" }, { coach: long }, { coach: by("pop-2003-sas") }], lg);
   }, lang);
   const u3 = await page.evaluate(USABILITY, { root: `${SLOT} [data-coach-compare]`, coaches: 3 });
-  check(`${T} synthetic, 3 coaches + a very long name: full content width, no inner scroll, nothing clipped or past the edge`, u3.width >= u3.content * 0.98 && u3.innerScroll <= 1 && u3.clipped.length === 0 && u3.outside.length === 0 && u3.pageOverflow <= 1, JSON.stringify({ w: u3.width, s: u3.innerScroll, c: u3.clipped.slice(0, 2), o: u3.outside.slice(0, 2) }));
+  check(`${T} synthetic, 3 coaches + a very long name: full content width, no inner scroll, nothing clipped or past the edge`, u3.content > 100 && u3.width >= u3.content * 0.98 && u3.innerScroll <= 1 && u3.clipped.length === 0 && u3.outside.length === 0 && u3.pageOverflow <= 1, JSON.stringify({ w: u3.width, s: u3.innerScroll, c: u3.clipped.slice(0, 2), o: u3.outside.slice(0, 2) }));
   check(`${T} synthetic: each of the 3 coaches reads on every one of the ${u3.rows} rows`, u3.readable, `${u3.rows}`);
   await page.locator(SLOT).scrollIntoViewIfNeeded();
   await page.screenshot({ path: `${OUT}/${tag}-three-long.png` });

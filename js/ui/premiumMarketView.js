@@ -7,6 +7,8 @@
  * shown in the featured section at the top; the ordinary 8-card shelf is re-rolled by the same refresh.
  * Coaches and skills still show their guaranteed offer in the panel below (their featured turn comes next).
  */
+import { coachStyleHtml } from "./coachStyleView.js";
+import { compareToggleHtml } from "./coachCompareView.js";
 import { esc } from "../core/html.js";
 import { overall } from "../data/players.js";
 import { offerFromPack } from "../data/skills.js";
@@ -70,14 +72,16 @@ function itemView(kind, x, lang) {
   return { title: o.name, sub: (RARITY[o.rarity] || [o.rarityLabel, o.rarity])[lang === "en" ? 1 : 0], body: o.desc || "" };
 }
 
-function offerHtml(kind, x, lang, { rosterFull }) {
+function offerHtml(kind, x, lang, { rosterFull, compared = null }) {
   const v = itemView(kind, x, lang);
   const isPlayer = PREMIUM_KINDS[kind].domain === "player";
+  const isCoach = PREMIUM_KINDS[kind].domain === "coach";
   const why = !x.affordable ? L(lang, "买不起", "Can't afford it") : isPlayer && rosterFull ? L(lang, "名单已满 12 人", "Roster is full (12)") : "";
   return `<li class="prem-card${x.affordable ? "" : " is-dear"}" data-prem-card="${esc(kind)}:${esc(x.id)}">
-    <div class="prem-card-main"><strong>${esc(v.title)}</strong><span class="tiny">${esc(v.sub)}</span>${v.body ? `<span class="tiny prem-desc">${esc(v.body)}</span>` : ""}</div>
+    <div class="prem-card-main"><strong>${esc(v.title)}</strong><span class="tiny">${esc(v.sub)}</span>${v.body ? `<span class="tiny prem-desc">${esc(v.body)}</span>` : ""}${isCoach ? coachStyleHtml(x.item, lang) : ""}</div>
     <div class="prem-card-buy"><span class="prem-price">${gold(x.price)}</span>
       <button type="button" class="btn small" data-prem-buy="${esc(kind)}:${esc(x.id)}"${why ? " disabled" : ""}>${L(lang, "购买", "Buy")}</button>
+      ${isCoach && compared ? compareToggleHtml(x.id, compared.has(x.id), lang) : ""}
       ${why ? `<span class="tiny prem-why">${esc(why)}</span>` : ""}</div></li>`;
 }
 

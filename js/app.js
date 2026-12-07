@@ -6119,6 +6119,22 @@ function bindMarketPosEditors(box) {
 }
 
 /** E2: the premium recruiting panel. Rules in career/premiumMarket.js, markup in ui/premiumMarketView.js; this only mounts + wires. */
+/** Every coach the player can pick to compare on this market: the shelf's, and the premium shelves' (famous and legend). */
+function compareCandidates(c) {
+  const premium = ["coach_famous", "coach_legend"].flatMap((kind) => (storedPremium(c, kind)?.items || []).map((x) => x.item));
+  return [...(c.coachShop || []), ...premium];
+}
+
+/** Tap on a "Compare" toggle, from either the shelf or a premium card: one selection, both lists repaint, the table is brought into view the first time. */
+function toggleCoachCompare(c, id) {
+  const before = (state.compareCoaches || []).length;
+  state.compareCoaches = toggleCompared(state.compareCoaches || [], id, compareCandidates(c).map((x) => x.id));
+  paintPremiumMarket(c);
+  paintCareerMarketList(c);
+  // Take the player to the table only when it first appears. Adding the 2nd or 3rd coach from a card far down the page must not throw him back to the top each time.
+  if (before === 0 && state.compareCoaches.length > 0) $("#coach-compare-slot")?.scrollIntoView({ block: "start" });
+}
+
 function paintPremiumMarket(c) {
   const box = $("#premium-market");
   if (!box) return;
@@ -6128,7 +6144,7 @@ function paintPremiumMarket(c) {
     box.innerHTML = "";
     return;
   }
-  box.innerHTML = premiumPanelHtml(c, getLang(), { rosterFull: (c.team?.players?.length || 0) >= 12 });
+  box.innerHTML = premiumPanelHtml(c, getLang(), { rosterFull: (c.team?.players?.length || 0) >= 12, compared: new Set(state.compareCoaches || []) });
 }
 
 // A double click must not charge twice. Two ways it could: the old button is still on screen while openMarket() redraws
@@ -6139,6 +6155,8 @@ const premiumClickAt = {};
 $("#premium-market")?.addEventListener("click", (e) => {
   const c = state.career;
   if (!c || c.kind !== "career") return;
+  const cmp = e.target.closest("[data-compare-coach]");
+  if (cmp) return toggleCoachCompare(c, cmp.dataset.compareCoach);
   const refresh = e.target.closest("[data-prem-refresh]");
   if (refresh && !refresh.disabled) {
     const kind = refresh.dataset.premRefresh;
@@ -6246,13 +6264,13 @@ function paintCareerMarketList(c) {
     playerMarketCardHtml(p, c, { duel: false, scoutOn, fitOn: analystFitVisible(c), homeTactic, budget })
   );
   // B213: the coaches you tapped "Compare" on (session only; a coach who left the shelf drops out), beside the one you have.
-  const coachIds = (c.coachShop || []).map((x) => x.id);
-  state.compareCoaches = (state.compareCoaches || []).filter((id) => coachIds.includes(id));
+  const candidates = compareCandidates(c);
+  state.compareCoaches = (state.compareCoaches || []).filter((id) => candidates.some((x) => x.id === id));
   const lang = getLang();
   const compared = new Set(state.compareCoaches);
   const coachCards = (c.coachShop || []).map((offer) => coachMarketCardHtml(offer, budget, c.team?.coach, { compare: { on: compared.has(offer.id), lang } }));
   const skillCards = (c.skillShop || []).map((offer) => skillOfferCardHtml(offer, budget));
-  const lineUp = [c.team?.coach ? { coach: c.team.coach, tag: L("现任", "Current") } : null, ...state.compareCoaches.map((id) => ({ coach: c.coachShop.find((x) => x.id === id) }))].filter(Boolean);
+  const lineUp = [c.team?.coach ? { coach: c.team.coach, tag: L("现任", "Current") } : null, ...state.compareCoaches.map((id) => ({ coach: candidates.find((x) => x.id === id) }))].filter(Boolean);
   box.innerHTML = [...coachCards, ...skillCards, ...playerCards].join("");
   // The table is wider than the 155px market column on a phone, so it lives in its own full-width slot above the two columns.
   const slot = $("#coach-compare-slot");
@@ -6260,16 +6278,12 @@ function paintCareerMarketList(c) {
     slot.innerHTML = state.compareCoaches.length ? coachCompareHtml(lineUp, lang) || compareHintHtml(lang) : "";
     slot.querySelector("[data-compare-close]")?.addEventListener("click", () => {
       state.compareCoaches = [];
+      paintPremiumMarket(c);
       paintCareerMarketList(c);
     });
   }
   box.querySelectorAll("[data-compare-coach]").forEach((btn) => {
-    btn.onclick = () => {
-      const before = state.compareCoaches.length;
-      state.compareCoaches = toggleCompared(state.compareCoaches, btn.dataset.compareCoach, coachIds);
-      paintCareerMarketList(c);
-      if (state.compareCoaches.length > before) $("#coach-compare-slot")?.scrollIntoView({ block: "start" }); // take the player to the table
-    };
+    btn.onclick = () => toggleCoachCompare(c, btn.dataset.compareCoach);
   });
   box.querySelectorAll("[data-buy]").forEach((btn) => {
     if (btn.disabled) return;

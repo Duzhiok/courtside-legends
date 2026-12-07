@@ -125,9 +125,12 @@ test("toggling: add, remove, the oldest drops at the limit, unknown and stale id
 });
 
 test("the toggle button states its state to a screen reader, and escapes the id", () => {
-  assert.match(compareToggleHtml("pop", false, "zh"), /aria-pressed="false">加入对比</);
-  assert.match(compareToggleHtml("pop", true, "zh"), /aria-pressed="true">✓ 已加入对比</);
-  assert.match(compareToggleHtml("pop", true, "en"), />✓ In comparison</);
+  assert.match(compareToggleHtml("pop", false, "zh"), /aria-pressed="false"><span class="ct-on">✓ 已加入对比<\/span><span class="ct-off">加入对比<\/span>/);
+  assert.match(compareToggleHtml("pop", true, "zh"), /aria-pressed="true"><span class="ct-on">✓ 已加入对比<\/span><span class="ct-off">加入对比<\/span>/);
+  assert.match(compareToggleHtml("pop", true, "en"), /ct-on">✓ In comparison<\/span><span class="ct-off">Compare</);
+  // the same two labels in both states (what is shown is CSS's job): that is what keeps the width constant
+  const labels = (h) => [...h.matchAll(/<span class="ct-(?:on|off)">([^<]*)</g)].map((m) => m[1]).join("|");
+  assert.equal(labels(compareToggleHtml("pop", true, "en")), labels(compareToggleHtml("pop", false, "en")));
   assert.doesNotMatch(compareToggleHtml('"><script>', false), /<script>/);
   assert.match(compareHintHtml("en"), /Pick one more coach/);
 });

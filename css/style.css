@@ -3262,6 +3262,10 @@ select, input[type="number"] {
 .coach-compare td i { display: block; font-style: normal; font-size: 0.7rem; opacity: 0.85; }
 .coach-compare td[data-level="mid"] { opacity: 0.8; }
 .coach-compare-toggle { margin-left: 6px; }
+.coach-compare-toggle { display: inline-grid; justify-items: center; }
+.coach-compare-toggle > span { grid-area: 1 / 1; }
+.coach-compare-toggle[aria-pressed="true"] > .ct-off,
+.coach-compare-toggle[aria-pressed="false"] > .ct-on { visibility: hidden; } /* hidden, not removed: the width stays, a screen reader skips it */
 .coach-compare-close { margin-left: auto; }
 /* A phone: no sideways table. Each trait is a block, and each coach a labelled line under it. */
 @media (max-width: 560px) {

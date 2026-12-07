@@ -136,3 +136,27 @@ test("a coach card says season, team, record and style, not just a name", () => 
   assert.ok(html.includes(`${co.record.wins}-${co.record.losses}`) && html.includes(String(co.season)) && html.includes(co.style));
   assert.ok(premiumPanelHtml(c, "en").includes(co.styleEn));
 });
+
+test("B213: a premium coach card shows his style and a compare toggle; players and skills have none; without a selection set there is no toggle", () => {
+  const c = career(3000);
+  refreshPremium(c, "player_allstar", { rng: lcg(5), pool: PLAYERS }); // the pool option is the player library: coaches and skills have their own
+  for (const kind of ["coach_famous", "coach_legend", "skill_premium"]) refreshPremium(c, kind, { rng: lcg(5) });
+  const coachIds = ["coach_famous", "coach_legend"].map((k) => c.premium?.[k]?.items?.[0]?.id ?? null).filter(Boolean);
+  assert.equal(coachIds.length, 2, "both coach shelves hold a coach");
+  const html = premiumPanelHtml(c, "zh", { compared: new Set([coachIds[0]]) });
+  const section = (kind) => html.split(`data-prem-kind="${kind}"`)[1].split("data-prem-kind=")[0];
+  for (const kind of ["coach_famous", "coach_legend"]) {
+    const s = section(kind);
+    assert.ok(s.includes("data-coach-style"), `${kind}: the style block`);
+    assert.ok(/data-compare-coach="[^"]+"/.test(s), `${kind}: the compare toggle`);
+  }
+  assert.match(section("coach_famous"), new RegExp(`data-compare-coach="${coachIds[0]}"[^>]*aria-pressed="true"`), "the picked coach reads pressed");
+  assert.match(section("coach_legend"), new RegExp(`data-compare-coach="${coachIds[1]}"[^>]*aria-pressed="false"`));
+  for (const kind of ["player_allstar", "skill_premium"]) assert.ok(!section(kind).includes("data-compare-coach") && !section(kind).includes("data-coach-style"), `${kind}: nothing coach-shaped`);
+  assert.ok(!premiumPanelHtml(c, "zh").includes("data-compare-coach"), "no selection set given: no toggle (callers that do not compare are unchanged)");
+  const en = premiumPanelHtml(c, "en", { compared: new Set() });
+  const blocks = en.match(/data-coach-style[\s\S]*?<\/small>/g) || [];
+  assert.equal(blocks.length, 2, "one style block per premium coach");
+  assert.ok(blocks.every((b) => !CJK.test(b.replace(/<[^>]+>/g, " "))), "English style block has no Chinese left");
+  assert.match(en, /aria-pressed="false"><span class="ct-on">✓ In comparison<\/span><span class="ct-off">Compare<\/span>/, "an unpicked coach reads Compare");
+});

@@ -79,7 +79,11 @@ export function coachCompareHtml(entries, lang = "zh") {
 
 /** The toggle on a coach card: pressed = in the comparison. */
 export function compareToggleHtml(id, on, lang = "zh") {
-  return `<button type="button" class="btn small ghost coach-compare-toggle" data-compare-coach="${esc(id)}" aria-pressed="${on ? "true" : "false"}">${esc(on ? pick(lang, "✓ 已加入对比", "✓ In comparison") : pick(lang, "加入对比", "Compare"))}</button>`;
+  // Both labels are always in the button, stacked in one grid cell and the unused one hidden by CSS: the button keeps the width of the longer one,
+  // so pressing it does not widen its column and reflow the card around it.
+  const yes = pick(lang, "✓ 已加入对比", "✓ In comparison");
+  const no = pick(lang, "加入对比", "Compare");
+  return `<button type="button" class="btn small ghost coach-compare-toggle" data-compare-coach="${esc(id)}" aria-pressed="${on ? "true" : "false"}"><span class="ct-on">${esc(yes)}</span><span class="ct-off">${esc(no)}</span></button>`;
 }
 
 /** The new selection after tapping a coach: add it, or remove it if it was in; at the limit the oldest drops out. Ids not in `available` are forgotten (a coach who left the shelf). */
