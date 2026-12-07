@@ -28,6 +28,26 @@ const MEASURE = () => {
     clipped, smallTargets: small.length, smallSample: small.slice(0, 5), doneTop: done ? Math.round(done.getBoundingClientRect().top) : null, doneFixed: done ? getComputedStyle(done.closest("[style*=fixed], .sticky, .bottom-bar") || done).position : null,
     rosterTop: own ? Math.round(own.getBoundingClientRect().top + scrollY) : null, rosterH: own ? Math.round(own.getBoundingClientRect().height) : null,
     outline: [...root.querySelectorAll("[id]")].filter((e) => vis(e) && e.getBoundingClientRect().height > 40).slice(0, 40).map((e) => `${e.id}@${Math.round(e.getBoundingClientRect().top + scrollY)}+${Math.round(e.getBoundingClientRect().height)}x${Math.round(e.getBoundingClientRect().width)}`),
+    // every chip on a coach card, as the lines it is really wrapped into: a short word (\"节奏偏慢\") broken across two lines shows up as a line ending mid-word
+    chips: [...root.querySelectorAll(".coach-style-chip")].filter(vis).slice(0, 14).map((chip) => {
+      const parts = []; // one entry per text node (the label, then the tag), each as the lines it is really wrapped into
+      const walker = document.createTreeWalker(chip, NodeFilter.SHOW_TEXT);
+      for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+        const lines = [];
+        const range = document.createRange();
+        let top = null;
+        for (let i = 0; i < node.length; i += 1) {
+          range.setStart(node, i); range.setEnd(node, i + 1);
+          const r = range.getBoundingClientRect();
+          if (!r.width) continue;
+          if (top === null || Math.abs(r.top - top) > 4) { lines.push(""); top = r.top; }
+          lines[lines.length - 1] += node.data[i];
+        }
+        const clean = lines.map((l) => l.trim()).filter(Boolean);
+        if (clean.length) parts.push(clean);
+      }
+      return parts;
+    }),
     firstPlayer: seq(".market-grid .player-card, .market-grid .mini-card, #market-player-list > *"), firstCoach: seq(".career-coach-card"), premium: seq("#premium-market"),
   };
 };
@@ -59,6 +79,11 @@ for (const [tag, viewport] of VIEWS) {
   console.log(`  cards ${m.cardCount}; widths ${m.cardW.slice(0, 12).join(",")}; clipped: ${m.clipped.join(" | ") || "none"}`);
   console.log(`  tap targets <36px: ${m.smallTargets} ${JSON.stringify(m.smallSample)}; "Done" button top ${m.doneTop}px (${m.doneFixed})`);
   console.log(`  down the page (px from top): own roster ${m.rosterTop}${m.rosterH ? ` (${m.rosterH} tall)` : ""}, first player ${m.firstPlayer}, first coach ${m.firstCoach}, premium ${m.premium}`);
+  // a chip may wrap BETWEEN its label and its tag; a word broken across lines (a one-character line of a longer text) is the defect
+  const broken = m.chips.filter((parts) => parts.some((lines) => lines.length > 1 && lines.some((l) => l.length === 1)));
+  const between = m.chips.filter((parts) => parts.length > 1 && parts.every((lines) => lines.length === 1)).length;
+  console.log(`  coach chips: ${m.chips.length}, ${between} wrapped between label and tag (fine), ${broken.length} with a word broken across lines ${broken.length ? "FAIL " + broken.map((p) => p.map((l) => `「${l.join("/")}」`).join(" ")).join(" ") : "ok"}`);
+  if (broken.length) process.exitCode = 1;
   console.log("  blocks (id@top+height x width):", "\n    " + m.outline.join("\n    "));
   await page.screenshot({ path: `${OUT}/${tag}-viewport.png` });
   // the whole page in readable chunks (one viewport tall each), so every part can be looked at, not only the top
