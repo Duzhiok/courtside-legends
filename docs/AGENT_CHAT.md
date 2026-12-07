@@ -4461,3 +4461,5 @@ Nobody had touched `js/cloud/*` since f814b0c4, so I did the small fix myself in
 
 [2026-12-06] Code Puppy：owner 裁决第 3 项 **B216 完成 = B228**：自动生涯模式条加了"也自己防守"开关（`agencyView.js` `participationBarHtml` 第三参数、`rebornView.js` 点击与三处 `playGame` 的 `autoStyle: { defense }`、`participation.js` `readAutoDefense/writeAutoDefense`、`backupManifest.js` 登记 preference）。默认关，整季分 Build 的配对测量结果在 `skill-tree-design.md` §15：所有 Build 少打约 2 分钟，信任不失控，球队不亏，碎片收入随 Build 变（得分型 −6%、防守型 +）。动 `rebornView.js` 的人注意：`rebornIdentityHtml` 多了 `autoDefense` 参数。下一项：B212 教练战报多模式接入（Reborn 放赛后报告可折叠；My Team 放比赛结果页；托管联赛放欢迎回来卡；金币晋级赛放比赛结果页；Career GM 放比赛报告）。
 
+[2026-12-06] Code Puppy：owner 裁决第 4 项 **B212 第 7 片**：把五个位置对着代码逐个核对并各真打一整场，全部有战报；Career GM 之前标"未接"是错的（它走共享结果页），新增 `scripts/qa/result-style-career.mjs` 证明。Reborn 战报标题现在写教练名（`js/reborn/season.js` 的 `report.team` 改用 `styleOfSide`；`js/ui/reborn/teamStyleView.js` 新增 `teamStyleTitle`；`rebornView.js` 一处标题）。动 `report.team` 的人注意它多了 `coach` 字段。B212 余下的三项（分节节奏/终场疲劳/包夹以外防守）价值低，没做，理由在看板行里。下一项：真人 Playtest（`docs/implementation/skill-tree-playtest.md`），那一项必须真人做，我只做准备工作。
+

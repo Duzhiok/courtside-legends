@@ -7,6 +7,13 @@ import { sharesOf } from "../../engine/tally.js";
 import { styleLine } from "../styleLine.js";
 import { esc } from "../../core/html.js";
 
+/** The fold's title: "Coach report", and whose when the report knows the coach (a report saved before that, or a coachless side, says only the first). */
+export function teamStyleTitle(team, lang = "zh") {
+  const base = lang === "en" ? "Coach report" : "教练战报";
+  const name = team?.coach?.[lang === "en" ? "en" : "zh"];
+  return name ? `${base} · ${esc(name)}` : base;
+}
+
 export function describeTeamStyle(team, lang = "zh") {
   if (!team || !(team.poss > 0)) return [];
   const line = styleLine({ pace: team.poss, doubles: team.doubles || 0, tactics: sharesOf(team.tactics), core: team.core, deep: team.deep }, { lang, perGame: false });

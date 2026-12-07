@@ -20,7 +20,7 @@
  */
 import { GameSim } from "../engine/sim.js";
 import { gameScore } from "../engine/matchExplain.js";
-import { gameStyleOf } from "../engine/tally.js";
+import { styleOfSide } from "../engine/tally.js";
 import { overall } from "../data/players.js";
 import { effectiveExtras } from "./skillShelf.js";
 import { emptyTally, foldPlaytest, noteAsk, noteSurge } from "./playtest.js";
@@ -977,7 +977,7 @@ export async function playGame(
       opp: oppId,
       home: isHome,
       score: { ...sim.score },
-      team: gameStyleOf(sim, sim.youSide), // what his team actually ran tonight, counted by the engine (pace, offence, doubles sent)
+      team: styleOfSide(sim, sim.youSide), // what his team actually ran tonight, counted by the engine (pace, offence, doubles sent), and whose coach ran it (B212: the coach's name, like the shared result page)
       trustBefore,
       trustAfter,
       trustDelta: trustChange.delta,

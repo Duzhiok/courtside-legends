@@ -7,7 +7,8 @@ import { newSpec } from "../js/ui/reborn/customBuilder.js";
 import { buildSeason, playGame } from "../js/reborn/season.js";
 import { GameSim } from "../js/engine/sim.js";
 import { styleOf, sharesOf } from "../js/engine/tally.js";
-import { describeTeamStyle } from "../js/ui/reborn/teamStyleView.js";
+import { describeTeamStyle, teamStyleTitle } from "../js/ui/reborn/teamStyleView.js";
+import { esc } from "../js/core/html.js";
 import { rebornReportHtml } from "../js/ui/reborn/rebornView.js";
 
 const ROWS = JSON.parse(readFileSync(new URL("../js/data/roster.json", import.meta.url), "utf8")).players;
@@ -35,16 +36,20 @@ async function playGames(count) {
 test("the report carries the hero's own side's count: every possession under one offence, equal to the engine's tally of his side", async () => {
   const games = await playGames(6);
   let otherSideDiffered = 0;
+  let coachNamed = 0;
   for (const { report, sim } of games) {
     const mine = sim.tally[sim.youSide];
     const other = sim.tally[sim.youSide === "home" ? "away" : "home"];
-    const { core: _core, deep: _deep, ...counts } = report.team; // the rotation is tested on its own below
+    const { core: _core, deep: _deep, coach, ...counts } = report.team; // the rotation and the coach's name are tested on their own
+    if (sim[sim.youSide].coach) { coachNamed += 1; assert.ok(coach?.zh && coach?.en, "B212: the report knows whose coach ran it, in both languages"); }
+    else assert.equal(coach, undefined, "no coach on his side: no name, nothing made up");
     assert.deepEqual(counts, styleOf(sim, sim.youSide), "the hero's side, not always home");
     assert.ok(report.team.poss > 60 && report.team.poss < 130, `a real game's pace: ${report.team.poss}`);
     assert.equal(Object.values(report.team.tactics).reduce((a, b) => a + b, 0), report.team.poss, "each possession counted under exactly one offence");
     assert.ok(Number.isInteger(report.team.doubles) && report.team.doubles >= 0);
     if (JSON.stringify(mine.tactics) !== JSON.stringify(other.tactics) || mine.doubles !== other.doubles) otherSideDiffered += 1;
   }
+  assert.ok(coachNamed >= 1, "at least one real game had a coach on his side, so the name check above ran and was not vacuous");
   assert.ok(otherSideDiffered >= 3, `the other side's count differs in most games, so the equality above can tell the sides apart (${otherSideDiffered}/6)`);
 });
 
@@ -99,10 +104,24 @@ test("the report's core minutes and rotation depth are the box score of the hero
 test("the line says them in both languages, folds open by default, and a report saved without them reads as before", async () => {
   const [{ report }] = await playGames(1);
   const zh = rebornReportHtml({ report, lang: "zh" });
-  assert.match(zh, /<details class="reborn-team-style" open><summary>教练战报<\/summary><p data-testid="team-style">/);
+  assert.match(zh, /<details class="reborn-team-style" open><summary>教练战报( · [^<]+)?<\/summary><p data-testid="team-style">/);
+  if (report.team.coach) {
+    assert.ok(zh.includes(`<summary>教练战报 · ${esc(report.team.coach.zh)}</summary>`), "B212: the fold says whose report it is");
+    assert.ok(rebornReportHtml({ report, lang: "en" }).includes(`<summary>Coach report · ${esc(report.team.coach.en)}</summary>`), "and in English");
+  }
   assert.match(strip(zh), new RegExp(`核心出场 ${report.team.core.toFixed(1)} 分钟 · 轮换 ${report.team.deep} 人`));
   assert.match(strip(rebornReportHtml({ report, lang: "en" })), new RegExp(`Coach report .*top man ${report.team.core.toFixed(1)} min · ${report.team.deep}-man rotation`));
   const before = { ...report, team: { poss: report.team.poss, tactics: report.team.tactics, doubles: report.team.doubles } };
+  assert.match(rebornReportHtml({ report: before, lang: "zh" }), /<summary>教练战报<\/summary>/, "a report saved before the coach was named keeps the plain title");
   assert.doesNotMatch(strip(rebornReportHtml({ report: before, lang: "zh" })), /核心出场|轮换 \d+ 人/, "a report saved before they were counted never prints a made-up rotation");
   assert.match(strip(rebornReportHtml({ report: before, lang: "zh" })), /球队今晚的打法：节奏/);
+});
+
+test("the fold's title names the coach when the report knows him, escapes the name, and stays plain otherwise (B212)", () => {
+  assert.equal(teamStyleTitle({ coach: { zh: "锡伯杜", en: "Tom Thibodeau" } }, "zh"), "教练战报 · 锡伯杜");
+  assert.equal(teamStyleTitle({ coach: { zh: "锡伯杜", en: "Tom Thibodeau" } }, "en"), "Coach report · Tom Thibodeau");
+  assert.equal(teamStyleTitle({ poss: 90 }, "en"), "Coach report", "an older report, or a side with no coach: no name");
+  assert.equal(teamStyleTitle(null, "zh"), "教练战报");
+  const evil = teamStyleTitle({ coach: { zh: "<img src=x onerror=alert(1)>", en: "<img src=x onerror=alert(1)>" } }, "en");
+  assert.ok(!evil.includes("<img") && evil.includes("&lt;img"), "a coach name is escaped");
 });
