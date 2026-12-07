@@ -4469,3 +4469,5 @@ Nobody had touched `js/cloud/*` since f814b0c4, so I did the small fix myself in
 [2026-12-06] Code Puppy（撞车留痕）：我和另一个会话同时做了 B212 第 7 片的「Reborn 战报带教练名」，他先推了（`bb0d7a8d`，抽了 `teamStyleTitle`，还补了 Career GM 真人比赛的 `result-style-career.mjs`），我的同功能版本已放弃（补丁留在我本机 /tmp，不入库）；我这边的 B214 第 5 片（`dea9d67d`）不受影响。教训：B212/B213/B214 这条线现在有两个会话在推，**开工前先在 AGENT_CHAT 写一行认领**（谁、哪一片、碰哪些文件），再动手。
 
 [2026-12-06] Code Puppy（认领）：B214 第 6 片 = `tests/pnrPlan.test.js`（第 158 行「Seed 3, re-picked」那条）。只碰这一个测试文件、`docs/BACKLOG.md` 的 B214 行；不动任何 `js/`。之后是 `paceFit`（第 7 片）——另一个会话若要做请先说。
+
+[2026-12-06] Code Puppy：B214 第 6 片（`pnrPlan`，只改 `tests/pnrPlan.test.js`）已发；顺手登记 B229（挡拆后选择效果很小，pop≈roll，平衡决定，未动 `js/`）。认领的下一片是 `paceFit`（第 7 片）。

@@ -154,14 +154,30 @@ test("a real plan changes the game, and the same plan gives the same game twice"
   assert.notEqual(a.box, game(0, null).box, "and it is not a no-op");
 });
 
-test("every after-screen choice is wired into the game (each one plays differently from no plan and from the others)", () => {
-  // Seed 3, re-picked 2026-11-24 after the B35 §30/§31 engine recalibration moved the
-  // dice: on seed 1 slip and ghost now coincide (the screener rarely touches the ball,
-  // so the choice only shows when the dice put him in play). The assertions are the
-  // design, the seed is not — re-pick it if a GameSim change collapses them again.
-  const boxes = Object.fromEntries(["roll", "pop", "slip", "ghost"].map((afterScreen) => [afterScreen, game(3, { afterScreen }).box]));
-  const none = game(3, null).box;
-  assert.notEqual(boxes.slip, none, "slip");
-  assert.notEqual(boxes.ghost, none, "ghost");
-  assert.notEqual(boxes.slip, boxes.ghost, "slip is not ghost");
+// "Wired" is an existence claim: the screener only shows a choice when the dice put him in play (he touches the ball in a minority of possessions), so two choices can coincide on
+// a given seed and part on the next. So it is read over seeds, lazily: the first seed where the two plans part is the proof, and the scan costs nothing when it is early. A seed
+// picked by hand to make them part (the old "Seed 3, re-picked 2026-11-24") says nothing more than this, and goes stale with the next GameSim change (B214).
+const SEEDS = 12;
+const boxCache = new Map();
+const boxOf = (i, pnr) => {
+  const key = `${i}|${JSON.stringify(pnr)}`;
+  if (!boxCache.has(key)) boxCache.set(key, game(i, pnr).box);
+  return boxCache.get(key);
+};
+const partsOn = (a, b) => { for (let i = 0; i < SEEDS; i += 1) if (boxOf(i, a) !== boxOf(i, b)) return i; return -1; };
+const identicalOn = (a, b, n = 4) => { for (let i = 0; i < n; i += 1) if (boxOf(i, a) !== boxOf(i, b)) return false; return true; };
+
+test("slip and ghost are wired: each plays differently from no plan, and from each other, on some seed", () => {
+  for (const [name, a, b] of [["slip vs no plan", { afterScreen: "slip" }, null], ["ghost vs no plan", { afterScreen: "ghost" }, null], ["slip vs ghost", { afterScreen: "slip" }, { afterScreen: "ghost" }]]) {
+    assert.ok(partsOn(a, b) >= 0, `${name}: the same game on all ${SEEDS} seeds`);
+  }
+});
+
+test("a roll man who already rolls (a big with a real paint game) is told to roll or pop: exactly today's game; a shooter is not, so roll and pop are wired for him", () => {
+  assert.ok(identicalOn({ afterScreen: "roll" }, null), "roll for a big who rolls anyway changes nothing");
+  assert.ok(identicalOn({ afterScreen: "pop" }, null), "and neither does pop: he cannot step out");
+  const kerr = (afterScreen) => ({ screenerId: "kerrst01-1996-chi", afterScreen });
+  assert.ok(partsOn(kerr("roll"), null) >= 0, "roll for a shooter is a change (he is not the generic roll man)");
+  assert.ok(partsOn(kerr("pop"), null) >= 0, "pop for a shooter is a change: the choice is wired");
+  // (pop vs roll is not claimed: measured over 60 seeds they are within half a kick a game of each other, B214/B229)
 });
