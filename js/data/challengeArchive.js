@@ -14,9 +14,11 @@
  * through archiveFinishedChallenge with tier "custom".
  */
 import { getAccount, saveAccount } from "./account.js";
+import { foldRun, honoursFromArchive, normalizeHonours } from "./honours.js";
 
 export const MAX_ARCHIVE = 20;
 const GUEST_KEY = "cls_challenge_archive_v1";
+const GUEST_HONOURS_KEY = "cls_challenge_honours_v1"; // B230 A1: the honours ledger of a guest (an account keeps it on `account.honours`)
 const OUTCOMES = ["champion", "eliminated", "duel"];
 
 /** One run's stable key, minted when the bracket starts (bootCareerBracket) and stamped on legacy runs at archive time. */
@@ -180,14 +182,30 @@ export function readChallengeArchive(accountId) {
   }
 }
 
-function persistChallengeArchive(accountId, list) {
+/**
+ * The honours ledger (B230 A1). Stored apart from the list: deleting a record, or capping the list, never lowers it. A device with no
+ * ledger yet gets one derived from the list as it stands (not stored here; the first write below stores it, so nothing is lost by it).
+ */
+export function readHonours(accountId) {
+  if (accountId) return normalizeHonours(getAccount(accountId)?.honours) || honoursFromArchive(readChallengeArchive(accountId));
+  try {
+    return normalizeHonours(JSON.parse(store()?.getItem(GUEST_HONOURS_KEY) || "null")) || honoursFromArchive(readChallengeArchive(null));
+  } catch {
+    return honoursFromArchive(readChallengeArchive(null));
+  }
+}
+
+/** The list and its honours are written together (one account save), so a crash cannot leave a list with no ledger behind it. */
+function persistChallengeArchive(accountId, list, honours) {
   if (accountId) {
     const account = getAccount(accountId);
     if (!account) return false;
     account.challengeArchive = list;
+    account.honours = honours;
     saveAccount(account);
     return true;
   }
+  store()?.setItem(GUEST_HONOURS_KEY, JSON.stringify(honours)); // ledger first: if the list write fails the honours are still safe
   store()?.setItem(GUEST_KEY, JSON.stringify(list));
   return true;
 }
@@ -203,9 +221,10 @@ export function recordChallengeArchive(accountId, entry) {
   if (list.some((e) => (entry.runId && e.runId === entry.runId) || e.id === entry.id)) {
     return { ok: true, changed: false, list };
   }
+  const honours = foldRun(readHonours(accountId), entry).honours; // read BEFORE the list changes: a ledger that does not exist yet is seeded from the list as it was
   const next = normalizeArchive([entry, ...list]);
   try {
-    if (!persistChallengeArchive(accountId, next)) return { ok: false };
+    if (!persistChallengeArchive(accountId, next, honours)) return { ok: false };
   } catch {
     return { ok: false };
   }
@@ -218,8 +237,9 @@ export function deleteChallengeArchive(accountId, key) {
   const list = readChallengeArchive(accountId);
   const next = list.filter((e) => e.runId !== key && e.id !== key);
   if (next.length === list.length) return { ok: true, changed: false, list };
+  const honours = readHonours(accountId); // deleting a record never takes its honour with it (a missing ledger is seeded from the list BEFORE the record goes)
   try {
-    if (!persistChallengeArchive(accountId, next)) return { ok: false, changed: false, list };
+    if (!persistChallengeArchive(accountId, next, honours)) return { ok: false, changed: false, list };
   } catch {
     return { ok: false, changed: false, list };
   }

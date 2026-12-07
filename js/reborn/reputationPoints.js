@@ -34,6 +34,7 @@
  */
 import { buildLegacy, LEGACY_TIERS } from "../career/legacy.js";
 import { retiredCount } from "./retirement.js";
+import { goldTitles as goldTitlesOf } from "../data/honours.js";
 
 const NO_RECORD = { zh: "无记录", en: "No record" };
 
@@ -45,18 +46,22 @@ const NO_RECORD = { zh: "无记录", en: "No record" };
  * that save is not this account's to read. A fact with no stored source is
  * null — never a guessed zero.
  */
-export function rpReadout({ level = null, account = null, archive = [], coach = null } = {}) {
+export function rpReadout({ level = null, account = null, archive = [], honours = null, coach = null } = {}) {
   const levelFact = level && Number.isFinite(level.level)
     ? { level: level.level, title: level.title ?? null, titleEn: level.titleEn ?? null }
     : null;
   const legacy = coach ? buildLegacy(coach) : null;
   const coachLegacy = legacy && legacy.seasons > 0 ? { score: legacy.score, tier: legacy.tier } : null;
   const list = Array.isArray(archive) ? archive : [];
-  const goldTitles = list.length
-    ? list.filter((e) => e?.kind === "career" && e?.outcome === "champion").length
-    : null;
+  // B230 A1: the honours ledger is the source (it survives deleting a record and capping the list); the list is only the fallback for a caller that has no ledger
+  const fromLedger = goldTitlesOf(honours);
+  const titles = fromLedger !== null
+    ? fromLedger
+    : list.length
+      ? list.filter((e) => e?.kind === "career" && e?.outcome === "champion").length
+      : null;
   const rebornEnds = retiredCount(account);
-  return { level: levelFact, coachLegacy, goldTitles, rebornEnds };
+  return { level: levelFact, coachLegacy, goldTitles: titles, rebornEnds };
 }
 
 /**

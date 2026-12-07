@@ -40,6 +40,7 @@ export const EXACT_KEYS = {
   cls_season_v1: progress("season"),
   cls_myteam_season_v1: progress("season"),
   cls_challenge_archive_v1: progress("season"),
+  cls_challenge_honours_v1: progress("season"), // B230 A1: a guest's gold-challenge honours ledger (an account keeps it inside cls_accounts_v1)
   cls_guest_profile_v1: progress("guest"),
   cls_guest_avatar_v1: progress("guest"),
   cls_guest_portrait_v1: progress("guest"),

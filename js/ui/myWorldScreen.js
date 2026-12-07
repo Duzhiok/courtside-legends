@@ -22,7 +22,7 @@ import { esc } from "../core/html.js";
 import { AVATAR_ACTIONS } from "./avatar3d.js";
 import { canReuseViewer, chooseAvatarMount, chosenRenderer, hasRendererOverride, writeRendererPref } from "./avatarMount.js";
 import { careerSig, claimSave, saveVisibility, seasonSig, sessionSig } from "../data/saveOwnership.js";
-import { deleteChallengeArchive, readChallengeArchive } from "../data/challengeArchive.js";
+import { deleteChallengeArchive, readChallengeArchive, readHonours } from "../data/challengeArchive.js";
 import { journeyFromRoot, legacyFromAccount, myWorldHtml, ownedShopSummary, trophyCountOf } from "./myWorldView.js";
 import { hometownHtml } from "./hometownView.js";
 import { mountBackupPanel } from "./backupPanel.js";
@@ -143,7 +143,7 @@ export function createMyWorld({
     // read, so the title count and the History list can never disagree.
     // Flag off leaves this page exactly as it was.
     const rp = experimentOn("rp")
-      ? rpLine(rpReadout({ level, account, archive: games.archive, coach: games.career ? readRootSave()?.coach ?? null : null }), lang)
+      ? rpLine(rpReadout({ level, account, archive: games.archive, honours: games.honours, coach: games.career ? readRootSave()?.coach ?? null : null }), lang)
       : null;
     el.innerHTML = myWorldHtml({ title: honours?.title || null, honours: honours?.list || null, jerseys: account ? { list: listOwnedJerseys(account), equipped: equippedJerseyKey(account) } : null, identity, games, legacy: legacyFromAccount(account), frames, look: readLook(account), portrait: portraitFor(account), level, rp, furniture: ownedFurnitureIds(account), homeLayout: account?.homeLayout ?? null, frame: equippedFrameClassKey(account), ownedOutfits: ownedOutfitIds(account), owned: ownedShopSummary(account), hometown }, lang);
     mountBackupPanel(el, lang); // B197: full backup / restore, always available
@@ -219,6 +219,7 @@ export function createMyWorld({
       season: shown(seasonState) ? { label: seasonLabel(season, lang), state: seasonState } : null,
       myteam: myTeam && shown(myTeamState, "mine") ? { label: myTeamLabel(myTeam, lang), state: myTeamState } : null,
       archive: readChallengeArchive(account?.id ?? null),
+      honours: readHonours(account?.id ?? null),
       canClaim: !!account,
     };
   }
