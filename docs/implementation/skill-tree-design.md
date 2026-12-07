@@ -428,3 +428,37 @@ So it is real and not only a spender's problem (the no-spend control is stuck to
 
 **Task 2 (option 3), already half there:** `tacticalStatus.BUILD_EVIDENCE` is the engine's own per-36 specialty rate and thresholds per Build (scorer pts, organizer ast, shooter 3PM, defender stl+blk, rebounder reb, all-round Game Score). The offline comparison of option 1 against option 3 reads the same season logs; nothing the engine does not record is invented.
 
+## 18. B234 — attribute specialty training as a fragment sink: AUDIT (2026-12-07; nothing built yet)
+
+**Owner ruling (B219):** P0. Fragments buy training OPPORTUNITY and growth EFFICIENCY, never attribute points; reuse the growth budget, training XP, summer development, the age curve and the potential ceiling; no new currency, no gold, no breaking the ceiling, no second growth economy.
+
+**What exists (read from the code, not assumed):**
+
+| channel | where | scale | cost | what it does |
+|---|---|---|---|---|
+| summer development | `development.js` `DEV_BUDGET`, `developOffseason` | **26 / 22 / 15 / 9 / 5 / 4 / 3 points** a summer (age <=21 / <=23 / <=25 / <=27 / <=29 / <=32 / older) | free | the MAIN growth. Spent by the focus, the summer plan and the season's own basketball; every attribute stops at his ceiling |
+| summer plan (`chooseOffseason`) | `development.js` `DIRECTIONS`, UI `developmentView.js` | locks 60% (`skill`, `body`), 70-80% (`transition`, `maintain`) of the points | **free** | `skill` = the player picks 1-3 attributes (any of `CUSTOM_ATTRIBUTES`), `body` = speed/strength/stamina |
+| growth boosts | `development.js` `BOOST_SOURCE_CAP`, `combineGrowthBoosts` | academy +0.2, mentor +0.15, coach +0.2, rehab +0.1, total x1.4 | their own | multiplies the summer budget. "Potential is never an input: a boost buys points faster, never past what he can become" |
+| in-season training levels | `playerGrowth.js` `awardGrowth`, `GROWTH_AGE_TABLE` | **4 / 3 / 2 / 1 / 0 levels** a season (age <=21 / <=24 / <=28 / <=32 / older); 1200 XP a level | free | game XP -> levels, cycled through the focus's attributes, each stopped at its ceiling |
+| weekly focus | `training.js` `TRAINING_FOCI` | one a week | free | **only shooting / defense / playmaking**: no rebound, strength, speed or paint |
+| specialisation | `fragments.js` `buySpecialization` | one a week, redirects those levels | **2 fragments** | this week's levels go into an OWNED skill's family attributes (`SPECIALTY_ATTRIBUTES`) |
+| intensive training | `fragments.js` `buyIntensive` | one a week | **3 fragments** | game XP x1.5 for the week (the season's level cap still binds) |
+| skill gates | `skillTree.js` `skillAccess`, `ownAccess` | - | - | for a node that is `future` it already computes the ratings that must be raised (`raising`: the unmet gate lines, with athleticism/handle/offDribble broken into their trainable sources) |
+
+**Findings.**
+1. **Hole 1 (structural, in-season).** A hero with no skill cannot point a single in-season level at rebound, strength, speed or paint: the free focuses do not contain them, and the specialisation that does needs an OWNED skill (`specializeBlocker` -> `not-owned`). The young centre of the owner's example is shut out of exactly the attributes his gates need. Size: at most 4 levels a season (<=21), so it moves WHERE up to 4 points go, it adds none (the season's level cap and the ceilings are unchanged).
+2. **The example is half wrong, and that matters.** The SUMMER already lets him do it for free: `skill` direction with rebound/strength/speed commits 60% of 26 points (about 15) to them, and the UI for it exists (`developmentView.js`). So a young centre does NOT have to wait several seasons; whether players DISCOVER that panel is a separate question (a Playtest question, not a code one).
+3. **Hole 2 (efficiency).** Fragments are not a source of any growth boost, and the sources are capped per source with a x1.4 total, so a fragment source fits the existing structure exactly. But the lever scales with the age budget: +10% of 26 is +2.6 points at 21, +10% of 9 is +0.9 at 27, +10% of 4 is +0.4 at 30 (whole points: it rounds away). A veteran gets nothing from an efficiency boost, which is the owner's separate P1 (maintenance / transition / mentor), not this item.
+4. Existing sinks are 2-3 fragments a week, so the whole weekly set is small next to the measured issue (about 32 a season after B233); the sink that can actually absorb a season's income has to be summer-sized.
+
+**Proposal (P0, to be measured before any price or cap is set).**
+- **A. Aim at a skill (closes hole 1).** The specialisation may be bought for a skill he does NOT own when `skillAccess` says `future` (his ceilings reach it): the week's levels go to the unmet gate ratings (`raising`, extracted from `ownAccess` into one shared helper so there is a single definition of "what this skill still needs"). `now` needs nothing; `potential`, `body`, `exclusive` are refused with the reason the tree already shows. Same price (2) and cadence (one a week) as today, no new state beyond the skill id already stored in `specialSkill`. Adds no points: levels per season and ceilings are untouched.
+- **B. A fragment source for the summer budget (hole 2).** `fragments` becomes a source in `BOOST_SOURCE_CAP`, bought once a summer. Cap and price are NOT chosen here: both come from measurement (below). It cannot pass a ceiling by construction (`combineGrowthBoosts` only scales the budget; `developOffseason` stops at the ceilings).
+- **Not in this item:** a fragment price for veterans (P1: maintenance, transition, mentor), skill-proficiency speed-up (P1), unlimited slots / above-potential / gold (rejected).
+
+**Measurements to run before building B (and to size A):**
+1. How often a summer's points are stopped by a ceiling, by age and Build (`growth-career.mjs`): if the ceiling already binds for most heroes at 25+, a boost buys nothing there and the cap should say so.
+2. A against nothing for a young hero with no skills: where the <=4 levels go, and how many seasons earlier the first gate skill opens (time to `now` for a gate that needs rebound/strength/speed).
+3. The fragment balance by season with A and B bought at candidate prices, against the issue per Build after B233 (about 32 a season): the price at which a normal player spends most of what he earns, not all and not none.
+4. Whether players find the summer `skill` plan at all (Playtest, with the new Copy record).
+
