@@ -4463,3 +4463,5 @@ Nobody had touched `js/cloud/*` since f814b0c4, so I did the small fix myself in
 
 [2026-12-06] Code Puppy：owner 裁决第 4 项 **B212 第 7 片**：把五个位置对着代码逐个核对并各真打一整场，全部有战报；Career GM 之前标"未接"是错的（它走共享结果页），新增 `scripts/qa/result-style-career.mjs` 证明。Reborn 战报标题现在写教练名（`js/reborn/season.js` 的 `report.team` 改用 `styleOfSide`；`js/ui/reborn/teamStyleView.js` 新增 `teamStyleTitle`；`rebornView.js` 一处标题）。动 `report.team` 的人注意它多了 `coach` 字段。B212 余下的三项（分节节奏/终场疲劳/包夹以外防守）价值低，没做，理由在看板行里。下一项：真人 Playtest（`docs/implementation/skill-tree-playtest.md`），那一项必须真人做，我只做准备工作。
 
+[2026-12-06] Code Puppy：owner 顺序最后一项**真人 Playtest 的准备**（真人部分我不做、不伪造）。`docs/implementation/skill-tree-playtest.md` 写于 B219/B216/B221/B220 之前，已过期，本次就地修订：①第 3 题改成技能搁置架版本（免费觉醒现在是"等待"不是"拒绝"，已学技能可搁置、放回需空槽）；②防守那条改成"也自己防守"开关（默认关）；③新增第 6 题（防守开关：分钟是否如文案所说少约 2、是否看到他自己的防守判断、会不会一直开着——测量数字不要提前告诉测试者）、第 7 题（手机首屏：打下一场要滚多远、恢复卡折叠文字是否看得懂）；④Setup 增加实验室面板的用法与**限制：没有导出按钮，只记比赛/提问次数，不记技能购买、搁置架、防守开关，这些要测试者自己写**；跑 B 时第 41 场打开防守开关并记录前后分钟。第 1/2/4/5 题的数字没有重测，文档里已注明。**待 owner 决定**：给实验室加一个"复制记录"按钮（纯文本，把各实验开着打的场数和提问表复制出来）。2–3 个测试者手抄表格容易错，但这是新增界面，没有你的话我不加。
+
