@@ -543,7 +543,7 @@ export async function playGame(
   reborn,
   season,
   players,
-  { rng = null, onTakeover = null, trainingDone = false, game: gameOverride = null, participation = null, coaches = true, garbageTime = true, positional = true, surge = null, activeSkills = false, autoStyle = null, skillTree = false, milestones = false, status = false, glue = false, rivalry: rivalryExp = false } = {},
+  { rng = null, onTakeover = null, trainingDone = false, game: gameOverride = null, participation = null, coaches = true, garbageTime = true, positional = true, surge = null, activeSkills = false, autoStyle = null, skillTree = false, milestones = false, agencyResult = null, status = false, glue = false, rivalry: rivalryExp = false } = {},
 ) {
   // gameOverride: a playoff game (playoffs.js decides who plays whom next, so it is not in the season's list). It may carry `po`:
   // { round, series, n, titleGame } and is logged as a playoff game; `titleGame` = this game wins the championship if the player wins it.
@@ -718,7 +718,9 @@ export async function playGame(
   // A decision asked once the game was decided is worth half (B160 C2, weighDecided).
   const graded = combineGrades([weighDecided(gradeTakeover(takeover, takeoverOutcome), takeover), ...extras.map((t) => weighDecided(gradeTakeover(t, outcomeOf(t)), t))]);
   const decidedCount = [takeover, ...extras].filter((t) => t?.decided && gradeTakeover(t, outcomeOf(t))).length;
-  const agency = graded && decidedCount ? { ...graded, decidedCount } : graded;
+  // `agencyResult`: a finished agency result handed in instead of the one graded from the game (a test seam: what a hero's choices were worth is hard to produce on demand,
+  // and trust, autonomy and the report are settled from it exactly as from a real one). Null (every real game) is the line below, untouched.
+  const agency = agencyResult ?? (graded && decidedCount ? { ...graded, decidedCount } : graded);
   // Training pays trust once a week, on the week's last game — never once
   // per game, or a bench player could train his way to starter without
   // ever playing.
