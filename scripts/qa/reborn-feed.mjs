@@ -104,7 +104,7 @@ async function playOne(page, tag, ev) {
     play: document.querySelector("[data-play]")?.outerHTML.slice(0, 120),
     bubble: document.querySelector(".reborn-bubble-host")?.textContent.slice(0, 120),
     panel: document.querySelector(".reborn-takeover-dialog")?.textContent.slice(0, 160),
-    options: [...document.querySelectorAll("[data-option]")].map((o) => o.dataset.option),
+    options: [...document.querySelectorAll(".reborn-takeover-dialog [data-option], .reborn-bubble [data-option]")].map((o) => o.dataset.option),
     report: document.querySelector(".reborn-report")?.textContent.slice(0, 80),
   }));
   const nowText = await page.$eval(".reborn-report", (el) => el.textContent).catch((e) => `ERR ${e.message}`);

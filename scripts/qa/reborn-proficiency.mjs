@@ -29,7 +29,7 @@ async function playOne(page) {
   const started = Date.now();
   while (Date.now() - started < 120000) {
     await page.evaluate(() => {
-      const o = [...document.querySelectorAll("[data-option]")].find((x) => !x.hidden && x.getClientRects().length > 0);
+      const o = [...document.querySelectorAll(".reborn-takeover-dialog [data-option], .reborn-bubble [data-option]")].find((x) => !x.hidden && x.getClientRects().length > 0);
       o?.click();
     });
     const now = await page.$eval(".reborn-report", (el) => el.textContent).catch(() => "");

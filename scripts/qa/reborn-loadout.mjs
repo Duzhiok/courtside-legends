@@ -34,7 +34,8 @@ async function playOne(page) {
   const started = Date.now();
   while (Date.now() - started < 120000) {
     const seen = await page.evaluate(() => {
-      const opts = [...document.querySelectorAll("[data-option]")].filter((o) => !o.hidden && o.getClientRects().length > 0);
+      // Only the decision itself: the lab panel's stats table (B220) also has [data-option] cells, and answering those left the real question open forever.
+      const opts = [...document.querySelectorAll(".reborn-takeover-dialog [data-option], .reborn-bubble [data-option]")].filter((o) => !o.hidden && o.getClientRects().length > 0);
       if (!opts.length) return null;
       const sig = opts.find((o) => o.dataset.option === "signature");
       const root = (sig || opts[0]).closest(".reborn-agency, .reborn-bubble, .reborn-takeover-dialog") || (sig || opts[0]).parentElement;

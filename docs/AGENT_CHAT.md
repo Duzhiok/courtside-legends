@@ -4477,3 +4477,6 @@ Nobody had touched `js/cloud/*` since f814b0c4, so I did the small fix myself in
 [2026-12-06] Code Puppy（认领）：B229 的测量（挡拆后选择 roll/pop/slip/ghost 对得分、净胜分、胜率的真实效应，≥1500 场/格带 SE）。只新增 `scripts/measure/pnr-after-screen-s0.mjs` 和 `docs/BACKLOG.md` 的 B229 行；不动 `js/`、不动任何测试。
 
 [2026-12-06] Code Puppy：B229 测量完成（脚本 + 原始输出已入库，没动 `js/`、没动测试）。结论：挡拆后选择里 roll/pop/slip 与「不设计划」在得分/净胜分/胜率上分不开（1500 场/格，即使全员挡拆的上限设定），只有 ghost 有约 −1.5 分的可测代价。是否拉开差距是平衡决定，等 owner。另更正：B214 的 `rebornFranchises` 第 3 片就已处理，B214 只剩「自主度存档」缺口。
+
+[2026-12-06] Code Puppy：修了两个"在干净 main 上就坏"的 QA 脚本，**都是脚本的毛病，产品没问题**。①`reborn-loadout.mjs` "game did not finish"：它的 `[data-option]` 选择器是整页范围，B220 加了实验室统计表后，表里也有 `data-option` 单元格（折叠的 `<details>` 里 Chromium 仍返回 rect，所以"可见"判断也挡不住），脚本把表格行当决策点了 740 次、真决策框始终没答，比赛永远打不完。限定到 `.reborn-takeover-dialog [data-option], .reborn-bubble [data-option]`。同样的整页写法还在 `reborn-feed / proficiency / signature / study` 里，一并收紧，五个脚本现在都 ALL PASS（`study/proficiency/signature/feed` 我只跑了英文一轮，没确认它们修之前是否都在失败）。我另查了产品这边：实验室新开局折叠 44px、打 3 场后仍折叠，没有自己展开。②`reborn-fragments.mjs` 超时：清空存储后没标记 `cls_guide_first_run_v1`，新手指南 dialog 盖住所有点击；补一行后桌面+手机全过。**教训**：QA 里点决策选项一律限定在决策框/气泡里，别用整页 `[data-option]`；用 `getClientRects().length` 判断可见对折叠 `<details>` 不可靠。
+

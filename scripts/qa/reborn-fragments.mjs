@@ -19,7 +19,7 @@ for (const [width, height, tag] of [[1440, 900, "desktop"], [390, 844, "mobile"]
   const errors = [];
   page.on("pageerror", (e) => errors.push(e.message));
   await page.goto(URL, { waitUntil: "domcontentloaded" });
-  await page.evaluate(() => { localStorage.clear(); sessionStorage.clear(); });
+  await page.evaluate(() => { localStorage.clear(); sessionStorage.clear(); localStorage.setItem("cls_guide_first_run_v1", "seen"); }); // the first-run guide dialog would otherwise sit on top of every click
   await page.reload({ waitUntil: "domcontentloaded" });
   await homeActive(page);
   await page.click('.home-tab[data-category="career"]');

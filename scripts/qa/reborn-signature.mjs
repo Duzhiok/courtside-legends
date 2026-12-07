@@ -26,7 +26,7 @@ const check = (label, ok, detail = "") => {
  */
 const answerOnce = (page, take, key) => page.evaluate(({ take, key }) => {
   const shown = (el) => !el.hidden && el.getClientRects().length > 0;
-  const opts = [...document.querySelectorAll("[data-option]")].filter(shown);
+  const opts = [...document.querySelectorAll(".reborn-takeover-dialog [data-option], .reborn-bubble [data-option]")].filter(shown);
   if (!opts.length) return null;
   const sig = opts.find((o) => o.dataset.option === "signature");
   const root = (sig || opts[0]).closest(".reborn-agency, .reborn-bubble, .reborn-takeover-dialog") || (sig || opts[0]).parentElement;
