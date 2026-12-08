@@ -398,6 +398,7 @@ import {
   recordCareerCompletion,
 } from "./career/careerAchievements.js";
 import { wireHomeTabs } from "./ui/homeTabs.js";
+import { wireMarketPhoneTabs } from "./ui/marketPhoneTabs.js";
 import { syncTabbar } from "./ui/bottomNav.js";
 import { createMyWorld } from "./ui/myWorldScreen.js";
 import { chooseAvatarMount } from "./ui/avatarMount.js";
@@ -12176,6 +12177,7 @@ async function boot() {
       },
       getAccount: activeAccount,
     });
+    wireMarketPhoneTabs(); // B231: the phone market's categories + roster toggle (a CSS filter over the shelf; nothing is re-rendered)
     activateHomeTab = wireHomeTabs(document, { onActivate: (id) => { audio.homeTab(id); if (id === "world") refreshMyWorld(); if (id === "players") myTeamClubhouse?.refresh(); } });
     // B116 bottom tab bar. The four home tabs switch the panel themselves (wireHomeTabs, above); from the collection or
     // the draw they also bring the player back to home. The cards tab opens the collection behind the same account

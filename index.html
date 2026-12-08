@@ -31,7 +31,7 @@
   <link rel="stylesheet" href="css/gacha.css?v=20261023search1" />
   <link rel="stylesheet" href="css/tacticsBoard.css?v=20261117ui3" />
   <link rel="stylesheet" href="css/premiumMarket.css?v=2" />
-  <link rel="stylesheet" href="css/marketPhone.css?v=2" />
+  <link rel="stylesheet" href="css/marketPhone.css?v=7" />
   <link rel="stylesheet" href="css/credits.css?v=1" />
   <link rel="stylesheet" href="css/myTeamLineup.css?v=3" />
   <link rel="stylesheet" href="css/myTeamClubhouse.css?v=8" />
@@ -55,7 +55,7 @@
   <link rel="stylesheet" href="css/coachingMoment.css?v=1" />
   <link rel="stylesheet" href="css/network.css?v=1" />
   <link rel="stylesheet" href="css/matchBroadcast.css?v=1" />
-  <link rel="stylesheet" href="css/arena.css?v=22" />
+  <link rel="stylesheet" href="css/arena.css?v=23" />
   <link rel="stylesheet" href="css/customPlayer.css?v=1" />
 </head>
 <body>
@@ -720,6 +720,12 @@
         <button type="button" class="btn small" id="btn-refresh-skills">只刷技能包（¤25）</button>
         <span class="tiny" id="shop-budget-hint"></span>
       </div>
+      <div class="market-phone-tabs" id="market-phone-tabs" role="tablist" aria-label="市场分类">
+        <button type="button" role="tab" class="market-tab" data-market-tab="players" aria-selected="true">球员 <b class="n"></b></button>
+        <button type="button" role="tab" class="market-tab" data-market-tab="coaches" aria-selected="false" tabindex="-1">教练 <b class="n"></b></button>
+        <button type="button" role="tab" class="market-tab" data-market-tab="skills" aria-selected="false" tabindex="-1">技能 <b class="n"></b></button>
+      </div>
+      <p class="tiny" id="market-tab-empty" hidden>这一类现在没有货架。点上面的刷新，或换个分类看看。</p>
       <div id="career-coach-panel" class="career-coach-panel" hidden>
         <p class="tiny" id="career-coach-current">当前教练：—</p>
         <!-- 教练/技能包货架已并入右侧「自由市场」列表随机穿插显示，这两格只保留给 JS 内部数据渲染，不再单独展示 -->
@@ -728,9 +734,10 @@
         <p class="tiny" id="career-skill-hint" hidden></p>
         <div id="career-skill-shop" class="career-skill-shop" hidden></div>
         <h4 class="career-skill-heading">已购技能库</h4>
-        <p class="tiny">入库技能可随时装给名单球员（每卡约 6–7 格）。</p>
+        <p class="tiny" id="career-skill-tip">入库技能可随时装给名单球员（每卡约 6–7 格）。</p>
         <div id="career-skill-inventory" class="career-skill-shop"></div>
       </div>
+      <button type="button" class="btn small" id="btn-market-premium-toggle" aria-expanded="false" aria-controls="premium-market"><span class="t-open">展开高级招募市场</span><span class="t-close">收起高级招募市场</span></button>
       <div id="premium-market" class="premium-market" hidden></div>
       <div id="scout-pack-offer" class="scout-pack-offer" hidden></div>
       <div id="market-scout" class="scout-board market-scout" hidden></div>
@@ -739,6 +746,7 @@
         <div class="roster-box">
           <h3 id="market-left-title">我的球队（点开可对比身价）</h3>
           <p class="tiny" id="my-roster-summary"></p>
+          <button type="button" class="btn small" id="btn-market-roster-toggle" aria-expanded="false" aria-controls="my-market-roster"><span class="t-open">展开阵容</span><span class="t-close">收起阵容</span></button>
           <div id="my-market-roster"></div>
         </div>
         <div class="roster-box">

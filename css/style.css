@@ -3507,8 +3507,8 @@ select, input[type="number"] {
 .evaluation-actions { margin-top: 6px; }
 
 @media (max-width: 800px) {
-  /* .market-grid 故意不在这里折成单列——用户明确要求竖屏下阵容/可选球员也要左右并排，
-     否则比较起来要上下滑太多次。窄屏紧凑样式见下方单独的 480px 断点。 */
+  /* .market-grid 不在这里折成单列：竖屏下阵容/可选球员原本要求左右并排，窄屏紧凑样式见下方 480px 断点。
+     例外（B231，owner 批准）：生涯市场（有教练面板的那个）在 ≤560px 改为「阵容摘要 + 全宽市场」，规则全在 css/marketPhone.css；双人市场不受影响，仍是左右两栏。 */
   .court-wrap, .draft-teams, .lineups, .setup-grid, .setup-grid-3, .setup-grid-simple { grid-template-columns: 1fr; }
   .setup-slots-row { grid-template-columns: 1fr; }
   .team-score strong { font-size: 2.2rem; }
@@ -3523,8 +3523,8 @@ select, input[type="number"] {
   .topbar { flex-wrap: wrap; }
 }
 
-/* —— 竖屏手机下转会市场仍保持左右两栏（「我的球队」 vs 「自由市场」），
-   不再折成单列——用户明确要求不要为了比较一直上下滑。卷宽变窄后球员/教练/技能卡
+/* —— 竖屏手机下转会市场默认仍是左右两栏（「我的球队」 vs 「自由市场」；双人市场一直如此）。
+   生涯市场在 ≤560px 的例外见 css/marketPhone.css（B231）。原要求：不要为了比较一直上下滑。卷宽变窄后球员/教练/技能卡
    改成竖向堆叠，避免头像+文字+按钮挤在一行里挤爆。 —— */
 @media (max-width: 480px) {
   .market-grid { grid-template-columns: 1fr 1fr; gap: 6px; }

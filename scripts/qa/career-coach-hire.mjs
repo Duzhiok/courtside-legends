@@ -38,6 +38,8 @@ for (const [w, h, tag] of [[1280, 900, "desktop"], [390, 844, "mobile"]]) {
   await page.click('.mode-card[data-mode="career"]');
   await page.waitForSelector("#screen-market.active #free-agent-list .market-row", { timeout: 15000 });
 
+  // B231: on a phone the coach cards sit under the Coaches tab (a no-op on a desktop)
+  if (await page.locator("#market-phone-tabs").isVisible()) await page.click('#market-phone-tabs [data-market-tab="coaches"]');
   const card = await page.$("#free-agent-list .career-coach-card");
   check(`[${tag}] the market lists a coach card`, !!card);
   const text = card ? await card.evaluate((el) => el.textContent.replace(/\s+/g, " ").trim()) : "";

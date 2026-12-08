@@ -58,8 +58,10 @@ const USABILITY = ({ root, coaches }) => {
       return tb.width > 20 && tb.right <= innerWidth + 1 && (shownLabel ? label.replace(/["']/g, "") === td.dataset.label.replace(/["']/g, "") : inCol) && td.textContent.trim().length > 0;
     });
   });
-  const grid = document.querySelector("#free-agent-list").closest(".market-grid").getBoundingClientRect(); // the visible market, not the (hidden) duel one that comes first in the page
-  return { width: Math.round(r.width), content: Math.round(grid.width), vw: innerWidth, innerScroll: scroll ? scroll.scrollWidth - scroll.clientWidth : 0, clipped, outside, readable, rows: rows.length,
+  // the content width of the market page: the screen minus its padding. (It used to be the .market-grid's width, but on a phone that grid is `display: contents` now (B231), which has no box.)
+  const screen = document.querySelector("#screen-market"), cs = getComputedStyle(screen);
+  const content = screen.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+  return { width: Math.round(r.width), content: Math.round(content), vw: innerWidth, innerScroll: scroll ? scroll.scrollWidth - scroll.clientWidth : 0, clipped, outside, readable, rows: rows.length,
     stacked: getComputedStyle(panel.querySelector("table")).display === "block", pageOverflow: document.documentElement.scrollWidth - innerWidth };
 };
 
@@ -98,6 +100,11 @@ async function run(tag, viewport, lang) {
   await page.waitForFunction(() => document.querySelector("#screen-home")?.classList.contains("active"), null, { timeout: 60000 });
   await page.click('.home-tab[data-category="custom"]');
   await page.click('.mode-card[data-mode="career"]');
+  await page.waitForSelector("#screen-market.active #free-agent-list .career-coach-card", { state: "attached", timeout: 20000 });
+  // B231: on a phone the coach cards sit under the Coaches tab and the premium coaches behind a folded row; open both (no-ops on a desktop)
+  if (await page.locator("#market-phone-tabs").isVisible()) await page.click('#market-phone-tabs [data-market-tab="coaches"]');
+  const premToggle = page.locator("#btn-market-premium-toggle");
+  if ((await premToggle.isVisible()) && (await premToggle.getAttribute("aria-expanded")) === "false") await premToggle.click();
   await page.waitForSelector("#screen-market.active #free-agent-list .career-coach-card", { timeout: 20000 });
   const T = `[${tag}]`;
   const mobile = viewport.width <= 560;
@@ -170,7 +177,8 @@ async function run(tag, viewport, lang) {
     await page.locator("#premium-market").scrollIntoViewIfNeeded();
     // Where the tapped toggle sits ON THE SCREEN is what the player feels. (scrollY alone lies: the table above grows, the browser re-anchors scrollY to keep the card where it was.)
     const topOf = (id) => tog(id).evaluate((el) => Math.round(el.getBoundingClientRect().top));
-    await tog(ids[1]).scrollIntoViewIfNeeded(); // on screen first, or Playwright scrolls it there itself while clicking and that is what we would measure
+    // On screen first, or Playwright scrolls it there itself while clicking and that is what we would measure. Centred, not "if needed": that can leave it in the bottom strip under the fixed "done" bar, and Playwright then scrolls it clear of the bar (a 400px jump that is the test's, not the page's: the card's page position does not change).
+    await tog(ids[1]).evaluate((el) => el.scrollIntoView({ block: "center" }));
     const tBefore = await topOf(ids[1]);
     const wBefore = await tog(ids[1]).evaluate((el) => Math.round(el.getBoundingClientRect().width));
     await tog(ids[1]).click(); // the 2nd coach, from a card far down the page

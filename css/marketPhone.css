@@ -2,6 +2,9 @@
    Slice 1: on a phone the two columns (my roster | free market) were 2.4 screens down, behind the 853px premium-recruit block. Put that block after the columns.
    Not moved on purpose: #scout-pack-offer (the "challenge ready - start it" banner is an action the player must see) and #market-scout (the opponent and
    your next match, which is what you buy against). Desktop keeps its order. */
+/* B231 (slice 3): the phone market as a categorised, full-width shelf. These elements exist for the phone only. */
+#market-phone-tabs, #market-tab-empty, #btn-market-roster-toggle, #btn-market-premium-toggle { display: none; }
+
 @media (max-width: 560px) {
   #screen-market.active { display: flex; flex-direction: column; }   /* flex so `order` works; the children are the direct blocks of the screen */
   #screen-market.active > #premium-market { order: 1; }              /* after the columns ... */
@@ -12,4 +15,70 @@
      break inside a word when it truly does not fit (`anywhere` also lets the label shrink, otherwise a long label would push the pill out of its column). */
   #screen-market .coach-style-chip { flex-wrap: wrap; word-break: keep-all; overflow-wrap: anywhere; border-radius: 12px; max-width: 100%; }
   #screen-market .coach-style-chip i { white-space: nowrap; }
+
+  /* ---- Slice 3. Only the career market (the one with the coach panel); the two-player market keeps its own two-column layout. ----
+     Everything below is order / display / width: no card is re-rendered, no price or rule changes. The grid is dissolved (`display: contents`) so the roster
+     summary can sit at the top and the shelf can follow the categories; `order` then lays the screen out top to bottom:
+     header 0 -> challenge banner 1 -> roster 2 -> categories 3 -> refresh row 4 -> empty note 5 -> coach/skill library 6 -> premium recruiting (a row that opens it) 7 -> compare 8 -> shelf 9 -> scout board 10 -> league note 11 -> done bar 12. */
+  #screen-market.active:has(#career-coach-panel:not([hidden])){ --mk-gap: 6px; }
+  #screen-market.active:has(#career-coach-panel:not([hidden])) > #scout-pack-offer { order: 1; }   /* the "challenge ready, start it" banner is an action: it stays on top */
+  #screen-market.active:has(#career-coach-panel:not([hidden])) > .market-grid { display: contents; }
+  #screen-market.active:has(#career-coach-panel:not([hidden])) .market-grid > .roster-box:has(#my-market-roster) { order: 2; padding: 8px 10px; min-height: 0; margin-bottom: var(--mk-gap); }
+  #screen-market.active:has(#career-coach-panel:not([hidden])) #market-phone-tabs { order: 3; }
+  #screen-market.active:has(#career-coach-panel:not([hidden])) > .btn-row { order: 4; }
+  #screen-market.active:has(#career-coach-panel:not([hidden])) > #market-tab-empty { order: 5; }
+  #screen-market.active:has(#career-coach-panel:not([hidden])) > #career-coach-panel { order: 6; }
+  #screen-market.active:has(#career-coach-panel:not([hidden])) > #btn-market-premium-toggle, #screen-market.active:has(#career-coach-panel:not([hidden])) > #premium-market { order: 7; }
+  #screen-market.active:has(#career-coach-panel:not([hidden])) > #coach-compare-slot { order: 8; }
+  #screen-market.active:has(#career-coach-panel:not([hidden])) .market-grid > .roster-box:has(#free-agent-list) { order: 9; min-width: 0; }
+  #screen-market.active:has(#career-coach-panel:not([hidden])) > #market-scout { order: 10; }   /* the opponent / your next match: context for buying, read after the shelf rather than before it */
+  #screen-market.active:has(#career-coach-panel:not([hidden])) > #market-hint { order: 11; }
+  #screen-market.active:has(#career-coach-panel:not([hidden])) > .actions { order: 12; }
+
+  /* roster: the summary line stays, the list opens on demand */
+  #screen-market.active:has(#career-coach-panel:not([hidden])) .roster-box h3 { margin: 0 0 2px; }
+  #screen-market.active:has(#career-coach-panel:not([hidden])) #my-market-roster { display: none; }
+  #screen-market.active:has(#career-coach-panel:not([hidden])).roster-open #my-market-roster { display: block; }
+  #screen-market.active:has(#career-coach-panel:not([hidden])) .market-grid > .roster-box:has(#my-market-roster) { display: grid; grid-template-columns: 1fr auto; align-items: center; column-gap: 8px; }   /* the summary and its button share a row */
+  #screen-market.active:has(#career-coach-panel:not([hidden])) .roster-box:has(#my-market-roster) > h3, #screen-market.active:has(#career-coach-panel:not([hidden])) #my-market-roster { grid-column: 1 / -1; }
+  #screen-market.active:has(#career-coach-panel:not([hidden])) #btn-market-roster-toggle { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; margin: 0; }
+  #screen-market.active:has(#career-coach-panel:not([hidden])) #btn-market-roster-toggle .t-close { display: none; }
+  #screen-market.active:has(#career-coach-panel:not([hidden])).roster-open #btn-market-roster-toggle .t-open { display: none; }
+  #screen-market.active:has(#career-coach-panel:not([hidden])).roster-open #btn-market-roster-toggle .t-close { display: inline; }
+
+  /* categories: one stop, three 44px targets; hidden when the shelf has no coach and no skill card (then there is nothing to switch to) */
+  #screen-market.active:has(#career-coach-panel:not([hidden])) #market-phone-tabs { display: flex; gap: var(--mk-gap); margin: 0 0 var(--mk-gap); }
+  #screen-market.active:has(#career-coach-panel:not([hidden])):not(:has(#free-agent-list .career-coach-card, #free-agent-list .career-skill-card)) #market-phone-tabs { display: none; }
+  #screen-market.active:has(#career-coach-panel:not([hidden])) .market-tab { flex: 1 1 0; min-height: 44px; border-radius: 12px; border: 1px solid rgba(255, 255, 255, 0.22); background: rgba(255, 255, 255, 0.06); color: inherit; font: inherit; font-weight: 700; cursor: pointer; }
+  #screen-market.active:has(#career-coach-panel:not([hidden])) .market-tab[aria-selected="true"] { background: #f5c869; color: #1a1a14; border-color: #f5c869; }
+  #screen-market.active:has(#career-coach-panel:not([hidden])) .market-tab .n { font-weight: 800; opacity: 0.85; }
+  #screen-market.active:has(#career-coach-panel:not([hidden])) .market-tab:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
+  #screen-market.active:has(#career-coach-panel:not([hidden])) #market-tab-empty:not([hidden]) { display: block; }
+
+  /* the filter: players is the default; a tab with no matching card shows its note instead */
+  #screen-market.active:has(#career-coach-panel:not([hidden])):not([data-market-tab="coaches"]):not([data-market-tab="skills"]) #free-agent-list > :is(.career-coach-card, .career-skill-card) { display: none; }
+  #screen-market.active:has(#career-coach-panel:not([hidden]))[data-market-tab="coaches"] #free-agent-list > :is(.market-row, .career-skill-card) { display: none; }
+  #screen-market.active:has(#career-coach-panel:not([hidden]))[data-market-tab="skills"] #free-agent-list > :is(.market-row, .career-coach-card) { display: none; }
+  #screen-market.active:has(#career-coach-panel:not([hidden])):is([data-market-tab="coaches"], [data-market-tab="skills"]) .market-sort-wrap { display: none; }   /* the sort is a players sort */
+  #screen-market.active:has(#career-coach-panel:not([hidden])):not([data-market-tab="coaches"]):not([data-market-tab="skills"]) #career-coach-panel { display: none; }
+  #screen-market.active:has(#career-coach-panel:not([hidden]))[data-market-tab="coaches"] #career-coach-panel > :not(#career-coach-current) { display: none; }
+  #screen-market.active:has(#career-coach-panel:not([hidden]))[data-market-tab="skills"] #career-coach-current { display: none; }
+
+  /* the shelf: players in two columns, a coach or a skill card is as wide as the page (their chips and text need it) */
+  #screen-market.active:has(#career-coach-panel:not([hidden])) #free-agent-list { display: grid; grid-template-columns: 1fr 1fr; gap: var(--mk-gap); }
+  #screen-market.active:has(#career-coach-panel:not([hidden])) #free-agent-list > :is(.career-coach-card, .career-skill-card) { grid-column: 1 / -1; }
+
+  /* the three refresh buttons in one row instead of wrapping into two */
+  #screen-market.active:has(#career-coach-panel:not([hidden])) > .btn-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--mk-gap); margin-bottom: var(--mk-gap); }
+  #screen-market.active:has(#career-coach-panel:not([hidden])) > .btn-row .btn { min-height: 44px; padding: 6px 4px; font-size: 0.8rem; line-height: 1.2; white-space: normal; }
+  #screen-market.active:has(#career-coach-panel:not([hidden])) > .btn-row #shop-budget-hint { grid-column: 1 / -1; }
+
+  /* premium recruiting: one 44px row opens it (shown only when the block has something); open, the block is as it was, with the rules paragraph moved to the end. (Squeezing each row into "title | button" made the rows TALLER: the title wrapped in the narrow column. Measured, and dropped.) */
+  #screen-market.active:has(#career-coach-panel:not([hidden])):has(#premium-market:not([hidden])) > #btn-market-premium-toggle { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; margin-bottom: var(--mk-gap); }
+  #screen-market.active:has(#career-coach-panel:not([hidden])) > #btn-market-premium-toggle .t-close { display: none; }
+  #screen-market.active:has(#career-coach-panel:not([hidden])).premium-open > #btn-market-premium-toggle .t-open { display: none; }
+  #screen-market.active:has(#career-coach-panel:not([hidden])).premium-open > #btn-market-premium-toggle .t-close { display: inline; }
+  #screen-market.active:has(#career-coach-panel:not([hidden])) > #premium-market { display: none; }
+  #screen-market.active:has(#career-coach-panel:not([hidden])).premium-open > #premium-market:not([hidden]) { display: flex; flex-direction: column; margin-bottom: var(--mk-gap); }
+  #screen-market.active:has(#career-coach-panel:not([hidden])) > #premium-market > p.tiny { order: 9; }
 }

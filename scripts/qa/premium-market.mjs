@@ -16,6 +16,13 @@ const browser = await chromium.launch({ executablePath: EXE });
 
 const gold = (page) => page.$eval("#gold-amt", (el) => Number(el.textContent));
 const panelText = (page) => page.$eval("#premium-market", (el) => el.innerText.replace(/\s+/g, " ").trim());
+// B231: on a phone the premium block is collapsed behind one row; open it (a no-op on desktop, where there is no such row) and wait for its buttons
+const openPremium = async (page) => {
+  await page.waitForSelector("#premium-market:not([hidden]) [data-prem-refresh]", { state: "attached", timeout: 15000 });
+  const toggle = page.locator("#btn-market-premium-toggle");
+  if ((await toggle.isVisible()) && (await toggle.getAttribute("aria-expanded")) === "false") await toggle.click();
+  await page.waitForSelector("#premium-market:not([hidden]) [data-prem-refresh]", { timeout: 15000 });
+};
 const cardIds = (page) => page.$$eval("[data-prem-card]", (els) => els.map((e) => e.dataset.premCard));
 const settle = (page) => page.waitForTimeout(600); // longer than the app's 450 ms double-click lock
 
@@ -27,7 +34,7 @@ async function startMarket(page, lang) {
   await page.click('.home-tab[data-category="custom"]');
   await page.click('.mode-card[data-mode="career"]');
   await page.waitForSelector("#screen-market.active", { timeout: 15000 });
-  await page.waitForSelector("#premium-market:not([hidden]) [data-prem-refresh]", { timeout: 15000 });
+  await openPremium(page);
 }
 
 /** Save, then resume the market. g == null: a plain page refresh. g = number: the same save with that much gold.
@@ -50,7 +57,7 @@ async function resumeWithGold(page, g) {
   await page.waitForFunction(() => document.querySelector("#screen-home")?.classList.contains("active"), null, { timeout: 60000 });
   await page.click("#btn-continue-save");
   await page.waitForSelector("#screen-market.active", { timeout: 15000 });
-  await page.waitForSelector("#premium-market:not([hidden]) [data-prem-refresh]", { timeout: 15000 });
+  await openPremium(page);
   await settle(page);
 }
 

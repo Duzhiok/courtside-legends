@@ -21,11 +21,14 @@ const MEASURE = () => {
   const small = buttons.filter((b) => { const r = b.getBoundingClientRect(); return r.height < 36 || r.width < 36; }).map((b) => `${(b.textContent || b.getAttribute("aria-label") || b.className).trim().slice(0, 14)} ${Math.round(b.getBoundingClientRect().width)}x${Math.round(b.getBoundingClientRect().height)}`);
   const done = [...root.querySelectorAll("button")].find((b) => /完成备战|Done/.test(b.textContent) && vis(b));
   const seq = (sel) => { const e = [...root.querySelectorAll(sel)].find(vis); return e ? Math.round(e.getBoundingClientRect().top + scrollY) : null; };
-  const own = [...root.querySelectorAll("#market-roster, #roster-list, .market-roster, #my-roster, #your-roster")].find(vis);
+  const own = [...root.querySelectorAll(".roster-box:has(#my-market-roster)")].find(vis);
   return {
     pageH: Math.round(document.documentElement.scrollHeight), vh: innerHeight, sideScroll: document.documentElement.scrollWidth - innerWidth,
     cols, cardCount: cards.length, cardW: cards.slice(0, 40).map((c) => Math.round(c.getBoundingClientRect().width)).sort((a, b) => a - b),
     clipped, smallTargets: small.length, smallSample: small.slice(0, 5), doneTop: done ? Math.round(done.getBoundingClientRect().top) : null, doneFixed: done ? getComputedStyle(done.closest("[style*=fixed], .sticky, .bottom-bar") || done).position : null,
+    firstCard: (() => { const e = [...root.querySelectorAll("#free-agent-list > .market-row")].find(vis); if (!e) return null; const r = e.getBoundingClientRect(); return { top: Math.round(r.top + scrollY), bottom: Math.round(r.bottom + scrollY), h: Math.round(r.height), w: Math.round(r.width) }; })(),
+    doneBarH: done ? Math.round(done.closest(".actions, .sticky-actions, div")?.getBoundingClientRect().height || done.getBoundingClientRect().height) : null,
+    tabs: [...root.querySelectorAll("#market-phone-tabs .market-tab")].filter(vis).map((t) => `${t.textContent.trim()}:${Math.round(t.getBoundingClientRect().height)}h`),
     rosterTop: own ? Math.round(own.getBoundingClientRect().top + scrollY) : null, rosterH: own ? Math.round(own.getBoundingClientRect().height) : null,
     outline: [...root.querySelectorAll("[id]")].filter((e) => vis(e) && e.getBoundingClientRect().height > 40).slice(0, 40).map((e) => `${e.id}@${Math.round(e.getBoundingClientRect().top + scrollY)}+${Math.round(e.getBoundingClientRect().height)}x${Math.round(e.getBoundingClientRect().width)}`),
     // every chip on a coach card, as the lines it is really wrapped into: a short word (\"节奏偏慢\") broken across two lines shows up as a line ending mid-word
@@ -48,7 +51,7 @@ const MEASURE = () => {
       }
       return parts;
     }),
-    firstPlayer: seq(".market-grid .player-card, .market-grid .mini-card, #market-player-list > *"), firstCoach: seq(".career-coach-card"), premium: seq("#premium-market"),
+    firstPlayer: seq("#free-agent-list > .market-row"), firstCoach: seq(".career-coach-card"), premium: seq("#premium-market"),
   };
 };
 
@@ -71,20 +74,36 @@ for (const [tag, viewport] of VIEWS) {
   await page.waitForFunction(() => document.querySelector("#screen-home")?.classList.contains("active"), null, { timeout: 60000 });
   await page.click('.home-tab[data-category="custom"]');
   await page.click('.mode-card[data-mode="career"]');
-  await page.waitForSelector("#screen-market.active #free-agent-list .career-coach-card", { timeout: 20000 });
+  await page.waitForSelector("#screen-market.active #free-agent-list .career-coach-card", { state: "attached", timeout: 20000 });
   await page.waitForTimeout(400);
   const m = await page.evaluate(MEASURE);
   console.log(`\n[${tag} ${viewport.width}x${viewport.height}] page ${m.pageH}px = ${(m.pageH / m.vh).toFixed(1)} screens, side-scroll ${m.sideScroll}px, errors ${errors.length}`);
   console.log("  columns:", JSON.stringify(m.cols));
   console.log(`  cards ${m.cardCount}; widths ${m.cardW.slice(0, 12).join(",")}; clipped: ${m.clipped.join(" | ") || "none"}`);
   console.log(`  tap targets <36px: ${m.smallTargets} ${JSON.stringify(m.smallSample)}; "Done" button top ${m.doneTop}px (${m.doneFixed})`);
+  if (m.firstCard) console.log(`  first player card: ${m.firstCard.top}..${m.firstCard.bottom}px (${m.firstCard.w}w x ${m.firstCard.h}h); usable first screen ~${m.vh - (m.doneBarH || 64)}px => ${m.firstCard.bottom <= m.vh - (m.doneBarH || 64) ? "ONE FULL CARD VISIBLE" : m.firstCard.top < m.vh - (m.doneBarH || 64) ? "card starts on screen but is cut" : "no card on the first screen"}; tabs ${JSON.stringify(m.tabs)}`)
   console.log(`  down the page (px from top): own roster ${m.rosterTop}${m.rosterH ? ` (${m.rosterH} tall)` : ""}, first player ${m.firstPlayer}, first coach ${m.firstCoach}, premium ${m.premium}`);
+  // B231: on a phone the coach cards live under the Coaches tab, so a chip can only be measured (and a tab only judged) with that tab open
+  const tabsShown = await page.locator("#market-phone-tabs").isVisible();
+  if (tabsShown) {
+    await page.screenshot({ path: `${OUT}/${tag}-tab-players.png` });
+    for (const id of ["coaches", "skills"]) {
+      await page.click(`#market-phone-tabs [data-market-tab="${id}"]`);
+      await page.waitForTimeout(150);
+      if (id === "coaches") m.chips = (await page.evaluate(MEASURE)).chips;
+      await page.screenshot({ path: `${OUT}/${tag}-tab-${id}.png` });
+    }
+    await page.click('#market-phone-tabs [data-market-tab="players"]');
+    await page.waitForTimeout(150);
+  }
+  if (!m.chips.length) console.log("  NOTE: no coach chip on this shelf (a coach with no strong lean has none, which is legitimate); the chip check measured nothing this run")
   // a chip may wrap BETWEEN its label and its tag; a word broken across lines (a one-character line of a longer text) is the defect
   const broken = m.chips.filter((parts) => parts.some((lines) => lines.length > 1 && lines.some((l) => l.length === 1)));
   const between = m.chips.filter((parts) => parts.length > 1 && parts.every((lines) => lines.length === 1)).length;
   console.log(`  coach chips: ${m.chips.length}, ${between} wrapped between label and tag (fine), ${broken.length} with a word broken across lines ${broken.length ? "FAIL " + broken.map((p) => p.map((l) => `「${l.join("/")}」`).join(" ")).join(" ") : "ok"}`);
   if (broken.length) process.exitCode = 1;
   console.log("  blocks (id@top+height x width):", "\n    " + m.outline.join("\n    "));
+  await page.evaluate(() => scrollTo(0, 0));
   await page.screenshot({ path: `${OUT}/${tag}-viewport.png` });
   // the whole page in readable chunks (one viewport tall each), so every part can be looked at, not only the top
   if (viewport.width <= 560) for (let n = 0; n * viewport.height < m.pageH; n += 1) await page.screenshot({ path: `${OUT}/${tag}-part${n + 1}.png`, fullPage: true, clip: { x: 0, y: n * viewport.height, width: viewport.width, height: Math.min(viewport.height, m.pageH - n * viewport.height) } });

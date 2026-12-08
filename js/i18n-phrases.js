@@ -4,6 +4,13 @@
  * JS-rendered copy does NOT belong here — it uses L(zh, en) at the source.
  */
 export const PHRASES = [
+  ["展开高级招募市场", "Show premium recruiting"],
+  ["收起高级招募市场", "Hide premium recruiting"],
+  ["技能", "Skills"],
+  ["展开阵容", "Show roster"],
+  ["收起阵容", "Hide roster"],
+  ["市场分类", "Market categories"],
+  ["这一类现在没有货架。点上面的刷新，或换个分类看看。", "Nothing on this shelf right now. Use a refresh above, or try another category."],
   ["中投", "MID"],
   ["💰 个人财务", "💰 Personal Finance"],
   ["教练出身", "Coaching Background"],
