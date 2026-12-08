@@ -95,14 +95,17 @@ for (const speed of [1, 2, 3]) {
   });
 }
 
-// KNOWN GAP (found when the B209 organize cap moved the dice; it is NOT the cap's: the engine without it has it too, the same seeds): about one game in six (s3-1 and s3-7
-// of 12, at every speed) ends with events the gate is still holding (7 and 2 of them). This used to be asserted as zero on one pinned seed that happened to be clean.
-// The rate is bounded instead, next to its bound, and registered in docs/BACKLOG.md.
-test("some games end with events still waiting in the gate: a known gap, bounded at a third of the games (measured 2 of 12)", async () => {
-  let stuck = 0;
-  const N = 12;
-  for (let n = 1; n <= N; n++) if ((await playThroughController({ speed: 3, possessions: 40, seed: `s3-${n}` })).summary.gateStuck > 0) stuck += 1;
-  assert.ok(stuck <= N / 3, `${stuck} of ${N} games ended with events still waiting (measured 2)`);
+// B235 (2): a game that is played to its final buzzer leaves nothing waiting in the gate. It used to leave exactly one entry (every game that
+// ended): the last scoreboard paint is deferred after the last beat was applied, the cursor was already past its seq, and no later beat would
+// ever release it. (An earlier reading of this as "about one game in six" was the harness: it cut games at 40 possessions, mid-quarter, and then
+// kept calling step() on a finished game, which filled the gate to its cap of 120.)
+test("a game played to its final buzzer leaves nothing waiting in the gate, at every speed", async () => {
+  for (const speed of [1, 3]) {
+    for (let n = 1; n <= 12; n++) {
+      const r = await playThroughController({ speed, toTheEnd: true, possessions: 400, seed: `s3-${n}` });
+      assert.equal(r.summary.gateStuck, 0, `s3-${n} at ${speed}x ended with ${r.summary.gateStuck} entries still waiting`);
+    }
+  }
 });
 
 test("GameSim is untouched: the same seed gives the same shots and score with or without the gate", async () => {

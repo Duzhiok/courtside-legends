@@ -16,9 +16,10 @@ import { realTeam } from "./realGame.js";
 const FRAME_MS = 16;
 const el = () => ({ hidden: false, innerHTML: "", textContent: "", setAttribute() {}, addEventListener() {} });
 
-export async function playThroughController({ gated = true, hold = null, skipDrain = false, speed = 1, possessions = 60, seed = "sync-1", home = realTeam("CHI", 1996), away = realTeam("SEA", 1996), view3dHooks = {} } = {}) {
+export async function playThroughController({ toTheEnd = false, gated = true, hold = null, skipDrain = false, speed = 1, possessions = 60, seed = "sync-1", home = realTeam("CHI", 1996), away = realTeam("SEA", 1996), view3dHooks = {} } = {}) {
   let now = 0;
   let possessionNo = 0;
+  let ended = false;
   let domScore = { home: 0, away: 0 };
   const feedShownAt = new Map(); // seq -> when its feed line appeared on screen
   const scoreAtSeq = new Map(); // seq -> the score GameSim reported with that event
@@ -42,13 +43,15 @@ export async function playThroughController({ gated = true, hold = null, skipDra
   const stub = {
     render(snap) {
       if (lastRendered && lastRendered.possession !== snap.possession) owner = null; // court3d: the other team has the ball now
+      // A steal or a rebound hands the ball to a player of the team that is still defending in the snapshot just drawn; the possession flips with the NEXT snapshot.
+      for (const o of openings) if (!o.onOffense && o.nextOnOffense === undefined && o.snap !== snap) o.nextOnOffense = !!snapshotTo3DPositions(snap, 1, now / 1000).find((p) => p.playerId === o.id)?.isOffense;
       lastRendered = snap;
       justRendered = true;
       view3dHooks.render?.(snap, now);
     },
     setBallOwner(id) {
       const onOffense = !!spot().all.find((p) => p.playerId === id)?.isOffense;
-      if (justRendered && id) openings.push({ id, onOffense });
+      if (justRendered && id) openings.push({ id, onOffense, snap: lastRendered, nextOnOffense: undefined });
       justRendered = false;
       stub.ownerPrior = owner;
       owner = id || null;
@@ -93,7 +96,7 @@ export async function playThroughController({ gated = true, hold = null, skipDra
       const paint = () => { domScore = { ...snap.score }; };
       if (gated) ctl.defer(paint); else paint(); // app.js paintScoreWithCursor
     },
-    onEnd: () => {},
+    onEnd: (snap) => { ended = true; adapter.observeEnd(snap); }, // app.js: both onEnd handlers call observeEnd (MATCH_END), and nothing steps a finished game
   });
   const adapter = createDomainEventAdapter({ onDomainEvent: (evt) => ctl.feedDerived(evt) });
   const ctl = createMatch3dController({
@@ -117,7 +120,7 @@ export async function playThroughController({ gated = true, hold = null, skipDra
     if (implied !== undefined && shown > implied) spoilerMs += FRAME_MS;
     if (implied !== undefined && shown < implied) { behindRun += FRAME_MS; behindMaxMs = Math.max(behindMaxMs, behindRun); } else behindRun = 0;
   };
-  while (possessionNo < possessions && sim.quarter <= 4) {
+  while (possessionNo < possessions && !ended && (toTheEnd || sim.quarter <= 4)) {
     const holding = !!hold && now >= hold.from && now < hold.to; // the player pauses the game: GameSim waits, the screen must freeze
     if (hold && now >= hold.from && holdSample.start === null) holdSample.start = sample();
     if (hold && now >= hold.to - FRAME_MS && holdSample.end === null) holdSample.end = sample();

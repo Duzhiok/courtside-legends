@@ -96,19 +96,23 @@ for (const speed of [1, 2]) {
   });
 }
 
-// KNOWN GAP (found when the B209 organize cap moved the dice; it is NOT the cap's: the engine without it has it too, 6 of 1025 openings over the same 24 seeds): about
-// 0.6% of the possessions open with the 3D court naming a holder who is not on offense (4 of 24 seeds have one, two at most in a 60-possession game). This used to be
-// asserted as zero on one pinned seed (sync-1) that happened to be clean. The rate is bounded instead of the seed being picked, and written next to its bound so
-// nobody tightens it by accident; it is registered in docs/BACKLOG.md.
-test("a possession opens with a holder on offense, but for a known gap of about 0.6% (bounded at 1.5% over 12 seeds)", async () => {
-  let bad = 0, total = 0;
-  for (let n = 1; n <= 12; n++) {
+// B235 (1): every possession opens with a holder who is on offense, in the snapshot just drawn or in the very next one. About 0.6% of openings (6 of 1030
+// over 24 seeds) name a holder who is still on the DEFENDING side of the snapshot drawn: a steal or a rebound gives the ball to the other team's player a snapshot
+// before the possession label flips (measured: 6 of 6 are on offense in the next snapshot, all of them steal/rebound players). That is event order, not a
+// wrong holder. It used to be tolerated as "a known gap, 1.5%", which hid a real wrong holder had one appeared; now a holder who does not become the offense is a failure.
+test("a possession opens with a holder on offense (a steal or a rebound hands it over one snapshot early, never to someone who stays on defense)", async () => {
+  let total = 0, early = 0;
+  for (let n = 1; n <= 24; n++) {
     const r = await playThroughController({ speed: 1, possessions: 60, seed: `open-${n}` });
     total += r.openings.length;
-    bad += r.openings.filter((o) => !o.onOffense).length;
+    for (const o of r.openings) {
+      if (o.onOffense) continue;
+      early += 1;
+      assert.notEqual(o.nextOnOffense, false, `open-${n}: ${o.id} was named holder while on defense and the next snapshot has him on defense too`);
+    }
   }
-  assert.ok(total >= 400, `${total} possessions opened`);
-  assert.ok(bad / total <= 0.015, `${bad}/${total} possessions opened with a holder who is not on offense (measured about 0.6%)`);
+  assert.ok(total >= 800, `${total} possessions opened`);
+  assert.ok(early / total <= 0.015, `${early}/${total} openings named a holder one snapshot early (measured about 0.6%)`);
 });
 
 test("1x: passes are drawn from the player who really has the ball, and repasses are drawn too", async () => {
