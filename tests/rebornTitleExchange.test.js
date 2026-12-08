@@ -126,11 +126,11 @@ test("a title game he did not play a minute of offers nothing: the evidence is u
   assert.notEqual(asked(gameEvidenceFromReport(report, ledger0)), "GAME_NOT_SETTLED", "the control: his title game gets past that gate");
 });
 
-// The same rule through the real flow needs a title won with him on the bench: about 1 run in 700, so no scan can find one. `tx-640` was the first in
-// `find-playoff-seeds.mjs tx 241 720`; when a GameSim change moves it, this test SKIPS (visibly) and the rule above still runs on the fixture.
+// The same rule through the real flow needs a title won with him on the bench: about 1 run in 700, so no scan can find one. `tx-263` is the first in (re-found 2026-12-08 after B209; `tx-640` before it, 6 of 960 qualify)
+// `find-playoff-seeds.mjs tx 241 1200`; when a GameSim change moves it, this test SKIPS (visibly) and the rule above still runs on the fixture.
 test("a title won without playing a minute offers nothing (real run, the flow end to end; skipped when its rare seed has drifted)", { timeout: 900000 }, async (t) => {
-  const r = await findPlayoffRun("title-dnp", { hint: "tx-640", scan: false, accept: (x) => x.reborn.playoffs.status === "champion" && x.title?.report.line.min === 0 });
-  if (!r) return t.skip("tx-640 no longer wins a title without a minute after a GameSim change: re-find one with `node scripts/measure/find-playoff-seeds.mjs tx 241 1200 8` (the rule itself is covered by the fixture test above)");
+  const r = await findPlayoffRun("title-dnp", { hint: "tx-263", scan: false, accept: (x) => x.reborn.playoffs.status === "champion" && x.title?.report.line.min === 0 });
+  if (!r) return t.skip("tx-263 no longer wins a title without a minute after a GameSim change: re-find one with `node scripts/measure/find-playoff-seeds.mjs tx 241 1200 8` (the rule itself is covered by the fixture test above)");
   assert.equal(r.reborn.playoffs.status, "champion");
   assert.equal(r.title.report.line.min, 0);
   assert.equal(gameEvidenceFromReport(r.title.report, rivalryLedger(r.title.before)).settled, false);
