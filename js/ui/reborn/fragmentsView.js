@@ -8,7 +8,8 @@ import {
   buyUnlock, fragmentLedger, intensiveBlocker, legacyBlocker, specializableSkills, specializeBlocker, unlockBlocker,
 } from "../../reborn/fragments.js";
 import { aimBlocker, aimable, buyAim } from "../../reborn/aim.js";
-import { SUMMER_BOOST, buySummerBoost, summerBoostBlocker, summerBoostPrice } from "../../reborn/summerBoost.js";
+import { buySummerBoost, summerBoostOffer } from "../../reborn/summerBoost.js";
+import { summerOfferHtml } from "./summerBoostView.js";
 import { STUDY_COST, STUDY_QUALIFYING, STUDY_XP_MULTIPLIER, activeStudy, buyStudy, studyBlocker, studyTargets } from "../../reborn/study.js";
 import { mentorStudyHtml } from "./mentorshipView.js";
 import { LEGACY_UNLOCKS, unlockLabel } from "../../collectibles/legacyCosmetics.js";
@@ -83,22 +84,9 @@ function aimHtml(reborn, week, card, lang) {
   return `${head}<p class="tiny">${L(`本周训练的升级投向你离某个技能门槛还差的那几项能力（−${SPECIALIZE_COST} 碎片）。不增加升级次数，能力上限不变；只列出你的上限够得着的技能。`, `This week's training levels go to the ratings you still lack for a skill you can reach (−${SPECIALIZE_COST} fragments). No extra levels, ceilings unchanged; only skills your ceilings reach are listed.`, lang)}</p><div class="reborn-specialize">${buttons}</div>${first ? `<small> ${pick(SPECIAL_BLOCKER, first, lang)}</small>` : ""}`;
 }
 
-const SUMMER_BLOCKER = {
-  "no-summer-growth": { zh: "你下赛季有真实数据，休赛期不另算成长", en: "Your next season is real data: no separate summer growth" },
-  already: { zh: "这个休赛期已经买过了", en: "Already bought for this summer" },
-  short: (price) => ({ zh: `需要 ${price} 个碎片`, en: `Needs ${price} fragments` }),
-};
-
-/** B234 B: a bigger summer (js/reborn/summerBoost.js), once a season, priced by age. Shown only when the summer applies to him: a block he could never use is not offered. */
+/** B234 B: a bigger summer, once a season, priced by age (js/reborn/summerBoost.js). Shown only when the summer applies to him: a block he could never use is not offered. */
 function summerHtml(reborn, card, applies, lang) {
-  if (!applies) return "";
-  const age = card?.age;
-  const price = summerBoostPrice(age);
-  const head = `<h4>${L("加练休赛期", "A bigger summer", lang)}</h4>`;
-  if (fragmentLedger(reborn).summerBoost) return `${head}<p class="reborn-fragments-on" data-summer-on>${L(`今年休赛期的成长点数 +${Math.round(SUMMER_BOOST * 100)}%（已买）`, `This summer's growth points +${Math.round(SUMMER_BOOST * 100)}% (bought)`, lang)}</p>`;
-  const blocker = summerBoostBlocker(reborn, { applies, age });
-  const why = blocker === "short" ? SUMMER_BLOCKER.short(price) : SUMMER_BLOCKER[blocker];
-  return `${head}<p class="tiny">${L(`每个赛季一次：本赛季休赛期的成长点数 +${Math.round(SUMMER_BOOST * 100)}%（−${price} 碎片，年纪越小越贵但越值）。只是更快长，不会超过潜力上限。`, `Once a season: this summer's growth points +${Math.round(SUMMER_BOOST * 100)}% (−${price} fragments; costs more when young, and is worth more). Faster, never past your potential.`, lang)}</p><button type="button" class="btn small" data-summer-boost ${blocker ? "disabled" : ""} title="${esc(why ? why[lang === "en" ? "en" : "zh"] : "")}">${L(`买下 (−${price})`, `Buy (−${price})`, lang)}</button>`;
+  return applies ? summerOfferHtml(summerBoostOffer(reborn, { applies, age: card?.age }), lang) : "";
 }
 
 const STUDY_BLOCKER = {
@@ -217,11 +205,11 @@ export function aimClick(event, reborn, week, card) {
   }
 }
 
-/** Click on the summer-boost button: the new reborn state, or null. `applies` is whether this summer's development applies to him. */
-export function summerClick(event, reborn, card, applies) {
+/** Click on the summer-boost button: the new reborn state, or null. `applies` is whether this summer's development applies to him; `gainOf` (optional thunk, only called on a real click) what the boost adds. */
+export function summerClick(event, reborn, card, applies, gainOf) {
   if (!event?.target?.closest?.("[data-summer-boost]")) return null;
   try {
-    return buySummerBoost(reborn, { applies, age: card?.age });
+    return buySummerBoost(reborn, { applies, age: card?.age, gain: gainOf?.() });
   } catch (e) {
     console.warn(e);
     return null;

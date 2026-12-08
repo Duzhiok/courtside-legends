@@ -7,6 +7,7 @@ import { ATTRIBUTE_LABEL } from "./customBuilder.js";
 import { CUSTOM_ATTRIBUTES } from "../../reborn/customPlayer.js";
 import { DIRECTIONS, MAINTENANCE_RELIEF } from "../../reborn/development.js";
 import { UPKEEP_RELIEF } from "../../reborn/upkeep.js";
+import { summerOfferHtml } from "./summerBoostView.js";
 import { careerPhase, PHASE_LABEL } from "../../data/careerArc.js";
 import { esc } from "../../core/html.js";
 import { TL } from "../../i18n.js";
@@ -59,7 +60,7 @@ function upkeepHtml(upkeep, chosen, lang) {
 }
 
 /** The summer plan: the directions that apply at his age, the abilities to pick for skill work, and what is saved for next summer. */
-function planHtml({ plan, dev, lang, upkeep }) {
+function planHtml({ plan, dev, lang, upkeep, boost }) {
   const chosen = DIRECTIONS[plan?.direction] ? plan.direction : "auto";
   const options = Object.keys(DIRECTION_TEXT).filter((id) => !DIRECTIONS[id].minAge || dev.age >= DIRECTIONS[id].minAge);
   const button = (id) => `<button type="button" class="reborn-mode-chip" data-offseason="${id}" aria-pressed="${id === chosen}">${esc(TL(lang, DIRECTION_TEXT[id][0], DIRECTION_TEXT[id][1]))}</button>`;
@@ -72,13 +73,13 @@ function planHtml({ plan, dev, lang, upkeep }) {
   return `<div class="reborn-plan" role="group" aria-label="${esc(TL(lang, "你的休赛期计划", "Your summer plan"))}">`
     + `<h4>${esc(TL(lang, "你的休赛期计划", "Your summer plan"))}</h4>`
     + `<div class="reborn-mode reborn-plan-options">${options.map(button).join("")}</div>`
-    + `<p class="muted">${esc(TL(lang, DIRECTION_TEXT[chosen][2], DIRECTION_TEXT[chosen][3]))}</p>${attributes}${upkeepHtml(upkeep, chosen, lang)}`
+    + `<p class="muted">${esc(TL(lang, DIRECTION_TEXT[chosen][2], DIRECTION_TEXT[chosen][3]))}</p>${attributes}${upkeepHtml(upkeep, chosen, lang)}${summerOfferHtml(boost, lang)}`
     + (saved.length ? `<p class="muted">${esc(TL(lang, `还买不起一整步的点数会留到下个夏天：${saved.join("、")}。`, `Points that cannot buy a whole step yet are kept for next summer: ${saved.join(", ")}.`))}</p>` : "")
     + `</div>`;
 }
 
-/** @param {{ summer?: object|null, last?: object|null, lang?: string, plan?: object|null, choose?: boolean }} args  `summer` = the preview, `last` = the stored record of the summer just gone; `choose` shows the summer plan (the preview only); `upkeep` the veteran upkeep offer */
-export function developmentHtml({ summer = null, last = null, lang = "zh", plan = null, choose = false, upkeep = null } = {}) {
+/** @param {{ summer?: object|null, last?: object|null, lang?: string, plan?: object|null, choose?: boolean }} args  `summer` = the preview, `last` = the stored record of the summer just gone; `choose` shows the summer plan (the preview only); `upkeep` the veteran upkeep offer, `boost` the bigger-summer offer */
+export function developmentHtml({ summer = null, last = null, lang = "zh", plan = null, choose = false, upkeep = null, boost = null } = {}) {
   const dev = summer || last;
   if (!dev) return "";
   const past = !summer;
@@ -124,7 +125,7 @@ export function developmentHtml({ summer = null, last = null, lang = "zh", plan 
     : "";
   return `<section class="reborn-development" data-testid="development">`
     + `<h3>${esc(title)}</h3>${summer ? stageHtml(dev.age, lang) : ""}<p>${esc(lead)}</p><p class="muted">${esc(basis)}</p>${priced}${holds}${planned}${hint}${veteran}${legs}`
-    + (summer && choose ? planHtml({ plan, dev, lang, upkeep }) : "")
+    + (summer && choose ? planHtml({ plan, dev, lang, upkeep, boost }) : "")
     + `<p class="muted">${esc(TL(lang, "潜力是上限，不是承诺：出场、表现和训练决定你能走多远。", "Potential is a ceiling, not a promise: playing time, performance and training decide how far you get."))}</p>`
     + `</section>`;
 }

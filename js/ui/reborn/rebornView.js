@@ -36,6 +36,8 @@ import { createAvatarSlot, customProfileHtml } from "./customProfile.js";
 import { createAvatarChips } from "./avatarChip.js";
 import { developmentHtml } from "./developmentView.js";
 import { buyUpkeep, upkeepOffer } from "../../reborn/upkeep.js";
+import { summerBoostOffer } from "../../reborn/summerBoost.js";
+import { summerBoostGain } from "../../reborn/summerGain.js";
 import { REBORN_GAMES_PER_WEEK, buildSeason, playGame } from "../../reborn/season.js";
 import {
   fastForward,
@@ -657,7 +659,7 @@ export function createRebornView({ getLang, readRootSave, writeRootSave, show, g
       // The summer's growth, recalled when the new season opens (the PREVIEW lives inside the contract card below, next to the button that applies it).
       developmentHtml({ last: !contractOutcome && season.index === 0 && reborn.player.development?.year === season.year ? reborn.player.development : null, lang: lang() }),
       contractOutcome
-        ? `<section class="reborn-contract"><p>${describeContract(contractOutcome, lang())}</p>${developmentHtml({ summer: summerPreview, plan: reborn.player.offseasonPlan, choose: true, upkeep: summerPreview ? upkeepOffer(reborn, { plan: reborn.player.offseasonPlan, age: summerPreview.age }) : null, lang: lang() })}${experimentOn("offers") ? offersHtml({ reborn, year: season.year, rows, card: tradeCard(), lang: lang() }) : ""}${experimentOn("negotiate") ? negotiationHtml({ reborn, year: season.year, rows, card: tradeCard(), ui: negotiationUi, offersOn: experimentOn("offers"), lang: lang() }) : ""}${experimentOn("mentor") ? mentorshipHtml({ reborn, year: season.year, rows, card: tradeCard(), lang: lang() }) : ""}${tradeHtml({ reborn, year: season.year, rows, card: tradeCard(), ui: tradeUi, lang: lang() })}<button type="button" class="btn" data-rollover="1">${L("开始下赛季", "Start next season", lang)}</button></section>`
+        ? `<section class="reborn-contract"><p>${describeContract(contractOutcome, lang())}</p>${developmentHtml({ summer: summerPreview, plan: reborn.player.offseasonPlan, choose: true, upkeep: summerPreview ? upkeepOffer(reborn, { plan: reborn.player.offseasonPlan, age: summerPreview.age }) : null, boost: summerPreview ? summerBoostOffer(reborn, { applies: true, age: summerPreview.age, gain: summerBoostGain(reborn, { year: season.year, players: rows }) }) : null, lang: lang() })}${experimentOn("offers") ? offersHtml({ reborn, year: season.year, rows, card: tradeCard(), lang: lang() }) : ""}${experimentOn("negotiate") ? negotiationHtml({ reborn, year: season.year, rows, card: tradeCard(), ui: negotiationUi, offersOn: experimentOn("offers"), lang: lang() }) : ""}${experimentOn("mentor") ? mentorshipHtml({ reborn, year: season.year, rows, card: tradeCard(), lang: lang() }) : ""}${tradeHtml({ reborn, year: season.year, rows, card: tradeCard(), ui: tradeUi, lang: lang() })}<button type="button" class="btn" data-rollover="1">${L("开始下赛季", "Start next season", lang)}</button></section>`
         : "",
       ffSummary,
       rebornReportHtml({ report: lastReport, lang: lang() }),
@@ -948,7 +950,7 @@ export function createRebornView({ getLang, readRootSave, writeRootSave, show, g
         || specializeClick(event, reborn, currentWeek(), playerCardFor(reborn, season.year))
         || aimClick(event, reborn, currentWeek(), playerCardFor(reborn, season.year))
         || studyClick(event, reborn, currentWeek(), playerCardFor(reborn, season.year))
-        || summerClick(event, reborn, playerCardFor(reborn, season.year), seasonDevelopment(reborn, { year: season.year, players: rows }) !== null)
+        || summerClick(event, reborn, playerCardFor(reborn, season.year), seasonDevelopment(reborn, { year: season.year, players: rows }) !== null, contractOutcome ? () => summerBoostGain(reborn, { year: season.year, players: rows }) : undefined)
         || (experimentOn("mentor") ? mentorStudyClick(event, reborn, currentWeek(), playerCardFor(reborn, season.year), mentorStudyProps({ reborn, rows, year: season.year, card: playerCardFor(reborn, season.year) })?.mentorCard) : null);
       if (bought) { reborn = bought; persist(); render(); return; }
       const askBtn = event.target.closest("[data-ask]");

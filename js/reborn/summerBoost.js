@@ -34,18 +34,24 @@ export const summerBoostBonus = (reborn) => (fragmentLedger(reborn).summerBoost 
 
 /**
  * Why the boost can't be bought now (null when it can): `applies` is whether this summer's development applies to him at all (`seasonDevelopment(...) !== null`:
- * false for a hero whose next real card brings its own growth), `age` his card's age.
+ * false for a hero whose next real card brings its own growth), `age` his card's age, `gain` (optional) what the boost would add: { points, steps }, `no-gain` when it adds nothing.
  */
-export function summerBoostBlocker(reborn, { applies, age }) {
+export function summerBoostBlocker(reborn, { applies, age, gain }) {
   if (!applies) return "no-summer-growth";
   const ledger = fragmentLedger(reborn);
   if (ledger.summerBoost) return "already";
+  if (gain && gain.points <= 0 && gain.steps <= 0) return "no-gain";   // `gain` (reborn/summerGain.js) is given where the season is played: a boost that buys nothing is not sold
   return ledger.balance < summerBoostPrice(age) ? "short" : null;
 }
 
+/** What a panel needs to draw the offer: { price, bought, blocker, gain }. */
+export function summerBoostOffer(reborn, { applies, age, gain }) {
+  return { price: summerBoostPrice(age), bought: fragmentLedger(reborn).summerBoost, blocker: summerBoostBlocker(reborn, { applies, age, gain }), gain: gain || null };
+}
+
 /** Spend the price: this season's summer budget grows by SUMMER_BOOST. Returns a new reborn state; throws when blocked. */
-export function buySummerBoost(reborn, { applies, age }) {
-  const blocker = summerBoostBlocker(reborn, { applies, age });
+export function buySummerBoost(reborn, { applies, age, gain }) {
+  const blocker = summerBoostBlocker(reborn, { applies, age, gain });
   if (blocker) throw new Error(`summer boost unavailable: ${blocker}`);
   const ledger = fragmentLedger(reborn);
   const next = structuredClone(reborn);
