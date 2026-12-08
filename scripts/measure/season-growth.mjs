@@ -65,6 +65,7 @@ const MODES = ["auto", "active"];
 const FOCUS = { none: ["shooting", "defense", "playmaking"], scorer: ["shooting"], playmaker: ["playmaking"], defender: ["defense"], rebounder: ["defense"], mixed: ["shooting", "defense", "playmaking"], scorer0: ["shooting"], playmaker0: ["playmaking"], defender0: ["defense"], rebounder0: ["defense"] };
 const TRAIN = process.env.SG_TRAIN !== "0";
 const PLAYOFFS = process.env.SG_PLAYOFFS === "1";
+const START_BALANCE = Number(process.env.SG_START_BAL) || 0;
 const UPKEEP = process.env.SG_UPKEEP === "1";   // B234 P1: from 28 the hero takes the Maintenance plan and buys the upkeep each summer (the veteran sink), so the balance in the old years is what a player who uses every exit has left
 const SUMMER = process.env.SG_SUMMER === "1";   // B234 B: a player who buys the bigger summer FIRST, as soon as the balance covers its age price (the worst case for crowding out the tree)
 const mean = (xs) => (xs.length ? xs.reduce((s, x) => s + x, 0) / xs.length : 0);
@@ -104,6 +105,7 @@ async function playHero(buildName, mode, k) {
   const { arch, branches } = BUILDS[buildName];
   const spec = { ...newSpec({ archetype: arch, origin: process.env.SG_ORIGIN || "rookie", heightCm: HEIGHT[arch] }), name: `SG-${arch}-${k}`, age: 20 };
   let cur = createRebornFromChoice({ seed: `sg-${arch}-${k}`, rows: ROWS, choice: { startYear: 2001, destiny: "custom", spec } });
+  if (START_BALANCE) cur.player.fragments = { ...fragmentLedger(cur), balance: START_BALANCE };   // B234: an heir arriving with a legacy fund
   const rows = [];
   const seen = new Set();
   for (let s = 1; s <= SEASONS; s++) {

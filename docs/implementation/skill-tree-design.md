@@ -524,3 +524,23 @@ Measured with `SG_SUMMER=1 SG_UPKEEP=1 scripts/measure/season-growth.mjs 4 12` (
 - Mentor sink: not built. Owner ruling Q1 (2026-12-02) keeps a mentor from adding any growth multiplier; the mentor's lessons already cost the normal study price when `?exp=mentor` is on; "a retired hero of your own becomes the next mentor" is a feature (it needs the retirement archive), not a sink.
 
 Decision needed from the owner, see AGENT_CHAT 2026-12-08.
+
+### 18.x Option 3 (carry fragments to the next hero) measured: it does not work, so it is not built (2026-12-08)
+
+The idea: at retirement the unspent balance becomes a legacy fund for the next hero. What exists: `legacyRecord` (retirement.js) does NOT record fragments, so today a retired hero's balance simply vanishes; the new career is created in `rebornView.js` (`createRebornFromChoice`, with `getAccount`/`saveAccount` available) and a fund could be claimed there once per legend.
+
+Before writing any of it, the effect of an heir arriving with +40 (20% of a 200 balance, capped) was measured: `SG_START_BAL=40 scripts/measure/season-growth.mjs 6 6`, 3 builds x 6 heroes, same seeds, paired per hero-season.
+
+| season | skills 0 -> 40 | OVR diff (40 minus 0) | balance 0 -> 40 |
+|---|---|---|---|
+| 1 | 6.11 -> 6.28 | +0.17 +- 0.09 | 7 -> 21 |
+| 2 | 6.39 -> 6.39 | 0.00 | 22 -> 47 |
+| 3 | 6.56 -> 6.56 | +0.11 +- 0.08 | 46 -> 89 |
+| 4 | 6.78 -> 6.67 | +0.22 +- 0.10 | 92 -> 141 |
+| 6 | 6.89 -> 6.89 | +0.11 +- 0.08 | 191 -> 243 |
+
+- The head start is worth about 0.1-0.2 OVR (noise) and no extra skills: the early game is NOT fragment-starved (a young hero has 6+ skills in season 1, most of them from the evidence, not from purchases).
+- The fund is not spent: the balance gap grows from 14 to ~50 and stays. Inheritance would move the surplus onto the next hero and make it bigger; it is not a sink.
+- A lossy fund (the retiring balance disappears into something) only works if the "something" has a use. Nothing in the economy has one after season 5: see 18.w.
+
+So the late-game surplus has two real answers and no third button: taper the income once the build is done, or accept that late fragments buy only the cosmetic exits (legacy jersey 10, honour titles) and say so. That is a product decision (AGENT_CHAT 2026-12-08).
