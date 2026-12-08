@@ -14,6 +14,7 @@
 // SG_MODE=autodef is the automatic mode with the defense switch on (B216: the player's opt-in).
 // Usage: SG_BUILD=playmaker SG_MODE=auto SG_OUT=/tmp/sg node scripts/measure/season-growth.mjs [heroes=6] [seasons=5]      one arm, rows to SG_OUT/<build>-<mode>.json
 //        SG_LOAD=/tmp/sg node scripts/measure/season-growth.mjs                                                        the report
+import { buySummerBoost, summerBoostBlocker, summerBoostPrice } from "../../js/reborn/summerBoost.js";
 import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { overall } from "../../js/data/players.js";
 import { createRebornFromChoice } from "../../js/ui/reborn/creation.js";
@@ -62,6 +63,7 @@ const MODES = ["auto", "active"];
 const FOCUS = { none: ["shooting", "defense", "playmaking"], scorer: ["shooting"], playmaker: ["playmaking"], defender: ["defense"], rebounder: ["defense"], mixed: ["shooting", "defense", "playmaking"], scorer0: ["shooting"], playmaker0: ["playmaking"], defender0: ["defense"], rebounder0: ["defense"] };
 const TRAIN = process.env.SG_TRAIN !== "0";
 const PLAYOFFS = process.env.SG_PLAYOFFS === "1";
+const SUMMER = process.env.SG_SUMMER === "1";   // B234 B: a player who buys the bigger summer FIRST, as soon as the balance covers its age price (the worst case for crowding out the tree)
 const mean = (xs) => (xs.length ? xs.reduce((s, x) => s + x, 0) / xs.length : 0);
 const isSignature = (id) => !!SKILL_PACKS[id]?.signature && SKILL_PACKS[id]?.kind === "offense";
 
@@ -123,6 +125,10 @@ async function playHero(buildName, mode, k) {
       settleSkills(cur, g.report, cardFor);
       // Skills that arrived by the evidence (an awakening, free) rather than by his purchase: noticed by the set difference.
       for (const id of [...awakenedSkillIds(cur.player.awakening), ...treeSkillIds(cur)]) if (!seen.has(id)) { seen.add(id); if (!log.bought.some((b) => b.id === id)) log.evidence.push({ id, season: s, game: season.index }); }
+      if (SUMMER && !fragmentLedger(cur).summerBoost) {
+        const age = cardFor(cur, year).age;
+        if (summerBoostBlocker(cur, { applies: true, age }) === null) { cur = buySummerBoost(cur, { applies: true, age }); log.spent += summerBoostPrice(age); log.boughtSummer = (log.boughtSummer || 0) + 1; }
+      }
       cur = spend(cur, year, branches, s, season.index, log);
     }
     const po = { status: null, games: 0, round: 0, title: 0, finalsLoss: 0 };
@@ -153,7 +159,7 @@ async function playHero(buildName, mode, k) {
       pts: per36("pts"), reb: per36("reb"), ast: per36("ast"), stl: per36("stl"), blk: per36("blk"), tov: per36("tov"),
       trust: cur.player.coachTrust, role: roleForTrust(cur.player.coachTrust), autonomy: cur.player.autonomy ?? 0,
       reasons: log.reasons, gaps: log.gaps, standoutMargin: STANDOUT_MARGIN, kind: buildOf(card), arch: BUILDS[buildName].arch,
-      ovr0, ovr1: overall(card), earned: log.earned, spent: log.spent, prepared: log.prepared, balance: fragmentLedger(cur).balance,
+      summer: log.boughtSummer || 0, ovr0, ovr1: overall(card), earned: log.earned, spent: log.spent, prepared: log.prepared, balance: fragmentLedger(cur).balance,
       bought: log.bought, evidence: log.evidence, ownedTree: owned.length, ownedAll: [...new Set([...owned, ...awakenedSkillIds(cur.player.awakening)])].length,
       topLevel: Math.max(1, ...Object.values(xp).map((v) => levelOf(v))),
       // B219 C: an awakening whose evidence is complete and whose ratings and body allow it, held back by NOTHING but the full card (the free skill waiting for a slot).

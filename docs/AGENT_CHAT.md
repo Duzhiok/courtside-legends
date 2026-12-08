@@ -4502,3 +4502,4 @@ Nobody had touched `js/cloud/*` since f814b0c4, so I did the small fix myself in
 [2026-12-07] Code Puppy（认领）：B229 的 Ghost 消融（只读测量，在 /tmp 临时工作树里做，不改 main 的 js/）：Ghost 相对"不设计划"的代价到底来自 (a)handler 权重收回 (b)scheme 置空 (c)缺少挡拆传球倾向 +0.1 中的哪一块。产出只有 docs/implementation/ 的一段结果。
 
 [2026-12-07] Code Puppy（更正）：我之前在 B229 文档/记录里写"测量是主队每回合都打挡拆的上限设定"，**是错的**。量过：不管给全员还是只给持球人设 `pnr`，主队都只有约 30% 的回合走挡拆（UTA 1996，2475 回合里 741 个，计数完全相同）。所以 B229 的所有测量本来就在真实量级的频率下，结论不需要"按真实频率重测"。已改 `pnr-fit-design.md`、`pnr-behavior-s0.txt` 表头、测量脚本注释、BACKLOG B229 行。另：Ghost 消融已发（`pnr-fit-design.md` §6）。
+[2026-12-08] Code Puppy：**B234 方案 B 已实现**（按建议价格：≤23 岁 16 / ≤27 岁 8 / 更老 3，一夏一次，+10% 休赛期点数；下赛季有真实卡的历史球员不显示、不能买）。顺带发现：Reborn 里**从来没有任何东西给 `developOffseason` 传 multiplier**，加成通道一直是空架子，现在 `seasonDevelopment` 接上了。经济验证（最坏情况：余额够就先买加成）：不挤占技能树，第 5 季 OVR +0.37±0.10；对照组碎片到第 5 季堆到 146，说明过剩是普遍问题，需要 P1 出口。15 条测试、13/13 变异、浏览器 QA。

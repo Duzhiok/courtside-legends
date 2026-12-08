@@ -176,7 +176,7 @@ export function toggleOffseasonAttribute(reborn, attribute) {
  * stack without bound and none can touch a ceiling. Each source adds a bonus to the budget (capped per source), the total multiplier is capped, and
  * a source this function does not know is ignored. Potential is never an input: a boost buys points faster, never past what he can become.
  */
-export const BOOST_SOURCE_CAP = Object.freeze({ academy: 0.2, mentor: 0.15, coach: 0.2, rehab: 0.1 });
+export const BOOST_SOURCE_CAP = Object.freeze({ academy: 0.2, mentor: 0.15, coach: 0.2, rehab: 0.1, fragments: 0.1 });
 export const MULTIPLIER_CAP = 1.4;
 export function combineGrowthBoosts(boosts = {}) {
   let bonus = 0;

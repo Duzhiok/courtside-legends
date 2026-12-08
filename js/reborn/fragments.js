@@ -72,7 +72,8 @@ const SPECIALTY_ATTRIBUTES = Object.freeze({
 /** At most this many ratings at once: the season's levels are few (4 at the most), spread over more they would not finish any of them. */
 export const AIM_MAX_ATTRIBUTES = 3;
 
-const WEEKLY = Object.freeze({ intensiveWeek: null, specialWeek: null, specialSkill: null, specialAttrs: null, studyWeek: null, studySkill: null, studyKind: null });
+// summerBoost: B234 B (js/reborn/summerBoost.js) - this season's summer budget is bought bigger; read by seasonDevelopment BEFORE the rollover clears it.
+const WEEKLY = Object.freeze({ intensiveWeek: null, specialWeek: null, specialSkill: null, specialAttrs: null, studyWeek: null, studySkill: null, studyKind: null, summerBoost: false });
 const EMPTY = Object.freeze({ balance: 0, ...WEEKLY, history: [] });
 const intOrNull = (v) => (Number.isInteger(v) ? v : null);
 
@@ -88,6 +89,7 @@ export function fragmentLedger(reborn) {
     studyWeek: intOrNull(f?.studyWeek),
     studySkill: typeof f?.studySkill === "string" ? f.studySkill : null,
     studyKind: f?.studyKind === "practice" || f?.studyKind === "learn" || f?.studyKind === "mentor" ? f.studyKind : null,
+    summerBoost: f?.summerBoost === true,
     history: Array.isArray(f?.history) ? f.history : [],
   };
 }

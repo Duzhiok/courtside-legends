@@ -8,6 +8,7 @@ import {
   buyUnlock, fragmentLedger, intensiveBlocker, legacyBlocker, specializableSkills, specializeBlocker, unlockBlocker,
 } from "../../reborn/fragments.js";
 import { aimBlocker, aimable, buyAim } from "../../reborn/aim.js";
+import { SUMMER_BOOST, buySummerBoost, summerBoostBlocker, summerBoostPrice } from "../../reborn/summerBoost.js";
 import { STUDY_COST, STUDY_QUALIFYING, STUDY_XP_MULTIPLIER, activeStudy, buyStudy, studyBlocker, studyTargets } from "../../reborn/study.js";
 import { mentorStudyHtml } from "./mentorshipView.js";
 import { LEGACY_UNLOCKS, unlockLabel } from "../../collectibles/legacyCosmetics.js";
@@ -82,6 +83,24 @@ function aimHtml(reborn, week, card, lang) {
   return `${head}<p class="tiny">${L(`本周训练的升级投向你离某个技能门槛还差的那几项能力（−${SPECIALIZE_COST} 碎片）。不增加升级次数，能力上限不变；只列出你的上限够得着的技能。`, `This week's training levels go to the ratings you still lack for a skill you can reach (−${SPECIALIZE_COST} fragments). No extra levels, ceilings unchanged; only skills your ceilings reach are listed.`, lang)}</p><div class="reborn-specialize">${buttons}</div>${first ? `<small> ${pick(SPECIAL_BLOCKER, first, lang)}</small>` : ""}`;
 }
 
+const SUMMER_BLOCKER = {
+  "no-summer-growth": { zh: "你下赛季有真实数据，休赛期不另算成长", en: "Your next season is real data: no separate summer growth" },
+  already: { zh: "这个休赛期已经买过了", en: "Already bought for this summer" },
+  short: (price) => ({ zh: `需要 ${price} 个碎片`, en: `Needs ${price} fragments` }),
+};
+
+/** B234 B: a bigger summer (js/reborn/summerBoost.js), once a season, priced by age. Shown only when the summer applies to him: a block he could never use is not offered. */
+function summerHtml(reborn, card, applies, lang) {
+  if (!applies) return "";
+  const age = card?.age;
+  const price = summerBoostPrice(age);
+  const head = `<h4>${L("加练休赛期", "A bigger summer", lang)}</h4>`;
+  if (fragmentLedger(reborn).summerBoost) return `${head}<p class="reborn-fragments-on" data-summer-on>${L(`今年休赛期的成长点数 +${Math.round(SUMMER_BOOST * 100)}%（已买）`, `This summer's growth points +${Math.round(SUMMER_BOOST * 100)}% (bought)`, lang)}</p>`;
+  const blocker = summerBoostBlocker(reborn, { applies, age });
+  const why = blocker === "short" ? SUMMER_BLOCKER.short(price) : SUMMER_BLOCKER[blocker];
+  return `${head}<p class="tiny">${L(`每个赛季一次：本赛季休赛期的成长点数 +${Math.round(SUMMER_BOOST * 100)}%（−${price} 碎片，年纪越小越贵但越值）。只是更快长，不会超过潜力上限。`, `Once a season: this summer's growth points +${Math.round(SUMMER_BOOST * 100)}% (−${price} fragments; costs more when young, and is worth more). Faster, never past your potential.`, lang)}</p><button type="button" class="btn small" data-summer-boost ${blocker ? "disabled" : ""} title="${esc(why ? why[lang === "en" ? "en" : "zh"] : "")}">${L(`买下 (−${price})`, `Buy (−${price})`, lang)}</button>`;
+}
+
 const STUDY_BLOCKER = {
   already: { zh: "本周已经在专项训练", en: "Already studying this week" },
   short: { zh: `需要 ${STUDY_COST} 个碎片`, en: `Needs ${STUDY_COST} fragments` },
@@ -133,14 +152,14 @@ function honoursHtml(reborn, lang) {
 }
 
 /** Balance + what fragments buy. `week` is the current season week, `card` the player's current card, `year` the season. `mentor` is the mentorship study props from mentorshipView (null when the experiment is off or there is no mentor). */
-export function fragmentsPanelHtml({ reborn, week, card = null, year = null, lang = "zh", mentor = null } = {}) {
+export function fragmentsPanelHtml({ reborn, week, card = null, year = null, lang = "zh", mentor = null, summerApplies = false } = {}) {
   const ledger = fragmentLedger(reborn);
   const blocker = intensiveBlocker(reborn, week);
   const on = ledger.intensiveWeek === week && reborn?.player?.training?.week === week;
   const status = on
     ? `<p class="reborn-fragments-on">${L(`本周强化训练已开启：训练经验 ×${INTENSIVE_XP_MULTIPLIER}（能力上限不变）`, `Intensive training on this week: training XP ×${INTENSIVE_XP_MULTIPLIER} (ceilings unchanged)`, lang)}</p>`
     : `<button type="button" class="btn" data-buy-intensive ${blocker ? "disabled" : ""} title="${blocker ? BLOCKER[blocker][lang === "en" ? "en" : "zh"] : ""}">${L(`强化训练（−${INTENSIVE_COST} 碎片，本周训练经验 ×${INTENSIVE_XP_MULTIPLIER}）`, `Intensive training (−${INTENSIVE_COST} fragments, this week's training XP ×${INTENSIVE_XP_MULTIPLIER})`, lang)}</button>${blocker ? `<small> ${BLOCKER[blocker][lang === "en" ? "en" : "zh"]}</small>` : ""}`;
-  return `<section class="reborn-fragments"><h3>${L("职业碎片", "Career fragments", lang)} <strong data-fragment-balance>${ledger.balance}</strong></h3><p>${L("只能靠比赛表现获得：高光表现、宿敌对决获胜。", "Earned only by play: standout games and rivalry wins.", lang)}</p>${status}${specializeHtml(reborn, week, card, lang)}${aimHtml(reborn, week, card, lang)}${studyHtml(reborn, week, card, lang, mentor)}${legacyHtml(reborn, year, lang)}${honoursHtml(reborn, lang)}</section>`;
+  return `<section class="reborn-fragments"><h3>${L("职业碎片", "Career fragments", lang)} <strong data-fragment-balance>${ledger.balance}</strong></h3><p>${L("只能靠比赛表现获得：高光表现、宿敌对决获胜。", "Earned only by play: standout games and rivalry wins.", lang)}</p>${status}${specializeHtml(reborn, week, card, lang)}${aimHtml(reborn, week, card, lang)}${studyHtml(reborn, week, card, lang, mentor)}${summerHtml(reborn, card, summerApplies, lang)}${legacyHtml(reborn, year, lang)}${honoursHtml(reborn, lang)}</section>`;
 }
 
 /** Post-game lines: what this game paid and whether it trained intensively. */
@@ -192,6 +211,17 @@ export function aimClick(event, reborn, week, card) {
   if (!button) return null;
   try {
     return buyAim(reborn, week, card, button.dataset.aim);
+  } catch (e) {
+    console.warn(e);
+    return null;
+  }
+}
+
+/** Click on the summer-boost button: the new reborn state, or null. `applies` is whether this summer's development applies to him. */
+export function summerClick(event, reborn, card, applies) {
+  if (!event?.target?.closest?.("[data-summer-boost]")) return null;
+  try {
+    return buySummerBoost(reborn, { applies, age: card?.age });
   } catch (e) {
     console.warn(e);
     return null;

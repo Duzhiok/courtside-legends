@@ -1,0 +1,54 @@
+/**
+ * B234 B: spend fragments on a bigger summer.
+ *
+ * The summer (development.js) is where most growth is bought, and it already has a place for outside boosts (BOOST_SOURCE_CAP, combineGrowthBoosts): a fragment
+ * source is one more entry there. Bought once a season, it adds SUMMER_BOOST to the summer's budget; it scales the points, never a ceiling (combineGrowthBoosts
+ * and developOffseason guarantee that), and it buys nothing a hero with a real next-season card would use, so it is refused for him instead of being wasted.
+ *
+ * The price follows what the boost is worth, which is the age budget (scripts/measure/summer-boost.mjs): +10% is about +2.9 rating steps at 19-21, +0.9 at 25-27,
+ * +0.5 at 28-30, so about 5 fragments a step. Pure: the state is returned, never edited.
+ */
+import { BOOST_SOURCE_CAP } from "./development.js";
+import { fragmentLedger } from "./fragments.js";
+
+/** The budget bonus one purchase adds (the whole of the fragment source's cap). */
+export const SUMMER_BOOST = BOOST_SOURCE_CAP.fragments;
+
+/** Price by the age he is at when he buys: [{ maxAge, price }], the first row he fits. */
+export const SUMMER_BOOST_PRICES = Object.freeze([
+  Object.freeze({ maxAge: 23, price: 16 }),
+  Object.freeze({ maxAge: 27, price: 8 }),
+  Object.freeze({ maxAge: Infinity, price: 3 }),
+]);
+
+/** An unknown age prices like a prime-age hero, as developOffseason treats it. */
+const DEFAULT_AGE = 26;
+
+export function summerBoostPrice(age) {
+  const a = Number.isFinite(age) ? age : DEFAULT_AGE;
+  return SUMMER_BOOST_PRICES.find((row) => a <= row.maxAge).price;
+}
+
+/** What the ledger adds to this summer's boosts (0 when none was bought): the input `combineGrowthBoosts({ fragments })` takes. */
+export const summerBoostBonus = (reborn) => (fragmentLedger(reborn).summerBoost ? SUMMER_BOOST : 0);
+
+/**
+ * Why the boost can't be bought now (null when it can): `applies` is whether this summer's development applies to him at all (`seasonDevelopment(...) !== null`:
+ * false for a hero whose next real card brings its own growth), `age` his card's age.
+ */
+export function summerBoostBlocker(reborn, { applies, age }) {
+  if (!applies) return "no-summer-growth";
+  const ledger = fragmentLedger(reborn);
+  if (ledger.summerBoost) return "already";
+  return ledger.balance < summerBoostPrice(age) ? "short" : null;
+}
+
+/** Spend the price: this season's summer budget grows by SUMMER_BOOST. Returns a new reborn state; throws when blocked. */
+export function buySummerBoost(reborn, { applies, age }) {
+  const blocker = summerBoostBlocker(reborn, { applies, age });
+  if (blocker) throw new Error(`summer boost unavailable: ${blocker}`);
+  const ledger = fragmentLedger(reborn);
+  const next = structuredClone(reborn);
+  next.player.fragments = { ...ledger, balance: ledger.balance - summerBoostPrice(age), summerBoost: true };
+  return next;
+}

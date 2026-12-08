@@ -15,9 +15,10 @@
 import { applyTransfer } from "./teamchange.js";
 import { carriedDeltas } from "../engine/developmentRules.js";
 import { GROWTH_CARRYOVER } from "../core/tuning.js";
-import { developOffseason } from "./development.js";
+import { combineGrowthBoosts, developOffseason } from "./development.js";
 import { focusAttributes } from "./training.js";
 import { seasonResetFragments } from "./fragments.js";
+import { summerBoostBonus } from "./summerBoost.js";
 import { effectiveExtras } from "./skillShelf.js";
 import { buildPlayerCard, REBORN_SEASON } from "./identity.js";
 import { roleForTrust, TRUST_START } from "./trust.js";
@@ -126,7 +127,7 @@ export function seasonDevelopment(reborn, { year, players } = {}) {
   const focus = reborn.player.training?.focus ? focusAttributes(reborn.player.training.focus) : [];
   return {
     year: seasonYear,
-    ...developOffseason({ card, log: reborn.player.seasonLog, year: seasonYear, focus, plan: reborn.player.offseasonPlan, bank: reborn.player.development?.bank }),
+    ...developOffseason({ card, log: reborn.player.seasonLog, year: seasonYear, focus, plan: reborn.player.offseasonPlan, bank: reborn.player.development?.bank, multiplier: combineGrowthBoosts({ fragments: summerBoostBonus(reborn) }) }),
   };
 }
 

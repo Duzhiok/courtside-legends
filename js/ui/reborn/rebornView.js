@@ -54,7 +54,7 @@ import { mirrorJerseysToAccount } from "../../collectibles/jerseyCollection.js";
 import { jerseyOffersHtml } from "./jerseyOfferView.js";
 import { promiseBannerHtml } from "../promiseBannerView.js";
 import { chooseFocus, TRAINING_FOCI, TRAINING_FOCUS_LABEL, describeGrowth } from "../../reborn/training.js";
-import { aimClick, fragmentsPanelHtml, fragmentsReportLines, intensiveClick, legacyClick, specializeClick, studyClick, unlockClick } from "./fragmentsView.js";
+import { aimClick, fragmentsPanelHtml, fragmentsReportLines, intensiveClick, legacyClick, specializeClick, studyClick, summerClick, unlockClick } from "./fragmentsView.js";
 import { mirrorUnlocksToAccount, runUnlockIds } from "../../collectibles/legacyCosmetics.js";
 import { readAutoDefense, readParticipation, writeAutoDefense, writeParticipation } from "../../reborn/participation.js";
 import { settleSkills } from "../../reborn/skillSettle.js";
@@ -675,7 +675,7 @@ export function createRebornView({ getLang, readRootSave, writeRootSave, show, g
       shelfHtml({ reborn, card, lang: lang() }), // B219 C: only when a free awakening waits behind a full card, or something is shelved
       experimentOn("skilltree") ? skillTreeHtml({ reborn, card, lang: lang() }) : "",
       awakeningProgressHtml({ awakening: reborn.player.awakening, card, lang: lang(), study: ["learn", "mentor"].includes(activeStudy(reborn, week)?.kind) ? activeStudy(reborn, week).skillId : null }),
-      done ? "" : fragmentsPanelHtml({ reborn, week, card, year: season.year, lang: lang(), mentor: experimentOn("mentor") ? mentorStudyProps({ reborn, rows, year: season.year, card }) : null }),
+      done ? "" : fragmentsPanelHtml({ reborn, week, card, year: season.year, lang: lang(), summerApplies: seasonDevelopment(reborn, { year: season.year, players: rows }) !== null, mentor: experimentOn("mentor") ? mentorStudyProps({ reborn, rows, year: season.year, card }) : null }),
       highlightsHtml({ reborn, card, lang: lang() }),
       labHtml({ reborn, lang: lang(), on: activeExperiments(), open: labOpen }),
       standingsHtml({ reborn, year: season.year, lang: lang() }),
@@ -946,6 +946,7 @@ export function createRebornView({ getLang, readRootSave, writeRootSave, show, g
         || specializeClick(event, reborn, currentWeek(), playerCardFor(reborn, season.year))
         || aimClick(event, reborn, currentWeek(), playerCardFor(reborn, season.year))
         || studyClick(event, reborn, currentWeek(), playerCardFor(reborn, season.year))
+        || summerClick(event, reborn, playerCardFor(reborn, season.year), seasonDevelopment(reborn, { year: season.year, players: rows }) !== null)
         || (experimentOn("mentor") ? mentorStudyClick(event, reborn, currentWeek(), playerCardFor(reborn, season.year), mentorStudyProps({ reborn, rows, year: season.year, card: playerCardFor(reborn, season.year) })?.mentorCard) : null);
       if (bought) { reborn = bought; persist(); render(); return; }
       const askBtn = event.target.closest("[data-ask]");
