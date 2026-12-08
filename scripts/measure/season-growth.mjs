@@ -15,6 +15,8 @@
 // Usage: SG_BUILD=playmaker SG_MODE=auto SG_OUT=/tmp/sg node scripts/measure/season-growth.mjs [heroes=6] [seasons=5]      one arm, rows to SG_OUT/<build>-<mode>.json
 //        SG_LOAD=/tmp/sg node scripts/measure/season-growth.mjs                                                        the report
 import { buySummerBoost, summerBoostBlocker, summerBoostPrice } from "../../js/reborn/summerBoost.js";
+import { buyUpkeep, upkeepBlocker, upkeepPrice } from "../../js/reborn/upkeep.js";
+import { chooseOffseason } from "../../js/reborn/development.js";
 import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { overall } from "../../js/data/players.js";
 import { createRebornFromChoice } from "../../js/ui/reborn/creation.js";
@@ -63,6 +65,7 @@ const MODES = ["auto", "active"];
 const FOCUS = { none: ["shooting", "defense", "playmaking"], scorer: ["shooting"], playmaker: ["playmaking"], defender: ["defense"], rebounder: ["defense"], mixed: ["shooting", "defense", "playmaking"], scorer0: ["shooting"], playmaker0: ["playmaking"], defender0: ["defense"], rebounder0: ["defense"] };
 const TRAIN = process.env.SG_TRAIN !== "0";
 const PLAYOFFS = process.env.SG_PLAYOFFS === "1";
+const UPKEEP = process.env.SG_UPKEEP === "1";   // B234 P1: from 28 the hero takes the Maintenance plan and buys the upkeep each summer (the veteran sink), so the balance in the old years is what a player who uses every exit has left
 const SUMMER = process.env.SG_SUMMER === "1";   // B234 B: a player who buys the bigger summer FIRST, as soon as the balance covers its age price (the worst case for crowding out the tree)
 const mean = (xs) => (xs.length ? xs.reduce((s, x) => s + x, 0) / xs.length : 0);
 const isSignature = (id) => !!SKILL_PACKS[id]?.signature && SKILL_PACKS[id]?.kind === "offense";
@@ -130,6 +133,13 @@ async function playHero(buildName, mode, k) {
         if (summerBoostBlocker(cur, { applies: true, age }) === null) { cur = buySummerBoost(cur, { applies: true, age }); log.spent += summerBoostPrice(age); log.boughtSummer = (log.boughtSummer || 0) + 1; }
       }
       cur = spend(cur, year, branches, s, season.index, log);
+    }
+    if (UPKEEP) {
+      const age = cardFor(cur, year).age;
+      if (age >= 28) {
+        cur = chooseOffseason(cur, "maintain");
+        if (upkeepBlocker(cur, { plan: cur.player.offseasonPlan, age }) === null) { cur = buyUpkeep(cur, { plan: cur.player.offseasonPlan, age }); log.spent += upkeepPrice(age); }
+      }
     }
     const po = { status: null, games: 0, round: 0, title: 0, finalsLoss: 0 };
     if (PLAYOFFS) {
