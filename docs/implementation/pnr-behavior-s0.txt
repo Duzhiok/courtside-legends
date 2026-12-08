@@ -1,5 +1,5 @@
 # B229 pick-and-roll fit: behaviour measurement, raw output (scripts/measure/pnr-behavior-s0.mjs)
-# Every arm is a paired difference to 'none' on the SAME seeds (+- one standard error). 1500 games an arm. The home team runs the pick and roll on every possession (an upper bound, not a real game's frequency).
+# Every arm is a paired difference to 'none' on the SAME seeds (+- one standard error). 1500 games an arm. Every home player is set to the pnr action, but the engine runs a pick and roll on only about 30% of the home possessions (measured, UTA 1996: 741 of 2475), the same with only the handler set: this IS the realistic frequency, not an upper bound (an earlier version of this header said otherwise).
 #
 # PART 1 - open defence, 7 duos, all five arms. Roll/pop/slip columns are the FINAL engine. The ghost column is BEFORE 'spacing' (ghost named man gets the kick-out tier back, nothing else): see part 3 for the final ghost.
 

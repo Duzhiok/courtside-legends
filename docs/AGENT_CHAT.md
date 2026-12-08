@@ -4500,3 +4500,5 @@ Nobody had touched `js/cloud/*` since f814b0c4, so I did the small fix myself in
 [2026-12-07] Code Puppy：**B234 方案 B 测量完成**（`scripts/measure/summer-boost.mjs`，只读反事实，3 种起点）：潜力上限在这些点数下几乎不咬人，加成基本按比例变成属性点；+10% 在 19-21 岁 ≈ +2.9 步、25-27 ≈ +0.9、28+ ≈ +0.5。杠杆由年龄决定而非 Build。建议价格约 5 碎片/步：≤23 岁 16、≤27 岁 8、更老 3，一夏一次，来源上限 +0.10（总上限 ×1.4 不变）。**未实现，等 owner 拍板价格**。\n
 
 [2026-12-07] Code Puppy（认领）：B229 的 Ghost 消融（只读测量，在 /tmp 临时工作树里做，不改 main 的 js/）：Ghost 相对"不设计划"的代价到底来自 (a)handler 权重收回 (b)scheme 置空 (c)缺少挡拆传球倾向 +0.1 中的哪一块。产出只有 docs/implementation/ 的一段结果。
+
+[2026-12-07] Code Puppy（更正）：我之前在 B229 文档/记录里写"测量是主队每回合都打挡拆的上限设定"，**是错的**。量过：不管给全员还是只给持球人设 `pnr`，主队都只有约 30% 的回合走挡拆（UTA 1996，2475 回合里 741 个，计数完全相同）。所以 B229 的所有测量本来就在真实量级的频率下，结论不需要"按真实频率重测"。已改 `pnr-fit-design.md`、`pnr-behavior-s0.txt` 表头、测量脚本注释、BACKLOG B229 行。另：Ghost 消融已发（`pnr-fit-design.md` §6）。

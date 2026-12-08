@@ -1,6 +1,6 @@
 // B229 (owner-approved differentiation): do roll / pop / slip / ghost change WHAT HAPPENS - who gets the ball, who shoots, where from - before we ask whether they change how well the team does?
 // Real duos from the roster table, the SAME seeds for every arm, only the home team's pnr plan differs (the screener named, the after-screen choice varied; handler left to the engine).
-// Every home player is on the "pnr" action: an upper bound on how much the plan can show, as in pnr-after-screen-s0.mjs (the efficiency baseline, 6981fc93).
+// Every home player is on the "pnr" action. The engine still runs a pick and roll on only ~30% of the home possessions (measured: 741 of 2475, UTA 1996, and the same with only the handler set), so this is a realistic frequency, not an upper bound.
 //   per game: kicks to the screener / kicks, the screener's and the handler's share of the team's shots, their zone mix (paint / mid / three), the team's zone mix; then pts, tov, margin, win.
 // Differences to "no plan" are PAIRED by seed and reported +- one standard error. Exploration is N~300 a cell; a claim needs N>=1500 (the coach-fit rule).
 // ARMS = none,roll,pop,slip,ghost (default: all).
