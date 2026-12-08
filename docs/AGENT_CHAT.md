@@ -4496,3 +4496,5 @@ Nobody had touched `js/cloud/*` since f814b0c4, so I did the small fix myself in
 [2026-12-07] Code Puppy：**B234 方案 A（瞄准技能）已实现**：2 碎片/周、不增加等级总数、只限 future 技能、最多 3 属性。测量：总等级与对照完全一致，只有 inside 型能提前开技能(+4)，其余基本不变——是个温和的杠杆。12 条测试、浏览器 QA 中英×桌面/手机全过。方案 B 仍待测量。
 
 [2026-12-07] Code Puppy：**B229 挡拆适配引擎切片完成**（设计 `docs/implementation/pnr-fit-design.md`，原始数据 `pnr-behavior-s0.txt`）。碰了共享文件：`js/engine/sim.js`（折扣抽成 `kickOutDamp`、Ghost 的 `ghostScheme` 三处）、`js/engine/pnrPlan.js`、`js/engine/shooterType.js`、`js/ui/tactics/pnrBoardModel.js`（四个选择的提示文案）。没选特殊计划时逐比特不变。**诚实结论**：行为分得开（Pop 禁区→中远、Roll 看终结能力、Slip 持球人少中距离）；Roll 不是万能、Pop 不赚不亏；**Ghost 仍亏，7 个组合平均约 −0.7 分/场**，`spacing`（复用 `drive_kick`）只让 Thompson 接近持平，Green/Dirk/Jokic 没变，证据弱，撤回很便宜。试过并删掉两个死杠杆（出手空位：`calcMakeProb` 把命中率封顶在球员真实分区命中率；传球倾向：没改善）。我中途写错过一句"Green 威胁小"，核实后已更正。未守护：`sim.js` 的 Ghost scheme 接线 + 重构前就有的 `entryPass`。全量 5556/5556，lint 0 error（1 条旧 warning）。
+
+[2026-12-07] Code Puppy：**B234 方案 B 测量完成**（`scripts/measure/summer-boost.mjs`，只读反事实，3 种起点）：潜力上限在这些点数下几乎不咬人，加成基本按比例变成属性点；+10% 在 19-21 岁 ≈ +2.9 步、25-27 ≈ +0.9、28+ ≈ +0.5。杠杆由年龄决定而非 Build。建议价格约 5 碎片/步：≤23 岁 16、≤27 岁 8、更老 3，一夏一次，来源上限 +0.10（总上限 ×1.4 不变）。**未实现，等 owner 拍板价格**。\n

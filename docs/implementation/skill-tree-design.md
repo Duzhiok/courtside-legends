@@ -470,3 +470,20 @@ So it is real and not only a spender's problem (the no-spend control is stuck to
 - Measure (`scripts/measure/aim-effect.mjs`, 8 archetypes x 8 heroes, 999 fragments to isolate the effect): total levels are identical to control (no points added); levels move onto the missing ratings. Skills buyable sooner within a season: inside +4, rimProtector +0.5, the rest 0. Honest read: a modest lever, not a growth boost; real play affords ~16 aims a season at ~32 fragments, so it competes with the other sinks.
 - Verified: 12 tests (`tests/rebornAim.test.js`), 11/14 mutations caught (the 3 survivors are equivalent: NOW skills have no ratings to raise, a plain buy can't share a week with an aim, the 3-cap lives in one constant now), browser QA `scripts/qa/reborn-aim.mjs` en/zh x desktop/mobile all pass.
 - Plan B (summer fragment bonus) still needs measuring before any price or cap.
+
+### 18.y Plan B measured: what a summer growth boost buys (2026-12-07)
+
+`scripts/measure/summer-boost.mjs`: 8 archetypes x 14 real-machinery seasons, starter who trains; before each rollover the same card/log go through `developOffseason` at x1 / 1.1 / 1.2 / 1.4 (read-only). Rating steps bought per summer (rookie origin):
+
+| age | x1 | x1.1 | x1.2 | x1.4 | +10% is worth |
+|---|---|---|---|---|---|
+| 19-21 | 25.6 | 28.5 | 30.6 | 36.2 | **+2.9 steps** |
+| 22-24 | 18.6 | 20.5 | 22.3 | 26.0 | +1.9 |
+| 25-27 | 9.9 | 10.8 | 11.6 | 13.3 | +0.9 |
+| 28-30 | 3.8 | 4.3 | 4.6 | 5.4 | +0.5 |
+| 31+ | 3.5 | 3.5 | 4.4 | 5.1 | ~+0.4 |
+
+- **The ceiling does not bind.** Points stranded by ceilings are 0 in almost every band for rookie, undrafted and generational origins (one exception: undrafted at 25-27 strands ~2 points, and a boost strands ~0.4 more). So a boost converts to steps nearly in proportion, and by construction (`combineGrowthBoosts` scales the budget, never a ceiling) it can never pass one.
+- **The lever is age-shaped, not Build-shaped.** +10% is ~6x bigger at 19-21 than at 28-30. A flat price would be a bargain for the young and a waste for veterans.
+- **Suggested price rule (not built):** about 5 fragments per expected extra step, rounded: <=23: 16, <=27: 8, older: 3. One buy a summer, source cap +0.10 (a fragment source slots into `BOOST_SOURCE_CAP`; the x1.4 total still holds). A young hero spending 16 of ~32 a season leaves half for the tree and the weekly sinks; a veteran gets almost nothing from it, which is why veterans need the P1 sinks (maintenance, transition, mentor), not this.
+- Not yet measured: whether it crowds out the tree (needs the full career economy run), and whether players find the summer plan at all (Playtest).
