@@ -64,3 +64,16 @@ test("skill pack card: price, rarity, buy state, and everything escaped", () => 
   assert.match(skillOfferCardHtml(offer, 10), /disabled/);
   assert.match(visible(skillOfferCardHtml({ id: "s2", name: "N" }, 500)), /¤99/, "no cost defaults to 99");
 });
+
+test("B227 rollCareerCoachShop: coaches the premium shelves already offer are not stocked, even when the pool is thin", () => {
+  const featured = new Set([COACHES[3].id, COACHES[4].id]);
+  for (let i = 0; i < 30; i++) assert.ok(!rollCareerCoachShop({ team: {} }, CAREER_COACH_SHOP_SIZE, featured).some((x) => featured.has(x.id)), `roll ${i}`);
+  // every coach but the three featured ones is hired: the pool is thin, the fallback brings fired staff back, but never a featured man
+  const keep = COACHES.slice(0, 3).map((x) => x.id);
+  const thin = { team: {}, hiredCoachIds: COACHES.filter((x) => !keep.includes(x.id)).map((x) => x.id) };
+  const board = rollCareerCoachShop(thin, COACHES.length, new Set(keep)); // ask for everybody the fallback has: without the exclusion the three would have to be in it
+  assert.equal(board.length, COACHES.length - keep.length, "everyone but the featured three");
+  assert.ok(board.every((x) => !keep.includes(x.id)), "the fallback does not undo the exclusion");
+  assert.equal(rollCareerCoachShop({ team: {} }).length, CAREER_COACH_SHOP_SIZE, "no featured argument is the old behaviour");
+});
+

@@ -31,16 +31,18 @@ export function careerCoachPrice(coach) {
   return price;
 }
 
-export function rollCareerCoachShop(c, size = CAREER_COACH_SHOP_SIZE) {
+/** `featured`: ids of the coaches the premium shelves already offer (premiumMarket.featuredCoachIds): one person must not be on both shelves at two prices (B227). */
+export function rollCareerCoachShop(c, size = CAREER_COACH_SHOP_SIZE, featured = null) {
   if (!c) return [];
-  // Coach pool is small — only hide current staff + coaches already bought this run
-  const blocked = new Set([...(c.hiredCoachIds || [])]);
+  // Coach pool is small — only hide current staff + coaches already bought this run (+ the premium shelves' coaches)
+  const featuredIds = new Set(featured || []);
+  const blocked = new Set([...(c.hiredCoachIds || []), ...featuredIds]);
   if (c.team?.coach?.id) blocked.add(c.team.coach.id);
   if (c.team?.assistant?.id) blocked.add(c.team.assistant.id);
   let pool = shuffle(COACHES.filter((x) => x?.id && !blocked.has(x.id)));
   if (pool.length < size) {
     // Allow previously fired staff back onto the board if pool is thin
-    pool = shuffle(COACHES.filter((x) => x?.id && x.id !== c.team?.coach?.id));
+    pool = shuffle(COACHES.filter((x) => x?.id && x.id !== c.team?.coach?.id && !featuredIds.has(x.id)));
   }
   const picks = [];
   for (const coach of pool) {

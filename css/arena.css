@@ -442,6 +442,8 @@ body.has-tabbar .account-gate { bottom: calc(var(--tabbar-pad, 96px) + env(safe-
 /* the coach style block and the comparison sit on these dark cards: the base styles' fixed greys were written for light ones */
 #screen-market.arena .career-coach-card :is(.coach-style-history, .coach-style-note, .coach-style-none, .coach-style-chip i) { color: var(--text-mid); }
 #screen-market.arena .career-coach-card .coach-style-chip { background: rgba(255, 255, 255, .08); border-color: rgba(255, 255, 255, .18); color: var(--text-hi); }
+/* the "no strong lean" note is the chip's sibling and shares its light fill; it only got the lighter text above, which left it pale on pale (measured 1.03:1) */
+#screen-market.arena .career-coach-card .coach-style-none { background: transparent; border-color: rgba(255, 255, 255, .18); }
 #screen-market.arena .coach-compare { background: rgba(0, 0, 0, .3); border-color: var(--surface-line); color: var(--text-hi); }
 #screen-market.arena .coach-compare :is(th, td) { border-bottom-color: rgba(255, 255, 255, .12); }
 #screen-market.arena .coach-compare :is(.coach-style-note, .tiny, td i, thead th small) { color: var(--text-mid); opacity: 1; }

@@ -123,7 +123,7 @@ import { makeFranchiseCareerTeam, makeRandomCareerTeam, makeYearChallengeTeam } 
 import { esc } from "./core/html.js";
 import { installImgErrorFallback } from "./core/imgErrorFallback.js";
 import { careerCoachPrice, rollCareerCoachShop } from "./career/coachMarket.js";
-import { refreshPremium, storedPremium, takePremium, featuredPlayerIds, PREMIUM_KINDS } from "./career/premiumMarket.js";
+import { refreshPremium, storedPremium, takePremium, featuredPlayerIds, featuredCoachIds, PREMIUM_KINDS } from "./career/premiumMarket.js";
 import { coachMarketCardHtml, skillOfferCardHtml } from "./ui/careerMarketCards.js";
 import { coachCompareHtml, compareHintHtml, toggleCompared } from "./ui/coachCompareView.js";
 import {
@@ -4767,7 +4767,7 @@ const SKILL_SHOP_SIZE = 1;
 /** 刷新教练货架 + 技能包货架（可只刷其一） */
 function rollCareerStaffShops(c, { coaches = true, skills = true } = {}) {
   if (!c || c.kind !== "career") return;
-  if (coaches) rollCareerCoachShop(c);
+  if (coaches) rollCareerCoachShop(c, undefined, featuredCoachIds(c));
   if (skills) {
     const prev = (c.skillShop || []).map((x) => x.id);
     // 连续刷新避开上一柜，并记住近期出现过的，减少「来回就那几样」

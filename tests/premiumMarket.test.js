@@ -12,6 +12,7 @@ import {
   previewPremium,
   bandCheapest,
   premiumBlocker,
+  featuredCoachIds,
   refreshPremium,
   storedPremium,
   takePremium,
@@ -270,3 +271,20 @@ test("a premium skill is bought through the SAME rules as a shelf one: price, li
   assert.deepEqual([no.ok, no.reason, poor.gold], [false, "short", offer.cost - 1]);
   assert.equal(buySkillOffer(career(1000), pack.id).reason, "not-on-shelf", "without an explicit offer the old behaviour is unchanged");
 });
+
+test("B227: a coach the ordinary shelf already offers is never offered again by a premium shelf (one man, one price)", () => {
+  const famousBand = COACHES.filter(PREMIUM_KINDS.coach_famous.inBand), legendBand = COACHES.filter(PREMIUM_KINDS.coach_legend.inBand);
+  const onShelf = famousBand[0];
+  const c = career(2000, { coachShop: [{ id: onShelf.id, hireCost: 90 }] });
+  for (let seed = 1; seed <= 40; seed++) assert.notEqual(previewPremium("coach_famous", c, { rng: lcg(seed) }).items[0]?.id, onShelf.id, `seed ${seed}`);
+  const wholeBand = career(2000, { coachShop: legendBand.map((x) => ({ id: x.id })) });
+  assert.equal(premiumBlocker("coach_legend", wholeBand), "band-exhausted", "when the ordinary shelf holds the whole band the refresh is refused, not charged");
+});
+
+test("B227: featuredCoachIds is the stored coach offers of the premium shelves, and only those", () => {
+  const c = career(2000, { premium: { coach_famous: { items: [{ id: "a", price: 1 }] }, coach_legend: { items: [{ id: "b", price: 1 }] }, player_allstar: { items: [{ id: "p", price: 1 }] }, skill_legend: { items: [{ id: "s", price: 1 }] } } });
+  assert.deepEqual([...featuredCoachIds(c)].sort(), ["a", "b"]);
+  assert.equal(featuredCoachIds(null).size, 0);
+  assert.equal(featuredCoachIds(career(0)).size, 0);
+});
+

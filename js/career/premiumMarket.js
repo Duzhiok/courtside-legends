@@ -66,6 +66,7 @@ function bandPool(kind, c, pool) {
   if (k.domain === "coach") {
     const blocked = idSet(c?.hiredCoachIds);
     for (const id of [c?.team?.coach?.id, c?.team?.assistant?.id]) if (id) blocked.add(id);
+    for (const x of c?.coachShop || []) if (x?.id) blocked.add(x.id); // the ordinary shelf already offers him, at its own price (B227)
     return (pool || COACHES).filter((x) => x?.id && !blocked.has(x.id) && k.inBand(x));
   }
   // already on a player, or already bought into the skill library (the ordinary shelf puts those straight into the library)
@@ -152,6 +153,16 @@ export function premiumBlocker(kind, c, { pool } = {}) {
   if (!band.length) return "band-exhausted";
   if (!band.some((x) => priceOf(k.domain, x) <= left)) return "short";
   return null;
+}
+
+/** Ids of the stored featured (coach-kind) offers: the ordinary coach shelf must never stock them (B227). */
+export function featuredCoachIds(c) {
+  const ids = new Set();
+  for (const [kind, k] of Object.entries(PREMIUM_KINDS)) {
+    if (k.domain !== "coach") continue;
+    for (const x of c?.premium?.[kind]?.items || []) if (x?.id) ids.add(x.id);
+  }
+  return ids;
 }
 
 /** Ids of the stored featured (player-kind) cards: the ordinary shelf must never stock them. */
