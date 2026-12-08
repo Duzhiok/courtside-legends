@@ -73,7 +73,8 @@ const SPECIALTY_ATTRIBUTES = Object.freeze({
 export const AIM_MAX_ATTRIBUTES = 3;
 
 // summerBoost: B234 B (js/reborn/summerBoost.js) - this season's summer budget is bought bigger; read by seasonDevelopment BEFORE the rollover clears it.
-const WEEKLY = Object.freeze({ intensiveWeek: null, specialWeek: null, specialSkill: null, specialAttrs: null, studyWeek: null, studySkill: null, studyKind: null, summerBoost: false });
+// upkeep: B234 P1 (js/reborn/upkeep.js) - this summer's maintenance holds more of the body's slide; same life as summerBoost.
+const WEEKLY = Object.freeze({ intensiveWeek: null, specialWeek: null, specialSkill: null, specialAttrs: null, studyWeek: null, studySkill: null, studyKind: null, summerBoost: false, upkeep: false });
 const EMPTY = Object.freeze({ balance: 0, ...WEEKLY, history: [] });
 const intOrNull = (v) => (Number.isInteger(v) ? v : null);
 
@@ -90,6 +91,7 @@ export function fragmentLedger(reborn) {
     studySkill: typeof f?.studySkill === "string" ? f.studySkill : null,
     studyKind: f?.studyKind === "practice" || f?.studyKind === "learn" || f?.studyKind === "mentor" ? f.studyKind : null,
     summerBoost: f?.summerBoost === true,
+    upkeep: f?.upkeep === true,
     history: Array.isArray(f?.history) ? f.history : [],
   };
 }

@@ -213,9 +213,10 @@ function apportion(total, shares) {
  * @param {{direction?: string, attributes?: string[]}} [args.plan] the summer plan (player.offseasonPlan)
  * @param {Object<string, number>} [args.bank] points banked toward an unaffordable step, from earlier summers
  * @param {number} [args.multiplier] combineGrowthBoosts(...): scales the budget, never the ceilings
+ * @param {number} [args.relief] the share of next season's body decline `maintain` holds back (MAINTENANCE_RELIEF unless bought up)
  * @returns {{ points: number, legs: { stamina: number, minutes: number } (next season's stamina and the minutes it lets him carry), spent: Object<string, number> (steps the points bought), held: Object<string, number> (decline held back by maintenance), deltas: Object<string, number> (both), bank: Object<string, number>, unspent: number, age: number, direction: string, factors: object }}
  */
-export function developOffseason({ card, log, year, focus = [], plan = null, bank = {}, multiplier = 1 }) {
+export function developOffseason({ card, log, year, focus = [], plan = null, bank = {}, multiplier = 1, relief = MAINTENANCE_RELIEF }) {
   const age = Number.isFinite(card?.age) ? card.age : 26;
   const evidence = seasonEvidence(log, year);
   const trained = trainedShare(evidence);
@@ -260,7 +261,7 @@ export function developOffseason({ card, log, year, focus = [], plan = null, ban
   if (targets && plan.direction === "maintain") {
     for (const a of CUSTOM_ATTRIBUTES) {
       if (!targets[a] || !open(a)) continue;
-      const give = Math.min(Math.round(MAINTENANCE_RELIEF * earned * Math.abs(Math.min(0, agingStep(a, age + 1)))), ceiling(a) - value[a]);
+      const give = Math.min(Math.round(relief * earned * Math.abs(Math.min(0, agingStep(a, age + 1)))), ceiling(a) - value[a]);
       if (give > 0) { held[a] = give; value[a] += give; bought[a] += give; }
     }
   }

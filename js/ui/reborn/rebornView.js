@@ -35,6 +35,7 @@ import { actionFromTarget, reduceBuilder, refreshBuilder } from "./customBuilder
 import { createAvatarSlot, customProfileHtml } from "./customProfile.js";
 import { createAvatarChips } from "./avatarChip.js";
 import { developmentHtml } from "./developmentView.js";
+import { buyUpkeep, upkeepOffer } from "../../reborn/upkeep.js";
 import { REBORN_GAMES_PER_WEEK, buildSeason, playGame } from "../../reborn/season.js";
 import {
   fastForward,
@@ -627,6 +628,7 @@ export function createRebornView({ getLang, readRootSave, writeRootSave, show, g
       : ffState
         ? `<section class="reborn-ff"><p>${describeFastForwardEvent(ffState.event, lang())}</p><p>${L("模拟了", "Simmed ", lang)}${ffState.reports.length}${L(" 场", " games", lang)} · ${ffState.reports.filter((r) => r.won).length}${L("胜", "W", lang)}${ffState.reports.length - ffState.reports.filter((r) => r.won).length}${L("负", "L", lang)} · ${L("信任", "Trust", lang)} ${ffState.trustBefore} → ${reborn.player.coachTrust}</p></section>`
         : "";
+    const summerPreview = contractOutcome ? seasonDevelopment(reborn, { year: season.year, players: rows }) : null;   // the summer the contract card previews (null for a hero whose next card is real)
     const html = [
       rebornIdentityHtml({ reborn, card, lang: lang(), mode: readParticipation(), autoDefense: readAutoDefense(), rows, experiments: { surge: experimentOn("surge"), skilltree: experimentOn("skilltree"), milestones: experimentOn("milestones"), status: experimentOn("status"), glue: experimentOn("glue"), offers: experimentOn("offers"), negotiate: experimentOn("negotiate"), mentor: experimentOn("mentor"), rivalry: experimentOn("rivalry"), rep: experimentOn("rep"), endorse: experimentOn("endorse") } }),
       customProfileHtml({ reborn, card, lang: lang() }),
@@ -655,7 +657,7 @@ export function createRebornView({ getLang, readRootSave, writeRootSave, show, g
       // The summer's growth, recalled when the new season opens (the PREVIEW lives inside the contract card below, next to the button that applies it).
       developmentHtml({ last: !contractOutcome && season.index === 0 && reborn.player.development?.year === season.year ? reborn.player.development : null, lang: lang() }),
       contractOutcome
-        ? `<section class="reborn-contract"><p>${describeContract(contractOutcome, lang())}</p>${developmentHtml({ summer: seasonDevelopment(reborn, { year: season.year, players: rows }), plan: reborn.player.offseasonPlan, choose: true, lang: lang() })}${experimentOn("offers") ? offersHtml({ reborn, year: season.year, rows, card: tradeCard(), lang: lang() }) : ""}${experimentOn("negotiate") ? negotiationHtml({ reborn, year: season.year, rows, card: tradeCard(), ui: negotiationUi, offersOn: experimentOn("offers"), lang: lang() }) : ""}${experimentOn("mentor") ? mentorshipHtml({ reborn, year: season.year, rows, card: tradeCard(), lang: lang() }) : ""}${tradeHtml({ reborn, year: season.year, rows, card: tradeCard(), ui: tradeUi, lang: lang() })}<button type="button" class="btn" data-rollover="1">${L("开始下赛季", "Start next season", lang)}</button></section>`
+        ? `<section class="reborn-contract"><p>${describeContract(contractOutcome, lang())}</p>${developmentHtml({ summer: summerPreview, plan: reborn.player.offseasonPlan, choose: true, upkeep: summerPreview ? upkeepOffer(reborn, { plan: reborn.player.offseasonPlan, age: summerPreview.age }) : null, lang: lang() })}${experimentOn("offers") ? offersHtml({ reborn, year: season.year, rows, card: tradeCard(), lang: lang() }) : ""}${experimentOn("negotiate") ? negotiationHtml({ reborn, year: season.year, rows, card: tradeCard(), ui: negotiationUi, offersOn: experimentOn("offers"), lang: lang() }) : ""}${experimentOn("mentor") ? mentorshipHtml({ reborn, year: season.year, rows, card: tradeCard(), lang: lang() }) : ""}${tradeHtml({ reborn, year: season.year, rows, card: tradeCard(), ui: tradeUi, lang: lang() })}<button type="button" class="btn" data-rollover="1">${L("开始下赛季", "Start next season", lang)}</button></section>`
         : "",
       ffSummary,
       rebornReportHtml({ report: lastReport, lang: lang() }),
@@ -1073,6 +1075,13 @@ export function createRebornView({ getLang, readRootSave, writeRootSave, show, g
           persist();
         }
         render();
+        return;
+      }
+      if (event.target.closest("[data-upkeep]")) {
+        const dev = seasonDevelopment(reborn, { year: season.year, players: rows });
+        try {
+          if (dev) { reborn = buyUpkeep(reborn, { plan: reborn.player.offseasonPlan, age: dev.age }); persist(); render(); }
+        } catch (e) { console.warn(e); }
         return;
       }
       const planButton = event.target.closest("[data-offseason], [data-offseason-attr]");

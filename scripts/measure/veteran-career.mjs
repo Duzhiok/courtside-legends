@@ -12,6 +12,7 @@ import { buildPlayerCard } from "../../js/reborn/identity.js";
 import { rolloverSeason } from "../../js/reborn/contract.js";
 import { chooseOffseason } from "../../js/reborn/development.js";
 import { applyGameGrowth } from "../../js/reborn/training.js";
+import { buyUpkeep, upkeepPrice } from "../../js/reborn/upkeep.js";
 
 const ROWS = JSON.parse(readFileSync(new URL("../../js/data/roster.json", import.meta.url), "utf8")).players;
 buildCareerSpanIndex(ROWS);
@@ -22,6 +23,7 @@ const PROFILES = {
   "maintenance from 29, AUTO       ": { trains: false, plan: (age) => (age >= 29 ? "maintain" : null) },
   "transition from 29, AUTO        ": { trains: false, plan: (age) => (age >= 29 ? "transition" : null) },
   "transition from 29, trains      ": { trains: true, plan: (age) => (age >= 29 ? "transition" : null) },
+  "maintenance + UPKEEP every year ": { trains: false, plan: (age) => (age >= 29 ? "maintain" : null), upkeep: true },   // B234 P1: bought with fragments each summer from 29
   "benched at 31 (never plays)     ": { trains: false, benchedFrom: 31 },
 };
 function career(profile) {
@@ -31,6 +33,8 @@ function career(profile) {
   spec.ceilings = { ...ATHLETE, scoring: 80, three: 85, mid: 85, pass: 85, iq: 90, clutch: 85 };
   let reborn = createRebornFromChoice({ seed: "veteran", rows: ROWS, choice: { startYear: 2001, destiny: "custom", spec } });
   const rows = [];
+  rows.spent = 0;
+  if (profile.upkeep) reborn.player.fragments = { balance: 9999 };
   for (let k = 0; k < SEASONS; k += 1) {
     const year = reborn.player.seasonYear;
     let card = buildPlayerCard(reborn.identity, ROWS, { growth: reborn.player.growth, season: year });
@@ -50,6 +54,7 @@ function career(profile) {
     reborn.player.seasonLog = log;
     const direction = profile.plan?.(card.age);
     if (direction) reborn = chooseOffseason(reborn, direction);
+    if (profile.upkeep && direction === "maintain") { rows.spent += upkeepPrice(card.age); reborn = buyUpkeep(reborn, { plan: reborn.player.offseasonPlan, age: card.age }); }
     reborn = rolloverSeason(reborn, { year, players: ROWS }).reborn;
   }
   return rows;
@@ -65,6 +70,7 @@ for (const name of Object.keys(PROFILES)) {
   console.log(name + [30, 33, 36, 38].map((age) => { const r = at(age); return `${r.ovr} / ${avg(r.card, BODY)} / ${avg(r.card, CRAFT)}`.padEnd(15); }).join(""));
 }
 
+console.log(`(UPKEEP row: ${careers["maintenance + UPKEEP every year "].spent} fragments spent over the career, bought every summer from 29)`);
 console.log("\nStamina / the minutes his legs let him carry a night (data/playerMinutes.js staminaMinuteCap: 80 -> 36, 70 -> 32, 60 -> 28, 50 -> 24, below -> 20):");
 console.log(`${"".padEnd(31)}${[30, 33, 36, 38].map((age) => `age ${age}`.padEnd(15)).join("")}`);
 for (const name of Object.keys(PROFILES)) {
