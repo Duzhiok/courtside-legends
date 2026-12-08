@@ -154,19 +154,21 @@ test("G film: analysis finds only kinds the data actually supports — no zones,
   }
 });
 
-// This test needs a game whose biggest weakness has possessions to show. The cold-shooter and turnover-prone findings used to carry no
-// possession indices, so when one of them was the biggest weakness the challenge's film strip was empty (fixed 2026-11-18: both now record
-// the possessions behind them; sub-effect always had indices). Seed 11 used to avoid it by luck; any change to GameSim probabilities
-// reshuffles which kind wins, so the game is pinned to a seed whose biggest weakness is a scoring run, and seeds 11/14 are covered by the
-// strip regression test below.
-const FILM_LOG_WITH_STRIP = collectPossessionLog({
-  home: buildTeamFromRows(ROWS, "CHI", 1997),
-  away: buildTeamFromRows(ROWS, "UTA", 1997),
-  seed: 12,
-});
+// These tests need a game that yields a challenge whose biggest weakness has possessions to show. The cold-shooter and turnover-prone findings used to carry no
+// possession indices, so when one of them was the biggest weakness the challenge's film strip was empty (fixed 2026-11-18: both now record the possessions
+// behind them; sub-effect always had indices). Which kind wins, and whether a game yields a challenge at all, is reshuffled by any GameSim change (seed 12 stopped
+// doing it with the B209 organize cap), so the game is searched for by that premise, seed 12 first; seeds 11/14 are covered by the strip regression test below.
+function filmGameWithChallenge() {
+  for (const seed of [12, ...Array.from({ length: 60 }, (_, n) => n + 13)]) {
+    const log = collectPossessionLog({ home: buildTeamFromRows(ROWS, "CHI", 1997), away: buildTeamFromRows(ROWS, "UTA", 1997), seed });
+    if (buildFilmChallenge(log, { seed, focusSide: "away" })) return { log, seed };
+  }
+  throw new Error("no game of seeds 12..72 yields a film challenge");
+}
+const { log: FILM_LOG_WITH_STRIP, seed: FILM_SEED } = filmGameWithChallenge();
 
 test("G film: the challenge has three real options and grades on the biggest weakness", () => {
-  const challenge = buildFilmChallenge(FILM_LOG_WITH_STRIP, { seed: 12, focusSide: "away" });
+  const challenge = buildFilmChallenge(FILM_LOG_WITH_STRIP, { seed: FILM_SEED, focusSide: "away" });
   assert.ok(challenge, "a real game yields a challenge");
   assert.equal(challenge.options.length, 3);
   assert.ok(challenge.options.some((o) => o.id === challenge.correctOptionId));
@@ -185,7 +187,7 @@ test("G film: the challenge has three real options and grades on the biggest wea
 });
 
 test("G film: the challenge options render in both languages (U-P2-1)", () => {
-  const challenge = buildFilmChallenge(FILM_LOG_WITH_STRIP, { seed: 12, focusSide: "away" });
+  const challenge = buildFilmChallenge(FILM_LOG_WITH_STRIP, { seed: FILM_SEED, focusSide: "away" });
   assert.ok(challenge, "a real game yields a challenge");
   const zh = filmChallengeHtml({ challenge, lang: "zh" });
   const en = filmChallengeHtml({ challenge, lang: "en" });

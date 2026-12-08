@@ -99,9 +99,11 @@ test("6. the baseline is what his own production earns, whatever role trust has 
 });
 
 test("7. in the real engine the budget shifts who pays: with it the bigs stop paying for a guard's minutes and his position's men pay instead", () => {
+  const GAMES = 160;
   const theirs = rosterCards(ROWS, "CHI", 1997);
   const covers = (pos) => ["PG", "SG", "SF"].includes(pos);
-  // Same 40 seeded games each. "base": he plays the minutes the roster data gives him. "plain": his target is raised to 30 and nothing else
+  // Same 160 seeded games each (40 until the B209 organize cap shifted every dice stream: the effect is a few minutes and 40 games leave a standard error of about
+  // 1.4 on a difference of two arms, so a margin of 3 was a coin flip on whichever 40 seeds came out; the thresholds below did not move, the sample grew). "base": he plays the minutes the roster data gives him. "plain": his target is raised to 30 and nothing else
   // moves (the old behaviour). "budget": the same, and the difference is taken from his position's men.
   const run = (arm) => {
     const mine = structuredClone(rosterCards(ROWS, "CHH", 1997));
@@ -110,7 +112,7 @@ test("7. in the real engine the budget shifts who pays: with it the bigs stop pa
     hero.targetMinutes = arm === "base" ? base : 30;
     const cards = arm === "budget" ? reallocateMinutes(mine, hero, 30, base).cards : mine;
     const total = {};
-    for (let g = 0; g < 40; g++) {
+    for (let g = 0; g < GAMES; g++) {
       const sim = new GameSim({ home: { name: "CHH", players: cards, starterIds: bestFive(cards) }, away: { name: "CHI", players: theirs, starterIds: bestFive(theirs) }, youSide: "home", injuries: false, speed: 3, rng: seededStream(hashSeed(`mmb${g}`)), onEvent() {}, onTick() {}, onEnd() {} });
       sim.autoOffense = sim.autoDefense = sim.autoRotation = true;
       sim._quiet = true;
@@ -118,7 +120,7 @@ test("7. in the real engine the budget shifts who pays: with it the bigs stop pa
       sim.start();
       let guard = 0;
       while (sim.running && guard++ < 5000) sim.step();
-      for (const p of sim.home.roster) total[p.id] = (total[p.id] || 0) + (p.stats.min || 0) / 40;
+      for (const p of sim.home.roster) total[p.id] = (total[p.id] || 0) + (p.stats.min || 0) / GAMES;
     }
     const sum = (pred) => mine.filter((c) => c.id !== hero.id && pred(c)).reduce((s, c) => s + (total[c.id] || 0), 0);
     return { hero: total[hero.id], rivals: sum((c) => covers(c.pos)), bigs: sum((c) => !covers(c.pos)) };

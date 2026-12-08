@@ -19,6 +19,7 @@ import {
 } from "../js/reborn/enforcerEgg.js";
 import { hashSeed, seededStream } from "../js/core/seededRandom.js";
 import { GameSim } from "../js/engine/sim.js";
+import { findRun } from "./helpers/findRun.js";
 import { buildSeason, driveGame, playGame, rosterCards } from "../js/reborn/season.js";
 import { createRebornState } from "../js/reborn/identity.js";
 import { rivalryReportHtml } from "../js/ui/reborn/rivalryView.js";
@@ -257,25 +258,27 @@ function eggSim({ homeTeam = "CHI", awayTeam = "NYK", enforcer = "rodmade01", ri
   return sim;
 }
 
-test("driveGame: under six fouls the foul edge is one foul on the egg's own dice and the score matches", async () => {
-  // Seeds are pinned to a scan of egg-ab-1..40 (B76 moved every game's dice, which swapped these two; the B35 §30/§31 recalibration moved them again;
-  // the 2026-11-26 skill change — Kerr rainmaker + the motor_engine funnel — moved them again, egg-ab-2 no longer reaches six):
-  // egg-ab-5 reaches six fouls and the games diverge, so the strict comparison would never run; egg-ab-3 stays under six: the extra foul is visible
-  // and the box score still matches. Re-scan if a GameSim change moves the dice again.
-  const seed = "egg-ab-3";
+// One game with the egg's foul and the same game without it (same seed), played to the end. Two tests need a run with a PREMISE about fouls (nobody reaches six / somebody
+// does), not a seed that happened to have it: every GameSim recalibration swapped the pinned seeds (B76, B35, the 2026-11-26 skills, the B209 organize cap),
+// so the premise is searched for (tests/helpers/findRun.js, B214) and the old seed is only the first guess.
+async function eggRun(seed) {
   const eggCtx = { rivalBrefs: ["ewingpa01"], rng: scriptedRng([0.001, 0.9]) }; // fires, foul
   const simA = eggSim({ seed });
   const a = await driveGame(simA, "nobody", { egg: eggCtx });
   const simB = eggSim({ seed });
   const b = await driveGame(simB, "nobody");
+  const reachedSix = [simA, simB].some((sim) => sim.home.roster.concat(sim.away.roster).some((p) => (p.stats.pf || 0) >= 6));
+  return { seed, simA, simB, a, b, reachedSix };
+}
+const eggSeed = (n) => `egg-ab-${n}`;
+
+test("driveGame: under six fouls the foul edge is one foul on the egg's own dice and the score matches", async () => {
+  // Nobody reaches six fouls in this game: if somebody did, the games would diverge and the strict comparison below would never run.
+  const { simA, simB, a, b } = await findRun("egg under six", { hint: "egg-ab-3", seedOf: eggSeed, play: eggRun, accept: (run) => !run.reachedSix });
   assert.equal(a.egg.edge, "foul");
   assert.equal(a.egg.enforcer.bref, "rodmade01");
   assert.equal(a.egg.rival.bref, "ewingpa01");
   assert.equal(b.egg, null);
-  const reachedSix = [simA, simB].some((sim) =>
-    sim.home.roster.concat(sim.away.roster).some((p) => (p.stats.pf || 0) >= 6)
-  );
-  assert.equal(reachedSix, false, "egg-ab-3 stays under six, so this comparison is the one that runs");
   const rodA = simA.home.roster.find((p) => p.bref === "rodmade01");
   const rodB = simB.home.roster.find((p) => p.bref === "rodmade01");
   assert.deepEqual(simA.score, simB.score, "the extra foul never touches the dice");
@@ -284,16 +287,8 @@ test("driveGame: under six fouls the foul edge is one foul on the egg's own dice
 });
 
 test("driveGame: at six fouls he sits when a teammate can still play", async () => {
-  const eggCtx = { rivalBrefs: ["ewingpa01"], rng: scriptedRng([0.001, 0.9]) };
-  const simA = eggSim({ seed: "egg-ab-5" }); // pinned by a seed scan, see above
-  const a = await driveGame(simA, "nobody", { egg: eggCtx });
-  const simB = eggSim({ seed: "egg-ab-5" });
-  await driveGame(simB, "nobody");
+  const { simA, simB, a } = await findRun("egg reaches six", { hint: "egg-ab-5", seedOf: eggSeed, play: eggRun, accept: (run) => run.reachedSix });
   assert.equal(a.egg.edge, "foul");
-  const reachedSix = [simA, simB].some((sim) =>
-    sim.home.roster.concat(sim.away.roster).some((p) => (p.stats.pf || 0) >= 6)
-  );
-  assert.equal(reachedSix, true, "egg-ab-5 reaches six fouls, so the sit-out is what this test watches");
   for (const sim of [simA, simB]) {
     for (const side of [sim.home, sim.away]) {
       for (const p of side.onCourt) {

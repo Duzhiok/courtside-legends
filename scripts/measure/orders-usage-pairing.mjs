@@ -19,22 +19,24 @@ for (const [a, b, year] of PAIRS) {
     for (const p of [...sim.home.onCourt, ...sim.away.onCourt, ...sim.home.bench, ...sim.away.bench]) {
       if (!(p.stats.min > 0)) continue;
       const k = `${year}|${p.id}`;
-      const r = rows.get(k) || { p, year, min: 0, fga: 0, orders: `${p.orders?.usage || "auto"}/${p.orders?.aggression || "auto"}` };
-      r.min += p.stats.min; r.fga += p.stats.fga;
+      const r = rows.get(k) || { p, year, min: 0, fga: 0, orders: `${p.orders?.usage || "auto"}/${p.orders?.aggression || "auto"}`, ast: 0 };
+      r.min += p.stats.min; r.fga += p.stats.fga; r.ast += p.stats.ast || 0;
       rows.set(k, r);
     }
   }
 }
 const real36 = (r) => (r.p.raw.fga / r.p.raw.mpg) * 36;
 const sim36 = (r) => (r.fga / r.min) * 36;
+const realAst36 = (r) => (r.p.raw.apg / r.p.raw.mpg) * 36; // assists: a cap on the pass-first reflex must not empty them
+const simAst36 = (r) => (r.ast / r.min) * 36;
 const used = [...rows.values()].filter((r) => r.min >= 12 * N && (r.p.raw?.mpg || 0) >= 12 && r.p.raw.fga > 0);
 const sum = (xs, f) => xs.reduce((s, x) => s + f(x), 0);
 console.log(`${used.length} players, ${N * PAIRS.length} games. ratio = simulated FGA/36 over real FGA/36 (1.00 is right)`);
 const groups = new Map();
 for (const r of used) groups.set(r.orders, [...(groups.get(r.orders) || []), r]);
-console.log("\nby orders (usage/aggression)      n   ratio  realFGA/36");
+console.log("\nby orders (usage/aggression)      n   ratio  realFGA/36   ast ratio");
 for (const [k, g] of [...groups].sort((x, y) => y[1].length - x[1].length)) {
-  console.log(`${k.padEnd(28)} ${String(g.length).padStart(4)}  ${(sum(g, sim36) / sum(g, real36)).toFixed(2)}   ${(sum(g, real36) / g.length).toFixed(1)}`);
+  console.log(`${k.padEnd(28)} ${String(g.length).padStart(4)}  ${(sum(g, sim36) / sum(g, real36)).toFixed(2)}   ${(sum(g, real36) / g.length).toFixed(1).padStart(6)}   ${(sum(g, simAst36) / Math.max(1e-9, sum(g, realAst36))).toFixed(2)}`);
 }
 console.log(`\nALL ${(sum(used, sim36) / sum(used, real36)).toFixed(2)}`);
 const dev = used.map((r) => ({ r, ratio: sim36(r) / real36(r) }));

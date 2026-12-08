@@ -154,7 +154,11 @@ test("a real shooting lineup's 3P% against a stacked quad-center defense lands i
   const { rate } = simulateGames(SPACING_TEAM, QUAD_TOWER, 60);
   // Team composite real-season 3P% here is ~37-42%; a genuinely exploitable jumbo mismatch should
   // push the realized rate clearly above that, without being absurd (not a 60%+ fantasy number).
-  assert.ok(rate > 0.43, `expected 3P% > 43% against a stacked quad-center D, got ${(rate * 100).toFixed(1)}% -- the big-mismatch bonus looks neutered`);
+  // The floor was 43% (measured 43.5% over 300 games) until the B209 organize cap: this lineup holds Chris Paul and Draymond Green, exactly the two kinds of
+  // organizer the cap makes shoot more and feed less, and the catch-and-shoot threes they fed were the efficient ones. Measured 43.5% -> 42.4% over 300 games, so
+  // the floor moved to 41% ON PURPOSE (the cost is written in sim.js ORGANIZE_KICK_CAP). What proves the big-mismatch bonus is alive is the next test (the same
+  // lineup against a balanced defense), not an absolute number.
+  assert.ok(rate > 0.41, `expected 3P% > 41% against a stacked quad-center D, got ${(rate * 100).toFixed(1)}% -- the big-mismatch bonus looks neutered`);
   assert.ok(rate < 0.58, `expected 3P% < 58%, got ${(rate * 100).toFixed(1)}% -- the mismatch bonus looks way too strong now`);
 });
 

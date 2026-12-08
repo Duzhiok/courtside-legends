@@ -1077,6 +1077,7 @@ export class GameSim {
     // AS5: "I run the offence this possession" (sim.requestedOrganize = the player's id, set by js/reborn/offenseMoves.js). If he is the one with the ball the kick-out happens - the pass-first
     // path the engine already has, with everything it carries (the receiver's open look, the organizer's skills). With no request this is the old condition word for word, so the default path
     // draws the same random numbers. `organizeUsed` says it reached him (he had the ball and did not use his own signature move).
+    kickChance = organizeKickCap(baller, kickChance);
     const organizeAsk = !!baller && this.requestedOrganize === baller.id;
     if ((schemeKick || organizeAsk) && !wantsSig && !surgeHold && (organizeAsk || rnd() < kickChance)) {
       const organizer = baller;
@@ -5544,6 +5545,17 @@ function applyBenchRecoveryForPlayer(p, sim) {
  * (`leakOpen` added to his open chance) and makes a little more (`leakMake`). Until now a double only paid (target -0.14 open, -0.03 make) and cost nothing, which is why
  * the aggression dial was a free gain (docs/implementation/coach-personality-design.md). Exported so the measurement scripts can sweep it; 0 = the old engine.
  */
+/**
+ * B209: a man whose recommended orders are `usage: organize` (Draymond 2022, Snow 2001, Parker, Poole) got a pass-first chance up to 0.94, so he almost never shot:
+ * 0.13x to 0.50x of his real FGA/36, the two organize groups at 0.66x and 0.46x (scripts/measure/orders-usage-pairing.mjs, 110 players, 240 games).
+ * Capped at 0.5 they are 0.86x and 0.91x (Draymond 0.55x), their assists move TOWARD the real ones (1.15 -> 1.09, 1.05 -> 1.03), the other groups move by 0.02-0.07.
+ * THE COST: the team's made threes fall, because a pass-first man fed the catch-and-shoot men (gamesim-calibration, 100 games a pairing, sim/real): 3PM 0.960 -> 0.942
+ * at 0.5 (0.919 at 0.4, 0.953 at 0.6, 0.962 at 0.7); points 0.958 -> 0.959, FGA unchanged. 0.5 is the point that recovers most of the organizers for about half the
+ * three-point loss that 0.4 costs. It is the organize usage only: a cap on every pass-first man also starved the low-aggression defenders (1.03x -> 0.85x).
+ * A Reborn hero keeps the old chance (`rebornClone`): his fragment-earning games and his own orders were what the first attempt (everybody, 0.4) damaged.
+ */
+export const ORGANIZE_KICK_CAP = 0.5;
+export const organizeKickCap = (baller, kickChance) => (baller && !baller.rebornClone && baller.orders?.usage === "organize" ? Math.min(kickChance, ORGANIZE_KICK_CAP) : kickChance);
 export const DOUBLE_TEAM = { leakOpen: 0.05, leakMake: 0.012 };
 /** Leaving a good shooter alone costs more than leaving a bad one: the leak scales with the shot-taker's own offence (80 = 1x, 60 = 0.33x, 95+ = 1.5x). Doubling a star whose teammates cannot shoot is cheap. */
 export const doubleLeakScale = (shooter) => clamp((playerOffenseSkill(shooter) - 50) / 30, 0.2, 1.5);

@@ -268,6 +268,19 @@ test("old saves: no rivalry records read as no rivalry, and a game with the flag
 });
 
 test("real game, default path bit-for-bit: off, no duel anywhere; on, the same game settles the same duel and nothing else", { timeout: 180000 }, async () => {
+  // Take the duel's fragment back out of one entry (a ledger history row, or the report's own `fragments`): `ledger.balance` is where the coin was counted.
+  const dropDuelWin = (entry, ledger, report) => {
+    if (!entry.reasons.includes("duel-win")) return;
+    entry.reasons = entry.reasons.filter((x) => x !== "duel-win");
+    entry.earned -= 1;
+    ledger.balance -= 1;
+    // The cap kept the two rivalry reasons and dropped the standout: put it back when this game earned one.
+    if (entry.gameId === report.gameId && (report.line?.min || 0) > 0 && report.gameScore >= expectedGameScore(report.roleBefore) + standoutMargin(report.fragments?.build) && !entry.reasons.includes("standout")) {
+      entry.reasons.unshift("standout");
+      entry.earned += 1;
+      ledger.balance += 1;
+    }
+  };
   const strip = (reborn, report) => {
     const r = structuredClone(reborn);
     delete r.playtest; // the playtest ledger records WHICH experiments a game ran with (js/reborn/playtest.js): a record of the switch, not game state
@@ -276,20 +289,15 @@ test("real game, default path bit-for-bit: off, no duel anywhere; on, the same g
     if (r.timeline) r.timeline.events = r.timeline.events.filter((e) => e.kind !== "series-tied");
     const f = r.player.fragments;
     if (f?.history) {
-      for (const h of f.history) {
-        if (!h.reasons.includes("duel-win")) continue;
-        h.reasons = h.reasons.filter((x) => x !== "duel-win");
-        h.earned -= 1;
-        f.balance -= 1;
-        // The cap kept the two rivalry reasons and dropped the standout: put it back when this game earned one.
-        if (h.gameId === report.gameId && (report.line?.min || 0) > 0 && report.gameScore >= expectedGameScore(report.roleBefore) + standoutMargin(report.fragments?.build) && !h.reasons.includes("standout")) {
-          h.reasons.unshift("standout");
-          h.earned += 1;
-          f.balance += 1;
-        }
-      }
+      for (const h of f.history) dropDuelWin(h, f, report);
       // An entry left with no reasons is purely an artifact of the strip (earnFromGame never stores one).
       f.history = f.history.filter((h) => h.reasons.length > 0);
+    }
+    // The report carries the same fragments (this game's), and a duel WON is in them: the seed that used to be found here lost its duel, so this half was never compared.
+    if (rep.fragments) {
+      rep.fragments.gameId = report.gameId; // (a ledger row has one; the report's own is this game's by definition)
+      dropDuelWin(rep.fragments, rep.fragments, report);
+      delete rep.fragments.gameId;
     }
     return { reborn: r, report: rep };
   };
