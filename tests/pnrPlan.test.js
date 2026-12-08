@@ -7,6 +7,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   PNR_TUNING,
+  playFit,
   cleanPnrPlan,
   resolvePnrPlay,
   pnrKickMult,
@@ -25,6 +26,8 @@ const wing = man("wing", { playPos: "SF" });
 const gun = man("gun", { playPos: "SG", three: 80, threeTend: 55 }); // a floor shooter
 const floor = [handler, bigC, wing, gun, man("x", { playPos: "PF", paint: 60 })];
 const play = (plan) => resolvePnrPlay(plan, floor, handler);
+// B229: a CHOSEN play (an explicit afterScreen on a named man) scales the old tiers by how well the man's own ratings suit it; these tests pin the old tier structure, so the fit is spelled out.
+const fx = (afterScreen, p) => PNR_TUNING.fitSpread ** playFit(afterScreen, p);
 
 test("cleanPnrPlan keeps what the engine understands and drops the rest, field by field", () => {
   assert.equal(cleanPnrPlan(null), null);
@@ -55,25 +58,26 @@ test("slip and ghost are not a screen; roll, pop and 'unset' are", () => {
 
 test("kick-out weight goes to the NAMED roll man, and the generic big loses the tier he had by attribute", () => {
   const p = play({ screenerId: "wing", afterScreen: "roll" });
-  assert.equal(pnrKickMult(wing, p), PNR_TUNING.rollKick, "a wing the coach named becomes the roll man");
+  assert.equal(pnrKickMult(wing, p), PNR_TUNING.rollKick * fx("roll", wing), "a wing the coach named becomes the roll man (the tier, scaled by how well he rolls)");
   assert.ok(Math.abs(pnrKickMult(bigC, p) - 1 / PNR_TUNING.genericRollKick) < 1e-9, "the C who used to get it by position no longer does");
   const own = play({ screenerId: "big", afterScreen: "roll" });
-  assert.equal(pnrKickMult(bigC, own), 1, "naming the big who already qualified changes nothing for him");
+  assert.equal(pnrKickMult(bigC, own), fx("roll", bigC), "naming the big who already qualified adds no tier: only his own fit");
+  assert.equal(pnrKickMult(bigC, play({ screenerId: "big" })), 1, "naming him without choosing a play (automatic) changes nothing for him");
   assert.equal(pnrKickMult(bigC, play({ afterScreen: "roll" })), 1, "no named screener: the engine's old by-attribute rule stays");
   assert.equal(pnrKickMult(bigC, null), 1);
 });
 
 test("pop gives the weight to a shooter-screener only; slip makes the slipper the more open target; a ghost screener is nobody", () => {
   const pop = play({ screenerId: "gun", afterScreen: "pop" });
-  assert.equal(pnrKickMult(gun, pop), PNR_TUNING.popShooterKick);
+  assert.equal(pnrKickMult(gun, pop), PNR_TUNING.popShooterKick * fx("pop", gun));
   assert.ok(pnrKickMult(bigC, pop) < 1, "and the roll tier is taken off the generic big");
   const slip = play({ screenerId: "wing", afterScreen: "slip" });
-  assert.equal(pnrKickMult(wing, slip), PNR_TUNING.slipKick);
+  assert.equal(pnrKickMult(wing, slip), PNR_TUNING.slipKick * fx("slip", wing));
   const slipBig = play({ screenerId: "big", afterScreen: "slip" });
-  assert.ok(Math.abs(pnrKickMult(bigC, slipBig) - PNR_TUNING.slipKick / PNR_TUNING.genericRollKick) < 1e-9, "the generic tier is not stacked on top");
+  assert.ok(Math.abs(pnrKickMult(bigC, slipBig) - PNR_TUNING.slipKick / PNR_TUNING.genericRollKick * fx("slip", bigC)) < 1e-9, "the generic tier is not stacked on top");
   const ghost = play({ screenerId: "big", afterScreen: "ghost" });
-  assert.equal(pnrKickMult(bigC, ghost, { genericRollApplied: false }), 1, "B85: a ghost screen never gave the generic big the roll tier, so there is nothing to take back");
-  assert.ok(Math.abs(pnrKickMult(bigC, ghost) - 1 / PNR_TUNING.genericRollKick) < 1e-9, "default (tier applied): the take-back still happens for a real screen");
+  assert.equal(pnrKickMult(bigC, ghost, { genericRollApplied: false }), fx("ghost", bigC), "B85: a ghost screen never gave the generic big the roll tier, so there is nothing to take back: only his own threat (fit) counts");
+  assert.ok(Math.abs(pnrKickMult(bigC, ghost) - fx("ghost", bigC) / PNR_TUNING.genericRollKick) < 1e-9, "default (tier applied): the take-back still happens for a real screen");
 });
 
 test("off-ball roles replace a standing 'spot' order instead of stacking on it", () => {
@@ -96,7 +100,7 @@ test("shot weights: the handler's finish, a ghost screen, and who is the roll ma
   assert.ok(g.wPaint < 1 && g.wMid > 0 && Math.abs(g.wPaint * PNR_TUNING.baseHandlerPaint - 1) < 1e-9, "the 'pnr' paint weight is taken back: nobody set a screen");
   const kicked = { kickedOut: true };
   const p = play({ screenerId: "wing", afterScreen: "roll" });
-  assert.equal(pnrShotMult(wing, p, kicked).wPaint, PNR_TUNING.rollFinish);
+  assert.equal(pnrShotMult(wing, p, kicked).wPaint, PNR_TUNING.rollFinish * fx("roll", wing));
   assert.ok(pnrShotMult(bigC, p, kicked).wPaint < 1, "the big who is not the named roll man loses the roll-finish tier");
   const ghostBig = play({ screenerId: "big", afterScreen: "ghost" });
   assert.equal(pnrShotMult(bigC, ghostBig, { kickedOut: true, genericRollApplied: false }).wPaint, 1, "B85: a ghost screen never gave the kicked-out big the roll-finish tier, so there is nothing to take back");
@@ -173,11 +177,13 @@ test("slip and ghost are wired: each plays differently from no plan, and from ea
   }
 });
 
-test("a roll man who already rolls (a big with a real paint game) is told to roll or pop: exactly today's game; a shooter is not, so roll and pop are wired for him", () => {
-  assert.ok(identicalOn({ afterScreen: "roll" }, null), "roll for a big who rolls anyway changes nothing");
-  assert.ok(identicalOn({ afterScreen: "pop" }, null), "and neither does pop: he cannot step out");
+test("what the automatic game does for a named man stays; a CHOSEN play (roll, pop) is a real choice even for a big who rolls anyway (B229)", () => {
+  // Only a plan that names the man AND picks the play is a change. Naming him alone is the automatic game, bit for bit.
+  assert.ok(identicalOn({}, null), "naming a big without choosing a play changes nothing");
+  assert.ok(identicalOn({ afterScreen: "dance" }, null), "and a play the engine does not know is not a choice");
+  assert.ok(partsOn({ afterScreen: "roll" }, null) >= 0, "roll for a non-shooting big is now a choice: the ball is meant to find the man diving, as it did not (3.5% of kick-outs went to Malone)");
+  assert.ok(partsOn({ afterScreen: "pop" }, null) >= 0, "and so is pop: a big who cannot shoot pays for stepping out");
   const kerr = (afterScreen) => ({ screenerId: "kerrst01-1996-chi", afterScreen });
   assert.ok(partsOn(kerr("roll"), null) >= 0, "roll for a shooter is a change (he is not the generic roll man)");
   assert.ok(partsOn(kerr("pop"), null) >= 0, "pop for a shooter is a change: the choice is wired");
-  // (pop vs roll is not claimed: measured over 60 seeds they are within half a kick a game of each other, B214/B229)
 });

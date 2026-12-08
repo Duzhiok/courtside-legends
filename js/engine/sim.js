@@ -2,7 +2,7 @@ import { TACTICS, coachTactics, composeStaff, isQualityPasser } from "../data/co
 import { coachStyleFor } from "../data/coachStyle.js";
 import { bumpRate, chasePushDeficit, doubleThresholds, fatigueShift, foulLimit, garbageMargin, leadSlowMargin, perfFloorShift, shapeMinutes } from "./coachBehavior.js";
 import { shotAppetite } from "./shotAppetite.js";
-import { isFloorShooter, isMidHandler } from "./shooterType.js";
+import { isFloorShooter, isMidHandler, kickOutDamp } from "./shooterType.js";
 import { runningFit, scaleTempoCosts, chasePaceMult } from "./paceFit.js";
 import { coverageOf, coverageCtx, screenKeep, coverageOpen, coverageMake, bigMismatchMult, blockMult } from "./defenseCoverage.js";
 import { organizeSetupMake } from "./organizePlan.js";
@@ -1024,6 +1024,7 @@ export class GameSim {
     // Roles the coach named for the pick and roll (null = automatic: nothing below changes). See engine/pnrPlan.js.
     const pnrPlay = initAction === "pnr" ? resolvePnrPlay(off.gameplan?.pnr, off.onCourt, baller) : null;
     const pnrKick = pnrKickChanceBonus(pnrPlay);
+    const ghostScheme = pnrPlay?.spacing ? "drive_kick" : null; // a ghost nulls the scheme unless its man is a real threat (engine/pnrPlan.js `spacing`)
     const ballAgg = aggressionLevel(baller);
     const doubled =
       !!baller && plan?.scheme === "double" && plan?.targetId === baller.id;
@@ -1079,7 +1080,7 @@ export class GameSim {
     const organizeAsk = !!baller && this.requestedOrganize === baller.id;
     if ((schemeKick || organizeAsk) && !wantsSig && !surgeHold && (organizeAsk || rnd() < kickChance)) {
       const organizer = baller;
-      const kicked = kickToTeammate(off, baller, offenseFocusId, pnrPlay?.ghost ? null : initAction, pnrPlay);
+      const kicked = kickToTeammate(off, baller, offenseFocusId, pnrPlay?.ghost ? ghostScheme : initAction, pnrPlay);
       if (kicked) {
         organizerId = organizer.id;
         if (organizeAsk) this.organizeUsed = { playerId: organizer.id, receiverId: kicked.id };
@@ -1099,7 +1100,7 @@ export class GameSim {
     // Strong side = ball side; weak side = help/kick-out side (2K spacing)
     const weakSide = kickedOut ? rnd() < 0.72 : rnd() < 0.28;
     const scheme = pnrPlay?.ghost
-      ? null // nobody sets a screen: none of the pick-and-roll weights or credit
+      ? ghostScheme // nobody sets a screen: none of the pick-and-roll weights or credit (a ghost whose man spaces the floor runs as a drive-and-kick)
       : initAction === "pnr" || initAction === "drive_kick"
         ? initAction
         : kickedOut && baller?.orders?.usage === "organize"
@@ -4663,10 +4664,9 @@ function kickToTeammate(off, organizer, offenseFocusId = null, scheme = null, pn
       threeTend * 0.48 +
       (p.mid || 50) * 0.08;
     const entryPass = off.temp?.clutchPick?.mode === "entry" && off.temp.clutchPick.shooterId === p.id; // post pick is fed inside
-    if (entryPass) {
-      /* no kick-out penalty: this is an entry pass, not a swing to the perimeter */
-    } else if (threeTend < 18 || p.offenseStyle === "post") w *= 0.18;
-    else if (threeTend < 30) w *= 0.45;
+    // no kick-out penalty for an entry pass (it is not a swing to the perimeter); `damp` is what was applied, so the pnr plan can take back exactly that
+    const damp = entryPass ? 1 : kickOutDamp(p);
+    w *= damp;
     if (p.orders?.action === "spot") w *= 1.45;
     if (p.orders?.usage === "score") w *= 1.3;
     if (p.orders?.attack === "perimeter") w *= 1.2;
@@ -4675,7 +4675,7 @@ function kickToTeammate(off, organizer, offenseFocusId = null, scheme = null, pn
     if (scheme === "pnr" && ["C", "PF"].includes(p.playPos || p.pos) && (p.paint || 0) >= 72) {
       w *= 1.25;
     }
-    if (scheme === "pnr" || pnrPlay?.ghost) w *= pnrKickMult(p, pnrPlay, { genericRollApplied: scheme === "pnr" }); // the named roll man / pop man / spot / cut, not "any big"
+    if (scheme === "pnr" || pnrPlay?.ghost) w *= pnrKickMult(p, pnrPlay, { genericRollApplied: scheme === "pnr", damp }); // the named roll man / pop man / spot / cut, not "any big"
     // 好传球手 → 弹跳内线：空接/短滚成高权重接球点（“打出空间”）
     if (organizerIsPasser && isSpringySpacer(p)) {
       const ath = springAthleteScore(p);

@@ -51,6 +51,17 @@ export const PNR_TUNING = Object.freeze({
   baseHandlerMid: 1.4,
   genericRollKick: 1.25,
   genericRollFinish: 1.35,
+  // B229: FIT. The four choices used to differ only by a flat multiplier for whoever was named, so a roll man who could not finish and a pop man who could not shoot were treated like the ones who could.
+  // Now a chosen after-screen play (an explicit `afterScreen` on a named screener on the floor; nothing else changes) asks the man how well HIS ratings suit it, and the ball and the shot go to him accordingly:
+  // `fitSpread ** fit`, fit in [-1, 1], so the best-suited man is x1.6 and the worst /1.6 on top of everything else. Only weights (who gets the ball, from where); no make probability is touched.
+  fitGain: 2, // sharpness of the fit curve (see playFit)
+  fitMid: 62, // a rotation player's typical rating: a fit of 0 is a typical man, not a 50
+  fitSpread: 1.6,
+  ghostSpotKick: 1.55, // a ghost nulls the scheme, so NOBODY gets the "kick-out to a shooter" tier sim.js gives a pick and roll (x1.55). The man the coach named to ghost is the spot-up target of that play: he gets it back if he is a real shooter.
+  popPaint: 0.7, // a man who pops spends less of his shots at the rim ...
+  popThree: 1.25, // ... and more from range (both then scaled by his own shooting fit)
+  popMid: 1.15,
+  slipHandlerMid: 1.15, // the handler loses part of the pocket a real screen gave him (the screen never came)
 });
 
 const isBig = (p) => ["C", "PF"].includes(p?.playPos || p?.pos);
@@ -97,11 +108,34 @@ export function resolvePnrPlay(rawPlan, onCourt, handler) {
     // slip (he leaves before the screen is set) and ghost (no screen at all) are not a screen: no screen credit, no screen bonus.
     realScreen: afterScreen !== "slip" && afterScreen !== "ghost",
     ghost: afterScreen === "ghost",
+    // B229 (experiment): a ghost whose man is a real threat spaces the floor the way a drive-and-kick does (sim.js runs the possession as `drive_kick`, the engine's existing calibrated scheme) instead of as no scheme at all
+    spacing: afterScreen === "ghost" && !!screener && playFit("ghost", screener) > 0,
     ...(plan.quality ? { quality: true } : {}),
   };
 }
 
 const edge = (v, mid = 50) => Math.max(-1, Math.min(1, ((Number(v) || mid) - mid) / 50));
+
+const fit = (v) => edge(v, PNR_TUNING.fitMid);
+const FIT = {
+  // a roll: a finisher who runs the floor and takes contact
+  roll: (p) => 0.55 * fit(p.paint) + 0.25 * fit(p.speed) + 0.2 * fit(p.strength),
+  // a pop: a shooter (the catch-and-shoot, then the mid-range)
+  pop: (p) => 0.7 * fit(p.catchShoot ?? p.three) + 0.3 * fit(p.mid),
+  // a slip: the early dive is timing and a first step, then a finish
+  slip: (p) => 0.4 * fit(p.speed) + 0.35 * fit(p.iq) + 0.25 * fit(p.paint),
+  // a ghost: no screen at all, so what he brings is the threat that his man cannot leave him
+  ghost: (p) => 0.75 * fit(p.catchShoot ?? p.three) + 0.25 * fit(p.iq),
+};
+
+/** How well a man's own ratings suit an after-screen play, in [-1, 1] (0 = a typical rotation player). Pure, no randomness; 0 for anything that is not one of the four plays. */
+export function playFit(afterScreen, p) {
+  const f = FIT[afterScreen];
+  return p && f ? Math.tanh(PNR_TUNING.fitGain * f(p)) : 0;
+}
+const spread = (f) => PNR_TUNING.fitSpread ** f;
+/** The plan's chosen play applies to a named man who is on the floor: no `afterScreen` (automatic) and no named screener leave the possession exactly as it was. */
+const chosen = (play) => !!(play?.afterScreen && play.screener);
 
 /**
  * How good the screen is, in [-1, 1] (0 = an average screener against an average defender), from what a screen is: the screener's strength (the contact) and basketball IQ (the angle and
@@ -157,8 +191,10 @@ const isScreener = (p, play) => play.screenerId === p.id && !play.ghost;
  * `qualifiedRoll` is the generic tier the engine hands every C/PF with paint >= 72; with a named screener that tier is taken back.
  * `genericRollApplied` says whether kickToTeammate actually gave him that tier: a ghost screen nulls the scheme, so the tier was never
  * added and there is nothing to take back (B85 — dividing it out anyway pushes a generic big below the no-screen baseline).
+ * `damp` is the kick-out discount kickToTeammate applied to this man (shooterType.kickOutDamp: x0.18 for a post player / a big who does not shoot). A chosen roll or slip takes it back for the
+ * named man, because the whole point of the play is that the ball goes to the man diving to the rim; then his own fit decides how much (B229, see PNR_TUNING.fitSpread).
  */
-export function pnrKickMult(p, play, { genericRollApplied = true } = {}) {
+export function pnrKickMult(p, play, { genericRollApplied = true, damp = 1 } = {}) {
   if (!play) return 1;
   let m = 1;
   const genericRoll = isBig(p) && (p.paint || 0) >= 72;
@@ -173,6 +209,13 @@ export function pnrKickMult(p, play, { genericRollApplied = true } = {}) {
     } else if (play.afterScreen === "roll" || !play.afterScreen) {
       if (!genericRoll) m *= PNR_TUNING.rollKick;
     }
+  }
+  // B229: a chosen play asks how well the named man suits it. A ghost is not a screener (isScreener is false for him): he is the named man all the same.
+  if (chosen(play) && play.screenerId === p.id) {
+    const f = spread(playFit(play.afterScreen, p));
+    if (play.afterScreen === "roll" || play.afterScreen === "slip") m *= f / damp;
+    else m *= f; // pop and ghost: the shooter formula already decides who a shooter is; his fit only scales it
+    if (play.afterScreen === "ghost" && isFloorShooter(p) && !play.spacing) m *= PNR_TUNING.ghostSpotKick; // (with spacing the drive_kick scheme already gives every floor shooter that tier)
   }
   const act = play.offBall[p.id];
   if (act) {
@@ -202,7 +245,14 @@ export function pnrShotMult(p, play, { kickedOut = false, genericRollApplied = t
       out.wPaint /= PNR_TUNING.baseHandlerPaint;
       out.wMid /= PNR_TUNING.baseHandlerMid;
       out.wMid *= 1.2;
+      // B229: ... and what the man he left alone on the floor is worth to him: a defender cannot help off a shooter, so a handler going by a real threat finds the lane
+      if (chosen(play)) {
+        const threat = spread(playFit("ghost", play.screener));
+        out.wPaint *= threat;
+        out.wMid *= threat;
+      }
     }
+    if (play.afterScreen === "slip" && chosen(play)) out.wMid /= PNR_TUNING.slipHandlerMid; // the screen never came: part of his pocket goes with it
     if (play.finish === "mid") out.wMid *= PNR_TUNING.finishMid;
     else if (play.finish === "drive") out.wPaint *= PNR_TUNING.finishDrive;
     return out;
@@ -216,6 +266,16 @@ export function pnrShotMult(p, play, { kickedOut = false, genericRollApplied = t
     else if (play.afterScreen === "pop") {
       if (genericRoll) out.wPaint /= PNR_TUNING.genericRollFinish;
     } else if (!genericRoll) out.wPaint *= PNR_TUNING.rollFinish; // roll (or unset)
+  }
+  // B229: where a chosen play's man shoots from, and how much of it, follows how well he suits it (a ghost is not a screener, but he is the named man and catches as a spot-up).
+  if (chosen(play) && play.screenerId === p.id) {
+    const f = spread(playFit(play.afterScreen, p));
+    if (play.afterScreen === "pop") {
+      out.wPaint *= PNR_TUNING.popPaint;
+      out.w3 *= PNR_TUNING.popThree * f;
+      out.wMid *= PNR_TUNING.popMid * f;
+    } else if (play.afterScreen === "ghost") out.w3 *= f;
+    else out.wPaint *= f; // roll, slip
   }
   const act = play.offBall[p.id];
   if (act === "cut") {

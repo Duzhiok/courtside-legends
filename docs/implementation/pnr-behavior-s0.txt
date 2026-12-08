@@ -1,0 +1,496 @@
+# B229 pick-and-roll fit: behaviour measurement, raw output (scripts/measure/pnr-behavior-s0.mjs)
+# Every arm is a paired difference to 'none' on the SAME seeds (+- one standard error). 1500 games an arm. The home team runs the pick and roll on every possession (an upper bound, not a real game's frequency).
+#
+# PART 1 - open defence, 7 duos, all five arms. Roll/pop/slip columns are the FINAL engine. The ghost column is BEFORE 'spacing' (ghost named man gets the kick-out tier back, nothing else): see part 3 for the final ghost.
+
+
+== Stockton + Malone (1996 UTA), away defence none: 1500 games an arm, same seeds, paired differences to "none" (+- one standard error)
+                                     none              roll               pop              slip             ghost
+kicks to screener / kick-outs       0.035      +0.029±0.001      -0.001±0.000      +0.026±0.001      +0.001±0.001
+screener share of team shots        0.199      +0.011±0.001      -0.000±0.000      +0.011±0.001      +0.001±0.001
+handler share of team shots         0.141      -0.001±0.001      +0.000±0.000      -0.004±0.001      -0.001±0.001
+screener shots in the paint         0.863      +0.005±0.002      -0.000±0.001      +0.005±0.002      +0.002±0.002
+screener shots from mid             0.130      -0.005±0.002      +0.000±0.001      -0.005±0.002      -0.002±0.002
+screener shots from three           0.008      -0.000±0.001      +0.000±0.000      -0.001±0.001      -0.001±0.001
+handler shots from three            0.258      -0.004±0.003      +0.001±0.001      +0.002±0.004      -0.005±0.003
+team shots in the paint             0.557      +0.004±0.001      -0.001±0.000      +0.004±0.001      +0.004±0.001
+team shots from three               0.187      -0.002±0.001      +0.000±0.000      -0.003±0.001      -0.002±0.001
+screener shots a game              16.863      +0.908±0.102      -0.015±0.033      +0.835±0.114      +0.009±0.102
+handler shots a game               11.951      -0.113±0.093      +0.025±0.028      -0.413±0.106      -0.117±0.097
+team points                       116.203      -0.145±0.326      -0.151±0.091      +0.079±0.363      -0.656±0.341
+team turnovers                     11.592      -0.002±0.079      +0.035±0.023      -0.031±0.093      -0.099±0.084
+margin                             13.905      -0.319±0.448      -0.181±0.134      -0.049±0.499      -0.144±0.459
+win                                 0.739      -0.007±0.011      -0.001±0.004      -0.001±0.012      -0.008±0.012
+
+== Nash + Stoudemire (2005 PHO), away defence none: 1500 games an arm, same seeds, paired differences to "none" (+- one standard error)
+                                     none              roll               pop              slip             ghost
+kicks to screener / kick-outs       0.054      +0.008±0.001      -0.000±0.000      +0.006±0.000      +0.000±0.000
+screener share of team shots        0.198      +0.003±0.000      -0.001±0.000      +0.002±0.000      -0.000±0.000
+handler share of team shots         0.101      -0.000±0.000      +0.001±0.000      -0.001±0.000      -0.001±0.000
+screener shots in the paint         0.880      +0.000±0.001      -0.001±0.001      +0.000±0.001      -0.000±0.001
+screener shots from mid             0.112      -0.001±0.001      +0.001±0.001      -0.000±0.001      +0.000±0.001
+screener shots from three           0.008      +0.000±0.000      -0.000±0.000      +0.000±0.000      -0.000±0.000
+handler shots from three            0.242      +0.000±0.001      +0.000±0.001      +0.000±0.002      -0.002±0.002
+team shots in the paint             0.481      +0.002±0.001      -0.001±0.000      +0.003±0.001      +0.003±0.001
+team shots from three               0.276      -0.001±0.000      -0.000±0.000      -0.002±0.001      -0.002±0.001
+screener shots a game              17.822      +0.235±0.038      -0.045±0.025      +0.103±0.041      -0.050±0.036
+handler shots a game                9.092      -0.050±0.033      +0.062±0.022      -0.149±0.038      -0.085±0.036
+team points                       124.214      +0.201±0.121      +0.019±0.085      -0.127±0.180      -0.145±0.177
+team turnovers                     13.179      +0.033±0.034      -0.029±0.027      +0.116±0.046      +0.043±0.046
+margin                             23.462      +0.262±0.164      +0.014±0.114      -0.321±0.234      -0.336±0.234
+win                                 0.857      +0.005±0.005      +0.003±0.003      -0.007±0.007      -0.006±0.007
+
+== Nash + Nowitzki (2002 DAL), away defence none: 1500 games an arm, same seeds, paired differences to "none" (+- one standard error)
+                                     none              roll               pop              slip             ghost
+kicks to screener / kick-outs       0.296      +0.008±0.001      +0.015±0.002      +0.025±0.002      +0.035±0.002
+screener share of team shots        0.181      +0.003±0.001      +0.006±0.001      -0.001±0.001      +0.002±0.001
+handler share of team shots         0.095      -0.001±0.000      -0.002±0.001      -0.002±0.001      -0.004±0.001
+screener shots in the paint         0.340      +0.005±0.002      -0.031±0.002      +0.005±0.003      +0.002±0.003
+screener shots from mid             0.334      -0.008±0.002      +0.028±0.002      -0.006±0.003      -0.001±0.003
+screener shots from three           0.326      +0.003±0.002      +0.004±0.002      +0.002±0.003      -0.001±0.003
+handler shots from three            0.351      +0.001±0.003      -0.002±0.004      -0.000±0.004      -0.002±0.005
+team shots in the paint             0.503      +0.001±0.001      -0.006±0.001      +0.005±0.001      +0.012±0.002
+team shots from three               0.218      -0.000±0.001      -0.000±0.001      -0.006±0.001      -0.010±0.001
+screener shots a game              15.323      +0.254±0.051      +0.512±0.075      -0.175±0.085      +0.100±0.093
+handler shots a game                7.989      -0.061±0.042      -0.121±0.057      -0.221±0.063      -0.339±0.069
+team points                       109.197      +0.271±0.203      +0.164±0.299      -0.235±0.351      -1.542±0.368
+team turnovers                     12.908      -0.017±0.053      +0.044±0.078      +0.045±0.088      -0.005±0.095
+margin                              7.706      +0.277±0.271      +0.579±0.400      +0.354±0.461      -0.813±0.487
+win                                 0.669      +0.015±0.008      +0.020±0.012      +0.003±0.013      -0.028±0.015
+
+== Curry + Green (2016 GSW), away defence none: 1500 games an arm, same seeds, paired differences to "none" (+- one standard error)
+                                     none              roll               pop              slip             ghost
+kicks to screener / kick-outs       0.140      +0.002±0.000      +0.003±0.000      +0.012±0.001      +0.013±0.001
+screener share of team shots        0.069      +0.001±0.000      +0.001±0.000      +0.007±0.001      +0.007±0.001
+handler share of team shots         0.219      -0.001±0.000      -0.001±0.000      -0.005±0.001      -0.005±0.001
+screener shots in the paint         0.271      +0.002±0.001      -0.006±0.001      -0.002±0.004      +0.016±0.005
+screener shots from mid             0.407      -0.001±0.001      +0.005±0.001      +0.008±0.004      -0.019±0.005
+screener shots from three           0.322      -0.001±0.001      +0.001±0.001      -0.006±0.004      +0.004±0.004
+handler shots from three            0.535      +0.000±0.001      +0.001±0.001      +0.003±0.003      +0.003±0.003
+team shots in the paint             0.307      +0.000±0.000      +0.000±0.000      +0.002±0.001      +0.008±0.001
+team shots from three               0.372      -0.000±0.000      -0.000±0.000      -0.006±0.001      -0.005±0.001
+screener shots a game               6.447      +0.056±0.015      +0.093±0.019      +0.628±0.061      +0.639±0.071
+handler shots a game               20.409      -0.082±0.027      -0.078±0.038      -0.503±0.096      -0.569±0.109
+team points                       119.631      -0.127±0.066      -0.105±0.097      +0.205±0.316      -1.107±0.329
+team turnovers                     11.967      -0.001±0.014      +0.006±0.022      +0.083±0.078      +0.073±0.084
+margin                             18.071      -0.161±0.077      -0.078±0.122      +0.095±0.426      -1.165±0.457
+win                                 0.799      +0.001±0.002      +0.003±0.003      +0.008±0.010      -0.020±0.011
+
+== Curry + Thompson (2016 GSW), away defence none: 1500 games an arm, same seeds, paired differences to "none" (+- one standard error)
+                                     none              roll               pop              slip             ghost
+kicks to screener / kick-outs       0.274      +0.027±0.002      +0.045±0.002      +0.041±0.003      +0.048±0.003
+screener share of team shots        0.274      +0.005±0.001      +0.008±0.001      +0.004±0.001      +0.005±0.001
+handler share of team shots         0.219      -0.000±0.001      +0.000±0.001      -0.005±0.001      -0.005±0.001
+screener shots in the paint         0.206      +0.008±0.001      -0.017±0.002      +0.008±0.002      -0.001±0.002
+screener shots from mid             0.319      -0.005±0.002      +0.016±0.002      -0.007±0.002      +0.002±0.002
+screener shots from three           0.474      -0.003±0.002      +0.001±0.002      -0.001±0.002      -0.001±0.003
+handler shots from three            0.535      -0.001±0.002      +0.002±0.002      +0.002±0.003      +0.005±0.003
+team shots in the paint             0.307      +0.003±0.001      -0.006±0.001      +0.005±0.001      +0.007±0.001
+team shots from three               0.372      -0.001±0.001      +0.000±0.001      -0.006±0.001      -0.005±0.001
+screener shots a game              25.498      +0.407±0.063      +0.752±0.076      +0.271±0.085      +0.357±0.089
+handler shots a game               20.409      -0.024±0.086      -0.001±0.102      -0.529±0.115      -0.573±0.124
+team points                       119.631      -0.416±0.256      -0.231±0.308      +0.320±0.357      -1.135±0.363
+team turnovers                     11.967      -0.024±0.064      +0.009±0.074      +0.006±0.089      +0.018±0.091
+margin                             18.071      -0.394±0.345      -0.167±0.417      -0.037±0.494      -1.325±0.503
+win                                 0.799      -0.003±0.008      -0.011±0.010      +0.004±0.011      -0.019±0.011
+
+== Murray + Jokic (2023 DEN), away defence none: 1500 games an arm, same seeds, paired differences to "none" (+- one standard error)
+                                     none              roll               pop              slip             ghost
+kicks to screener / kick-outs       0.094      +0.003±0.000      +0.001±0.000      +0.005±0.001      +0.006±0.001
+screener share of team shots        0.082      +0.001±0.000      +0.001±0.000      +0.002±0.001      +0.002±0.001
+handler share of team shots         0.124      -0.000±0.000      -0.000±0.000      -0.002±0.001      -0.002±0.001
+screener shots in the paint         0.641      +0.008±0.002      -0.017±0.002      +0.006±0.004      -0.007±0.004
+screener shots from mid             0.217      -0.007±0.002      +0.017±0.002      -0.011±0.004      +0.000±0.004
+screener shots from three           0.142      -0.001±0.002      -0.001±0.001      +0.005±0.003      +0.007±0.003
+handler shots from three            0.434      +0.003±0.002      +0.001±0.002      +0.002±0.003      +0.002±0.004
+team shots in the paint             0.362      +0.002±0.001      -0.001±0.001      +0.007±0.001      +0.006±0.001
+team shots from three               0.379      +0.000±0.001      -0.000±0.001      -0.003±0.001      -0.004±0.001
+screener shots a game               7.463      +0.126±0.034      +0.065±0.030      +0.151±0.057      +0.193±0.061
+handler shots a game               11.313      -0.031±0.043      -0.005±0.041      -0.269±0.075      -0.255±0.078
+team points                       118.963      +0.368±0.181      +0.079±0.169      -0.075±0.331      -0.602±0.345
+team turnovers                     11.969      -0.024±0.045      -0.025±0.040      -0.044±0.081      -0.077±0.083
+margin                             10.409      +0.486±0.241      +0.164±0.222      +0.363±0.451      -0.146±0.455
+win                                 0.683      +0.004±0.007      +0.001±0.006      +0.020±0.012      +0.010±0.012
+
+== Paul + West (2008 NOH), away defence none: 1500 games an arm, same seeds, paired differences to "none" (+- one standard error)
+                                     none              roll               pop              slip             ghost
+kicks to screener / kick-outs       0.018      +0.013±0.001      -0.001±0.000      +0.010±0.001      -0.000±0.000
+screener share of team shots        0.168      +0.006±0.000      -0.000±0.000      +0.005±0.001      +0.001±0.001
+handler share of team shots         0.094      -0.000±0.000      -0.000±0.000      +0.000±0.000      +0.000±0.000
+screener shots in the paint         0.878      +0.001±0.001      -0.000±0.000      -0.000±0.002      -0.003±0.002
+screener shots from mid             0.113      -0.001±0.001      +0.000±0.000      +0.000±0.002      +0.003±0.002
+screener shots from three           0.009      -0.001±0.000      -0.000±0.000      +0.000±0.000      -0.000±0.000
+handler shots from three            0.176      -0.000±0.000      +0.000±0.000      -0.000±0.000      -0.000±0.000
+team shots in the paint             0.471      +0.003±0.000      -0.000±0.000      +0.007±0.001      +0.007±0.001
+team shots from three               0.306      -0.003±0.000      +0.000±0.000      -0.008±0.001      -0.007±0.001
+screener shots a game              14.989      +0.461±0.036      -0.037±0.010      +0.401±0.066      +0.010±0.070
+handler shots a game                8.377      -0.033±0.011      -0.010±0.007      -0.004±0.018      +0.012±0.021
+team points                       105.411      +0.113±0.110      -0.081±0.040      -0.114±0.246      -1.203±0.271
+team turnovers                     13.081      -0.008±0.029      +0.015±0.012      +0.140±0.067      +0.133±0.072
+margin                              1.733      +0.239±0.140      -0.108±0.047      -0.243±0.318      -1.097±0.357
+win                                 0.509      +0.014±0.006      -0.003±0.002      +0.010±0.011      -0.009±0.012
+
+# PART 2 - switch_all and zone_drop defences, 3 duos. Same note: roll/pop/slip final, ghost column before 'spacing' (and with a ghostKickChance lever that was then removed: it did not move the result).
+
+
+== Curry + Thompson (2016 GSW), away defence switch_all (kept 1.00 of its possessions): 1500 games an arm, same seeds, paired differences to "none" (+- one standard error)
+                                     none              roll               pop              slip             ghost
+kicks to screener / kick-outs       0.274      +0.026±0.002      +0.045±0.002      +0.034±0.003      +0.058±0.003
+screener share of team shots        0.275      +0.006±0.001      +0.010±0.001      +0.003±0.001      +0.010±0.001
+handler share of team shots         0.220      +0.002±0.001      -0.001±0.001      -0.003±0.001      -0.004±0.001
+screener shots in the paint         0.203      +0.010±0.002      -0.015±0.002      +0.013±0.002      +0.000±0.002
+screener shots from mid             0.320      -0.007±0.002      +0.013±0.002      -0.010±0.002      +0.000±0.002
+screener shots from three           0.477      -0.003±0.002      +0.002±0.002      -0.003±0.002      -0.000±0.002
+handler shots from three            0.540      +0.001±0.002      +0.001±0.002      -0.002±0.003      +0.001±0.003
+team shots in the paint             0.305      +0.002±0.001      -0.003±0.001      +0.006±0.001      +0.008±0.001
+team shots from three               0.375      +0.001±0.001      -0.000±0.001      -0.007±0.001      -0.004±0.001
+screener shots a game              25.177      +0.467±0.062      +0.851±0.076      +0.221±0.087      +0.904±0.086
+handler shots a game               20.149      +0.115±0.082      -0.129±0.102      -0.300±0.114      -0.385±0.109
+team points                       114.509      +0.100±0.245      -0.155±0.292      +0.481±0.361      -0.193±0.349
+team turnovers                     12.064      +0.091±0.063      +0.043±0.074      +0.082±0.090      +0.071±0.086
+margin                             15.241      -0.112±0.331      -0.080±0.390      +0.464±0.488      +0.315±0.479
+win                                 0.766      +0.000±0.008      +0.003±0.010      +0.002±0.012      -0.008±0.012
+
+
+== Curry + Thompson (2016 GSW), away defence zone_drop (kept 1.00 of its possessions): 1500 games an arm, same seeds, paired differences to "none" (+- one standard error)
+                                     none              roll               pop              slip             ghost
+kicks to screener / kick-outs       0.268      +0.026±0.002      +0.039±0.002      +0.033±0.003      +0.055±0.003
+screener share of team shots        0.276      +0.006±0.001      +0.008±0.001      +0.003±0.001      +0.009±0.001
+handler share of team shots         0.219      -0.003±0.001      -0.001±0.001      -0.004±0.001      -0.004±0.001
+screener shots in the paint         0.207      +0.006±0.001      -0.016±0.002      +0.008±0.002      -0.000±0.002
+screener shots from mid             0.322      -0.005±0.002      +0.012±0.002      -0.009±0.002      -0.002±0.002
+screener shots from three           0.471      -0.001±0.002      +0.004±0.002      +0.001±0.002      +0.002±0.002
+handler shots from three            0.543      -0.004±0.002      -0.004±0.002      -0.004±0.003      -0.006±0.003
+team shots in the paint             0.305      +0.001±0.001      -0.005±0.001      +0.004±0.001      +0.008±0.001
+team shots from three               0.373      -0.001±0.001      +0.001±0.001      -0.003±0.001      -0.005±0.001
+screener shots a game              24.727      +0.522±0.063      +0.712±0.074      +0.190±0.083      +0.729±0.083
+handler shots a game               19.644      -0.230±0.085      -0.088±0.097      -0.440±0.111      -0.473±0.108
+team points                       113.344      +0.047±0.246      -0.311±0.284      -0.005±0.346      -1.250±0.339
+team turnovers                     11.536      +0.017±0.060      -0.017±0.072      +0.091±0.085      +0.083±0.084
+margin                             17.017      +0.191±0.323      -0.223±0.377      +0.114±0.458      -1.029±0.449
+win                                 0.790      +0.001±0.008      -0.001±0.009      -0.002±0.011      -0.015±0.011
+
+
+== Nash + Nowitzki (2002 DAL), away defence switch_all (kept 1.00 of its possessions): 1500 games an arm, same seeds, paired differences to "none" (+- one standard error)
+                                     none              roll               pop              slip             ghost
+kicks to screener / kick-outs       0.295      +0.007±0.001      +0.013±0.002      +0.028±0.002      +0.039±0.002
+screener share of team shots        0.182      +0.002±0.001      +0.005±0.001      -0.001±0.001      +0.005±0.001
+handler share of team shots         0.095      -0.001±0.000      -0.003±0.001      -0.003±0.001      -0.003±0.001
+screener shots in the paint         0.340      +0.006±0.002      -0.031±0.003      +0.006±0.003      +0.001±0.003
+screener shots from mid             0.338      -0.006±0.002      +0.029±0.003      -0.009±0.003      -0.004±0.003
+screener shots from three           0.322      -0.000±0.002      +0.002±0.002      +0.003±0.003      +0.003±0.003
+handler shots from three            0.343      -0.004±0.003      -0.005±0.004      -0.002±0.004      +0.001±0.004
+team shots in the paint             0.504      +0.002±0.001      -0.006±0.001      +0.004±0.001      +0.007±0.001
+team shots from three               0.218      -0.001±0.001      -0.000±0.001      -0.008±0.001      -0.006±0.001
+screener shots a game              15.090      +0.156±0.050      +0.379±0.070      -0.128±0.080      +0.379±0.080
+handler shots a game                7.841      -0.064±0.037      -0.258±0.054      -0.264±0.059      -0.293±0.061
+team points                       104.486      -0.244±0.190      -0.387±0.284      +0.085±0.351      -1.101±0.345
+team turnovers                     12.960      -0.016±0.053      +0.029±0.079      +0.020±0.090      -0.010±0.091
+margin                              5.309      -0.139±0.279      +0.187±0.385      +0.045±0.480      -0.421±0.465
+win                                 0.624      -0.013±0.009      +0.002±0.011      -0.012±0.014      -0.033±0.014
+
+
+== Nash + Nowitzki (2002 DAL), away defence zone_drop (kept 1.00 of its possessions): 1500 games an arm, same seeds, paired differences to "none" (+- one standard error)
+                                     none              roll               pop              slip             ghost
+kicks to screener / kick-outs       0.295      +0.010±0.001      +0.016±0.002      +0.026±0.002      +0.039±0.002
+screener share of team shots        0.182      +0.004±0.001      +0.007±0.001      -0.002±0.001      +0.006±0.001
+handler share of team shots         0.095      -0.001±0.000      -0.003±0.001      -0.003±0.001      -0.004±0.001
+screener shots in the paint         0.339      +0.005±0.002      -0.034±0.002      +0.005±0.003      +0.001±0.003
+screener shots from mid             0.334      -0.004±0.002      +0.029±0.003      -0.005±0.003      +0.001±0.003
+screener shots from three           0.328      -0.001±0.002      +0.004±0.003      +0.000±0.003      -0.002±0.003
+handler shots from three            0.349      -0.005±0.002      -0.005±0.004      -0.005±0.004      -0.007±0.004
+team shots in the paint             0.502      +0.000±0.001      -0.005±0.001      +0.005±0.002      +0.010±0.001
+team shots from three               0.218      -0.000±0.001      +0.000±0.001      -0.006±0.001      -0.007±0.001
+screener shots a game              14.709      +0.305±0.044      +0.532±0.072      -0.131±0.077      +0.464±0.079
+handler shots a game                7.691      -0.123±0.038      -0.297±0.053      -0.241±0.059      -0.345±0.061
+team points                       103.150      +0.108±0.190      -0.030±0.267      +0.049±0.328      -0.839±0.332
+team turnovers                     12.509      +0.052±0.052      +0.115±0.070      -0.038±0.090      +0.007±0.090
+margin                              7.150      -0.048±0.268      -0.027±0.369      +0.084±0.456      -0.718±0.468
+win                                 0.663      -0.013±0.008      +0.000±0.011      -0.017±0.014      -0.025±0.014
+
+
+== Stockton + Malone (1996 UTA), away defence switch_all (kept 1.00 of its possessions): 1500 games an arm, same seeds, paired differences to "none" (+- one standard error)
+                                     none              roll               pop              slip             ghost
+kicks to screener / kick-outs       0.035      +0.028±0.001      -0.001±0.000      +0.025±0.001      +0.001±0.001
+screener share of team shots        0.200      +0.010±0.001      +0.000±0.000      +0.009±0.001      +0.000±0.001
+handler share of team shots         0.143      -0.001±0.001      +0.000±0.000      -0.004±0.001      -0.002±0.001
+screener shots in the paint         0.868      -0.001±0.002      -0.001±0.001      +0.001±0.002      -0.000±0.002
+screener shots from mid             0.124      +0.001±0.002      +0.001±0.001      -0.001±0.002      +0.001±0.002
+screener shots from three           0.008      +0.001±0.001      +0.000±0.000      -0.000±0.001      -0.001±0.001
+handler shots from three            0.258      +0.000±0.003      -0.000±0.001      -0.003±0.004      -0.001±0.003
+team shots in the paint             0.555      +0.003±0.001      -0.001±0.000      +0.008±0.001      +0.006±0.001
+team shots from three               0.187      -0.002±0.001      +0.000±0.000      -0.004±0.001      -0.002±0.001
+screener shots a game              16.607      +0.795±0.097      +0.003±0.028      +0.765±0.111      +0.019±0.098
+handler shots a game               11.857      -0.117±0.096      +0.005±0.028      -0.298±0.103      -0.156±0.090
+team points                       111.496      +0.779±0.306      +0.072±0.103      +0.867±0.355      +0.305±0.328
+team turnovers                     11.659      +0.075±0.081      +0.036±0.027      +0.017±0.095      +0.035±0.087
+margin                             11.704      +0.561±0.428      +0.057±0.136      +0.388±0.493      +0.109±0.444
+win                                 0.720      +0.001±0.011      -0.004±0.004      -0.004±0.013      -0.007±0.012
+
+
+== Stockton + Malone (1996 UTA), away defence zone_drop (kept 1.00 of its possessions): 1500 games an arm, same seeds, paired differences to "none" (+- one standard error)
+                                     none              roll               pop              slip             ghost
+kicks to screener / kick-outs       0.036      +0.027±0.001      -0.001±0.000      +0.024±0.001      +0.000±0.001
+screener share of team shots        0.202      +0.009±0.001      -0.000±0.000      +0.008±0.001      -0.001±0.001
+handler share of team shots         0.144      -0.004±0.001      +0.000±0.000      -0.006±0.001      -0.002±0.001
+screener shots in the paint         0.868      +0.001±0.002      -0.001±0.001      -0.002±0.002      +0.001±0.002
+screener shots from mid             0.124      -0.001±0.002      +0.001±0.001      +0.001±0.002      -0.002±0.002
+screener shots from three           0.008      +0.000±0.001      +0.000±0.000      +0.001±0.001      +0.001±0.001
+handler shots from three            0.262      -0.008±0.003      -0.001±0.001      -0.005±0.004      -0.009±0.003
+team shots in the paint             0.556      +0.005±0.001      -0.001±0.000      +0.004±0.002      +0.005±0.001
+team shots from three               0.187      -0.004±0.001      +0.000±0.000      -0.004±0.001      -0.003±0.001
+screener shots a game              16.441      +0.685±0.098      -0.017±0.031      +0.605±0.108      -0.129±0.096
+handler shots a game               11.716      -0.367±0.093      +0.009±0.029      -0.567±0.101      -0.266±0.092
+team points                       109.946      +0.247±0.291      -0.201±0.092      -0.235±0.341      -0.227±0.317
+team turnovers                     11.152      +0.042±0.075      +0.024±0.026      +0.109±0.086      +0.121±0.080
+margin                             13.026      +0.041±0.414      -0.346±0.126      -0.084±0.471      -0.251±0.432
+win                                 0.747      -0.015±0.011      -0.008±0.004      -0.001±0.012      -0.003±0.012
+
+# PART 3 - FINAL ghost (a ghost whose man is a real threat runs as the engine's drive_kick scheme), ghost vs none only. Open defence 7 duos, then switch_all / zone_drop 3 duos.
+
+
+== Stockton + Malone (1996 UTA), away defence none: 1500 games an arm, same seeds, paired differences to "none" (+- one standard error)
+                                     none             ghost
+kicks to screener / kick-outs       0.035      +0.001±0.001
+screener share of team shots        0.199      +0.001±0.001
+handler share of team shots         0.141      -0.001±0.001
+screener shots in the paint         0.863      +0.002±0.002
+screener shots from mid             0.130      -0.002±0.002
+screener shots from three           0.008      -0.001±0.001
+handler shots from three            0.258      -0.005±0.003
+team shots in the paint             0.557      +0.004±0.001
+team shots from three               0.187      -0.002±0.001
+screener shots a game              16.863      +0.009±0.102
+handler shots a game               11.951      -0.117±0.097
+team points                       116.203      -0.656±0.341
+team turnovers                     11.592      -0.099±0.084
+margin                             13.905      -0.144±0.459
+win                                 0.739      -0.008±0.012
+
+
+== Nash + Stoudemire (2005 PHO), away defence none: 1500 games an arm, same seeds, paired differences to "none" (+- one standard error)
+                                     none             ghost
+kicks to screener / kick-outs       0.054      +0.000±0.000
+screener share of team shots        0.198      -0.000±0.000
+handler share of team shots         0.101      -0.001±0.000
+screener shots in the paint         0.880      -0.000±0.001
+screener shots from mid             0.112      +0.000±0.001
+screener shots from three           0.008      -0.000±0.000
+handler shots from three            0.242      -0.002±0.002
+team shots in the paint             0.481      +0.003±0.001
+team shots from three               0.276      -0.002±0.001
+screener shots a game              17.822      -0.050±0.036
+handler shots a game                9.092      -0.085±0.036
+team points                       124.214      -0.145±0.177
+team turnovers                     13.179      +0.043±0.046
+margin                             23.462      -0.336±0.234
+win                                 0.857      -0.006±0.007
+
+
+== Nash + Nowitzki (2002 DAL), away defence none: 1500 games an arm, same seeds, paired differences to "none" (+- one standard error)
+                                     none             ghost
+kicks to screener / kick-outs       0.296      +0.021±0.002
+screener share of team shots        0.181      -0.002±0.001
+handler share of team shots         0.095      -0.002±0.001
+screener shots in the paint         0.340      -0.000±0.003
+screener shots from mid             0.334      -0.002±0.003
+screener shots from three           0.326      +0.003±0.003
+handler shots from three            0.351      -0.001±0.004
+team shots in the paint             0.503      +0.010±0.001
+team shots from three               0.218      -0.007±0.001
+screener shots a game              15.323      -0.257±0.085
+handler shots a game                7.989      -0.217±0.058
+team points                       109.197      -1.102±0.349
+team turnovers                     12.908      +0.027±0.090
+margin                              7.706      -0.652±0.457
+win                                 0.669      -0.033±0.014
+
+
+== Curry + Green (2016 GSW), away defence none: 1500 games an arm, same seeds, paired differences to "none" (+- one standard error)
+                                     none             ghost
+kicks to screener / kick-outs       0.140      +0.010±0.001
+screener share of team shots        0.069      +0.006±0.001
+handler share of team shots         0.219      -0.005±0.001
+screener shots in the paint         0.271      +0.014±0.005
+screener shots from mid             0.407      -0.017±0.005
+screener shots from three           0.322      +0.004±0.004
+handler shots from three            0.535      +0.002±0.003
+team shots in the paint             0.307      +0.007±0.001
+team shots from three               0.372      -0.004±0.001
+screener shots a game               6.447      +0.543±0.069
+handler shots a game               20.409      -0.542±0.108
+team points                       119.631      -1.051±0.326
+team turnovers                     11.967      +0.062±0.084
+margin                             18.071      -1.159±0.453
+win                                 0.799      -0.021±0.011
+
+
+== Curry + Thompson (2016 GSW), away defence none: 1500 games an arm, same seeds, paired differences to "none" (+- one standard error)
+                                     none             ghost
+kicks to screener / kick-outs       0.274      +0.026±0.002
+screener share of team shots        0.274      +0.002±0.001
+handler share of team shots         0.219      -0.004±0.001
+screener shots in the paint         0.206      -0.004±0.002
+screener shots from mid             0.319      +0.002±0.002
+screener shots from three           0.474      +0.002±0.002
+handler shots from three            0.535      +0.003±0.003
+team shots in the paint             0.307      +0.006±0.001
+team shots from three               0.372      -0.004±0.001
+screener shots a game              25.498      +0.038±0.081
+handler shots a game               20.409      -0.498±0.113
+team points                       119.631      -0.261±0.347
+team turnovers                     11.967      +0.079±0.086
+margin                             18.071      -0.344±0.481
+win                                 0.799      -0.001±0.011
+
+
+== Murray + Jokic (2023 DEN), away defence none: 1500 games an arm, same seeds, paired differences to "none" (+- one standard error)
+                                     none             ghost
+kicks to screener / kick-outs       0.094      +0.001±0.001
+screener share of team shots        0.082      -0.000±0.001
+handler share of team shots         0.124      -0.002±0.001
+screener shots in the paint         0.641      +0.000±0.004
+screener shots from mid             0.217      -0.005±0.003
+screener shots from three           0.142      +0.004±0.003
+handler shots from three            0.434      +0.001±0.003
+team shots in the paint             0.362      +0.005±0.001
+team shots from three               0.379      -0.003±0.001
+screener shots a game               7.463      -0.043±0.049
+handler shots a game               11.313      -0.206±0.066
+team points                       118.963      -0.531±0.309
+team turnovers                     11.969      -0.037±0.073
+margin                             10.409      -0.415±0.405
+win                                 0.683      -0.007±0.012
+
+
+== Paul + West (2008 NOH), away defence none: 1500 games an arm, same seeds, paired differences to "none" (+- one standard error)
+                                     none             ghost
+kicks to screener / kick-outs       0.018      -0.000±0.000
+screener share of team shots        0.168      +0.001±0.001
+handler share of team shots         0.094      +0.000±0.000
+screener shots in the paint         0.878      -0.003±0.002
+screener shots from mid             0.113      +0.003±0.002
+screener shots from three           0.009      -0.000±0.000
+handler shots from three            0.176      -0.000±0.000
+team shots in the paint             0.471      +0.007±0.001
+team shots from three               0.306      -0.007±0.001
+screener shots a game              14.989      +0.010±0.070
+handler shots a game                8.377      +0.012±0.021
+team points                       105.411      -1.203±0.271
+team turnovers                     13.081      +0.133±0.072
+margin                              1.733      -1.097±0.357
+win                                 0.509      -0.009±0.012
+
+
+== Curry + Thompson (2016 GSW), away defence switch_all (kept 1.00 of its possessions): 1500 games an arm, same seeds, paired differences to "none" (+- one standard error)
+                                     none             ghost
+kicks to screener / kick-outs       0.274      +0.022±0.003
+screener share of team shots        0.275      +0.000±0.001
+handler share of team shots         0.220      -0.004±0.001
+screener shots in the paint         0.203      +0.000±0.002
+screener shots from mid             0.320      -0.000±0.002
+screener shots from three           0.477      +0.000±0.002
+handler shots from three            0.540      +0.001±0.003
+team shots in the paint             0.305      +0.008±0.001
+team shots from three               0.375      -0.006±0.001
+screener shots a game              25.177      -0.011±0.083
+handler shots a game               20.149      -0.390±0.111
+team points                       114.509      +0.300±0.355
+team turnovers                     12.064      +0.037±0.088
+margin                             15.241      +0.140±0.478
+win                                 0.766      +0.004±0.012
+
+
+== Curry + Thompson (2016 GSW), away defence zone_drop (kept 1.00 of its possessions): 1500 games an arm, same seeds, paired differences to "none" (+- one standard error)
+                                     none             ghost
+kicks to screener / kick-outs       0.268      +0.022±0.002
+screener share of team shots        0.276      +0.000±0.001
+handler share of team shots         0.219      -0.005±0.001
+screener shots in the paint         0.207      -0.002±0.002
+screener shots from mid             0.322      +0.000±0.002
+screener shots from three           0.471      +0.002±0.002
+handler shots from three            0.543      -0.008±0.003
+team shots in the paint             0.305      +0.008±0.001
+team shots from three               0.373      -0.006±0.001
+screener shots a game              24.727      -0.043±0.080
+handler shots a game               19.644      -0.503±0.107
+team points                       113.344      -0.661±0.336
+team turnovers                     11.536      -0.009±0.083
+margin                             17.017      -0.615±0.448
+win                                 0.790      -0.015±0.011
+
+
+== Nash + Nowitzki (2002 DAL), away defence switch_all (kept 1.00 of its possessions): 1500 games an arm, same seeds, paired differences to "none" (+- one standard error)
+                                     none             ghost
+kicks to screener / kick-outs       0.295      +0.022±0.002
+screener share of team shots        0.182      -0.002±0.001
+handler share of team shots         0.095      -0.002±0.001
+screener shots in the paint         0.340      +0.002±0.003
+screener shots from mid             0.338      -0.004±0.003
+screener shots from three           0.322      +0.002±0.003
+handler shots from three            0.343      +0.001±0.004
+team shots in the paint             0.504      +0.009±0.001
+team shots from three               0.218      -0.008±0.001
+screener shots a game              15.090      -0.212±0.079
+handler shots a game                7.841      -0.172±0.059
+team points                       104.486      -0.451±0.350
+team turnovers                     12.960      +0.021±0.091
+margin                              5.309      -0.395±0.466
+win                                 0.624      -0.016±0.014
+
+
+== Nash + Nowitzki (2002 DAL), away defence zone_drop (kept 1.00 of its possessions): 1500 games an arm, same seeds, paired differences to "none" (+- one standard error)
+                                     none             ghost
+kicks to screener / kick-outs       0.295      +0.021±0.002
+screener share of team shots        0.182      -0.003±0.001
+handler share of team shots         0.095      -0.002±0.001
+screener shots in the paint         0.339      -0.001±0.003
+screener shots from mid             0.334      -0.000±0.003
+screener shots from three           0.328      +0.002±0.003
+handler shots from three            0.349      -0.007±0.004
+team shots in the paint             0.502      +0.009±0.001
+team shots from three               0.218      -0.006±0.001
+screener shots a game              14.709      -0.199±0.075
+handler shots a game                7.691      -0.211±0.057
+team points                       103.150      -0.653±0.332
+team turnovers                     12.509      -0.053±0.091
+margin                              7.150      -0.521±0.454
+win                                 0.663      -0.023±0.014
+
+
+== Stockton + Malone (1996 UTA), away defence switch_all (kept 1.00 of its possessions): 1500 games an arm, same seeds, paired differences to "none" (+- one standard error)
+                                     none             ghost
+kicks to screener / kick-outs       0.035      +0.001±0.001
+screener share of team shots        0.200      +0.000±0.001
+handler share of team shots         0.143      -0.002±0.001
+screener shots in the paint         0.868      -0.000±0.002
+screener shots from mid             0.124      +0.001±0.002
+screener shots from three           0.008      -0.001±0.001
+handler shots from three            0.258      -0.001±0.003
+team shots in the paint             0.555      +0.006±0.001
+team shots from three               0.187      -0.002±0.001
+screener shots a game              16.607      +0.019±0.098
+handler shots a game               11.857      -0.156±0.090
+team points                       111.496      +0.305±0.328
+team turnovers                     11.659      +0.035±0.087
+margin                             11.704      +0.109±0.444
+win                                 0.720      -0.007±0.012
+
+
+== Stockton + Malone (1996 UTA), away defence zone_drop (kept 1.00 of its possessions): 1500 games an arm, same seeds, paired differences to "none" (+- one standard error)
+                                     none             ghost
+kicks to screener / kick-outs       0.036      +0.000±0.001
+screener share of team shots        0.202      -0.001±0.001
+handler share of team shots         0.144      -0.002±0.001
+screener shots in the paint         0.868      +0.001±0.002
+screener shots from mid             0.124      -0.002±0.002
+screener shots from three           0.008      +0.001±0.001
+handler shots from three            0.262      -0.009±0.003
+team shots in the paint             0.556      +0.005±0.001
+team shots from three               0.187      -0.003±0.001
+screener shots a game              16.441      -0.129±0.096
+handler shots a game               11.716      -0.266±0.092
+team points                       109.946      -0.227±0.317
+team turnovers                     11.152      +0.121±0.080
+margin                             13.026      -0.251±0.432
+win                                 0.747      -0.003±0.012
