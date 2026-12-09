@@ -68,14 +68,13 @@ test("bounded: an overflowing queue shows its oldest entries instead of holding 
 
 // ---------------------------------------------------------------- real GameSim through the real controller
 
-// The premise is "at least 4 shots reach the court at 3x, the speed that shows the fewest (a quiet 40 possessions would make the checks below vacuous), and the game
-// ends with nothing still waiting" (about one game in six does not: the KNOWN GAP test below). Which seed has it moves with every GameSim change (B76: s3-a/s3-b/s3-g
-// lost it; the B209 organize cap: s3-c), so it is searched for (tests/helpers/findRun.js, B214), s3-c first.
+// The premise is "at least 4 shots reach the court at 3x, the speed that shows the fewest" (a quiet 40 possessions would make the checks below vacuous). Which seed has
+// it moves with every GameSim change (B76: s3-a/s3-b/s3-g lost it; the B209 organize cap: s3-c), so it is searched for (tests/helpers/findRun.js, B214), s3-c first.
 const quietSeed = () => findRun("gate seed", {
   hint: "s3-c",
   seedOf: (n) => `s3-${n}`,
-  play: async (seed) => { const { shownWithEventId, gateStuck } = (await playThroughController({ speed: 3, possessions: 40, seed })).summary; return { seed, shown: shownWithEventId, stuck: gateStuck }; },
-  accept: (run) => run.shown >= 4 && run.stuck === 0,
+  play: async (seed) => ({ seed, shown: (await playThroughController({ speed: 3, possessions: 40, seed })).summary.shownWithEventId }),
+  accept: (run) => run.shown >= 4,
 }).then((run) => run.seed);
 for (const speed of [1, 2, 3]) {
   test(`${speed}x: the feed line and the scoreboard come with the ball, never before it (real GameSim, real controller)`, async () => {
