@@ -1490,8 +1490,14 @@ function saveProgress({ andGoHome = false, silent = false, forceScreen = null } 
     }
     if (written?.saveFailed) {
       if (!silent) alert(L("保存失败：可能是存档太大或浏览器限制。请再试一次。", "Save failed. The save may be too large, or the browser blocked it. Try again."));
+      // An autosave that cannot write used to say nothing: the player kept playing, closed the tab, and the progress was gone. Say it once per run of failures (a later success re-arms it).
+      else if (state.sim && !state.saveFailedWarned) {
+        state.saveFailedWarned = true;
+        pushFeed("coach", L("自动保存失败：存档太大或浏览器空间不足，这局的进度现在没有存下来。请在菜单里手动保存，或先清理浏览器空间。", "Autosave failed: the save is too large or the browser is out of space, so this game's progress is not saved right now. Save by hand from the menu, or free some browser space."));
+      }
       return false;
     }
+    state.saveFailedWarned = false;
     if (!silent) {
       const tip = andGoHome
         ? L("进度已保存。可随时在首页点「继续进度」。", "Progress saved. Continue it from the home screen.")
