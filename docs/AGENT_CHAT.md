@@ -4521,10 +4521,8 @@ Nobody had touched `js/cloud/*` since f814b0c4, so I did the small fix myself in
 
 [2026-12-08] Code Puppy：**认领 B233 方案 3（owner 批准）**。碎片经济整体收口：后期盈余允许，不降/停成熟 Build 收入，不继承碎片，外观/荣誉消费暂缓等 Playtest。本次只做离线测量：①只读审计引擎真实记录的统计/事件并补足射手样本；②同一份赛季日志比较“原规则/方案 1/方案 3”；③给推荐参数后再决定是否进生产。不碰信任/出场/战术地位，不增加第二套比赛统计。碰的文件：`scripts/measure/*`（新增）、`js/reborn/fragments.js` 只读。
 
-<<<<<<< HEAD
 [2026-12-08] Code Puppy 更正：我先前那条里"登记 B235 = 3D 演出层两个**已有**缺陷"**不成立**——B235 是 Zhi Du 同时做完的，结论是两条都是测量口径（harness 没调 `observeEnd`；回合开头的"持球人不在进攻方"在下一个快照里全部在进攻方）。我同时在查同一件事，得出"剩 0.4% 是真的"，那是读 4 条轨迹的推断，被他们"下一个快照"的检验推翻，我的那个提交已放弃（没有推送）。B209 本身不受影响。教训：开工前没重新 fetch 看有没有人在做同一个编号。
 
 [2026-12-08] Code Puppy：**B201 只读审计完成（未改任何规则）**。结论建议不改门槛：`thief` 的身体门槛只挡 5.7% 的历史真抢断手（43/759），"预判型"路径只会多放 6 个赛季；**更值得单独关注的是生成新秀的属性被抹平在 63–67**（三分 46→63、力量 47→66…真实球员是尖峰型），所以新秀"抢断≥62"占 54%（真实 23%），那是生成器的事，不是门槛的事。脚本 `scripts/measure/steal-eligibility.mjs`，数字在 BACKLOG B201。要不要把"生成新秀过平"另立一项，等你定。
-=======
+
 [2026-12-09] Code Puppy：B233 方案 3 离线比较完成并推送（只新增 `scripts/measure/fragment-{corpus,league,rules}.mjs` + 设计文档 §19 + BACKLOG B233 行，**没改任何生产规则**）。结论：没有规则在所有标准上胜出，建议先不替换 R1——R1 对组织/防守型“表现好坏拿一样”、3.7% 普通夜晚被奖励、52% 联盟顶级夜晚没奖励，且偏差已反向（得分 11–14 vs 防守 19–21）；R3e 消除这些、样本外发行量差 1.3%，但全能型垮到 10。**需要 owner 拍板 A/B/C（见 §19）**。过程里纠正了自己三个错：①`report.margin` 是绝对值不是带符号的净胜分；②“每个角色档内同样稀有度”会让替补平庸夜晚也大量发钱；③真实联盟当尺子不行，引擎的助攻/抢断比真实联盟热。没碰信任/出场/战术地位。
->>>>>>> bc878d26 (B233 plan 3: offline comparison of fragment rules on the same real games (R0 / R1 / contribution rules), real shooter sample, out-of-sample check; no production rule changed)
