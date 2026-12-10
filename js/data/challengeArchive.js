@@ -13,7 +13,7 @@
  * budget-draft bracket (fromCustom) was already covered: it is a kind "career" run, so its ends already flow
  * through archiveFinishedChallenge with tier "custom".
  */
-import { getAccount, saveAccount } from "./account.js";
+import { getAccount, trySaveAccount } from "./account.js";
 import { foldRun, honoursFromArchive, normalizeHonours } from "./honours.js";
 
 export const MAX_ARCHIVE = 20;
@@ -202,11 +202,12 @@ function persistChallengeArchive(accountId, list, honours) {
     if (!account) return false;
     account.challengeArchive = list;
     account.honours = honours;
-    saveAccount(account);
-    return true;
+    return trySaveAccount(account);
   }
-  store()?.setItem(GUEST_HONOURS_KEY, JSON.stringify(honours)); // ledger first: if the list write fails the honours are still safe
-  store()?.setItem(GUEST_KEY, JSON.stringify(list));
+  const storage = store();
+  if (!storage) return false;
+  storage.setItem(GUEST_HONOURS_KEY, JSON.stringify(honours)); // ledger first: if the list write fails the honours are still safe
+  storage.setItem(GUEST_KEY, JSON.stringify(list));
   return true;
 }
 

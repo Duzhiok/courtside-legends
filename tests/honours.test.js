@@ -151,6 +151,58 @@ test("a guest (no account) keeps its ledger on the device, separate from the lis
   assert.equal(readHonours(null).titles, 1, "an unreadable device ledger is rebuilt from the list");
 });
 
+test("failed account archive writes leave existing results and honours intact and can be retried", (t) => {
+  const previous = globalThis.localStorage;
+  t.after(() => { globalThis.localStorage = previous; });
+  const storage = createMemoryStorage();
+  globalThis.localStorage = storage;
+  const account = createAccount("Honours quota");
+  const first = champion();
+  const second = champion();
+  assert.equal(recordChallengeArchive(account.id, first).ok, true);
+  const before = storage.dump();
+  const write = storage.setItem;
+  const fault = t.mock.method(storage, "setItem", (key, value) => {
+    if (key === "cls_accounts_v1") throw new DOMException("Full", "QuotaExceededError");
+    write(key, value);
+  });
+  t.mock.method(console, "error", () => {});
+  assert.equal(recordChallengeArchive(account.id, second).ok, false);
+  assert.equal(deleteChallengeArchive(account.id, first.runId).ok, false);
+  assert.deepEqual(storage.dump(), before);
+  fault.mock.restore();
+  assert.equal(recordChallengeArchive(account.id, second).ok, true);
+  assert.equal(recordChallengeArchive(account.id, second).changed, false);
+  assert.equal(readHonours(account.id).titles, 2);
+});
+
+test("a failed guest history write can be retried without counting the title twice", (t) => {
+  const previous = globalThis.localStorage;
+  t.after(() => { globalThis.localStorage = previous; });
+  const storage = createMemoryStorage();
+  globalThis.localStorage = storage;
+  const title = champion();
+  const write = storage.setItem;
+  const fault = t.mock.method(storage, "setItem", (key, value) => {
+    if (key === "cls_challenge_archive_v1") throw new DOMException("Full", "QuotaExceededError");
+    write(key, value);
+  });
+  assert.equal(recordChallengeArchive(null, title).ok, false);
+  assert.deepEqual(readChallengeArchive(null), []);
+  assert.equal(readHonours(null).titles, 1);
+  fault.mock.restore();
+  assert.equal(recordChallengeArchive(null, title).ok, true);
+  assert.equal(readChallengeArchive(null).length, 1);
+  assert.equal(readHonours(null).titles, 1);
+});
+
+test("an unavailable guest store does not acknowledge a result", (t) => {
+  const previous = globalThis.localStorage;
+  t.after(() => { globalThis.localStorage = previous; });
+  globalThis.localStorage = undefined;
+  assert.equal(recordChallengeArchive(null, champion()).ok, false);
+});
+
 test("reputation points read the ledger: it survives a deleted record and an empty list, and the list is only the fallback", () => {
   const level = { level: 1, title: "x", titleEn: "x" };
   const ledger = [champion(), champion(), champion()].reduce((h, e) => foldRun(h, e).honours, emptyHonours());

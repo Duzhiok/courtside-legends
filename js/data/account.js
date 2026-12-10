@@ -186,28 +186,32 @@ export function getAccount(id = getActiveAccountId()) {
 }
 
 export function saveAccount(account) {
+  trySaveAccount(account);
+  return account;
+}
+
+/** Like saveAccount, but returns whether the store accepted the write. */
+export function trySaveAccount(account) {
   const store = loadStore();
   if (store.corrupt) {
     // D-P1-2: never overwrite a corrupt store with an (empty) one — that would permanently
     // erase every account. The raw bytes are quarantined under CORRUPT_ACCOUNTS_KEY; the
-    // account screen tells the player and offers export + a fresh start. The return contract
-    // (always the account object, never throws) is unchanged: the caller cannot persist.
+    // account screen tells the player and offers export + a fresh start.
     console.error(
       "[account] refusing to save: the account store is corrupt; the raw bytes are preserved under "
         + CORRUPT_ACCOUNTS_KEY
         + " — export the backup before discarding the damaged store",
     );
-    return account;
+    return false;
   }
   if (store.newer) {
     console.error("[account] refusing to save: the account store was written by a newer game version");
-    return account;
+    return false;
   }
   const i = store.accounts.findIndex((a) => a.id === account.id);
   if (i >= 0) store.accounts[i] = account;
   else store.accounts.push(account);
-  saveStore(store);
-  return account;
+  return saveStore(store);
 }
 
 export function createAccount(name) {
