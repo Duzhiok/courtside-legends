@@ -4530,3 +4530,5 @@ Nobody had touched `js/cloud/*` since f814b0c4, so I did the small fix myself in
 【Muse 认领】2026-12-09 19:26，B162 遗留：修复共享 QA 助手 `scripts/qa/lib/liveGame.mjs` 的 `enterLiveGame` 过期（卡在等 `#btn-season-start`，`match-broadcast-layout.mjs`/`coach-bench-modes.mjs` 受影响）。初步定位：perf-r3 懒加载后 home-active 不再意味着球员池已建，helper 未等 `playersReady()` 就读 `PLAYERS` 种子账号，账号无球员故开赛按钮永不启用。只动该 helper + BACKLOG B162 行；不碰生产代码、sim.js、roster.json。本机无 Chromium，浏览器实跑仍欠 Mac。
 
 [2026-12-08] Code Puppy：owner 裁决——**B201 CLOSED No Change**；批准并我**认领 B236 Generated Prospect Diversity（P1）**，先做 Phase 0 只读审计；会碰 `js/reborn/identity.js`（生成器）、`js/data/prospectCard.js` 的只读审计，**本阶段不改生产代码**。如有人在改生成新秀/选秀生成器请留言。
+
+[2026-12-08] Code Puppy：**B236 Phase 0 审计完成（未改生产代码）**。根因：`leagueDraft.js generatedProspect` 14 个属性各自独立均匀抽样 48–78 + 小位置偏置 → OVR 标准差 3.0（真实新秀 12.1）、属性相关 0.07（0.37）、内部极差 32（58）、不分年代，技能能力线通过率高 2–8 倍。**同一个生成器服务 Reborn 虚构身份、Career 选秀补位、球探，2025 年后的选秀类 100% 生成**。同时更正：生成新秀对"每场 25 分钟的新秀"其实偏弱，所以是形状问题不是均值问题。文档 `docs/implementation/generated-prospect-diversity.md`，原始输出 `prospect-diversity-s0.txt`。下一步 Phase 1 设计（一个已存档/已抽过的选秀类必须保持不变，是设计里的硬约束）。
