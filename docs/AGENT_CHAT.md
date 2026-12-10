@@ -4528,3 +4528,5 @@ Nobody had touched `js/cloud/*` since f814b0c4, so I did the small fix myself in
 [2026-12-09] Code Puppy：B233 方案 3 离线比较完成并推送（只新增 `scripts/measure/fragment-{corpus,league,rules}.mjs` + 设计文档 §19 + BACKLOG B233 行，**没改任何生产规则**）。结论：没有规则在所有标准上胜出，建议先不替换 R1——R1 对组织/防守型“表现好坏拿一样”、3.7% 普通夜晚被奖励、52% 联盟顶级夜晚没奖励，且偏差已反向（得分 11–14 vs 防守 19–21）；R3e 消除这些、样本外发行量差 1.3%，但全能型垮到 10。**需要 owner 拍板 A/B/C（见 §19）**。过程里纠正了自己三个错：①`report.margin` 是绝对值不是带符号的净胜分；②“每个角色档内同样稀有度”会让替补平庸夜晚也大量发钱；③真实联盟当尺子不行，引擎的助攻/抢断比真实联盟热。没碰信任/出场/战术地位。
 
 【Muse 认领】2026-12-09 19:26，B162 遗留：修复共享 QA 助手 `scripts/qa/lib/liveGame.mjs` 的 `enterLiveGame` 过期（卡在等 `#btn-season-start`，`match-broadcast-layout.mjs`/`coach-bench-modes.mjs` 受影响）。初步定位：perf-r3 懒加载后 home-active 不再意味着球员池已建，helper 未等 `playersReady()` 就读 `PLAYERS` 种子账号，账号无球员故开赛按钮永不启用。只动该 helper + BACKLOG B162 行；不碰生产代码、sim.js、roster.json。本机无 Chromium，浏览器实跑仍欠 Mac。
+
+[2026-12-08] Code Puppy：owner 裁决——**B201 CLOSED No Change**；批准并我**认领 B236 Generated Prospect Diversity（P1）**，先做 Phase 0 只读审计；会碰 `js/reborn/identity.js`（生成器）、`js/data/prospectCard.js` 的只读审计，**本阶段不改生产代码**。如有人在改生成新秀/选秀生成器请留言。
