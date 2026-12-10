@@ -189,7 +189,7 @@ The custom origins were priced against today's generated 1996 rookies ("an ordin
 | Top prospect (60-68) | p86-p89 | p5-p83 | p84-p97 |
 | Generational (65-73) | p89-p98 | p50-p100 | p94-p99 |
 
-- **The custom origins were always strong against *real* rookies** (an ordinary all-rounder is p89 among 1994-98 debut rookies and was p89 before this work too). The "about the median" calibration held only against today's generated class, which is itself 13-15 points above real rookies. Under candidate A the custom player stands where he always stood against reality: **at the top of the class, not the middle**. This is not B236 making custom players stronger; it removes the inflated yardstick that hid it.
+- **The custom origins were always strong against *real* rookies** (an ordinary all-rounder is p89 among 1994-98 debut rookies and was p89 before this work too). The "about the median" calibration held only against today's generated class, which is itself about 15 points above the real 1994-98 rookies (median 65 against 50). Under candidate A the custom player stands where he always stood against reality: **at the top of the class, not the middle**. This is not B236 making custom players stronger; it removes the inflated yardstick that hid it.
 - **Nothing is changed.** The standing decision (no origin rebalance until the experience is judged by play) stands. What B236 adds is the number to judge it by: under A, an undrafted custom hero is about a median-to-p90 rookie, a "Rookie" origin is a top-10% rookie, a generational one is a top-1-in-20. If the owner wants the origins to mean "average / good / star" **relative to peers**, the budgets (330 / 400 / 440 / 520) would have to drop; that is a separate, explicit decision.
 
 ## What is not measured yet
