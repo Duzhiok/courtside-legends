@@ -1,4 +1,4 @@
-# B236 Phase 1/2 candidate (scripts/measure/prospect-candidate-s1.mjs), 2026-12-10. Fitted on the even-index real rookies, judged on the odd-index ones. TAIL_P=0.2 TAIL_K=1.8.
+# B236 Phase 1/2 candidate (scripts/measure/prospect-candidate-s1.mjs), 2026-12-10. Fitted on the even-index real rookies, judged on the odd-index ones. Default tail 0.2/1.8.
 ## A: era-faithful location (shift 0)
 model fitted on 752 real rookies (even index); yardstick R = the other 751 (odd index)
 variance explained by 5 shared factors: PG 86%, SG 84%, SF 84%, PF 87%, C 89%
@@ -97,6 +97,8 @@ candidate location shift: 0.00 on every attribute
 
 12. BEST OF 20 (the creation screen lists 20 and the player picks): candidate median 71, p10 65, p90 79 | real rookies median 72, p10 68, p90 78 | today's median 70, p10 69, p90 72
 
+13. DRAFT LADDER (mean OVR of the 1st / 5th / 15th / 30th prospect of a class of 30): candidate 73 / 62 / 55 / 42 | today's 71 / 68 / 65 / 59 | real debut classes (38 years, the best 30 who played) 74 / 63 / 56 / 51
+
 ## B: location pinned to today's class median OVR 65 (PIN=65)
 model fitted on 752 real rookies (even index); yardstick R = the other 751 (odd index)
 variance explained by 5 shared factors: PG 86%, SG 84%, SF 84%, PF 87%, C 89%
@@ -194,3 +196,5 @@ candidate location shift: 9.55 on every attribute (pinned: class median OVR 65)
 11. TAILS (a class is 30 prospects): candidate best of 30 91, p99 85, worst 40 | real rookies best of 30 85, p99 75, worst 40 | today's best of 30 73, p99 71, worst 55
 
 12. BEST OF 20 (the creation screen lists 20 and the player picks): candidate median 79, p10 74, p90 86 | real rookies median 72, p10 68, p90 78 | today's median 70, p10 69, p90 72
+
+13. DRAFT LADDER (mean OVR of the 1st / 5th / 15th / 30th prospect of a class of 30): candidate 81 / 72 / 65 / 49 | today's 71 / 68 / 65 / 59 | real debut classes (38 years, the best 30 who played) 74 / 63 / 56 / 51

@@ -5,27 +5,22 @@
 //   SHIFT  add this to every attribute of every candidate (a location knob; the model's own location is era-faithful)
 //   PIN    instead: shift so the candidate class median OVR is this (the owner's "keep a reasonable rookie strength" reading, e.g. 65 = today's median)
 import { readFileSync } from "node:fs";
-import { seasonToCard } from "../../js/data/players.js";
 import { completeProspectCard } from "../../js/data/prospectCard.js";
 import { rookieClassForYear } from "../../js/engine/leagueDraft.js";
 import { CUSTOM_ATTRIBUTES } from "../../js/reborn/customPlayer.js";
-import { clamp } from "../../js/core/seededRandom.js";
-import { report, played, ovr } from "./lib/prospectMetrics.mjs";
-import { fitModel, sampleVector, archetypeOf, seededStream, VARS } from "./lib/prospectModel.mjs";
+import { report, ovr } from "./lib/prospectMetrics.mjs";
+import { archetypeOf, seededStream } from "./lib/prospectModel.mjs";
+import { realPopulations, makeCandidate, fitModel, DEFAULT_TAIL } from "./lib/prospectCandidate.mjs";
 
 const ROWS = JSON.parse(readFileSync(new URL("../../js/data/roster.json", import.meta.url), "utf8")).players;
 const CLASSES = Number(process.argv[2]) || 12;
 const SPLIT = process.env.SPLIT !== "0";
-const TAIL = process.env.TAIL_P ? { p: Number(process.env.TAIL_P), k: Number(process.env.TAIL_K || 1.6) } : null; // TAIL_P=0.15 TAIL_K=1.6: a share of "specials"
+const TAIL = process.env.TAIL_P ? { p: Number(process.env.TAIL_P), k: Number(process.env.TAIL_K || 1.6) } : DEFAULT_TAIL; // TAIL_P=0.15 TAIL_K=1.6: a share of "specials" (default: lib/prospectCandidate.mjs)
 const YEARS = [1986, 1996, 2006, 2016, 2024];
 const POSITIONS = ["PG", "SG", "SF", "PF", "C"];
 
 // ---- real populations (positions are the CARD's five, see prospect-diversity-s0.mjs)
-const first = new Map();
-for (const r of ROWS) if (!first.has(r.bref) || r.season < first.get(r.bref)) first.set(r.bref, r.season);
-const withCard = (r) => { const card = seasonToCard(r); return card ? { row: r, card, pos: card.pos, year: r.season } : null; };
-const allR = ROWS.filter((r) => r.season === first.get(r.bref) && r.season >= 1986 && r.season <= 2024 && played(r, 20, 10)).map(withCard).filter(Boolean);
-const T = ROWS.filter((r) => played(r, 30, 15)).map(withCard).filter(Boolean);
+const { R: allR, T } = realPopulations(ROWS);
 const fitSet = SPLIT ? allR.filter((_, i) => i % 2 === 0) : allR;
 const R = SPLIT ? allR.filter((_, i) => i % 2 === 1) : allR;
 
@@ -35,22 +30,7 @@ console.log(`variance explained by ${model.factors} shared factors: ${POSITIONS.
 console.log(`model size: ${JSON.stringify(model).length} bytes (unrounded)\n`);
 
 // ---- candidate generation
-const POTENTIAL = (rng, ovr, age) => { // a first guess, to be calibrated in Phase 2 against realised growth: ceiling room, more for the young and the not-yet-good
-  const room = 3 + 22 * rng() ** 1.6;
-  const youth = 1 + 0.06 * (21 - age);
-  const headroom = 1 - 0.35 * clamp((ovr - 55) / 30, -0.5, 1);
-  return Math.round(ovr + Math.max(2, room * youth * headroom));
-};
-function candidate(year, index, seed, shift) {
-  const rng = seededStream(`${seed}|generated-${year}-${index}`);
-  const pos = POSITIONS[Math.floor(rng() * POSITIONS.length)];
-  const x = sampleVector(model, pos, year + 1, rng, { shift, tail: TAIL });
-  const player = { id: `cand-${year}-${index}`, bref: `cand-${year}-${index}`, name: "Candidate", season: year + 1, pos, age: 19 + Math.floor(rng() * 4) };
-  VARS.forEach((k, j) => { player[k] = k === "heightCm" || k === "weightKg" ? Math.round(x[j]) : Math.round(clamp(x[j], 20, 99)); });
-  const card = completeProspectCard(player);
-  return { year, pos, card, potential: POTENTIAL(rng, ovr(card), player.age) };
-}
-const classOf = (year, n, shift) => Array.from({ length: 30 }, (_, i) => candidate(year, i, `s1-${n}`, shift));
+const classOf = (year, n, shift) => { const candidate = makeCandidate(model, { shift, tail: TAIL }); return Array.from({ length: 30 }, (_, i) => candidate(year, i, `s1-${n}`)); };
 const median = (xs) => [...xs].sort((a, b) => a - b)[Math.floor(xs.length / 2)];
 
 let shift = Number(process.env.SHIFT) || 0;
@@ -91,3 +71,13 @@ const best20 = (pool, rng) => Math.max(...Array.from({ length: 20 }, () => ovr(p
 const stream = seededStream("best20");
 const dist = (pool) => { const b = Array.from({ length: 2000 }, () => best20(pool, stream)).sort((a, c) => a - c); return `median ${b[1000]}, p10 ${b[200]}, p90 ${b[1800]}`; };
 console.log(`\n12. BEST OF 20 (the creation screen lists 20 and the player picks): candidate ${dist(C)} | real rookies ${dist(R)} | today's ${dist(G0)}`);
+
+// draft value: what a pick buys. The class sorted by OVR, averaged over many classes: the 1st, 5th, 15th and 30th prospect.
+const ladder = (classes) => [0, 4, 14, 29].map((i) => (classes.reduce((s, c) => s + c[i], 0) / classes.length).toFixed(0)).join(" / ");
+const sortedOvr = (cls) => cls.map((x) => ovr(x.card)).sort((a, b) => b - a);
+const candClasses = YEARS.flatMap((y) => Array.from({ length: CLASSES }, (_, n) => sortedOvr(classOf(y, n, shift))));
+const todayClasses = YEARS.flatMap((y) => Array.from({ length: CLASSES }, (_, n) => sortedOvr(G0.filter((x) => x.year === y).slice(n * 30, n * 30 + 30))));
+const realByYear = new Map();
+for (const x of allR) { if (!realByYear.has(x.year)) realByYear.set(x.year, []); realByYear.get(x.year).push(ovr(x.card)); }
+const realClasses = [...realByYear.values()].filter((v) => v.length >= 30).map((v) => v.sort((a, b) => b - a));
+console.log(`\n13. DRAFT LADDER (mean OVR of the 1st / 5th / 15th / 30th prospect of a class of 30): candidate ${ladder(candClasses)} | today's ${ladder(todayClasses)} | real debut classes (${realClasses.length} years, the best 30 who played) ${ladder(realClasses)}`);

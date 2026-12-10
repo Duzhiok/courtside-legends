@@ -1,0 +1,12 @@
+# B236 Phase 2: growth (scripts/measure/prospect-growth-s2.mjs 30 10 1996,2016), 2026-12-10. Real Reborn growth pipeline; the season log is a stat line derived from each card (an assumption of the measurement).
+30 heroes per generator per start year (1996, 2016), 10 seasons, through the real Reborn growth pipeline. OVR = formula.
+REAL reference (rookies who stayed, survivors only): gain +4y mean 6.8 (p10 -3, p50 6, p90 19); +9y mean 7.1 (p10 -6, p50 7, p90 21).
+
+today     rotation, trains OVR y1 64.9 -> y5 71.3 -> y10 72.1 | gain y5 mean 6.4 (p10 5 p50 7 p90 8) y10 mean 7.2 (p10 3 p50 8 p90 11)
+                           ceiling room 14.9, used 50% | no gain at y5: 0% | range y1 32.0 -> y10 40.4 | own-attribute rank kept (rho) 0.87 | same archetype at the end 63%
+today     starter, AUTO    OVR y1 64.9 -> y5 71.2 -> y10 72.3 | gain y5 mean 6.3 (p10 5 p50 6 p90 7) y10 mean 7.4 (p10 4 p50 8 p90 11)
+                           ceiling room 14.9, used 52% | no gain at y5: 0% | range y1 32.0 -> y10 37.1 | own-attribute rank kept (rho) 0.89 | same archetype at the end 68%
+candidate rotation, trains OVR y1 51.4 -> y5 57.2 -> y10 56.9 | gain y5 mean 5.8 (p10 4 p50 6 p90 8) y10 mean 5.5 (p10 2 p50 6 p90 10)
+                           ceiling room 11.2, used 52% | no gain at y5: 0% | range y1 56.9 -> y10 64.0 | own-attribute rank kept (rho) 0.96 | same archetype at the end 63%
+candidate starter, AUTO    OVR y1 51.4 -> y5 57.0 -> y10 57.0 | gain y5 mean 5.6 (p10 4 p50 6 p90 7) y10 mean 5.6 (p10 2 p50 6 p90 9)
+                           ceiling room 11.2, used 53% | no gain at y5: 0% | range y1 56.9 -> y10 62.2 | own-attribute rank kept (rho) 0.97 | same archetype at the end 78%

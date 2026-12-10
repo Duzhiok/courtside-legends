@@ -1,7 +1,6 @@
 # Generated Prospect Diversity (B236)
 
-Status: **Phase 0 (audit) and Phase 1 (design) done, Phase 2 (candidate measurement) started on the generator itself.** No production code changed.
-Growth/draft/league-level Phase 2 checks are still open (see the end). One owner decision is needed before production parameters (location, below).
+Status: **Phase 0 (audit), Phase 1 (design) and the generator/growth/draft part of Phase 2 done.** No production code changed. The Career-league path and league-level talent are still unmeasured (end of the document). One owner decision is needed before production parameters (location, below).
 
 Raw numbers: `docs/implementation/prospect-diversity-s0.txt` (today's generator vs real rookies), `docs/implementation/prospect-candidate-s1.txt` (candidate).
 Scripts: `scripts/measure/prospect-diversity-s0.mjs`, `prospect-candidate-s1.mjs`, `lib/prospectMetrics.mjs` (the shared yardstick), `lib/prospectModel.mjs` (the candidate model).
@@ -128,10 +127,44 @@ The bars are absolute thresholds, so lifting the whole class lifts everyone over
 
 This changes how hard the first Reborn seasons are and what a Career draft pick is worth, so it is an owner call, not an engineering one.
 
-## Open for Phase 2
+## Phase 2: growth and the draft (`prospect-growth-s2.mjs`, `prospect-growth-s2.txt`)
 
-- **Growth survives?** Run `developOffseason` for 5 and 10 years on candidate vs today's prospects: does specialisation persist, do peaks stay peaks, does potential get realised at the real rate (realised gain +4y 6.8, +9y 7.1, with busts at p10)? Calibrate the potential draw here.
-- **Draft value and league talent:** top-5 vs 30th pick OVR; 10-15 simulated drafts incl. post-2025; league OVR distribution; position balance.
+Today's prospects and the candidate (era-faithful), 30 heroes each for the 1996 and the 2016 start, ten seasons through the **real** Reborn pipeline (`applyGameGrowth` per game, `developOffseason` at each rollover, aging and `followRatings`).
+The season log is a stat line derived from each card (a rebounder rebounds): an assumption of the measurement, stated in `lib/growthCareer.mjs`. Two profiles: 20 mpg with training, 30 mpg automatic.
+
+| | today's (rotation, trains / starter, AUTO) | candidate (same) | real rookies who stayed |
+|---|---|---|---|
+| OVR year 1 -> year 5 -> year 10 | 64.9 -> 71.3 -> 72.1 / 64.9 -> 71.2 -> 72.3 | 51.4 -> 57.2 -> 56.9 / 51.4 -> 57.0 -> 57.0 | |
+| Gain after 4 years: mean (p10 / p90) | 6.4 (5 / 8) / 6.3 (5 / 7) | 5.8 (4 / 8) / 5.6 (4 / 7) | 6.8 (-3 / 19) |
+| Gain after 9 years: mean (p10 / p90) | 7.2 (3 / 11) / 7.4 (4 / 11) | 5.5 (2 / 10) / 5.6 (2 / 9) | 7.1 (-6 / 21) |
+| Within-player range, year 1 -> year 10 | 32.0 -> 40.4 / 32.0 -> 37.1 | **56.9 -> 64.0 / 56.9 -> 62.2** | |
+| Rank of his own attributes kept (Spearman) | 0.87 / 0.89 | **0.96 / 0.97** | |
+| Same archetype at the end | 63% / 68% | 63% / 78% | |
+| Share of the ceiling room used by year 10 | 50% / 52% | 52% / 53% | |
+
+- **Specialisation survives, it even sharpens.** The candidate's strengths stay his strengths (rank correlation 0.96-0.97) and the gap between his best and worst attribute widens. Today's prospects are noise at the start, and development rewrites that noise (0.87-0.89).
+- **Mean growth is a little low for the candidate** (+5.5 against the real +7.1; real is survivors only, so it is biased up). Today's matches the real mean but starts 13 points higher.
+- **The spread of outcomes is narrow for both generators** (p10-p90 about 4-8 after four years, real -3 to +19). This is the growth system (an age-based budget, one profile for everybody), **not the generator**: both do the same. A real career has busts and breakouts mostly because minutes and roles differ; a fixed profile cannot show that. It is a limit of this measurement and a known property of `development.js`, listed, not fixed here.
+- **Potential barely binds a hero** (about half the room is used in ten years), so the potential draw matters little for a Reborn hero's development; it still decides the displayed ceiling and the Career draft's view of a prospect. Its calibration therefore stays a first guess.
+
+### The draft ladder (mean OVR of the 1st / 5th / 15th / 30th prospect of a class of 30)
+
+| | 1st / 5th / 15th / 30th |
+|---|---|
+| Real debut classes (38 years, the best 30 who played) | 74 / 63 / 56 / 51 |
+| **Candidate** | **73 / 62 / 55 / 42** |
+| Today's | 71 / 68 / 65 / 59 |
+
+Today's ladder is nearly flat: the 30th prospect is a 59 and the 5th a 68, so **a draft pick buys almost nothing**. The candidate has the real shape (a steep top, a long tail). Its 30th is lower than the real 51 because the real column only counts rookies who played at least 10 mpg (a floor); that is a difference in what is being counted, not a defect to fix.
+
+## What is not measured yet
+
+- **The Career league path.** A Career/My Team draft pick grows through `js/career/playerGrowth.js` (levels, `ceilings`), not through the Reborn hero pipeline measured above. The candidate has to be run through it, and through several simulated drafts and seasons past 2025, to see league-level talent (the league's average OVR, the position balance, how many stars). Until then the claim is "the class has the real shape", not "the league stays healthy".
 - **Custom-player budget fairness** against the candidate.
-- **Era curve:** try a piecewise/cubic term for the 2015+ acceleration.
-- **Careers:** a Reborn season with a candidate hero (A and B), to see the first-season difficulty with real games rather than ratings.
+- **The era curve** for 2015+ (the late acceleration: 2020s OVR 60 against 66).
+- **A real-games Reborn season** with a candidate hero (A and B), to see first-season difficulty in games and not in ratings.
+- **The potential calibration** (above), the "specials" parameters, and the 20 mpg floor of the real yardstick.
+
+## Next (needs your location choice, A or B, before anything else)
+
+Production work is **not** started: when A/B is decided, the next step is a version-flagged generator in `js/` (data file + sampler, the fit script regenerating it), the Career-path check, then tests (determinism, version flag, old saves and drawn classes untouched, shape bounds) and a browser check of the creation screen.
