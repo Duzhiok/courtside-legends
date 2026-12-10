@@ -1,6 +1,6 @@
 // B233 plan 3, step 2: compare the fragment-award rules OFFLINE, on the same real games (`fragment-corpus.mjs` writes the hero games, `fragment-league.mjs` the engine league's nights).
 //   R0  the original single bar: Game Score >= the role's expectation + 3, for everyone (what the game paid before B233).
-//   R1  production today: the same test with the bar per Build label (B233 plan 1).
+//   R1  production when the §19 corpora were collected: the same test with the bar per Build label (B233 plan 1).
 //   R3a plan 3, a baseline from the corpus: a standout is ANY dimension (scoring, playmaking, rebounding, defence) beating what his ROLE averages in the corpus by a margin as rare as
 //       for the other dimensions. Kept as the control: it depends on which archetypes happen to be in the corpus.
 //   R3d plan 3, the engine league's standard: the same four dimensions per 36 minutes (his minutes floored at 20, so a 9-minute night is not scaled up) against what the engine's own
@@ -18,7 +18,8 @@
 // Usage: FC_LOAD=/tmp/fcorp FL_LOAD=/tmp/fleague node scripts/measure/fragment-rules.mjs
 import { readdirSync, readFileSync } from "node:fs";
 import { expectedGameScore } from "../../js/reborn/trust.js";
-import { standoutMargin } from "../../js/reborn/fragments.js";
+// Keep the measured §19 baseline reproducible after the final R1 calibration.
+const archivedBars = { scorer: 5, allround: 3.5, rebounder: 3.5, defender: 0.5, organizer: 0.5, shooter: 3.5 };
 
 const DIR = process.env.FC_LOAD || "/tmp/fcorp";
 const games = readdirSync(DIR).filter((n) => n.endsWith(".json")).flatMap((f) => JSON.parse(readFileSync(`${DIR}/${f}`, "utf8")));
@@ -59,7 +60,7 @@ const leagueRates = nights.map(rateOf);
 
 // ---- the rules ----
 const r0 = (g) => g.gs >= g.E + 3;
-const r1 = (g) => g.gs >= g.E + standoutMargin(g.build);
+const r1 = (g) => g.gs >= g.E + (archivedBars[g.build] ?? 3);
 const paidTarget = mean(games.map((g) => (r1(g) ? 1 : 0)));
 // a bisection on the one rarity knob until the pooled issue equals R1's; `barsAt(q)` builds the bars for rarity q, `firing(g, bars)` the dimensions that clear them
 function tune(barsAt, firing) {

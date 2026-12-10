@@ -580,3 +580,16 @@ So the late-game surplus has two real answers and no third button: taper the inc
 **Recommendation: do NOT replace R1 yet.** R3e is the better rule on "pay follows what he did" and held out of sample, but it makes all-rounders the worst-paid archetype (10 vs 18) and rewards big men by double-counting two dimensions; shipping it trades one Build bias for another. The honest options for the owner: (A) keep R1 and retune only its drift (scorers/shooters, a pure margin change, no new system); (B) R3e as is (accepting all-rounders at ~10 per 82); (C) one more iteration to find an all-round dimension that does not rob the specialties (R3f's first attempt did not). Whichever is chosen, the next gate is a real playtest of whether the fragment flow FEELS fair, not another offline pass.
 
 **Reproduce:** `FC_GROUP=<g> FC_OUT=/tmp/fcorp node scripts/measure/fragment-corpus.mjs 12 3` for scorer playmaker defender rebounder allround sniper rimProtector inside (and `16 3` for hist-shooter hist-bench; `FC_SEED=v2 ... 12 5` for corpus 2), `FL_OUT=/tmp/fleague node scripts/measure/fragment-league.mjs 30`, then `FR_FLOOR=12 node scripts/measure/fragment-rules.mjs` (add `FC_LOAD=/tmp/fcorp2 FR_BARS="13.17,11.79,4.48,3.85"` for the frozen out-of-sample run).
+
+## 20. Fragment economy — maintenance (final owner decision A)
+
+Keep R1. Scorer +5 → +4.8, shooter +3.5 → +3; no other bar, reward, spending, trust, minutes or status change. Use the *recorded* reasons as the before-ledger and the production award function for after. Budget for this narrow correction: ≤2% additional total game awards in each archive. The half-point scorer easing alone with the shooter change would add over 4% in both. Do not compensate by cutting another Build.
+
+| Existing played-game archive | Total game fragments, before → after | Scorer standouts | Shooter standouts |
+|---|---:|---:|---:|
+| 28,831 | 6,198 → 6,299 (+1.63%) | 1,826 → 1,908 | 115 → 134 |
+| 48,170 | 11,267 → 11,458 (+1.70%) | 3,722 → 3,884 | 201 → 230 |
+
+Reproduce with `node scripts/measure/fragment-final-replay.mjs /tmp/fcorp /tmp/fcorp2`. This is a replay of 77,001 recorded player-games, not a new simulation or a lifetime income forecast. No game lost a paid reason. Accept the organizer low/high quartile plateau (~21 / 21 in corpus 1). R3e: **MEASURED — DEFERRED** pending human playtest; §19 is the historical comparison, not an open call for more R3f/C iterations.
+
+The requested attribute-training item (called B231 in the decision, actually B234 in this backlog) is **closed as covered**: weekly focus and aimed specialization redirect existing earned levels; the free summer skill plan directs 60% of the budget at 1–3 attributes; B234 can increase that budget by 0.10 once per season within the existing multiplier and attribute ceilings. Freeze the ≤23 / 24–27 / ≥28 prices at 16 / 8 / 3. No extra button, currency or unrestricted attribute purchase. Human playtest, not further offline optimization, is the next economic acceptance gate.

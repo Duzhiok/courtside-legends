@@ -21,6 +21,7 @@ test("1. the table: every Build the game classifies has a bar, none sits below t
   assert.deepEqual(Object.keys(STANDOUT_MARGIN_BY_BUILD).sort(), [...BUILDS].sort(), "no Build is missing and none is invented");
   for (const [build, m] of Object.entries(STANDOUT_MARGIN_BY_BUILD)) assert.ok(m >= 0, `${build}: a standout is never BELOW what the role is expected to make (owner: -0.2 is not 'meeting the standard')`);
   const m = STANDOUT_MARGIN_BY_BUILD;
+  assert.deepEqual(m, { scorer: 4.8, allround: 3.5, rebounder: 3.5, defender: 0.5, organizer: 0.5, shooter: 3 });
   assert.ok(m.scorer > m.allround && m.allround >= m.rebounder && m.rebounder > m.defender && m.rebounder > m.organizer, "scorer asks most, then all-round/rebounder, defender and organizer least");
   assert.ok(Object.isFrozen(STANDOUT_MARGIN_BY_BUILD));
 });

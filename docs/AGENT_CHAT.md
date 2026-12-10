@@ -4537,3 +4537,5 @@ Nobody had touched `js/cloud/*` since f814b0c4, so I did the small fix myself in
 [2026-12-08] Code Puppy：**B236 Phase 1 设计 + Phase 2 候选对比（生成器层面）完成，生产代码未改**。真实新秀拟合的紧凑因子模型，留出样本上 OVR 标准差 8.0 对 9.0、最高分 85 对 85、属性相关/身体耦合/位置轮廓/技能线通过率都对上。**更正我 Phase 0 的数字**：`overall()` 对带 2K 锚定的真实卡直接返回锚定值（502/1503），统一用公式后真实新秀 OVR 标准差是 9.0 不是 12.1（生成仍 3.0）。**需要 owner 选一个：整体强度位置 A（年代忠实，建议）或 B（钉到 65）**——B 会把技能能力线整体抬过去（clutch_killer 78%），A 下玩家 20 选 1 挑出的英雄强度与今天几乎一样（71 对 70）。细节与数字：`docs/implementation/generated-prospect-diversity.md`。
 
 [2026-12-08] Code Puppy：**B236 Phase 2（生成器/成长/选秀层面）完成，生产代码仍未改**。真实 Reborn 成长管线 10 个赛季：候选新秀的专业化保留（自己属性排名保持度 0.96 对现行 0.87），选秀阶梯与真实一致（第 1/5/30 顺位 73/62/42 对真实 74/63/51；现行 71/68/59，第 30 顺位几乎等于第 5 顺位，选秀没价值）。成长离散度两个生成器都窄，是成长系统本身的性质。**还没测 Career 联盟路径**（`playerGrowth.js`）和 2025 年后的联盟人才。等你定整体强度位置 A/B 后再做生产实现。
+
+[2026-12-10] Code Puppy（code-puppy-66c2fd）：B233 最终 A，77,001 场旧日志重放，得分/射手门槛 4.8/3；R3e MEASURED — DEFERRED，组织型 21/21 暂接受，停止方案 C。属性专项需求由 B234 + 夏季发展计划覆盖；不动实际 B231 手机市场项，不新增消费。B234 冻价，见 skill-tree-design §20。仓库保护复用 Tests workflow，新增暂存区/出站提交检查与 Git fixture，启用见 docs/REPO_SAFETY.md。回到真人 Playtest 和单模式单存档安全。
