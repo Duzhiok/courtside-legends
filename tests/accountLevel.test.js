@@ -90,7 +90,9 @@ test("participation XP: the award API takes no win/loss input, so a loss pays th
   assert.equal(getAccount(acc.id).axp.totalXp, 100);
 });
 
-test("daily login: once per account per day, again the next day", () => {
+test("daily login: once per account per day, again the next day", ({ mock }) => {
+  // Keep the fixture's dates inside the production ledger retention window.
+  mock.timers.enable({ apis: ["Date"], now: new Date(2026, 10, 9, 12) });
   const acc = createAccount("Login");
   assert.equal(recordDailyLogin(acc, "2026-11-08").gained, 10);
   assert.equal(recordDailyLogin(acc, "2026-11-08").gained, 0);
@@ -98,7 +100,8 @@ test("daily login: once per account per day, again the next day", () => {
   assert.equal(getAccount(acc.id).axp.totalXp, 20);
 });
 
-test("daily task XP: once per task per day", () => {
+test("daily task XP: once per task per day", ({ mock }) => {
+  mock.timers.enable({ apis: ["Date"], now: new Date(2026, 10, 9, 12) });
   const acc = createAccount("Tasks");
   assert.equal(recordDailyTaskXp(acc, "play", "2026-11-08").gained, 20);
   assert.equal(recordDailyTaskXp(acc, "play", "2026-11-08").gained, 0);
