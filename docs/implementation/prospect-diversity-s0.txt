@@ -1,4 +1,4 @@
-# B236 Phase 0 raw output (scripts/measure/prospect-diversity-s0.mjs), 2026-12-10
+# B236 Phase 0 raw output (scripts/measure/prospect-diversity-s0.mjs), regenerated 2026-12-10 with the FORMULA OVR for every card (see lib/prospectMetrics.mjs: 502 of 1503 real rookies carry a 2K anchor)
 ## default yardstick: rookies >= 20 gp, >= 10 mpg
 R 1503 real debut rookies (1986-2024, >=20 gp, >=10 mpg)   T 15066 real rotation seasons   G 1800 generated (5 years x 12 classes x 30)
 
@@ -19,8 +19,8 @@ R 1503 real debut rookies (1986-2024, >=20 gp, >=10 mpg)   T 15066 real rotation
   block     R 34/14 23-30-54     T 36/18 20-30-64     G 63/12 49-63-78
 
 2. OVR  (mean sd | p10 p50 p90)
-  real rookies   59.2 12.1 | 45 55 76
-  real rotation  64.2 12.2 | 49 61 79
+  real rookies   56.1 9.0 | 45 55 69
+  real rotation  61.9 10.1 | 49 61 74
   generated      64.7 3.0 | 61 65 69
 
 3. WITHIN-PLAYER SPREAD (one man's 14 attributes): range = max-min, sd across his attributes, how many are >= 15 above / below his own mean
@@ -36,13 +36,13 @@ R 1503 real debut rookies (1986-2024, >=20 gp, >=10 mpg)   T 15066 real rotation
 5. BY POSITION (mean of the attributes a position should own; R n / G n)
   PG R(225) three 62 paint 67 pass 61 rebound 20 block 26 speed 75 strength 40 defense 50
      G(379) three 64 paint 63 pass 73 rebound 64 block 51 speed 70 strength 58 defense 63
-  SG R(533) three 58 paint 66 pass 48 rebound 20 block 26 speed 69 strength 40 defense 49
+  SG R(428) three 60 paint 66 pass 45 rebound 20 block 27 speed 68 strength 40 defense 49
      G(374) three 70 paint 63 pass 62 rebound 59 block 63 speed 63 strength 63 defense 64
-  SF R(535) three 41 paint 70 pass 38 rebound 45 block 36 speed 61 strength 47 defense 51
+  SF R(396) three 46 paint 68 pass 39 rebound 39 block 33 speed 65 strength 44 defense 50
      G(350) three 63 paint 63 pass 63 rebound 63 block 63 speed 64 strength 65 defense 67
   PF R(228) three 44 paint 72 pass 37 rebound 58 block 42 speed 59 strength 54 defense 54
      G(355) three 63 paint 72 pass 60 rebound 71 block 63 speed 58 strength 71 defense 63
-  C R(227) three 31 paint 69 pass 35 rebound 63 block 52 speed 46 strength 60 defense 55
+  C R(226) three 31 paint 69 pass 35 rebound 63 block 52 speed 46 strength 60 defense 55
      G(342) three 53 paint 73 pass 63 rebound 74 block 76 speed 56 strength 73 defense 69
 
 6. BODY (height / weight and what they predict)
@@ -55,13 +55,13 @@ R 1503 real debut rookies (1986-2024, >=20 gp, >=10 mpg)   T 15066 real rotation
   R 1980s (135): three 32 mid 68 paint 69 rebound 39 OVR 53
   R 1990s (349): three 38 mid 68 paint 68 rebound 39 OVR 53
   R 2000s (367): three 44 mid 65 paint 66 rebound 36 OVR 51
-  R 2010s (432): three 58 mid 68 paint 67 rebound 36 OVR 66
-  R 2020s (220): three 72 mid 72 paint 73 rebound 37 OVR 74
-  G 1986 (360): three 62 mid 63 paint 67 rebound 66 OVR 65
-  G 1996 (360): three 63 mid 63 paint 65 rebound 66 OVR 65
-  G 2006 (360): three 63 mid 63 paint 67 rebound 65 OVR 65
-  G 2016 (360): three 63 mid 63 paint 67 rebound 66 OVR 64
-  G 2024 (360): three 63 mid 63 paint 68 rebound 67 OVR 65
+  R 2010s (432): three 58 mid 68 paint 67 rebound 36 OVR 59
+  R 2020s (220): three 72 mid 72 paint 73 rebound 37 OVR 66
+  generated 1986 (360): three 62 mid 63 paint 67 rebound 66 OVR 65
+  generated 1996 (360): three 63 mid 63 paint 65 rebound 66 OVR 65
+  generated 2006 (360): three 63 mid 63 paint 67 rebound 65 OVR 65
+  generated 2016 (360): three 63 mid 63 paint 67 rebound 66 OVR 64
+  generated 2024 (360): three 63 mid 63 paint 68 rebound 67 OVR 65
 
 8. ABILITY BAR of each awakening rule (share of the population that meets it)
   rim_protector    R   4%  T   8%  G  34%
@@ -79,8 +79,8 @@ R 1503 real debut rookies (1986-2024, >=20 gp, >=10 mpg)   T 15066 real rotation
   splash_spot      R  35%  T  35%  G  49%
 
 9. POTENTIAL: the generator's (potential - current OVR) vs what real rookies gained in 4 and 9 years (same player, later season)
-  real +4y (n 825, survivors only): mean 7.7  p10 -3 p50 6 p90 22
-  real +9y (n 454, survivors only): mean 9.6  p10 -6 p50 7 p90 27
+  real +4y (n 825, survivors only): mean 6.8  p10 -3 p50 6 p90 19
+  real +9y (n 454, survivors only): mean 7.1  p10 -6 p50 7 p90 21
   generated potential - OVR: mean 14.8  p10 8 p50 15 p90 22   (potential is a mean-of-14 + 8..23, not tied to type)
 
 ## sensitivity: rookies >= 40 gp, >= 20 mpg
@@ -103,8 +103,8 @@ R 575 real debut rookies (1986-2024, >=40 gp, >=20 mpg)   T 15066 real rotation 
   block     R 39/17 23-34-67     T 36/18 20-30-64     G 63/12 49-63-78
 
 2. OVR  (mean sd | p10 p50 p90)
-  real rookies   64.7 10.8 | 52 61 79
-  real rotation  64.2 12.2 | 49 61 79
+  real rookies   61.8 8.0 | 52 60 72
+  real rotation  61.9 10.1 | 49 61 74
   generated      64.7 3.0 | 61 65 69
 
 3. WITHIN-PLAYER SPREAD (one man's 14 attributes): range = max-min, sd across his attributes, how many are >= 15 above / below his own mean
@@ -120,13 +120,13 @@ R 575 real debut rookies (1986-2024, >=40 gp, >=20 mpg)   T 15066 real rotation 
 5. BY POSITION (mean of the attributes a position should own; R n / G n)
   PG R(104) three 64 paint 70 pass 68 rebound 27 block 27 speed 77 strength 41 defense 54
      G(379) three 64 paint 63 pass 73 rebound 64 block 51 speed 70 strength 58 defense 63
-  SG R(213) three 63 paint 69 pass 53 rebound 26 block 28 speed 71 strength 40 defense 53
+  SG R(156) three 66 paint 69 pass 48 rebound 26 block 29 speed 70 strength 40 defense 53
      G(374) three 70 paint 63 pass 62 rebound 59 block 63 speed 63 strength 63 defense 64
-  SF R(207) three 46 paint 76 pass 40 rebound 58 block 42 speed 63 strength 49 defense 56
+  SF R(141) three 54 paint 73 pass 42 rebound 48 block 38 speed 68 strength 45 defense 56
      G(350) three 63 paint 63 pass 63 rebound 63 block 63 speed 64 strength 65 defense 67
   PF R(98) three 45 paint 79 pass 38 rebound 73 block 49 speed 60 strength 55 defense 59
      G(355) three 63 paint 72 pass 60 rebound 71 block 63 speed 58 strength 71 defense 63
-  C R(77) three 33 paint 78 pass 36 rebound 81 block 64 speed 48 strength 60 defense 64
+  C R(76) three 33 paint 78 pass 36 rebound 81 block 65 speed 48 strength 60 defense 64
      G(342) three 53 paint 73 pass 63 rebound 74 block 76 speed 56 strength 73 defense 69
 
 6. BODY (height / weight and what they predict)
@@ -139,13 +139,13 @@ R 575 real debut rookies (1986-2024, >=40 gp, >=20 mpg)   T 15066 real rotation 
   R 1980s (58): three 36 mid 75 paint 74 rebound 48 OVR 59
   R 1990s (148): three 43 mid 74 paint 74 rebound 51 OVR 60
   R 2000s (133): three 50 mid 70 paint 71 rebound 46 OVR 57
-  R 2010s (150): three 66 mid 72 paint 71 rebound 43 OVR 71
-  R 2020s (86): three 76 mid 74 paint 77 rebound 46 OVR 78
-  G 1986 (360): three 62 mid 63 paint 67 rebound 66 OVR 65
-  G 1996 (360): three 63 mid 63 paint 65 rebound 66 OVR 65
-  G 2006 (360): three 63 mid 63 paint 67 rebound 65 OVR 65
-  G 2016 (360): three 63 mid 63 paint 67 rebound 66 OVR 64
-  G 2024 (360): three 63 mid 63 paint 68 rebound 67 OVR 65
+  R 2010s (150): three 66 mid 72 paint 71 rebound 43 OVR 64
+  R 2020s (86): three 76 mid 74 paint 77 rebound 46 OVR 70
+  generated 1986 (360): three 62 mid 63 paint 67 rebound 66 OVR 65
+  generated 1996 (360): three 63 mid 63 paint 65 rebound 66 OVR 65
+  generated 2006 (360): three 63 mid 63 paint 67 rebound 65 OVR 65
+  generated 2016 (360): three 63 mid 63 paint 67 rebound 66 OVR 64
+  generated 2024 (360): three 63 mid 63 paint 68 rebound 67 OVR 65
 
 8. ABILITY BAR of each awakening rule (share of the population that meets it)
   rim_protector    R  10%  T   8%  G  34%
@@ -163,8 +163,8 @@ R 575 real debut rookies (1986-2024, >=40 gp, >=20 mpg)   T 15066 real rotation 
   splash_spot      R  45%  T  35%  G  49%
 
 9. POTENTIAL: the generator's (potential - current OVR) vs what real rookies gained in 4 and 9 years (same player, later season)
-  real +4y (n 415, survivors only): mean 6.3  p10 -5 p50 5 p90 20
-  real +9y (n 257, survivors only): mean 6.3  p10 -11 p50 4 p90 23
+  real +4y (n 415, survivors only): mean 5.2  p10 -5 p50 5 p90 17
+  real +9y (n 257, survivors only): mean 4.0  p10 -11 p50 3 p90 17
   generated potential - OVR: mean 14.8  p10 8 p50 15 p90 22   (potential is a mean-of-14 + 8..23, not tied to type)
 
 ## sensitivity: rookies >= 60 gp, >= 25 mpg
@@ -187,8 +187,8 @@ R 279 real debut rookies (1986-2024, >=60 gp, >=25 mpg)   T 15066 real rotation 
   block     R 42/19 23-37-74     T 36/18 20-30-64     G 63/12 49-63-78
 
 2. OVR  (mean sd | p10 p50 p90)
-  real rookies   67.2 10.3 | 55 65 80
-  real rotation  64.2 12.2 | 49 61 79
+  real rookies   64.6 7.9 | 55 63 73
+  real rotation  61.9 10.1 | 49 61 74
   generated      64.7 3.0 | 61 65 69
 
 3. WITHIN-PLAYER SPREAD (one man's 14 attributes): range = max-min, sd across his attributes, how many are >= 15 above / below his own mean
@@ -204,9 +204,9 @@ R 279 real debut rookies (1986-2024, >=60 gp, >=25 mpg)   T 15066 real rotation 
 5. BY POSITION (mean of the attributes a position should own; R n / G n)
   PG R(58) three 64 paint 71 pass 73 rebound 29 block 28 speed 78 strength 41 defense 56
      G(379) three 64 paint 63 pass 73 rebound 64 block 51 speed 70 strength 58 defense 63
-  SG R(101) three 63 paint 71 pass 59 rebound 30 block 30 speed 73 strength 41 defense 56
+  SG R(66) three 66 paint 72 pass 51 rebound 31 block 32 speed 71 strength 41 defense 56
      G(374) three 70 paint 63 pass 62 rebound 59 block 63 speed 63 strength 63 defense 64
-  SF R(112) three 45 paint 79 pass 41 rebound 65 block 47 speed 61 strength 50 defense 59
+  SF R(67) three 55 paint 75 pass 42 rebound 52 block 40 speed 69 strength 45 defense 58
      G(350) three 63 paint 63 pass 63 rebound 63 block 63 speed 64 strength 65 defense 67
   PF R(53) three 43 paint 83 pass 39 rebound 80 block 54 speed 59 strength 56 defense 61
      G(355) three 63 paint 72 pass 60 rebound 71 block 63 speed 58 strength 71 defense 63
@@ -223,13 +223,13 @@ R 279 real debut rookies (1986-2024, >=60 gp, >=25 mpg)   T 15066 real rotation 
   R 1980s (27): three 38 mid 79 paint 77 rebound 53 OVR 63
   R 1990s (80): three 41 mid 78 paint 77 rebound 58 OVR 64
   R 2000s (71): three 51 mid 73 paint 74 rebound 53 OVR 60
-  R 2010s (66): three 66 mid 74 paint 74 rebound 48 OVR 73
-  R 2020s (35): three 77 mid 76 paint 80 rebound 46 OVR 80
-  G 1986 (360): three 62 mid 63 paint 67 rebound 66 OVR 65
-  G 1996 (360): three 63 mid 63 paint 65 rebound 66 OVR 65
-  G 2006 (360): three 63 mid 63 paint 67 rebound 65 OVR 65
-  G 2016 (360): three 63 mid 63 paint 67 rebound 66 OVR 64
-  G 2024 (360): three 63 mid 63 paint 68 rebound 67 OVR 65
+  R 2010s (66): three 66 mid 74 paint 74 rebound 48 OVR 67
+  R 2020s (35): three 77 mid 76 paint 80 rebound 46 OVR 72
+  generated 1986 (360): three 62 mid 63 paint 67 rebound 66 OVR 65
+  generated 1996 (360): three 63 mid 63 paint 65 rebound 66 OVR 65
+  generated 2006 (360): three 63 mid 63 paint 67 rebound 65 OVR 65
+  generated 2016 (360): three 63 mid 63 paint 67 rebound 66 OVR 64
+  generated 2024 (360): three 63 mid 63 paint 68 rebound 67 OVR 65
 
 8. ABILITY BAR of each awakening rule (share of the population that meets it)
   rim_protector    R  14%  T   8%  G  34%
@@ -247,6 +247,6 @@ R 279 real debut rookies (1986-2024, >=60 gp, >=25 mpg)   T 15066 real rotation 
   splash_spot      R  43%  T  35%  G  49%
 
 9. POTENTIAL: the generator's (potential - current OVR) vs what real rookies gained in 4 and 9 years (same player, later season)
-  real +4y (n 220, survivors only): mean 4.7  p10 -6 p50 4 p90 18
-  real +9y (n 143, survivors only): mean 3.1  p10 -15 p50 1 p90 23
+  real +4y (n 220, survivors only): mean 3.6  p10 -6 p50 3 p90 14
+  real +9y (n 143, survivors only): mean 0.9  p10 -15 p50 1 p90 15
   generated potential - OVR: mean 14.8  p10 8 p50 15 p90 22   (potential is a mean-of-14 + 8..23, not tied to type)
