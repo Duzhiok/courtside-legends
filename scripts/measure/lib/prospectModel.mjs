@@ -12,9 +12,30 @@ import { CUSTOM_ATTRIBUTES, ARCHETYPES } from "../../../js/reborn/customPlayer.j
 import { seededStream } from "../../../js/core/seededRandom.js";
 
 export const VARS = [...CUSTOM_ATTRIBUTES, "heightCm", "weightKg"];
-export const ERA_FIRST = 1986, ERA_LAST = 2024, ERA_MID = 2005;
+export const ERA_FIRST = 1986, ERA_LAST = 2024, ERA_MID = 2005, ERA_KNEE = 2012;
 /** The year on a -1..+1 scale (1986 -> -0.95, 2005 -> 0, 2024 -> +0.95); anything after the data stays at its end. */
 export const eraT = (season) => (Math.max(ERA_FIRST, Math.min(ERA_LAST, season)) - ERA_MID) / 20;
+/** The era basis: a line, a bend, and a knee (the three-point and pace revolution: rookies after ~2012 keep climbing faster than a quadratic allows). */
+export const eraBasis = (season) => {
+  const t = eraT(season);
+  return [t, t * t, Math.max(0, Math.max(ERA_FIRST, Math.min(ERA_LAST, season)) - ERA_KNEE) / (ERA_LAST - ERA_KNEE)];
+};
+/** Solve the small normal equations A x = b by Gaussian elimination. */
+function solve(A, b) {
+  const n = b.length, M = A.map((row, i) => [...row, b[i]]);
+  for (let c = 0; c < n; c++) {
+    let piv = c;
+    for (let r = c + 1; r < n; r++) if (Math.abs(M[r][c]) > Math.abs(M[piv][c])) piv = r;
+    [M[c], M[piv]] = [M[piv], M[c]];
+    if (Math.abs(M[c][c]) < 1e-12) continue;
+    for (let r = 0; r < n; r++) {
+      if (r === c) continue;
+      const f = M[r][c] / M[c][c];
+      for (let k = c; k <= n; k++) M[r][k] -= f * M[c][k];
+    }
+  }
+  return M.map((row, i) => (Math.abs(row[i]) < 1e-12 ? 0 : row[n] / row[i]));
+}
 const POSITIONS = ["PG", "SG", "SF", "PF", "C"];
 
 const mean = (xs) => xs.reduce((s, x) => s + x, 0) / Math.max(1, xs.length);
@@ -49,25 +70,27 @@ export function eigen(matrix) {
  * Returns a plain JSON-able object (about 4 KB at one decimal).
  */
 export function fitModel(rookies, { factors = 5 } = {}) {
-  const model = { vars: VARS, eraMid: ERA_MID, factors, era: {}, pos: {} };
+  const model = { vars: VARS, eraMid: ERA_MID, eraKnee: ERA_KNEE, factors, era: {}, pos: {} };
   const row = (r) => VARS.map((k) => (Number.isFinite(r.card[k]) ? r.card[k] : 50));
   // 1. position means
   const posMean = {};
   for (const pos of POSITIONS) { const own = rookies.filter((r) => r.pos === pos); posMean[pos] = VARS.map((_, j) => mean(own.map((r) => row(r)[j]))); }
-  // 2. the era curve: x - positionMean ~ b t + c t^2, pooled over positions (least squares on the two regressors)
-  const coef = VARS.map((_, j) => {
-    let stt = 0, st3 = 0, st4 = 0, sxt = 0, sxt2 = 0;
-    for (const r of rookies) {
-      const t = eraT(r.season), x = row(r)[j] - posMean[r.pos][j];
-      stt += t * t; st3 += t ** 3; st4 += t ** 4; sxt += x * t; sxt2 += x * t * t;
+  // 2. the era curve, PER POSITION (a pooled curve overshot: guards shoot far more threes than bigs after 2012, bigs the other way before): x - positionMean ~ basis(year) . coef,
+  //    ordinary least squares, one small system per variable per position
+  const K = eraBasis(2000).length;
+  const coefOf = (pos) => VARS.map((_, j) => {
+    const A = Array.from({ length: K }, () => Array(K).fill(0)), b = Array(K).fill(0);
+    for (const r of rookies.filter((q) => q.pos === pos)) {
+      const f = eraBasis(r.season), x = row(r)[j] - posMean[pos][j];
+      for (let a = 0; a < K; a++) { b[a] += x * f[a]; for (let c = 0; c < K; c++) A[a][c] += f[a] * f[c]; }
     }
-    const det = stt * st4 - st3 * st3 || 1;
-    return [(sxt * st4 - sxt2 * st3) / det, (sxt2 * stt - sxt * st3) / det];
+    return solve(A, b);
   });
-  model.era = { b: coef.map((c) => c[0]), c: coef.map((c) => c[1]) };
+  const coefByPos = Object.fromEntries(POSITIONS.map((pos) => [pos, coefOf(pos)]));
+  model.era = { coef: coefByPos };
   for (const pos of POSITIONS) {
     const own = rookies.filter((r) => r.pos === pos);
-    const eraShift = (season) => { const t = eraT(season); return VARS.map((_, j) => coef[j][0] * t + coef[j][1] * t * t); };
+    const eraShift = (season) => { const f = eraBasis(season); return VARS.map((_, j) => coefByPos[pos][j].reduce((sum, c, a) => sum + c * f[a], 0)); };
     const res = own.map((r) => { const sh = eraShift(r.season); return row(r).map((x, j) => x - posMean[pos][j] - sh[j]); });
     const n = res.length;
     const resMean = VARS.map((_, j) => mean(res.map((r) => r[j])));
@@ -90,11 +113,11 @@ const gauss = (rng) => Math.sqrt(-2 * Math.log(1 - rng() * 0.999999)) * Math.cos
  */
 export function sampleVector(model, pos, season, rng, { shift = 0, tail = null } = {}) {
   const m = model.pos[pos];
-  const t = eraT(season);
+  const f = eraBasis(season);
   const spread = tail && rng() < tail.p ? tail.k : 1;
   const z = Array.from({ length: model.factors }, () => gauss(rng) * spread);
   return VARS.map((k, j) => {
-    const mu = m.mean[j] + model.era.b[j] * t + model.era.c[j] * t * t;
+    const mu = m.mean[j] + model.era.coef[pos][j].reduce((sum, c, a) => sum + c * f[a], 0);
     const x = mu + m.L[j].reduce((s, l, i) => s + l * z[i], 0) + m.noise[j] * gauss(rng);
     return k === "heightCm" || k === "weightKg" ? x : x + shift;
   });

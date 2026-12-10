@@ -81,3 +81,19 @@ const realByYear = new Map();
 for (const x of allR) { if (!realByYear.has(x.year)) realByYear.set(x.year, []); realByYear.get(x.year).push(ovr(x.card)); }
 const realClasses = [...realByYear.values()].filter((v) => v.length >= 30).map((v) => v.sort((a, b) => b - a));
 console.log(`\n13. DRAFT LADDER (mean OVR of the 1st / 5th / 15th / 30th prospect of a class of 30): candidate ${ladder(candClasses)} | today's ${ladder(todayClasses)} | real debut classes (${realClasses.length} years, the best 30 who played) ${ladder(realClasses)}`);
+
+// era x position: the three-point rating (the attribute that moved most) of real rookies against the candidate, per position and era. A pooled era curve fails here first.
+{
+  const mean3 = (a) => (a.length ? (a.reduce((s, x) => s + x, 0) / a.length).toFixed(0) : "-");
+  const candidate = makeCandidate(model, { shift, tail: TAIL });
+  console.log("\n14. ERA x POSITION, three-point rating: real rookies / candidate");
+  for (const [lo, hi, y] of [[1986, 1999, 1996], [2000, 2011, 2006], [2012, 2019, 2016], [2020, 2024, 2023]]) {
+    const cells = ["PG", "SG", "SF", "PF", "C"].map((p) => {
+      const real = allR.filter((x) => x.pos === p && x.year >= lo && x.year <= hi).map((x) => x.card.three);
+      const gen = [];
+      for (let n = 0; n < 60; n++) for (let i = 0; i < 30; i++) { const c = candidate(y, i, `era${n}`); if (c.pos === p) gen.push(c.card.three); }
+      return `${p} ${mean3(real)}/${mean3(gen)}`;
+    });
+    console.log(`  ${lo}-${hi}: ${cells.join("   ")}`);
+  }
+}
