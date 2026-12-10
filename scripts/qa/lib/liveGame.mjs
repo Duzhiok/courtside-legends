@@ -11,11 +11,13 @@ export async function enterLiveGame(page, BASE, name = "Broadcast QA") {
     const players = await import("/js/data/players.js");
     const coaches = await import("/js/data/coaches.js");
     const market = await import("/js/engine/seasonMarket.js");
+    await players.playersReady(); // perf-r3: home-active no longer implies the pool is built — seeding off an empty PLAYERS left the account playerless and #btn-season-start disabled forever
     const a = acc.createAccount(name);
     const per = Math.floor(1950 / 12);
     const sorted = players.PLAYERS.map((p) => ({ id: p.id, bref: p.bref, ovr: players.overall(p), sal: market.playerSalary(p) })).filter((p) => p.sal <= per).sort((x, y) => y.ovr - x.ovr);
     const picked = []; const seen = new Set(); let budget = 0;
     for (const p of sorted) { if (picked.length >= 12) break; if (p.bref && seen.has(p.bref)) continue; if (budget + p.sal > 1950) continue; picked.push(p.id); if (p.bref) seen.add(p.bref); budget += p.sal; }
+    if (picked.length < 8) throw new Error(`enterLiveGame seed picked only ${picked.length} players (pool ${players.PLAYERS.length}) — refusing to hang on a disabled start button`);
     a.playerIds = picked; a.onboardingDone = true; a.gold = 500; a.fragments = 200;
     a.coachId = coaches.COACHES[0].id; a.coachIds = [a.coachId];
     acc.saveAccount(a); acc.setActiveAccountId(a.id);
