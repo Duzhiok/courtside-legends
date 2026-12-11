@@ -5434,7 +5434,24 @@ function beginCustomHistoricalCareer(draftTeam) {
 function archiveFinishedChallenge(c, outcome) {
   if (c && !c.runId) c.runId = makeRunId(); // runs started before runId existed get one at archive time
   const entry = challengeArchiveEntry(c, outcome);
-  if (entry) recordChallengeArchive(activeAccount()?.id ?? null, entry);
+  if (!entry) return true; // nothing to archive: leaving is as safe as it ever was
+  return recordChallengeArchive(activeAccount()?.id ?? null, entry).ok === true;
+}
+
+/**
+ * B230 A1 follow-up: new data is confirmed written BEFORE the old data goes. A finished run leaves only once its
+ * record is on disk; if the write failed (storage full / unavailable) the slot stays, the player is told, and the
+ * same button retries (the honours ledger dedups by runId, so a retry never double counts).
+ */
+function leaveFinishedChallenge(c, outcome) {
+  if (!archiveFinishedChallenge(c, outcome)) {
+    alert(L("这局的结果没能保存到本机（存储空间不足或被占用），所以没有删除这局进度。请清理浏览器空间后再点一次重试。", "This result could not be saved on this device (storage is full or unavailable), so the run was kept. Free up some browser storage and press the button again to retry."));
+    return false;
+  }
+  clearSave();
+  refreshSaveHomeBar();
+  show("home");
+  return true;
 }
 
 /**
@@ -11793,10 +11810,7 @@ function handleCareerResult(youWin, snap) {
       c.pendingChallenge = null;
       cont.textContent = copy.continueLabel;
       cont.onclick = () => {
-        archiveFinishedChallenge(c, "champion");
-        clearSave();
-        refreshSaveHomeBar();
-        show("home");
+        leaveFinishedChallenge(c, "champion");
       };
       setResultActionMode("career", { showContinue: true, continuePrimary: true });
       // cont already reads 回主页 here; don't let the always-present #btn-home duplicate it
@@ -11817,10 +11831,7 @@ function handleCareerResult(youWin, snap) {
     }
     cont.textContent = copy.continueLabel;
     cont.onclick = () => {
-      archiveFinishedChallenge(c, "eliminated");
-      clearSave();
-      refreshSaveHomeBar();
-      show("home");
+      leaveFinishedChallenge(c, "eliminated");
     };
     setResultActionMode("career", { showContinue: true, continuePrimary: false });
     // cont already reads 回主页 here; don't let the always-present #btn-home duplicate it

@@ -4546,3 +4546,5 @@ Nobody had touched `js/cloud/*` since f814b0c4, so I did the small fix myself in
 [2026-12-10] Code Puppy：**B230 A1 写入失败加固已推送**（5da67dfc）：`saveAccount` 原来静默返回原对象，`recordChallengeArchive`/`deleteChallengeArchive` 把配额满/存储不可用都当成功。新增 `trySaveAccount` 返回真实写入结果，账号/游客两个归档分支都接上；已有结果和荣誉账本在写入失败时保持不变（账本先写、列表后写，列表失败不连累荣誉），`ok:false`、可重试、重试靠账本自带 `counted` 幂等不重复计数。`tests/honours.test.js` 新增 3 项，共 27/27；全量 5624/5624；lint 0 error。**已知未修**：`js/app.js` 的 `archiveFinishedChallenge()` 调用方不检查返回值，配额耗尽的极端情况下仍会 `clearSave()` 丢这一条历史记录（账号收藏/金币/荣誉不受影响）；按本轮裁决范围（先保护旧档和荣誉）留给 A2 或单独跟进，未处理。下一步 B230 A2：带备份的迁移。
 
 [2026-12-10] Code Puppy（认领，owner 已批准，P0）：B230 A1 follow-up——`archiveFinishedChallenge()` 返回归档是否成功，两处终局按钮（夺冠/淘汰）只有归档成功才 `clearSave()`；失败保留存档、显示明确提示、可再点重试，不重复计数。只碰 `js/app.js` 这两处 + 归档函数 + 一条测试；不碰 B237/B236/B174。
+
+[2026-12-10] Code Puppy：**B230 A1 follow-up 完成（P0）**：`archiveFinishedChallenge()` 现在返回是否归档成功；新 `leaveFinishedChallenge()` 只在归档确认写入后才 `clearSave()`，失败保留存档、弹提示、同按钮可重试，荣誉不重复计数。夺冠/淘汰两处终局共用。接线测试更新，删掉失败分支会被抓住。下一步 B237 全模式容量审计。

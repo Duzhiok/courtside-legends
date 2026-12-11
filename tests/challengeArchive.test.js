@@ -128,9 +128,15 @@ test("My World lists every record under a History head: View result + Delete, no
 
 test("wiring: both ends of a finished run archive BEFORE clearing the slot; moving on to the next tier does not", () => {
   const app = readFileSync(new URL("../js/app.js", import.meta.url), "utf8");
-  assert.match(app, /archiveFinishedChallenge\(c, "eliminated"\);\s*clearSave\(\);/);
-  assert.match(app, /archiveFinishedChallenge\(c, "champion"\);\s*clearSave\(\);/);
-  assert.equal((app.match(/(?<!function )archiveFinishedChallenge\(c,/g) || []).length, 2, "exactly two call sites (no duplicate records)");
+  assert.match(app, /leaveFinishedChallenge\(c, "eliminated"\);/);
+  assert.match(app, /leaveFinishedChallenge\(c, "champion"\);/);
+  assert.equal((app.match(/(?<!function )leaveFinishedChallenge\(c,/g) || []).length, 2, "exactly two call sites (no duplicate records)");
+  assert.equal((app.match(/(?<!function )archiveFinishedChallenge\(c,/g) || []).length, 1, "the archive is only called from the one leave helper");
+  // owner rule: the old data goes only after the new data is confirmed written
+  const leave = app.match(/function leaveFinishedChallenge\(c, outcome\) \{[\s\S]*?\n\}\n/)[0];
+  assert.ok(leave.indexOf("archiveFinishedChallenge") < leave.indexOf("clearSave()"), "archive first");
+  assert.match(leave, /if \(!archiveFinishedChallenge\(c, outcome\)\) \{[\s\S]*?return false;[\s\S]*?\}\s*clearSave\(\)/, "a failed archive returns before clearSave");
+  assert.equal((app.match(/clearSave\(\)/g) || []).length >= 1, true);
   assert.match(app, /runId: makeRunId\(\)/, "a new bracket mints its runId at boot");
   assert.match(app, /if \(c && !c\.runId\) c\.runId = makeRunId\(\);/, "a legacy run without one gets stamped at archive time");
 });
