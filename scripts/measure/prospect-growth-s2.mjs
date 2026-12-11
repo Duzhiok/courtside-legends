@@ -1,18 +1,18 @@
 // B236 Phase 2: does a prospect's character survive ten seasons of the REAL growth machinery, and is potential realised at the real rate?
-// Today's generated prospects against the latent-factor candidate, through the same Reborn pipeline (createRebornState -> applyGameGrowth per game ->
+// Today's generated prospects (v1) against the production generator v2, through the same Reborn pipeline (createRebornState -> applyGameGrowth per game ->
 // rolloverSeason / developOffseason each summer). The season log is a synthetic stat line DERIVED FROM THE CARD (lib/growthCareer.mjs statLineOf), so the
 // evidence development sees follows the type: that is an assumption of this measurement, not of the engine.
 // Usage: node scripts/measure/prospect-growth-s2.mjs [heroesPerGenerator=24] [seasons=10] [startYears=1996,2016]
 import { readFileSync } from "node:fs";
 import { buildCareerSpanIndex } from "../../js/data/careerArc.js";
-import { createRebornState, identityForGenerated, generatedProspects, seasonForStartYear } from "../../js/reborn/identity.js";
+import { createRebornState, identityForGenerated, seasonForStartYear } from "../../js/reborn/identity.js";
 import { leagueLayout } from "../../js/reborn/franchises.js";
 import { potentialOvr } from "../../js/ui/reborn/customProfile.js";
 import { CUSTOM_ATTRIBUTES } from "../../js/reborn/customPlayer.js";
 import { PROFILES, runCareer } from "./lib/growthCareer.mjs";
 import { ovr } from "./lib/prospectMetrics.mjs";
 import { archetypeOf } from "./lib/prospectModel.mjs";
-import { realPopulations, makeCandidate, fitModel } from "./lib/prospectCandidate.mjs";
+import { generatedProspect, PROSPECT_GENERATOR, LEGACY_GENERATOR } from "../../js/engine/prospectGenerator.js";
 
 const ROWS = JSON.parse(readFileSync(new URL("../../js/data/roster.json", import.meta.url), "utf8")).players;
 buildCareerSpanIndex(ROWS);
@@ -20,9 +20,6 @@ const N = Number(process.argv[2]) || 24, SEASONS = Number(process.argv[3]) || 10
 const YEARS = (process.argv[4] || "1996,2016").split(",").map(Number);
 const PROFILE_KEYS = ["rotation, trains  ", "starter, AUTO     "];
 
-const { R } = realPopulations(ROWS);
-const model = fitModel(R.map((x) => ({ pos: x.pos, season: x.year, card: x.card })));
-const candidate = makeCandidate(model);
 
 const mean = (xs) => xs.reduce((s, x) => s + x, 0) / Math.max(1, xs.length);
 const pct = (xs, p) => { const s = [...xs].sort((a, b) => a - b); return s[Math.min(s.length - 1, Math.floor((p / 100) * s.length))]; };
@@ -41,11 +38,10 @@ function heroes(kind) {
   for (const startYear of YEARS) {
     const season = seasonForStartYear(startYear);
     const teams = leagueLayout(season).teamIds;
-    if (kind === "today") {
-      const all = generatedProspects("b236-growth", ROWS, startYear);
-      all.slice(0, N).forEach((w, i) => out.push({ startYear, season, player: w.player, potential: w.potential, team: teams[i % teams.length] }));
-    } else {
-      for (let i = 0; i < N; i += 1) { const c = candidate(startYear - 1, i, "b236-growth"); out.push({ startYear, season, player: c.player, potential: c.potential, team: teams[i % teams.length] }); }
+    const generator = kind === "today" ? LEGACY_GENERATOR : PROSPECT_GENERATOR;   // the same identities in both: only ratings and body differ
+    for (let i = 0; i < N; i += 1) {
+      const w = generatedProspect(startYear - 1, i, "b236-growth", generator);
+      out.push({ startYear, season, player: w.player, potential: w.potential, team: teams[i % teams.length] });
     }
   }
   return out;
@@ -66,9 +62,9 @@ function study(kind) {
 }
 
 console.log(`${N} heroes per generator per start year (${YEARS.join(", ")}), ${SEASONS} seasons, through the real Reborn growth pipeline. OVR = formula.`);
-console.log("REAL reference (rookies who stayed, survivors only): gain +4y mean 6.8 (p10 -3, p50 6, p90 19); +9y mean 7.1 (p10 -6, p50 7, p90 21).\n");
+console.log("REAL reference (rookies who stayed, survivors only; rating-only OVR, prospect-diversity-s0.mjs section 9): gain +4y mean 5.6 (p10 -3, p50 6, p90 15); +9y mean 5.5 (p10 -6, p50 5, p90 17).\n");
 const ref = {};
-for (const kind of ["today", "candidate"]) {
+for (const kind of ["today", "v2"]) {
   const res = study(kind);
   for (const key of PROFILE_KEYS) {
     const rows = res[key];

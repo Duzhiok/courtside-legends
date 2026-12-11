@@ -1,0 +1,82 @@
+R 1503 real debut rookies (1986-2024, >=20 gp, >=10 mpg)   T 15066 real rotation seasons   G 1800 generated (5 years x 12 classes x 30)
+
+1. ATTRIBUTE MEAN / SD / P10-P50-P90
+  scoring   R 57/14 39-55-76     T 63/13 46-62-80     G 59/14 41-59-76
+  three     R 50/23 18-53-79     T 46/26 18-42-81     G 51/22 20-53-79
+  mid       R 68/8 62-62-79      T 74/11 62-72-88     G 68/9 57-68-80
+  paint     R 68/8 60-64-80      T 73/9 64-72-87      G 70/9 59-69-82
+  defense   R 51/9 43-49-63      T 54/11 42-52-70     G 53/10 41-52-68
+  rebound   R 37/21 13-33-67     T 49/27 18-44-96     G 42/21 20-35-74
+  pass      R 43/11 33-40-58     T 51/15 35-47-74     G 44/13 31-40-64
+  speed     R 64/13 44-64-80     T 62/13 41-64-78     G 64/14 42-65-81
+  strength  R 46/8 39-42-60      T 48/10 40-44-64     G 47/9 39-43-61
+  stamina   R 79/11 65-78-95     T 89/8 77-91-97      G 79/11 65-79-94
+  iq        R 53/6 45-53-61      T 60/8 50-59-71      G 54/6 46-54-63
+  clutch    R 49/5 43-48-56      T 55/7 47-54-63      G 50/6 43-49-57
+  steal     R 46/12 35-44-62     T 50/15 26-47-71     G 47/12 32-46-63
+  block     R 34/14 23-30-54     T 36/18 20-30-64     G 36/15 21-32-59
+
+2. OVR  (mean sd | p10 p50 p90)
+  real rookies   54.1 7.3 | 45 53 64
+  real rotation  59.0 7.8 | 49 59 69
+  generated      55.8 7.3 | 46 56 65
+
+3. WITHIN-PLAYER SPREAD (one man's 14 attributes): range = max-min, sd across his attributes, how many are >= 15 above / below his own mean
+  real rookies   range mean 57.7 p10-p90 45-70 | within-sd 16.1 | peaks>=+15: 2.92  holes<=-15: 2.42
+  real rotation  range mean 65.2 p10-p90 52-79 | within-sd 18.3 | peaks>=+15: 3.05  holes<=-15: 2.89
+  generated      range mean 56.3 p10-p90 44-68 | within-sd 16.1 | peaks>=+15: 2.84  holes<=-15: 2.55
+
+4. CORRELATION between attributes (mean |r| over the 91 pairs; strongest pairs)
+  real rookies   mean|r| 0.37 | iq~clutch 0.82, rebound~strength 0.78, rebound~block 0.75, stamina~clutch 0.72, scoring~mid 0.69
+  real rotation  mean|r| 0.34 | iq~clutch 0.85, rebound~strength 0.83, pass~iq 0.79, defense~block 0.75, scoring~mid 0.72
+  generated      mean|r| 0.35 | rebound~strength 0.81, rebound~block 0.75, stamina~clutch 0.73, scoring~mid 0.69, stamina~steal 0.68
+
+5. BY POSITION (mean of the attributes a position should own; R n / G n)
+  PG R(225) three 62 paint 67 pass 61 rebound 20 block 26 speed 75 strength 40 defense 50
+     G(379) three 59 paint 67 pass 63 rebound 24 block 26 speed 75 strength 40 defense 52
+  SG R(428) three 60 paint 66 pass 45 rebound 20 block 27 speed 68 strength 40 defense 49
+     G(374) three 61 paint 68 pass 46 rebound 23 block 27 speed 70 strength 40 defense 50
+  SF R(396) three 46 paint 68 pass 39 rebound 39 block 33 speed 65 strength 44 defense 50
+     G(350) three 53 paint 69 pass 39 rebound 39 block 34 speed 67 strength 44 defense 52
+  PF R(228) three 44 paint 72 pass 37 rebound 58 block 42 speed 59 strength 54 defense 54
+     G(355) three 44 paint 74 pass 37 rebound 62 block 44 speed 59 strength 55 defense 56
+  C R(226) three 31 paint 69 pass 35 rebound 63 block 52 speed 46 strength 60 defense 55
+     G(342) three 37 paint 70 pass 35 rebound 63 block 53 speed 47 strength 59 defense 56
+
+6. BODY (height / weight and what they predict)
+  real rookies   height mean 203 sd 11, weight mean 98 sd 16, corr(h,w) 0.86 | corr(height, .) block 0.60, rebound 0.75, paint 0.24, three -0.41, pass -0.63, speed -0.54
+                 corr(weight, strength) 0.89, corr(speed, strength) -0.65
+  generated      height mean 203 sd 12, weight mean 100 sd 18, corr(h,w) 0.87 | corr(height, .) block 0.65, rebound 0.75, paint 0.26, three -0.37, pass -0.66, speed -0.55
+                 corr(weight, strength) 0.88, corr(speed, strength) -0.65
+
+7. ERA: does the class change with the year? (R by debut decade / G by year)  three, mid, paint, rebound, OVR
+  R 1980s (135): three 32 mid 68 paint 69 rebound 39 OVR 52
+  R 1990s (349): three 38 mid 68 paint 68 rebound 39 OVR 52
+  R 2000s (367): three 44 mid 65 paint 66 rebound 36 OVR 51
+  R 2010s (432): three 58 mid 68 paint 67 rebound 36 OVR 55
+  R 2020s (220): three 72 mid 72 paint 73 rebound 37 OVR 61
+  generated 1986 (360): three 32 mid 70 paint 71 rebound 46 OVR 54
+  generated 1996 (360): three 41 mid 67 paint 68 rebound 42 OVR 53
+  generated 2006 (360): three 45 mid 65 paint 66 rebound 40 OVR 52
+  generated 2016 (360): three 68 mid 70 paint 69 rebound 38 OVR 58
+  generated 2024 (360): three 70 mid 71 paint 75 rebound 42 OVR 62
+
+8. ABILITY BAR of each awakening rule (share of the population that meets it)
+  rim_protector    R   4%  T   8%  G   5%
+  glass_cleaner    R  15%  T  34%  G  22%
+  dime_dropper     R   9%  T  25%  G  14%
+  clutch_killer    R  13%  T  47%  G  18%
+  thief            R   9%  T  18%  G  10%
+  lockdown         R   7%  T  13%  G  13%
+  block_artist     R   2%  T   4%  G   2%
+  board_man        R  13%  T  32%  G  20%
+  screen_master    R  11%  T  20%  G  14%
+  dream_shake      R  13%  T  24%  G  28%
+  fadeaway         R  49%  T  73%  G  71%
+  stepback         R  46%  T  42%  G  46%
+  splash_spot      R  35%  T  35%  G  37%
+
+9. POTENTIAL: the generator's (potential - current OVR) vs what real rookies gained in 4 and 9 years (same player, later season)
+  real +4y (n 825, survivors only): mean 5.6  p10 -3 p50 6 p90 15
+  real +9y (n 454, survivors only): mean 5.5  p10 -6 p50 5 p90 17
+  generated potential - OVR: mean 15.5  p10 9 p50 15 p90 22   (potential is a mean-of-14 + 8..23, not tied to type)

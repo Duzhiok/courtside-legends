@@ -125,9 +125,10 @@ export function drawIdentity(seed, players, { season = REBORN_SEASON } = {}) {
 /**
  * The generated prospects for one start year (deterministic given the
  * seed): the debut class of that year, filtered to generated rookies.
- * Shared by the random draw and the creation flow's fictional choice.
+ * Shared by the random draw and the creation flow's fictional choice. A run stores the chosen card (identity.generated), so a
+ * saved run never depends on this again.
  */
-export function generatedProspects(seed, players, startYear) {
+export function generatedProspects(seed, players, startYear, { generator } = {}) {
   const seedText = String(seed ?? "");
   const historical = rookieClassForYear(Number(startYear), {
     seed: seedText,
@@ -138,6 +139,7 @@ export function generatedProspects(seed, players, startYear) {
     seed: seedText,
     minimumSize: historical.length + 20,
     players,
+    ...(generator ? { generator } : {}),   // B236: a new run uses the current generator; measurements may ask for the legacy one
   }).filter((p) => String(p.bref || "").startsWith("generated-"));
 }
 

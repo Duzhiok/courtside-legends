@@ -1,25 +1,19 @@
-// B236 Phase 1 prototype: a latent-factor model of real rookies, to generate prospects with a character of their own.
-// NOT production code (it lives under scripts/measure). Nothing here is imported by js/.
+// B236: FITTING the latent-factor prospect model from real rookies (offline). The sampler that draws from a fitted model is production code:
+// js/engine/prospectSampler.js (generator v2); scripts/measure/fit-prospect-model.mjs writes the fitted model to js/data/prospectModel.js.
 //
-//   x = mean[position][era] + L[position] * z + noise          z ~ N(0, I_K)   (K shared factors: "a shooter", "a big", "an athlete"...)
+//   x = mean[position] + era[position](year) + L[position] * z + noise          z ~ N(0, I_K)   (K shared factors: "a shooter", "a big", "an athlete"...)
 //
 // Variables: the 14 Reborn attributes + heightCm + weightKg, so body and ability move together the way they do in real rookies.
-// Era only moves the MEANS (a 1980s rookie shoots fewer threes), as a smooth curve in the year shared by all positions (a bucket of ~15 rookies per
-// position and five years is too few for a mean, let alone a covariance); the factor structure is pooled across eras. Years after the data (2025+) keep the 2024 shape.
+// Era moves the MEANS (a 1980s rookie shoots fewer threes) and the spreads: a line, a bend and knees at 2012 and 2018, fitted per position; the factor structure is pooled
+// across eras. Years after the data (2025+) keep the 2024 shape.
 // Types are not written down: a "sniper" or a "rim protector" is a region of factor space. The existing ARCHETYPES (js/reborn/customPlayer.js)
 // are only used to NAME what comes out (see archetypeOf), so there is still one set of archetype definitions.
 import { CUSTOM_ATTRIBUTES, ARCHETYPES } from "../../../js/reborn/customPlayer.js";
 import { seededStream } from "../../../js/core/seededRandom.js";
+import { eraBasis, sampleVector } from "../../../js/engine/prospectSampler.js";
 
 export const VARS = [...CUSTOM_ATTRIBUTES, "heightCm", "weightKg"];
-export const ERA_FIRST = 1986, ERA_LAST = 2024, ERA_MID = 2005, ERA_KNEE = 2012;
-/** The year on a -1..+1 scale (1986 -> -0.95, 2005 -> 0, 2024 -> +0.95); anything after the data stays at its end. */
-export const eraT = (season) => (Math.max(ERA_FIRST, Math.min(ERA_LAST, season)) - ERA_MID) / 20;
-/** The era basis: a line, a bend, and a knee (the three-point and pace revolution: rookies after ~2012 keep climbing faster than a quadratic allows). */
-export const eraBasis = (season) => {
-  const t = eraT(season);
-  return [t, t * t, Math.max(0, Math.max(ERA_FIRST, Math.min(ERA_LAST, season)) - ERA_KNEE) / (ERA_LAST - ERA_KNEE)];
-};
+export const ERA = Object.freeze({ eraFirst: 1986, eraLast: 2024, eraMid: 2005, eraKnees: [2012, 2018] });   // see eraBasis in js/engine/prospectSampler.js
 /** Solve the small normal equations A x = b by Gaussian elimination. */
 function solve(A, b) {
   const n = b.length, M = A.map((row, i) => [...row, b[i]]);
@@ -67,30 +61,30 @@ export function eigen(matrix) {
 
 /**
  * Fit from real rookies. `rookies`: [{ pos, season, card }]. K = shared factors kept per position.
- * Returns a plain JSON-able object (about 4 KB at one decimal).
+ * Returns a plain JSON-able object in the shape js/engine/prospectSampler.js reads. `tail` = the specials ({ p, k }) stored with it.
  */
-export function fitModel(rookies, { factors = 5 } = {}) {
-  const model = { vars: VARS, eraMid: ERA_MID, eraKnee: ERA_KNEE, factors, era: {}, pos: {} };
+export function fitModel(rookies, { factors = 5, tail = null } = {}) {
+  const model = { vars: VARS, ...ERA, factors, tail, pos: {} };
   const row = (r) => VARS.map((k) => (Number.isFinite(r.card[k]) ? r.card[k] : 50));
   // 1. position means
   const posMean = {};
   for (const pos of POSITIONS) { const own = rookies.filter((r) => r.pos === pos); posMean[pos] = VARS.map((_, j) => mean(own.map((r) => row(r)[j]))); }
   // 2. the era curve, PER POSITION (a pooled curve overshot: guards shoot far more threes than bigs after 2012, bigs the other way before): x - positionMean ~ basis(year) . coef,
-  //    ordinary least squares, one small system per variable per position
-  const K = eraBasis(2000).length;
+  //    ordinary least squares WITH an intercept (without one the curve is forced through the all-years mean at 2005 and bends wrong at the ends),
+  //    one small system per variable per position; the intercept is absorbed into the position mean below (the residual mean)
+  const K = eraBasis(model, 2000).length;
   const coefOf = (pos) => VARS.map((_, j) => {
-    const A = Array.from({ length: K }, () => Array(K).fill(0)), b = Array(K).fill(0);
+    const A = Array.from({ length: K + 1 }, () => Array(K + 1).fill(0)), b = Array(K + 1).fill(0);
     for (const r of rookies.filter((q) => q.pos === pos)) {
-      const f = eraBasis(r.season), x = row(r)[j] - posMean[pos][j];
-      for (let a = 0; a < K; a++) { b[a] += x * f[a]; for (let c = 0; c < K; c++) A[a][c] += f[a] * f[c]; }
+      const f = [1, ...eraBasis(model, r.season)], x = row(r)[j] - posMean[pos][j];
+      for (let a = 0; a <= K; a++) { b[a] += x * f[a]; for (let c = 0; c <= K; c++) A[a][c] += f[a] * f[c]; }
     }
-    return solve(A, b);
+    return solve(A, b).slice(1);
   });
   const coefByPos = Object.fromEntries(POSITIONS.map((pos) => [pos, coefOf(pos)]));
-  model.era = { coef: coefByPos };
   for (const pos of POSITIONS) {
     const own = rookies.filter((r) => r.pos === pos);
-    const eraShift = (season) => { const f = eraBasis(season); return VARS.map((_, j) => coefByPos[pos][j].reduce((sum, c, a) => sum + c * f[a], 0)); };
+    const eraShift = (season) => { const f = eraBasis(model, season); return VARS.map((_, j) => coefByPos[pos][j].reduce((sum, c, a) => sum + c * f[a], 0)); };
     const res = own.map((r) => { const sh = eraShift(r.season); return row(r).map((x, j) => x - posMean[pos][j] - sh[j]); });
     const n = res.length;
     const resMean = VARS.map((_, j) => mean(res.map((r) => r[j])));
@@ -99,28 +93,26 @@ export function fitModel(rookies, { factors = 5 } = {}) {
     const L = VARS.map((_, j) => vectors.slice(0, factors).map((vec, k) => vec[j] * Math.sqrt(Math.max(0, values[k]))));
     const noise = VARS.map((_, j) => Math.sqrt(Math.max(1, cov[j][j] - L[j].reduce((s, l) => s + l * l, 0))));
     const total = values.reduce((s, x) => s + Math.max(0, x), 0);
-    model.pos[pos] = { n, explained: values.slice(0, factors).reduce((s, x) => s + x, 0) / total, mean: posMean[pos].map((m, j) => m + resMean[j]), L, noise };
+    // 3b. the spread moves with the era too (every modern guard can shoot: real three-point sd 6-7 in the 2020s against 15 in the 1990s), so the
+    //     absolute residual of each variable is regressed on [1, basis(year)] (robust: a squared one extrapolates below zero at the ends);
+    //     the sampler scales that variable's deviation by spread(year) / average spread.
+    const spread = VARS.map((_, j) => {
+      const A = Array.from({ length: K + 1 }, () => Array(K + 1).fill(0)), b = Array(K + 1).fill(0);
+      for (let i = 0; i < n; i++) {
+        const f = [1, ...eraBasis(model, own[i].season)], y = Math.abs(res[i][j] - resMean[j]);
+        for (let u = 0; u <= K; u++) { b[u] += y * f[u]; for (let w = 0; w <= K; w++) A[u][w] += f[u] * f[w]; }
+      }
+      const meanAbs = mean(res.map((r) => Math.abs(r[j] - resMean[j])));
+      return solve(A, b).map((c) => c / Math.max(1e-9, meanAbs));   // in units of the pooled mean absolute deviation: 1 = the average spread
+    });
+    model.pos[pos] = { n, explained: values.slice(0, factors).reduce((s, x) => s + x, 0) / total, mean: posMean[pos].map((m, j) => m + resMean[j]), era: coefByPos[pos], spread, L, noise };
   }
+  // 4. the top of each rating: real rookie ratings saturate well below 99 (a Gaussian draw plus the era shift and the specials does not), so the
+  //    sampler compresses anything above the real p97 smoothly towards the real maximum, never past it (rank order kept, no pile at the clamp).
+  const quant = (xs, q) => { const sorted = [...xs].sort((x, y) => x - y); return sorted[Math.min(sorted.length - 1, Math.floor(q * sorted.length))]; };
+  model.soft = VARS.map((k, j) => (k === "heightCm" || k === "weightKg" ? null : quant(rookies.map((r) => row(r)[j]), 0.97)));
+  model.top = VARS.map((k, j) => (k === "heightCm" || k === "weightKg" ? null : Math.max(...rookies.map((r) => row(r)[j]))));
   return model;
-}
-
-const gauss = (rng) => Math.sqrt(-2 * Math.log(1 - rng() * 0.999999)) * Math.cos(2 * Math.PI * rng());
-
-/**
- * One draw: the attribute + body vector of a prospect of `pos` in `season`. `shift` moves every attribute (not the body) by the same amount.
- * `tail` = { p, k }: with probability p the man is a "special" whose factors are scaled by k (a few are far better, and far worse, than the class):
- * the real rookies have a long right tail (stars) that a plain Gaussian factor does not give.
- */
-export function sampleVector(model, pos, season, rng, { shift = 0, tail = null } = {}) {
-  const m = model.pos[pos];
-  const f = eraBasis(season);
-  const spread = tail && rng() < tail.p ? tail.k : 1;
-  const z = Array.from({ length: model.factors }, () => gauss(rng) * spread);
-  return VARS.map((k, j) => {
-    const mu = m.mean[j] + model.era.coef[pos][j].reduce((sum, c, a) => sum + c * f[a], 0);
-    const x = mu + m.L[j].reduce((s, l, i) => s + l * z[i], 0) + m.noise[j] * gauss(rng);
-    return k === "heightCm" || k === "weightKg" ? x : x + shift;
-  });
 }
 
 /** Name what came out with the project's own archetypes: the one whose weight vector best matches the man's deviation from a reference mean. */
@@ -140,4 +132,4 @@ export function archetypeOf(card, referenceMean) {
   return best.score < 0.35 ? "allround" : best.id;
 }
 
-export { seededStream };
+export { seededStream, sampleVector };

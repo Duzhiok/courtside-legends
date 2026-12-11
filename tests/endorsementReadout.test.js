@@ -68,8 +68,9 @@ test("a fictional generated draw reads his value from the generated prospect, no
   assert.equal(r.market.goldPrice, playerPrice(reborn.identity.generated));
   assert.equal(r.market.mult, 0.56, "a generated rookie is the same flat bench anchor as a historical one");
   assert.equal(r.tier, null);
-  assert.equal(endorsementLine(reborn, "zh", ROWS), "代言：垃圾时间 · 身价 ¤123 · 估年薪 1.3M（当季均薪 2.4M · 0.56×）");
-  assert.equal(endorsementLine(reborn, "en", ROWS), "Endorsement: Garbage time · Worth ¤123 · Est. salary 1.3M (league avg 2.4M · 0.56×)");
+  const worth = playerPrice(reborn.identity.generated);   // a function of the generated card: derived, not pinned to one seed
+  assert.equal(endorsementLine(reborn, "zh", ROWS), `代言：垃圾时间 · 身价 ¤${worth} · 估年薪 1.3M（当季均薪 2.4M · 0.56×）`);
+  assert.equal(endorsementLine(reborn, "en", ROWS), `Endorsement: Garbage time · Worth ¤${worth} · Est. salary 1.3M (league avg 2.4M · 0.56×)`);
 });
 
 test("tier thresholds, each gate clause: local on 10-pt games, regional on 20-pt games or a Finals loss, national on a title or 15 20-pt games", () => {
@@ -142,12 +143,12 @@ test("default-path fingerprint: flag off is bit-for-bit the old render; flag on 
   assert.ok(!off.includes('data-testid="exp-endorse"'), "off: no hint line");
   const on = rebornIdentityHtml({ reborn, card, lang: "zh", rows: ROWS, experiments: { endorse: true } });
   assert.ok(on.includes('data-testid="endorsement"'), "on: the readout line is there");
-  assert.ok(on.includes("代言：垃圾时间 · 身价 ¤123"), "on: the fictional rookie's value-only line");
+  assert.ok(on.includes(`代言：垃圾时间 · 身价 ¤${playerPrice(reborn.identity.generated)}`), "on: the fictional rookie's value-only line");
   assert.ok(on.includes('data-testid="exp-endorse"'), "on: the hint line is there");
   const strip = (html) => html
     .replace(/<p class="reborn-endorsement" data-testid="endorsement">.*?<\/p>/, "")
     .replace(/<p class="reborn-hint" data-testid="exp-endorse">.*?<\/p>/, "");
   assert.equal(strip(on), off, "on minus the two added lines is bit-for-bit the off render");
   const en = rebornIdentityHtml({ reborn, card, lang: "en", rows: ROWS, experiments: { endorse: true } });
-  assert.ok(en.includes("Endorsement: Garbage time · Worth ¤123") && en.includes("Experiment on: Endorsement"));
+  assert.ok(en.includes(`Endorsement: Garbage time · Worth ¤${playerPrice(reborn.identity.generated)}`) && en.includes("Experiment on: Endorsement"));
 });

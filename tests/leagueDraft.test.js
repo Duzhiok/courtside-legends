@@ -132,7 +132,8 @@ test("post-data classes are deterministic generated prospects with bounded cards
       "scoring", "three", "mid", "paint", "defense", "rebound", "pass",
       "speed", "strength", "stamina", "iq", "clutch", "steal", "block",
     ]) {
-      assert.ok(prospect.player[attr] >= 35 && prospect.player[attr] <= 95, attr);
+      // generator v2 (the default): real rookies reach both ends of 20-99; v1's own 35-95 is pinned in tests/prospectGenerator.test.js
+      assert.ok(prospect.player[attr] >= 20 && prospect.player[attr] <= 99, attr);
     }
   });
 });

@@ -6,7 +6,9 @@
 import { readFileSync } from "node:fs";
 import { seasonToCard } from "../../js/data/players.js";
 import { completeProspectCard } from "../../js/data/prospectCard.js";
-import { rookieClassForYear } from "../../js/engine/leagueDraft.js";
+import { rookieClassForYear, LEGACY_GENERATOR } from "../../js/engine/leagueDraft.js";
+
+const GEN = Number(process.env.GEN) || LEGACY_GENERATOR; // GEN=2: measure the production generator v2 instead of the legacy one
 import { report, played } from "./lib/prospectMetrics.mjs";
 
 const ROWS = JSON.parse(readFileSync(new URL("../../js/data/roster.json", import.meta.url), "utf8")).players;
@@ -26,7 +28,7 @@ const T = ROWS.filter((r) => played(r, 30, 15)).map((r) => ({ row: r, pos: null,
 const G = [];
 for (const year of YEARS) {
   for (let n = 0; n < CLASSES; n++) {
-    for (const w of rookieClassForYear(year, { seed: `b236-${n}`, minimumSize: 30, players: [] })) G.push({ year, pos: w.pos, card: completeProspectCard(w.player), potential: w.potential });
+    for (const w of rookieClassForYear(year, { seed: `b236-${n}`, minimumSize: 30, players: [], generator: GEN })) G.push({ year, pos: w.pos, card: completeProspectCard(w.player), potential: w.potential });
   }
 }
 

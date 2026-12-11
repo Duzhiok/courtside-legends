@@ -1,24 +1,23 @@
 // B236 Phase 2: the CAREER-league path. A drafted generated rookie has no real later card, so every summer js/engine/develop.js advancePlayerOneYear sends him to
 // declineWithoutHistory: the same arithmetic for every type, no ceiling (the draft clones prospect.player only: the potential never reaches the card).
-// This runs a cohort of prospects through that REAL function for 15 years, today's generator against the latent-factor candidate.
+// This runs a cohort of prospects through that REAL function for 15 years, today's generator (v1) against the production generator v2.
 // Usage: node scripts/measure/prospect-league-s3.mjs [classes=40] [years=15]
 import { readFileSync } from "node:fs";
 import { buildCareerSpanIndex } from "../../js/data/careerArc.js";
 import { advancePlayerOneYear } from "../../js/engine/develop.js";
-import { rookieClassForYear } from "../../js/engine/leagueDraft.js";
+import { rookieClassForYear, LEGACY_GENERATOR, PROSPECT_GENERATOR } from "../../js/engine/leagueDraft.js";
 import { completeProspectCard } from "../../js/data/prospectCard.js";
 import { CUSTOM_ATTRIBUTES } from "../../js/reborn/customPlayer.js";
 import { ovr } from "./lib/prospectMetrics.mjs";
 import { seededStream } from "./lib/prospectModel.mjs";
-import { realPopulations, makeCandidate, fitModel } from "./lib/prospectCandidate.mjs";
+import { realPopulations } from "./lib/prospectCandidate.mjs";
 
 const ROWS = JSON.parse(readFileSync(new URL("../../js/data/roster.json", import.meta.url), "utf8")).players;
 buildCareerSpanIndex(ROWS);
 const CLASSES = Number(process.argv[2]) || 40, YEARS = Number(process.argv[3]) || 15;
 const DRAFT_YEARS = [2026, 2031]; // after the data (2025): the classes the Career league drafts are ALL generated
 
-const { R, T } = realPopulations(ROWS);
-const candidate = makeCandidate(fitModel(R.map((x) => ({ pos: x.pos, season: x.year, card: x.card }))));
+const { T } = realPopulations(ROWS);
 
 const mean = (xs) => xs.reduce((s, x) => s + x, 0) / Math.max(1, xs.length);
 const sd = (xs) => { const m = mean(xs); return Math.sqrt(mean(xs.map((x) => (x - m) ** 2))); };
@@ -30,8 +29,8 @@ function cohort(kind) {
   const out = [];
   for (const year of DRAFT_YEARS) {
     for (let n = 0; n < CLASSES; n++) {
-      if (kind === "today") for (const w of rookieClassForYear(year, { seed: `s3-${n}`, minimumSize: 30, players: [] })) out.push(completeProspectCard(w.player));
-      else for (let i = 0; i < 30; i++) out.push(candidate(year, i, `s3-${n}`).card);
+      const generator = kind === "today" ? LEGACY_GENERATOR : PROSPECT_GENERATOR;
+      for (const w of rookieClassForYear(year, { seed: `s3-${n}`, minimumSize: 30, players: [], generator })) out.push(completeProspectCard(w.player));
     }
   }
   return out.map((c) => ({ ...c, age: c.age ?? 20 }));
@@ -40,7 +39,7 @@ function cohort(kind) {
 const AT = [0, 2, 4, 7, 10, YEARS - 1];
 console.log(`${DRAFT_YEARS.length * CLASSES * 30} prospects per generator (draft years ${DRAFT_YEARS.join(", ")}, all generated), advanced ${YEARS} summers by advancePlayerOneYear (the Career league's own rule). OVR = formula.\n`);
 console.log("year of career: " + AT.map((y) => `y${y + 1}`.padStart(6)).join(""));
-for (const kind of ["today", "candidate"]) {
+for (const kind of ["today", "v2"]) {
   const rng = seededStream(`s3-${kind}`);
   const start = cohort(kind);
   const byYear = [start];

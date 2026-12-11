@@ -217,15 +217,17 @@ async function playSlice(seed, { trust = 80, games = 2, status = false } = {}) {
 }
 
 test("playGame with ?exp=status records the rung and the report line; off, nothing is recorded", async () => {
+  const hero = createRebornState("ts-climb-5", ROWS);
+  const build = buildOf(buildPlayerCard(hero.identity, ROWS, { season: hero.player.seasonYear }));   // whatever this draw is: his own card decides
   const { reborn, reports } = await playSlice("ts-climb-5", { status: true });
   assert.equal(reports.length, 2);
   for (const report of reports) {
     assert.ok(report.status, "the report carries the rung after tonight");
-    assert.equal(report.status.build, "scorer");
+    assert.equal(report.status.build, build);
     assert.equal(report.status.games, reports.indexOf(report) + 1);
   }
   assert.equal(reborn.player.tacticalStatus.rung, 0, "two judged games is not a window yet");
-  assert.equal(reborn.player.tacticalStatus.build, "scorer");
+  assert.equal(reborn.player.tacticalStatus.build, build);
   const off = await playSlice("ts-climb-5", { status: false });
   assert.equal(off.reports[0].status, undefined);
   assert.equal(off.reborn.player.tacticalStatus, undefined, "off, the state is bit-for-bit what it was");

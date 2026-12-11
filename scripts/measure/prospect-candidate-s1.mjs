@@ -6,7 +6,7 @@
 //   PIN    instead: shift so the candidate class median OVR is this (the owner's "keep a reasonable rookie strength" reading, e.g. 65 = today's median)
 import { readFileSync } from "node:fs";
 import { completeProspectCard } from "../../js/data/prospectCard.js";
-import { rookieClassForYear } from "../../js/engine/leagueDraft.js";
+import { rookieClassForYear, LEGACY_GENERATOR } from "../../js/engine/leagueDraft.js";
 import { CUSTOM_ATTRIBUTES } from "../../js/reborn/customPlayer.js";
 import { report, ovr } from "./lib/prospectMetrics.mjs";
 import { archetypeOf, seededStream } from "./lib/prospectModel.mjs";
@@ -49,7 +49,7 @@ const C = YEARS.flatMap((y) => Array.from({ length: CLASSES }, (_, n) => classOf
 
 // ---- today's generator, same classes, for the side-by-side
 const G0 = [];
-for (const year of YEARS) for (let n = 0; n < CLASSES; n++) for (const w of rookieClassForYear(year, { seed: `b236-${n}`, minimumSize: 30, players: [] })) G0.push({ year, pos: w.pos, card: completeProspectCard(w.player), potential: w.potential });
+for (const year of YEARS) for (let n = 0; n < CLASSES; n++) for (const w of rookieClassForYear(year, { seed: `b236-${n}`, minimumSize: 30, players: [], generator: LEGACY_GENERATOR })) G0.push({ year, pos: w.pos, card: completeProspectCard(w.player), potential: w.potential });
 
 console.log("################ CANDIDATE vs real rookies (held out)");
 report({ R, T, G: C, ROWS, gName: "candidate" });

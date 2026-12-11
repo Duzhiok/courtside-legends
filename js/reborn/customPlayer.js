@@ -13,6 +13,7 @@
  */
 import { hashSeed } from "../core/seededRandom.js";
 import { identityForGenerated } from "./identity.js";
+import { HEIGHT_RANGE, WEIGHT_RANGE } from "../data/bodyRange.js";
 
 export const CUSTOM_ATTRIBUTES = Object.freeze([
   "scoring", "three", "mid", "paint", "defense", "rebound", "pass",
@@ -20,8 +21,7 @@ export const CUSTOM_ATTRIBUTES = Object.freeze([
 ]);
 export const POSITIONS = Object.freeze(["PG", "SG", "SF", "PF", "C"]);
 export const FLOOR = 35;
-export const HEIGHT_RANGE = Object.freeze({ min: 175, max: 229 });
-export const WEIGHT_RANGE = Object.freeze({ min: 65, max: 160 });
+export { HEIGHT_RANGE, WEIGHT_RANGE };
 export const AGE_RANGE = Object.freeze({ min: 19, max: 24 });
 const SANDBOX_CAP = 99;
 

@@ -1,7 +1,7 @@
 // Alpha Playability smoke (one real player workflow, desktop + mobile):
 //  A. a HISTORICAL bench rookie (gets ~0 minutes) trains for a week -> the header shows the coach's ladder, a game he
 //     did not play says so and takes no trust, and the week's last game pays a visible practice-day XP line.
-//  B. a FICTIONAL (generated) rookie gets shots up AND some go in (regression: they used to be 0-for-everything).
+//  B. a FICTIONAL (generated) rookie, the strongest of the listed, gets shots up AND some go in (regression: they used to be 0-for-everything).
 // Scores are live-random, so only the rules are asserted, never a score. Seed pins identity + schedule.
 // Usage: node scripts/qa/reborn-rookie-trial.mjs [outDir] [baseUrl]
 import { chromium } from "playwright-core";
@@ -44,7 +44,14 @@ async function start(page, destiny) {
   await page.waitForSelector(".reborn-create", { timeout: 20000 });
   await page.click(`[data-reborn-destiny="${destiny}"]`);
   await page.waitForSelector(".reborn-create-pick", { timeout: 10000 });
-  await page.click(".reborn-create-pick");
+  // A player picks from the list the screen shows (each prospect with his OVR). Generated rookies are now real-rookie strength (a median draw sits on the bench,
+  // as a real one does), so the "he plays and scores" premise is the strongest of the listed: what a player who wants to play would pick.
+  const bref = destiny === "fictional"
+    ? await page.$$eval(".reborn-create-pick", (els) => els
+      .map((el) => ({ bref: el.dataset.rebornPick, ovr: Number(el.textContent.match(/OVR (\d+)/)?.[1] || 0) }))
+      .sort((x, y) => y.ovr - x.ovr)[0]?.bref)
+    : null;
+  await page.click(bref ? `[data-reborn-pick="${bref}"]` : ".reborn-create-pick");
   await page.click(".reborn-create-confirm");
   await page.waitForSelector("[data-play]", { timeout: 20000 });
 }
@@ -53,6 +60,7 @@ const browser = await chromium.launch({ executablePath: EXE });
 for (const [width, height, tag] of [[1440, 900, "desktop"], [390, 844, "mobile"]]) {
   // ---------------- A. historical bench rookie
   const page = await browser.newPage({ viewport: { width, height } });
+  await page.addInitScript(() => localStorage.setItem("cls_guide_first_run_v1", "seen"));   // the first-run guide dialog would intercept every click
   const errors = [];
   page.on("pageerror", (e) => errors.push(e.message));
   page.on("dialog", (d) => d.accept());
@@ -91,6 +99,7 @@ for (const [width, height, tag] of [[1440, 900, "desktop"], [390, 844, "mobile"]
 
   // ---------------- B. fictional (generated) rookie scores
   const page2 = await browser.newPage({ viewport: { width, height } });
+  await page2.addInitScript(() => localStorage.setItem("cls_guide_first_run_v1", "seen"));   // the first-run guide dialog would intercept every click
   const errors2 = [];
   page2.on("pageerror", (e) => errors2.push(e.message));
   page2.on("dialog", (d) => d.accept());
@@ -98,13 +107,18 @@ for (const [width, height, tag] of [[1440, 900, "desktop"], [390, 844, "mobile"]
   await page2.click('[data-train="defense"]').catch(() => {});
   let pts = 0;
   let mins = 0;
-  for (let i = 0; i < 4; i += 1) {
+  // What this guards is "the generated card can shoot" (it once went 0-for-50). Whether he plays is the coach's call (a real-strength rookie can sit), so keep
+  // playing until he has a sample worth judging (40 minutes, at most 10 games) and say so honestly when he never gets one.
+  let games2 = 0;
+  while (games2 < 10 && (games2 < 4 || mins < 40)) {
     const report = await playOne(page2);
     if (!report) break;
+    games2 += 1;
     pts += Number(report.match(/分钟 · (\d+) 分/)?.[1] || 0);
     mins += Number(report.match(/你的数据：([\d.]+) 分钟/)?.[1] || 0);
   }
-  check(`[${tag}] fictional rookie: gets minutes and scores in 4 games`, mins > 0 && pts > 0, `${mins} min, ${pts} pts`);
+  if (mins >= 40) check(`[${tag}] fictional rookie: with ${mins} minutes his card scores`, pts > 0, `${mins} min, ${pts} pts in ${games2} games`);
+  else console.log(`NOTE [${tag}] fictional rookie played ${mins} min in ${games2} games (the coach sat him): too few minutes to judge the card; ${pts} pts`);
   check(`[${tag}] fictional: no page errors`, errors2.length === 0, errors2.slice(0, 2).join(" | "));
   await page2.close();
 }

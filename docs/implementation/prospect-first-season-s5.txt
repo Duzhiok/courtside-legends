@@ -1,0 +1,19 @@
+# First-season experience, 1996 start, the first 8 games through the real Reborn pipeline (scripts/measure/prospect-first-season-s5.mjs). Descriptive: few seeds, read the pattern.
+generator v1: the 8 classes of 20 (seeds fg-0..), the first 8 games of the best listed and of the median listed
+  best   n=8 | min/game 19.8 | DNP (<=1 min) 0% | >=15 min 75% | pts/game 5.1 | trust 25 -> 42 after 8 games | OVR 70
+  median n=8 | min/game 23.2 | DNP (<=1 min) 2% | >=15 min 88% | pts/game 5.8 | trust 25 -> 45 after 8 games | OVR 64
+generator v2: the 8 classes of 20 (seeds fg-0..), the first 8 games of the best listed and of the median listed
+  best   n=8 | min/game 23.6 | DNP (<=1 min) 3% | >=15 min 88% | pts/game 6.3 | trust 25 -> 45 after 8 games | OVR 65
+  median n=8 | min/game 4.3 | DNP (<=1 min) 33% | >=15 min 0% | pts/game 1.6 | trust 25 -> 22 after 8 games | OVR 52
+custom undrafted: 2 seeds x 4 archetypes, the first 8 games (opening role garbage)
+  all    n=8 | min/game 7.3 | DNP (<=1 min) 23% | >=15 min 13% | pts/game 2.6 | trust 25 -> 26 after 8 games
+  min/game by archetype: allround 3, sniper 16, defender 6, rebounder 5
+custom rookie: 2 seeds x 4 archetypes, the first 8 games (opening role bench)
+  all    n=8 | min/game 22.8 | DNP (<=1 min) 6% | >=15 min 88% | pts/game 6.7 | trust 35 -> 49 after 8 games
+  min/game by archetype: allround 27, sniper 27, defender 23, rebounder 15
+custom topProspect: 2 seeds x 4 archetypes, the first 8 games (opening role bench)
+  all    n=8 | min/game 23.8 | DNP (<=1 min) 0% | >=15 min 88% | pts/game 8.4 | trust 40 -> 56 after 8 games
+  min/game by archetype: allround 27, sniper 28, defender 23, rebounder 18
+custom generational: 2 seeds x 4 archetypes, the first 8 games (opening role rotation)
+  all    n=8 | min/game 26.3 | DNP (<=1 min) 0% | >=15 min 100% | pts/game 8.9 | trust 50 -> 67 after 8 games
+  min/game by archetype: allround 28, sniper 27, defender 24, rebounder 26

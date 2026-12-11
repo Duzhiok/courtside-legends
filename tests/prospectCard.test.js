@@ -7,7 +7,8 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { completeProspectCard } from "../js/data/prospectCard.js";
 import { overall } from "../js/data/players.js";
-import { createRebornState, buildPlayerCard } from "../js/reborn/identity.js";
+import { createRebornState, buildPlayerCard, generatedProspects } from "../js/reborn/identity.js";
+import { createRebornFromChoice } from "../js/ui/reborn/creation.js";
 import { buildSeason, playGame } from "../js/reborn/season.js";
 import { rookieClassForYear } from "../js/engine/leagueDraft.js";
 import { GameSim } from "../js/engine/sim.js";
@@ -64,7 +65,12 @@ test("non-objects pass through untouched", () => {
 });
 
 test("real engine: a generated Reborn rookie actually scores (regression: 0-for-50 and trust spiral)", async () => {
-  const reborn0 = createRebornState("rookie-trial-1", ROWS); // a fictional draw
+  // The premise is "a generated hero who plays": the one a player picks from the 20 the creation screen lists, the best of them. (A random draw is now a
+  // realistic rookie, and a weak one sits on the bench: five games, three shots: that says nothing about whether his card can shoot.)
+  const strongest = generatedProspects("rookie-trial-1", ROWS, 1996)
+    .map((w) => ({ w, ovr: overall(completeProspectCard(w.player)) }))
+    .sort((x, y) => y.ovr - x.ovr)[0].w;
+  const reborn0 = createRebornFromChoice({ seed: "rookie-trial-1", rows: ROWS, choice: { startYear: 1996, destiny: "fictional", bref: strongest.player.bref } });
   assert.equal(reborn0.identity.kind, "fictional");
   const card = buildPlayerCard(reborn0.identity, ROWS, { growth: reborn0.player.growth, season: 1997 });
   for (const key of SHOOTING) assert.ok(Number.isFinite(card[key]), `${key} on the built card`);

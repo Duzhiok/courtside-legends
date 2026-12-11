@@ -31,12 +31,15 @@ const hero = (seed, trust = 50, per = SCORER) => {
   const card = nextSeasonCard(reborn, { year: year + 1, players: ROWS });
   return { reborn, year, card };
 };
-/** A hero with at least one offer (roster luck varies by seed, so search — the assertions are on the hero found). */
+/**
+ * A hero with at least two offers, one of which names who is in his way (a team with nobody near his position says so in another line, so a hero without such an
+ * offer cannot show the "Most used at your position" fact). The roster varies by seed, so search for the premise: the assertions are on the hero found.
+ */
 function withOffers() {
   for (let i = 0; i < 40; i++) {
     const h = hero(`offers-view-${i}`);
     const list = offerCandidates(h.reborn, { players: ROWS, year: h.year, card: h.card });
-    if (list.length >= 2) return { ...h, list };
+    if (list.length >= 2 && /Most used at your position:/.test(html({ ...h, list }))) return { ...h, list };
   }
   throw new Error("no hero with offers in 40 tries");
 }

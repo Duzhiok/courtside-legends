@@ -1,8 +1,7 @@
-# B236 Phase 2: custom-player budget fairness (scripts/measure/custom-vs-candidate-s4.mjs 1996), 2026-12-10.
-start 1996. Populations (formula OVR): real debut rookies 1994-1998 (n 170) median 50 p90 72 | today's generated median 65 p90 68 | candidate median 52 p90 62
+start 1996. Populations (rating-only OVR): real debut rookies 1994-1998 (n 170) median 50 p90 60 | today's generated median 65 p90 68 | candidate median 53 p90 61
 
-percentile of the custom player's OVR in: real debut class / today's class / candidate class
-undrafted     OVR 52-62 | scorer 62 (88/17/90) | sniper 59 (84/2/81) | playmaker 57 (79/0/72) | defender 54 (69/0/59) | rimProtector 56 (76/0/68) | rebounder 52 (61/0/48) | inside 58 (81/1/77) | allround 59 (84/2/81)
-rookie        OVR 57-66 | scorer 66 (89/59/95) | sniper 63 (88/27/92) | playmaker 61 (88/9/88) | defender 59 (84/2/81) | rimProtector 60 (86/5/84) | rebounder 57 (79/0/72) | inside 62 (88/17/90) | allround 64 (89/38/93)
-topProspect   OVR 60-68 | scorer 68 (89/83/97) | sniper 65 (89/50/94) | playmaker 64 (89/38/93) | defender 62 (88/17/90) | rimProtector 63 (88/27/92) | rebounder 60 (86/5/84) | inside 64 (89/38/93) | allround 67 (89/71/96)
-generational  OVR 65-73 | scorer 73 (98/100/99) | sniper 69 (89/91/98) | playmaker 70 (89/95/98) | defender 68 (89/83/97) | rimProtector 68 (89/83/97) | rebounder 65 (89/50/94) | inside 69 (89/91/98) | allround 71 (89/98/99)
+percentile of the custom player's OVR in: real debut class / today's (v1) class / v2 class
+undrafted     OVR 52-62 | scorer 62 (92/17/92) | sniper 59 (85/2/82) | playmaker 57 (80/0/69) | defender 54 (70/0/52) | rimProtector 56 (77/0/64) | rebounder 52 (61/0/42) | inside 58 (82/1/73) | allround 59 (85/2/82)
+rookie        OVR 57-66 | scorer 66 (97/59/97) | sniper 63 (94/27/93) | playmaker 61 (91/9/89) | defender 59 (85/2/82) | rimProtector 60 (87/5/86) | rebounder 57 (80/0/69) | inside 62 (92/17/92) | allround 64 (95/38/95)
+topProspect   OVR 60-68 | scorer 68 (98/83/99) | sniper 65 (96/50/96) | playmaker 64 (95/38/95) | defender 62 (92/17/92) | rimProtector 63 (94/27/93) | rebounder 60 (87/5/86) | inside 64 (95/38/95) | allround 67 (98/71/97)
+generational  OVR 65-73 | scorer 73 (100/100/100) | sniper 69 (98/91/99) | playmaker 70 (99/95/100) | defender 68 (98/83/99) | rimProtector 68 (98/83/99) | rebounder 65 (96/50/96) | inside 69 (98/91/99) | allround 71 (99/98/100)

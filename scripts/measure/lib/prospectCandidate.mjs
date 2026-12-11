@@ -7,7 +7,10 @@ import { played, ovr } from "./prospectMetrics.mjs";
 import { fitModel, sampleVector, seededStream, VARS } from "./prospectModel.mjs";
 
 export const POSITIONS = ["PG", "SG", "SF", "PF", "C"];
-export const DEFAULT_TAIL = { p: 0.2, k: 1.8 }; // the "specials": fitted to the long right tail of real rookies (best of 30: 85 real, 85 candidate)
+// The "specials" (a share p of prospects with their factors scaled by k). OFF: { p: 0.2, k: 1.8 } was fitted to a real-rookie tail that the 35% 2K blend
+// inflated (see ovr in prospectMetrics.mjs); with the rating-only yardstick and the era-varying spread the plain model already matches it
+// (OVR sd 7.3 vs 7.2, best of 20 69 vs 68, ladder 69/62/56/44 vs 69/61/55/49) and the specials overshoot (best of 20 71, p99 74 vs 71). TAIL_P/TAIL_K re-test it.
+export const DEFAULT_TAIL = null;
 
 /** Real debut rookies (R) and real rotation seasons (T), each { row, card, pos (the CARD's), year }. */
 export function realPopulations(rows) {

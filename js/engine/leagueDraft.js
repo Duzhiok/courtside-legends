@@ -2,33 +2,10 @@ import { overall, PLAYERS } from "../data/players.js";
 import { completeProspectCard } from "../data/prospectCard.js";
 import { ensurePickLedger, setPickOwner } from "./pickLedger.js";
 import { tradeCapabilityCheck, tradeWindowCheck } from "./seasonMarket.js";
-import { clamp } from "../core/seededRandom.js";
+import { hash32, seededRandom } from "./draftRandom.js";
+import { generatedProspect, scoutingFor, PROSPECT_GENERATOR, LEGACY_GENERATOR } from "./prospectGenerator.js";
 
-const POSITIONS = ["PG", "SG", "SF", "PF", "C"];
-const ATTRIBUTES = [
-  "scoring",
-  "three",
-  "mid",
-  "paint",
-  "defense",
-  "rebound",
-  "pass",
-  "speed",
-  "strength",
-  "stamina",
-  "iq",
-  "clutch",
-  "steal",
-  "block",
-];
-const FIRST_NAMES = [
-  "Adrian", "Cameron", "Darius", "Elijah", "Isaiah", "Jalen", "Jordan", "Malik",
-  "Micah", "Noah", "Terrence", "Xavier",
-];
-const LAST_NAMES = [
-  "Banks", "Brooks", "Carter", "Daniels", "Ellis", "Foster", "Hayes", "Lewis",
-  "Mitchell", "Reed", "Turner", "Walker",
-];
+export { PROSPECT_GENERATOR, LEGACY_GENERATOR };
 
 function requireYear(year, label = "year") {
   if (!Number.isInteger(year) || year < 1900 || year > 9999) {
@@ -46,52 +23,8 @@ function requireSeed(seed) {
   return seed;
 }
 
-function hash32(value) {
-  let hash = 2166136261;
-  const text = String(value);
-  for (let index = 0; index < text.length; index++) {
-    hash ^= text.charCodeAt(index);
-    hash = Math.imul(hash, 16777619);
-  }
-  return hash >>> 0;
-}
-
-function seededRandom(seed) {
-  let state = hash32(seed);
-  return () => {
-    state += 0x6d2b79f5;
-    let value = state;
-    value = Math.imul(value ^ (value >>> 15), value | 1);
-    value ^= value + Math.imul(value ^ (value >>> 7), value | 61);
-    return ((value ^ (value >>> 14)) >>> 0) / 4294967296;
-  };
-}
-
-function randomInt(rng, minimum, maximum) {
-  return minimum + Math.floor(rng() * (maximum - minimum + 1));
-}
-
 function clone(value) {
   return structuredClone(value);
-}
-
-function cardRating(player) {
-  const values = ATTRIBUTES.map((key) => Number(player?.[key])).filter(Number.isFinite);
-  if (!values.length) return 60;
-  return Math.round(values.reduce((sum, value) => sum + value, 0) / values.length);
-}
-
-function scoutingFor(player, key) {
-  const current = cardRating(player);
-  const potential = clamp(current + 8 + (hash32(`${key}|potential`) % 16), 50, 99);
-  const uncertainty = 4 + (hash32(`${key}|uncertainty`) % 5);
-  return {
-    potential,
-    scoutingRange: {
-      min: clamp(potential - uncertainty, 40, 98),
-      max: clamp(potential + uncertainty, 51, 99),
-    },
-  };
 }
 
 function historicalProspect(year, player, seed) {
@@ -109,69 +42,13 @@ function historicalProspect(year, player, seed) {
   };
 }
 
-function generatedProspect(year, index, seed) {
-  const prospectId = `generated-${year}-${index}`;
-  const rng = seededRandom(`${seed}|${prospectId}`);
-  const pos = POSITIONS[randomInt(rng, 0, POSITIONS.length - 1)];
-  const name = `${FIRST_NAMES[randomInt(rng, 0, FIRST_NAMES.length - 1)]} ${
-    LAST_NAMES[randomInt(rng, 0, LAST_NAMES.length - 1)]
-  }`;
-  const player = {
-    id: prospectId,
-    bref: prospectId,
-    name,
-    nameEn: name,
-    season: year + 1,
-    team: null,
-    pos,
-    age: randomInt(rng, 19, 22),
-  };
-
-  const positionBias = {
-    PG: { pass: 10, speed: 7, block: -12, strength: -5 },
-    SG: { scoring: 7, three: 7, rebound: -4 },
-    SF: { scoring: 4, defense: 4, strength: 2 },
-    PF: { paint: 8, rebound: 8, strength: 7, speed: -4, pass: -4 },
-    C: { paint: 10, defense: 7, rebound: 11, block: 13, strength: 9, three: -10, speed: -7 },
-  }[pos];
-  for (const attribute of ATTRIBUTES) {
-    const base = randomInt(rng, 48, 78);
-    player[attribute] = clamp(base + (positionBias[attribute] || 0), 35, 95);
-  }
-
-  player.heightCm = {
-    PG: randomInt(rng, 180, 195),
-    SG: randomInt(rng, 190, 203),
-    SF: randomInt(rng, 198, 210),
-    PF: randomInt(rng, 203, 216),
-    C: randomInt(rng, 208, 226),
-  }[pos];
-  player.weightKg = {
-    PG: randomInt(rng, 78, 94),
-    SG: randomInt(rng, 84, 101),
-    SF: randomInt(rng, 91, 108),
-    PF: randomInt(rng, 100, 120),
-    C: randomInt(rng, 108, 137),
-  }[pos];
-
-  const scouting = scoutingFor(player, `${seed}|${prospectId}`);
-  return {
-    prospectId,
-    bref: prospectId,
-    name,
-    pos,
-    source: "generated",
-    player,
-    ...scouting,
-  };
-}
-
 /**
- * Build the debut class entering the season after the supplied draft year.
+ * Build the debut class entering the season after the supplied draft year: the real debut class, topped up with generated prospects.
+ * `generator` picks how the top-up is drawn (js/engine/prospectGenerator.js): the current one by default; a saved draft passes its own.
  */
 export function rookieClassForYear(
   year,
-  { seed, minimumSize, players = PLAYERS } = {},
+  { seed, minimumSize, players = PLAYERS, generator = PROSPECT_GENERATOR } = {},
 ) {
   requireYear(year);
   requireSeed(seed);
@@ -210,7 +87,7 @@ export function rookieClassForYear(
 
   const generated = [];
   for (let index = 0; historical.length + generated.length < minimumSize; index++) {
-    generated.push(generatedProspect(year, index, seed));
+    generated.push(generatedProspect(year, index, seed, generator));
   }
   return [...historical, ...generated];
 }
@@ -396,14 +273,17 @@ export function createDraftState({ season, seed, players = PLAYERS, picks = null
   const resolvedPicks = picks?.length ? picks : buildNaturalPicks(season);
   const order = generateDraftOrder(season, { seed, picks: resolvedPicks });
   const year = requireYear(season.year, "season.year");
+  const generator = PROSPECT_GENERATOR;
   const prospects = rookieClassForYear(year, {
     seed,
     minimumSize: order.length,
     players,
+    generator,
   });
   return {
     year,
     seed,
+    generator,   // B236: the round-2 pool is drawn later; it must come from the same generator as round 1 (no field = a draft saved before v2)
     rounds,
     round: 1,
     order,
@@ -719,6 +599,7 @@ export function advanceDraftRoundIfNeeded(draft, season, players = PLAYERS) {
     seed: `${draft.seed}|round-2`,
     minimumSize: round2Order.length + (draft.selections || []).length,
     players,
+    generator: draft.generator ?? LEGACY_GENERATOR,
   }).filter(
     (p) => !selectedIds.has(p.prospectId) && !(p.bref && selectedBrefs.has(p.bref)),
   );

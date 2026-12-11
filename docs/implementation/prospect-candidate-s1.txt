@@ -1,212 +1,104 @@
-# B236 Phase 1/2 candidate (scripts/measure/prospect-candidate-s1.mjs), 2026-12-10. Fitted on the even-index real rookies, judged on the odd-index ones. Default tail 0.2/1.8. Era: line + bend + knee at 2012, fitted PER POSITION.
-## A: era-faithful location (shift 0)
 model fitted on 752 real rookies (even index); yardstick R = the other 751 (odd index)
 variance explained by 5 shared factors: PG 87%, SG 84%, SF 84%, PF 86%, C 89%
-model size: 16048 bytes (unrounded)
+model size: 25801 bytes (unrounded)
 
 candidate location shift: 0.00 on every attribute
 
 ################ CANDIDATE vs real rookies (held out)
 1. ATTRIBUTE MEAN / SD / P10-P50-P90
-  scoring   R 56/14 39-54-76     T 63/13 46-62-80     G 59/16 39-57-79
-  three     R 50/23 18-54-79     T 46/26 18-42-81     G 51/22 20-49-82
-  mid       R 68/8 62-62-79      T 74/11 62-72-88     G 68/10 56-68-80
-  paint     R 68/8 60-64-80      T 73/9 64-72-87      G 70/9 58-69-82
-  defense   R 51/9 43-48-62      T 54/11 42-52-70     G 53/10 41-53-66
+  scoring   R 56/14 39-54-76     T 63/13 46-62-80     G 59/14 41-59-77
+  three     R 50/23 18-54-79     T 46/26 18-42-81     G 50/22 20-51-79
+  mid       R 68/8 62-62-79      T 74/11 62-72-88     G 69/9 58-69-80
+  paint     R 68/8 60-64-80      T 73/9 64-72-87      G 70/9 60-69-82
+  defense   R 51/9 43-48-62      T 54/11 42-52-70     G 54/10 42-53-68
   rebound   R 36/21 13-32-67     T 49/27 18-44-96     G 43/23 20-36-77
-  pass      R 43/11 33-40-58     T 51/15 35-47-74     G 45/14 32-41-66
-  speed     R 64/12 44-64-79     T 62/13 41-64-78     G 64/16 42-66-82
-  strength  R 46/8 39-42-60      T 48/10 40-44-64     G 48/9 39-44-61
-  stamina   R 79/11 65-78-95     T 89/8 77-91-97      G 79/12 64-79-95
-  iq        R 53/6 45-53-60      T 60/8 50-59-71      G 54/7 46-54-63
-  clutch    R 49/5 43-48-55      T 55/7 47-54-63      G 50/6 43-50-58
-  steal     R 45/11 35-44-59     T 50/15 26-47-71     G 47/14 32-46-65
-  block     R 34/14 23-30-54     T 36/18 20-30-64     G 37/16 20-32-59
+  pass      R 43/11 33-40-58     T 51/15 35-47-74     G 45/13 32-41-64
+  speed     R 64/12 44-64-79     T 62/13 41-64-78     G 64/15 42-65-84
+  strength  R 46/8 39-42-60      T 48/10 40-44-64     G 47/9 39-44-61
+  stamina   R 79/11 65-78-95     T 89/8 77-91-97      G 80/11 65-80-95
+  iq        R 53/6 45-53-60      T 60/8 50-59-71      G 54/6 47-54-62
+  clutch    R 49/5 43-48-55      T 55/7 47-54-63      G 50/6 43-50-57
+  steal     R 45/11 35-44-59     T 50/15 26-47-71     G 48/13 33-46-65
+  block     R 34/14 23-30-54     T 36/18 20-30-64     G 37/16 21-32-59
 
 2. OVR  (mean sd | p10 p50 p90)
-  real rookies   56.0 9.0 | 45 55 69
-  real rotation  61.9 10.1 | 49 61 74
-  candidate      55.9 8.2 | 45 56 66
+  real rookies   53.9 7.2 | 45 53 64
+  real rotation  59.0 7.8 | 49 59 69
+  candidate      56.1 7.4 | 46 56 66
 
 3. WITHIN-PLAYER SPREAD (one man's 14 attributes): range = max-min, sd across his attributes, how many are >= 15 above / below his own mean
   real rookies   range mean 58.1 p10-p90 45-70 | within-sd 16.2 | peaks>=+15: 2.92  holes<=-15: 2.42
   real rotation  range mean 65.2 p10-p90 52-79 | within-sd 18.3 | peaks>=+15: 3.05  holes<=-15: 2.89
-  candidate      range mean 56.5 p10-p90 44-70 | within-sd 16.3 | peaks>=+15: 2.89  holes<=-15: 2.57
+  candidate      range mean 56.6 p10-p90 44-69 | within-sd 16.3 | peaks>=+15: 2.93  holes<=-15: 2.58
 
 4. CORRELATION between attributes (mean |r| over the 91 pairs; strongest pairs)
   real rookies   mean|r| 0.37 | iq~clutch 0.80, rebound~strength 0.78, rebound~block 0.76, stamina~clutch 0.71, defense~block 0.69
   real rotation  mean|r| 0.34 | iq~clutch 0.85, rebound~strength 0.83, pass~iq 0.79, defense~block 0.75, scoring~mid 0.72
-  candidate      mean|r| 0.36 | stamina~clutch 0.78, scoring~mid 0.77, rebound~strength 0.76, rebound~block 0.73, stamina~steal 0.70
+  candidate      mean|r| 0.35 | rebound~strength 0.80, rebound~block 0.75, stamina~clutch 0.74, stamina~steal 0.67, scoring~mid 0.67
 
 5. BY POSITION (mean of the attributes a position should own; R n / G n)
   PG R(116) three 62 paint 67 pass 61 rebound 20 block 25 speed 74 strength 40 defense 50
-     G(365) three 58 paint 67 pass 64 rebound 25 block 26 speed 76 strength 40 defense 52
+     G(365) three 59 paint 67 pass 64 rebound 25 block 26 speed 75 strength 40 defense 53
   SG R(223) three 60 paint 66 pass 45 rebound 20 block 26 speed 68 strength 40 defense 49
-     G(378) three 60 paint 68 pass 46 rebound 23 block 27 speed 70 strength 40 defense 50
+     G(378) three 60 paint 68 pass 46 rebound 23 block 27 speed 71 strength 40 defense 51
   SF R(193) three 47 paint 68 pass 39 rebound 39 block 33 speed 66 strength 44 defense 50
-     G(353) three 52 paint 70 pass 40 rebound 40 block 35 speed 68 strength 44 defense 52
+     G(353) three 52 paint 70 pass 40 rebound 38 block 33 speed 67 strength 45 defense 53
   PF R(106) three 41 paint 73 pass 36 rebound 56 block 41 speed 57 strength 54 defense 53
-     G(358) three 48 paint 74 pass 38 rebound 64 block 45 speed 59 strength 55 defense 57
+     G(358) three 45 paint 74 pass 38 rebound 65 block 47 speed 60 strength 54 defense 58
   C R(113) three 31 paint 69 pass 35 rebound 63 block 53 speed 47 strength 60 defense 56
-     G(346) three 36 paint 70 pass 36 rebound 64 block 50 speed 47 strength 60 defense 54
+     G(346) three 35 paint 71 pass 36 rebound 65 block 52 speed 47 strength 59 defense 56
 
 6. BODY (height / weight and what they predict)
   real rookies   height mean 202 sd 11, weight mean 98 sd 16, corr(h,w) 0.86 | corr(height, .) block 0.61, rebound 0.75, paint 0.25, three -0.43, pass -0.64, speed -0.55
                  corr(weight, strength) 0.89, corr(speed, strength) -0.65
-  candidate      height mean 203 sd 12, weight mean 100 sd 18, corr(h,w) 0.85 | corr(height, .) block 0.63, rebound 0.74, paint 0.27, three -0.30, pass -0.66, speed -0.50
-                 corr(weight, strength) 0.88, corr(speed, strength) -0.67
+  candidate      height mean 203 sd 12, weight mean 100 sd 18, corr(h,w) 0.87 | corr(height, .) block 0.63, rebound 0.75, paint 0.24, three -0.37, pass -0.67, speed -0.55
+                 corr(weight, strength) 0.88, corr(speed, strength) -0.65
 
 7. ERA: does the class change with the year? (R by debut decade / G by year)  three, mid, paint, rebound, OVR
-  R 1980s (67): three 31 mid 68 paint 69 rebound 41 OVR 53
-  R 1990s (175): three 37 mid 68 paint 68 rebound 39 OVR 53
+  R 1980s (67): three 31 mid 68 paint 69 rebound 41 OVR 52
+  R 1990s (175): three 37 mid 68 paint 68 rebound 39 OVR 52
   R 2000s (183): three 45 mid 64 paint 65 rebound 35 OVR 51
-  R 2010s (216): three 59 mid 68 paint 68 rebound 35 OVR 59
-  R 2020s (110): three 72 mid 72 paint 73 rebound 37 OVR 66
-  candidate 1986 (360): three 32 mid 68 paint 69 rebound 46 OVR 52
-  candidate 1996 (360): three 44 mid 68 paint 69 rebound 44 OVR 54
-  candidate 2006 (360): three 49 mid 67 paint 68 rebound 43 OVR 54
-  candidate 2016 (360): three 59 mid 67 paint 68 rebound 39 OVR 56
-  candidate 2024 (360): three 73 mid 72 paint 74 rebound 41 OVR 62
+  R 2010s (216): three 59 mid 68 paint 68 rebound 35 OVR 55
+  R 2020s (110): three 72 mid 72 paint 73 rebound 37 OVR 61
+  candidate 1986 (360): three 32 mid 70 paint 70 rebound 46 OVR 54
+  candidate 1996 (360): three 41 mid 68 paint 69 rebound 45 OVR 54
+  candidate 2006 (360): three 43 mid 65 paint 67 rebound 42 OVR 52
+  candidate 2016 (360): three 66 mid 70 paint 70 rebound 39 OVR 58
+  candidate 2024 (360): three 70 mid 71 paint 75 rebound 41 OVR 62
 
 8. ABILITY BAR of each awakening rule (share of the population that meets it)
-  rim_protector    R   4%  T   8%  G   5%
+  rim_protector    R   4%  T   8%  G   6%
   glass_cleaner    R  15%  T  34%  G  24%
   dime_dropper     R   9%  T  25%  G  15%
   clutch_killer    R  12%  T  47%  G  20%
   thief            R   8%  T  18%  G  12%
-  lockdown         R   6%  T  13%  G  11%
-  block_artist     R   2%  T   4%  G   2%
+  lockdown         R   6%  T  13%  G  14%
+  block_artist     R   2%  T   4%  G   3%
   board_man        R  13%  T  32%  G  22%
-  screen_master    R  10%  T  20%  G  15%
-  dream_shake      R  14%  T  24%  G  28%
-  fadeaway         R  49%  T  73%  G  69%
-  stepback         R  47%  T  42%  G  42%
-  splash_spot      R  35%  T  35%  G  32%
+  screen_master    R  10%  T  20%  G  14%
+  dream_shake      R  14%  T  24%  G  30%
+  fadeaway         R  49%  T  73%  G  73%
+  stepback         R  47%  T  42%  G  44%
+  splash_spot      R  35%  T  35%  G  35%
 
 9. POTENTIAL: the generator's (potential - current OVR) vs what real rookies gained in 4 and 9 years (same player, later season)
-  real +4y (n 417, survivors only): mean 6.3  p10 -4 p50 6 p90 18
-  real +9y (n 223, survivors only): mean 6.6  p10 -6 p50 6 p90 21
-  generated potential - OVR: mean 11.5  p10 4 p50 10 p90 22   (potential is a mean-of-14 + 8..23, not tied to type)
+  real +4y (n 417, survivors only): mean 5.2  p10 -4 p50 5 p90 15
+  real +9y (n 223, survivors only): mean 5.3  p10 -6 p50 4 p90 18
+  generated potential - OVR: mean 11.9  p10 4 p50 11 p90 22   (potential is a mean-of-14 + 8..23, not tied to type)
 
 10. ARCHETYPE MIX (named by the project's ARCHETYPES, each against its own population's mean)
   real rookies : allround 23%, playmaker 18%, rebounder 16%, sniper 15%, rimProtector 12%, scorer 11%, inside 2%, defender 2%
-  candidate    : allround 20%, playmaker 19%, rebounder 17%, rimProtector 14%, sniper 14%, scorer 11%, inside 3%, defender 2%
+  candidate    : playmaker 21%, allround 18%, rebounder 17%, sniper 15%, rimProtector 14%, scorer 11%, inside 3%, defender 2%
   today's      : allround 36%, playmaker 14%, rimProtector 12%, rebounder 9%, sniper 9%, scorer 7%, inside 7%, defender 5%
 
-11. TAILS (a class is 30 prospects): candidate best of 30 85, p99 78, worst 40 | real rookies best of 30 85, p99 75, worst 40 | today's best of 30 73, p99 71, worst 55
+11. TAILS (a class is 30 prospects): candidate best of 30 77, p99 73, worst 40 | real rookies best of 30 79, p99 71, worst 40 | today's best of 30 73, p99 71, worst 55
 
-12. BEST OF 20 (the creation screen lists 20 and the player picks): candidate median 72, p10 66, p90 79 | real rookies median 72, p10 68, p90 78 | today's median 70, p10 69, p90 72
+12. BEST OF 20 (the creation screen lists 20 and the player picks): candidate median 70, p10 65, p90 74 | real rookies median 68, p10 63, p90 72 | today's median 70, p10 69, p90 72
 
-13. DRAFT LADDER (mean OVR of the 1st / 5th / 15th / 30th prospect of a class of 30): candidate 73 / 64 / 56 / 43 | today's 71 / 68 / 65 / 59 | real debut classes (38 years, the best 30 who played) 74 / 63 / 56 / 51
-
-14. ERA x POSITION, three-point rating: real rookies / candidate
-  1986-1999: PG 47/53   SG 49/54   SF 32/38   PF 26/42   C 22/29
-  2000-2011: PG 57/61   SG 57/58   SF 43/49   PF 29/45   C 21/31
-  2012-2019: PG 67/67   SG 71/70   SF 68/67   PF 54/54   C 39/41
-  2020-2024: PG 75/74   SG 76/78   SF 74/79   PF 68/74   C 59/59
-
-## B: location pinned to today's class median OVR 65 (PIN=65)
-model fitted on 752 real rookies (even index); yardstick R = the other 751 (odd index)
-variance explained by 5 shared factors: PG 87%, SG 84%, SF 84%, PF 86%, C 89%
-model size: 16048 bytes (unrounded)
-
-candidate location shift: 8.79 on every attribute (pinned: class median OVR 65)
-
-################ CANDIDATE vs real rookies (held out)
-1. ATTRIBUTE MEAN / SD / P10-P50-P90
-  scoring   R 56/14 39-54-76     T 63/13 46-62-80     G 67/15 48-66-88
-  three     R 50/23 18-54-79     T 46/26 18-42-81     G 59/23 25-58-91
-  mid       R 68/8 62-62-79      T 74/11 62-72-88     G 77/10 65-77-89
-  paint     R 68/8 60-64-80      T 73/9 64-72-87      G 78/9 67-78-91
-  defense   R 51/9 43-48-62      T 54/11 42-52-70     G 62/10 50-61-75
-  rebound   R 36/21 13-32-67     T 49/27 18-44-96     G 50/23 22-45-86
-  pass      R 43/11 33-40-58     T 51/15 35-47-74     G 54/13 41-50-75
-  speed     R 64/12 44-64-79     T 62/13 41-64-78     G 73/15 51-75-91
-  strength  R 46/8 39-42-60      T 48/10 40-44-64     G 56/9 47-52-70
-  stamina   R 79/11 65-78-95     T 89/8 77-91-97      G 87/10 73-88-99
-  iq        R 53/6 45-53-60      T 60/8 50-59-71      G 63/7 55-63-72
-  clutch    R 49/5 43-48-55      T 55/7 47-54-63      G 59/6 51-58-66
-  steal     R 45/11 35-44-59     T 50/15 26-47-71     G 56/14 41-55-73
-  block     R 34/14 23-30-54     T 36/18 20-30-64     G 45/16 28-41-68
-
-2. OVR  (mean sd | p10 p50 p90)
-  real rookies   56.0 9.0 | 45 55 69
-  real rotation  61.9 10.1 | 49 61 74
-  candidate      64.3 8.2 | 54 64 75
-
-3. WITHIN-PLAYER SPREAD (one man's 14 attributes): range = max-min, sd across his attributes, how many are >= 15 above / below his own mean
-  real rookies   range mean 58.1 p10-p90 45-70 | within-sd 16.2 | peaks>=+15: 2.92  holes<=-15: 2.42
-  real rotation  range mean 65.2 p10-p90 52-79 | within-sd 18.3 | peaks>=+15: 3.05  holes<=-15: 2.89
-  candidate      range mean 57.4 p10-p90 45-71 | within-sd 16.4 | peaks>=+15: 2.97  holes<=-15: 2.52
-
-4. CORRELATION between attributes (mean |r| over the 91 pairs; strongest pairs)
-  real rookies   mean|r| 0.37 | iq~clutch 0.80, rebound~strength 0.78, rebound~block 0.76, stamina~clutch 0.71, defense~block 0.69
-  real rotation  mean|r| 0.34 | iq~clutch 0.85, rebound~strength 0.83, pass~iq 0.79, defense~block 0.75, scoring~mid 0.72
-  candidate      mean|r| 0.36 | rebound~strength 0.77, scoring~mid 0.77, stamina~clutch 0.75, rebound~block 0.72, defense~block 0.70
-
-5. BY POSITION (mean of the attributes a position should own; R n / G n)
-  PG R(116) three 62 paint 67 pass 61 rebound 20 block 25 speed 74 strength 40 defense 50
-     G(365) three 66 paint 76 pass 73 rebound 31 block 34 speed 84 strength 49 defense 61
-  SG R(223) three 60 paint 66 pass 45 rebound 20 block 26 speed 68 strength 40 defense 49
-     G(378) three 69 paint 76 pass 54 rebound 29 block 36 speed 79 strength 49 defense 59
-  SF R(193) three 47 paint 68 pass 39 rebound 39 block 33 speed 66 strength 44 defense 50
-     G(353) three 60 paint 78 pass 48 rebound 48 block 43 speed 76 strength 53 defense 61
-  PF R(106) three 41 paint 73 pass 36 rebound 56 block 41 speed 57 strength 54 defense 53
-     G(358) three 55 paint 82 pass 47 rebound 72 block 54 speed 68 strength 64 defense 65
-  C R(113) three 31 paint 69 pass 35 rebound 63 block 53 speed 47 strength 60 defense 56
-     G(346) three 43 paint 79 pass 44 rebound 72 block 58 speed 55 strength 69 defense 63
-
-6. BODY (height / weight and what they predict)
-  real rookies   height mean 202 sd 11, weight mean 98 sd 16, corr(h,w) 0.86 | corr(height, .) block 0.61, rebound 0.75, paint 0.25, three -0.43, pass -0.64, speed -0.55
-                 corr(weight, strength) 0.89, corr(speed, strength) -0.65
-  candidate      height mean 203 sd 12, weight mean 100 sd 18, corr(h,w) 0.85 | corr(height, .) block 0.61, rebound 0.76, paint 0.26, three -0.32, pass -0.66, speed -0.50
-                 corr(weight, strength) 0.88, corr(speed, strength) -0.68
-
-7. ERA: does the class change with the year? (R by debut decade / G by year)  three, mid, paint, rebound, OVR
-  R 1980s (67): three 31 mid 68 paint 69 rebound 41 OVR 53
-  R 1990s (175): three 37 mid 68 paint 68 rebound 39 OVR 53
-  R 2000s (183): three 45 mid 64 paint 65 rebound 35 OVR 51
-  R 2010s (216): three 59 mid 68 paint 68 rebound 35 OVR 59
-  R 2020s (110): three 72 mid 72 paint 73 rebound 37 OVR 66
-  candidate 1986 (360): three 38 mid 76 paint 78 rebound 53 OVR 61
-  candidate 1996 (360): three 52 mid 76 paint 78 rebound 51 OVR 63
-  candidate 2006 (360): three 57 mid 76 paint 77 rebound 50 OVR 63
-  candidate 2016 (360): three 67 mid 76 paint 77 rebound 47 OVR 65
-  candidate 2024 (360): three 80 mid 81 paint 82 rebound 49 OVR 71
-
-8. ABILITY BAR of each awakening rule (share of the population that meets it)
-  rim_protector    R   4%  T   8%  G  10%
-  glass_cleaner    R  15%  T  34%  G  33%
-  dime_dropper     R   9%  T  25%  G  24%
-  clutch_killer    R  12%  T  47%  G  75%
-  thief            R   8%  T  18%  G  28%
-  lockdown         R   6%  T  13%  G  34%
-  block_artist     R   2%  T   4%  G   4%
-  board_man        R  13%  T  32%  G  31%
-  screen_master    R  10%  T  20%  G  35%
-  dream_shake      R  14%  T  24%  G  42%
-  fadeaway         R  49%  T  73%  G  92%
-  stepback         R  47%  T  42%  G  54%
-  splash_spot      R  35%  T  35%  G  43%
-
-9. POTENTIAL: the generator's (potential - current OVR) vs what real rookies gained in 4 and 9 years (same player, later season)
-  real +4y (n 417, survivors only): mean 6.3  p10 -4 p50 6 p90 18
-  real +9y (n 223, survivors only): mean 6.6  p10 -6 p50 6 p90 21
-  generated potential - OVR: mean 10.4  p10 3 p50 9 p90 20   (potential is a mean-of-14 + 8..23, not tied to type)
-
-10. ARCHETYPE MIX (named by the project's ARCHETYPES, each against its own population's mean)
-  real rookies : allround 23%, playmaker 18%, rebounder 16%, sniper 15%, rimProtector 12%, scorer 11%, inside 2%, defender 2%
-  candidate    : allround 20%, playmaker 20%, rebounder 17%, rimProtector 14%, sniper 14%, scorer 10%, inside 3%, defender 2%
-  today's      : allround 36%, playmaker 14%, rimProtector 12%, rebounder 9%, sniper 9%, scorer 7%, inside 7%, defender 5%
-
-11. TAILS (a class is 30 prospects): candidate best of 30 90, p99 84, worst 40 | real rookies best of 30 85, p99 75, worst 40 | today's best of 30 73, p99 71, worst 55
-
-12. BEST OF 20 (the creation screen lists 20 and the player picks): candidate median 80, p10 75, p90 85 | real rookies median 72, p10 68, p90 78 | today's median 70, p10 69, p90 72
-
-13. DRAFT LADDER (mean OVR of the 1st / 5th / 15th / 30th prospect of a class of 30): candidate 80 / 72 / 65 / 49 | today's 71 / 68 / 65 / 59 | real debut classes (38 years, the best 30 who played) 74 / 63 / 56 / 51
+13. DRAFT LADDER (mean OVR of the 1st / 5th / 15th / 30th prospect of a class of 30): candidate 69 / 63 / 56 / 43 | today's 71 / 68 / 65 / 59 | real debut classes (38 years, the best 30 who played) 69 / 61 / 55 / 49
 
 14. ERA x POSITION, three-point rating: real rookies / candidate
-  1986-1999: PG 47/62   SG 49/63   SF 32/46   PF 26/49   C 22/35
-  2000-2011: PG 57/69   SG 57/66   SF 43/57   PF 29/53   C 21/38
-  2012-2019: PG 67/76   SG 71/78   SF 68/75   PF 54/62   C 39/49
-  2020-2024: PG 75/82   SG 76/86   SF 74/86   PF 68/81   C 59/67
+  1986-1999: PG 47/48   SG 49/54   SF 32/40   PF 26/37   C 22/26
+  2000-2011: PG 57/56   SG 57/58   SF 43/48   PF 29/34   C 21/26
+  2012-2019: PG 67/68   SG 71/72   SF 68/71   PF 54/68   C 39/48
+  2020-2024: PG 75/79   SG 76/76   SF 74/75   PF 68/59   C 59/59

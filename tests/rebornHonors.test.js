@@ -156,7 +156,7 @@ test("rollover closes the season's books: the bracket and league results go, a o
 });
 
 const wonTitle = (r) => r.reborn.playoffs.status === "champion";
-const lostFinals = (r) => r.reborn.playoffs.status === "eliminated" && r.reborn.honors.map((h) => h.id).join() === "finalist:1997";
+const lostFinals = (r) => r.reborn.playoffs.status === "eliminated" && (r.reborn.honors || []).map((h) => h.id).join() === "finalist:1997";
 
 // The real runs are found by what they are (a title, a Finals loss), not by a hard-coded seed that happens to: see helpers/rebornPlayoffRuns.js. The hints only save the scan.
 test("real GameSim run, a title: the clinching game (and only it) carries isChampionship, the honour and one timeline line follow, a reload settles nothing twice", { timeout: 900000 }, async () => {

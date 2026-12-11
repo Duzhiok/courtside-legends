@@ -1,4 +1,3 @@
-# B236 Phase 2: the CAREER league path (scripts/measure/prospect-league-s3.mjs), 2026-12-10. advancePlayerOneYear = declineWithoutHistory for a generated player.
 2400 prospects per generator (draft years 2026, 2031, all generated), advanced 15 summers by advancePlayerOneYear (the Career league's own rule). OVR = formula.
 
 year of career:     y1    y3    y5    y8   y11   y15
@@ -11,15 +10,15 @@ today      own-attribute rank kept     1.00  0.96  0.90  0.87  0.82  0.64
 today      C: three / rebound / block53/74/7657/74/7660/74/7662/74/7662/74/7662/74/76
 today      PG: three / pass / strength63/73/5867/77/5870/81/5872/82/5972/84/5972/87/59
 
-candidate  mean OVR                    60.8  63.6  65.9  67.1  67.0  65.3
-candidate  OVR sd (the cohort)          7.4   7.4   7.3   7.4   7.5   7.7
-candidate  share OVR >= 75 (stars)       3%    6%   12%   16%   16%   12%
-candidate  share OVR < 45                2%    1%    1%    1%    1%    1%
-candidate  within-player range         57.9  59.2  60.6  61.3  60.8  64.5
-candidate  own-attribute rank kept     1.00  0.99  0.97  0.96  0.93  0.81
-candidate  C: three / rebound / block60/63/5464/63/5467/63/5469/63/5469/63/5469/63/54
-candidate  PG: three / pass / strength74/64/3777/68/3780/71/3882/73/3882/74/3882/77/38
+v2         mean OVR                    62.0  64.8  67.2  68.5  68.4  66.8
+v2         OVR sd (the cohort)          6.1   6.1   6.2   6.3   6.4   6.8
+v2         share OVR >= 75 (stars)       1%    5%   11%   17%   17%   13%
+v2         share OVR < 45                1%    0%    0%    0%    0%    0%
+v2         within-player range         54.2  56.0  58.1  59.2  59.5  64.6
+v2         own-attribute rank kept     1.00  0.98  0.97  0.96  0.93  0.79
+v2         C: three / rebound / block58/67/5762/67/5766/67/5767/67/5767/67/5767/67/57
+v2         PG: three / pass / strength75/67/4079/71/4083/74/4084/76/4085/78/4185/81/41
 
-REAL rotation seasons (n 10496): mean OVR 62.5, sd 10.0, share >= 75 10%, share < 45 1%
-REAL rotation seasons 2015-2024 (n 3125): mean OVR 69.2, sd 6.4, share >= 75 17%, share < 45 0%
+REAL rotation seasons (n 10496): mean OVR 59.4, sd 7.9, share >= 75 3%, share < 45 1%
+REAL rotation seasons 2015-2024 (n 3125): mean OVR 64.3, sd 6.4, share >= 75 7%, share < 45 0%
 (rotation players are the better half of a league: a league's bench sits below these; the comparison is of SHAPE and of how far above real the generated league sits)

@@ -1,12 +1,11 @@
-# B236 Phase 2: growth (scripts/measure/prospect-growth-s2.mjs 30 10 1996,2016), 2026-12-10. Real Reborn growth pipeline; the season log is a stat line derived from each card (an assumption of the measurement).
 30 heroes per generator per start year (1996, 2016), 10 seasons, through the real Reborn growth pipeline. OVR = formula.
-REAL reference (rookies who stayed, survivors only): gain +4y mean 6.8 (p10 -3, p50 6, p90 19); +9y mean 7.1 (p10 -6, p50 7, p90 21).
+REAL reference (rookies who stayed, survivors only; rating-only OVR, prospect-diversity-s0.mjs section 9): gain +4y mean 5.6 (p10 -3, p50 6, p90 15); +9y mean 5.5 (p10 -6, p50 5, p90 17).
 
-today     rotation, trains OVR y1 64.9 -> y5 71.3 -> y10 72.1 | gain y5 mean 6.4 (p10 5 p50 7 p90 8) y10 mean 7.2 (p10 3 p50 8 p90 11)
-                           ceiling room 14.9, used 50% | no gain at y5: 0% | range y1 32.0 -> y10 40.4 | own-attribute rank kept (rho) 0.87 | same archetype at the end 63%
-today     starter, AUTO    OVR y1 64.9 -> y5 71.2 -> y10 72.3 | gain y5 mean 6.3 (p10 5 p50 6 p90 7) y10 mean 7.4 (p10 4 p50 8 p90 11)
-                           ceiling room 14.9, used 52% | no gain at y5: 0% | range y1 32.0 -> y10 37.1 | own-attribute rank kept (rho) 0.89 | same archetype at the end 68%
-candidate rotation, trains OVR y1 52.3 -> y5 58.0 -> y10 57.7 | gain y5 mean 5.8 (p10 4 p50 6 p90 8) y10 mean 5.4 (p10 2 p50 5 p90 10)
-                           ceiling room 11.4, used 51% | no gain at y5: 0% | range y1 57.5 -> y10 66.0 | own-attribute rank kept (rho) 0.96 | same archetype at the end 62%
-candidate starter, AUTO    OVR y1 52.3 -> y5 58.0 -> y10 58.0 | gain y5 mean 5.7 (p10 4 p50 6 p90 7) y10 mean 5.7 (p10 2 p50 6 p90 10)
-                           ceiling room 11.4, used 53% | no gain at y5: 0% | range y1 57.5 -> y10 63.2 | own-attribute rank kept (rho) 0.97 | same archetype at the end 80%
+today     rotation, trains OVR y1 64.3 -> y5 70.5 -> y10 71.0 | gain y5 mean 6.3 (p10 5 p50 6 p90 7) y10 mean 6.8 (p10 4 p50 7 p90 10)
+                           ceiling room 14.7, used 49% | no gain at y5: 0% | range y1 30.9 -> y10 38.5 | own-attribute rank kept (rho) 0.89 | same archetype at the end 65%
+today     starter, AUTO    OVR y1 64.3 -> y5 70.5 -> y10 71.4 | gain y5 mean 6.2 (p10 5 p50 6 p90 7) y10 mean 7.2 (p10 4 p50 8 p90 10)
+                           ceiling room 14.7, used 52% | no gain at y5: 0% | range y1 30.9 -> y10 34.6 | own-attribute rank kept (rho) 0.90 | same archetype at the end 67%
+v2        rotation, trains OVR y1 54.4 -> y5 61.1 -> y10 61.8 | gain y5 mean 6.7 (p10 6 p50 7 p90 8) y10 mean 7.3 (p10 4 p50 7 p90 10)
+                           ceiling room 14.9, used 52% | no gain at y5: 0% | range y1 55.0 -> y10 65.4 | own-attribute rank kept (rho) 0.93 | same archetype at the end 67%
+v2        starter, AUTO    OVR y1 54.4 -> y5 61.1 -> y10 62.1 | gain y5 mean 6.7 (p10 6 p50 7 p90 8) y10 mean 7.6 (p10 5 p50 8 p90 10)
+                           ceiling room 14.9, used 54% | no gain at y5: 0% | range y1 55.0 -> y10 61.4 | own-attribute rank kept (rho) 0.95 | same archetype at the end 78%

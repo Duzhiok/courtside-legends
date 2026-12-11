@@ -6,11 +6,16 @@ import { AWAKENING_RULES } from "../../../js/career/player/signatureAwakening.js
 
 const ATTRS = CUSTOM_ATTRIBUTES;
 /**
- * The OVR FORMULA of the 14 ratings, for every card alike. `overall()` returns the 2K anchor (ovr2k) for a card that has one, and 502 of the 1503 real rookies
- * (every one from 2010 on) do: their displayed OVR is an outside number, a generated card has none. Comparing them is comparing two different things
- * (real rookies: sd 12.1 / p90 76 as shown, sd 9.0 / p90 69 by the formula), so every OVR in these reports is the formula.
+ * The OVR of the 14 RATINGS ALONE, for every card alike. `overall()` treats a real card differently from a generated one in three ways that have nothing
+ * to do with its ratings: it returns the 2K anchor outright for ratingSource "anchor" (502 real rookies), it blends 35% of `ovr2k` into the formula for
+ * every card that carries one (EVERY real card: 1503 of 1503 rookies), and it floors the result by the real stat line (`raw`). A generated card has none
+ * of these. So the yardstick strips all of them (and the archetype / twilight touches): two cards with the same ratings get the same number.
+ * History: v1 of this file stripped only ratingSource, which still left the 35% 2K blend in every real card (real 2020s rookies 65.8 instead of 61.5).
  */
-export const ovr = (card) => shownOverall({ ...card, ratingSource: null });
+export const ovr = (card) => {
+  const { ovr2k: _ovr2k, ratingSource: _source, raw: _raw, archetype: _archetype, twilight: _twilight, ...ratings } = card;
+  return shownOverall(ratings);
+};
 const played = (r, gp, mpg) => Number(r.gp) >= gp && Number(r.mpg) >= mpg;
 export { played };
 
