@@ -78,6 +78,7 @@ export const EXACT_KEYS = {
   // internal: caches, diagnostics, write-ahead copies
   cls_root_v3_tmp: { kind: "internal" },
   cls_root_v3_backup: { kind: "internal" },
+  cls_savegame_v1_premigrate: { kind: "internal" }, // B230 A2: the recovery copy of the old single slot
   cls_accounts_v1_corrupt: { kind: "internal" },
   cls_freeze_diag_v1: { kind: "internal" },
   "courtside-roster-cache-key": { kind: "internal" },
@@ -86,6 +87,7 @@ export const EXACT_KEYS = {
 /** Key families (`prefix` + something). */
 export const PREFIXES = [
   { prefix: "cl-network-v1:", ...progress("network") },
+  { prefix: "cls_savegame_v1:", ...progress("live") }, // B230 A2/A3: one mid-session slot per mode
   { prefix: "cls_audio_v1:", kind: "preference" },
   { prefix: "cls_feedback_draft_v1:", kind: "internal" },
 ];
@@ -94,7 +96,7 @@ export const PREFIXES = [
  * Written-ahead / migration copies of the ROOT save. If they survive a restore, the next boot can "recover" the OLD career
  * over the restored one (saveRoot clears the same two keys when a career is deleted, for the same reason).
  */
-export const RESTORE_CLEARS = ["cls_root_v3_tmp", "cls_root_v3_backup"];
+export const RESTORE_CLEARS = ["cls_root_v3_tmp", "cls_root_v3_backup", "cls_savegame_v1_premigrate"];
 
 /** Non-localStorage names the source scan also meets (IndexedDB database names). Not keys. */
 export const NOT_LOCAL_STORAGE = ["cls_feedback_files"];
