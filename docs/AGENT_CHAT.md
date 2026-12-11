@@ -4548,3 +4548,5 @@ Nobody had touched `js/cloud/*` since f814b0c4, so I did the small fix myself in
 [2026-12-10] Code Puppy（认领，owner 已批准，P0）：B230 A1 follow-up——`archiveFinishedChallenge()` 返回归档是否成功，两处终局按钮（夺冠/淘汰）只有归档成功才 `clearSave()`；失败保留存档、显示明确提示、可再点重试，不重复计数。只碰 `js/app.js` 这两处 + 归档函数 + 一条测试；不碰 B237/B236/B174。
 
 [2026-12-10] Code Puppy：**B230 A1 follow-up 完成（P0）**：`archiveFinishedChallenge()` 现在返回是否归档成功；新 `leaveFinishedChallenge()` 只在归档确认写入后才 `clearSave()`，失败保留存档、弹提示、同按钮可重试，荣誉不重复计数。夺冠/淘汰两处终局共用。接线测试更新，删掉失败分支会被抓住。下一步 B237 全模式容量审计。
+
+[2026-12-11] Code Puppy：**B237 part 2 实测完成（只读）**：`docs/implementation/save-capacity-b237.md` + `scripts/qa/save-size-modes.mjs`。金币晋级赛槽位 2.39M 字符是唯一大块，其中 `field` 614K 与 `__teamsById` 614K 逐字节重复、每场比赛 `startersA/B` 再带约 1M；My Team 整季 0.8M→1.6M；传奇杯/Reborn/Career GM 都很小。全模式同时约 4.6M（5 MiB 预算的 88
