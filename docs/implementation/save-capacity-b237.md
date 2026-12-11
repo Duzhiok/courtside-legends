@@ -56,5 +56,5 @@ Legends Cup / knockout share the gold slot today, so they cannot add to this; **
   but `bracketLog` / `roundMatches` / `startersA/B` grow per match, so this needs a real run. Driving the market -> bracket in the browser stalled in my script; a
   fixture built from `bootCareerBracket` is the better route.
 - The multiplayer knockout (a different entry from the Legends Cup picker), Academy, Safari / iOS / Firefox quotas, a real long-played account with modded cards
-  (the 502 KB account number uses a database-sized stand-in, and my `cardMods` stand-in did not change it).
+  (the 502 KB account number is a database-sized stand-in, so it is a ceiling and not what a player has).
 - Write-time peaks while the slot is being replaced (`setItem` over an existing value) in a 5 MiB browser.
