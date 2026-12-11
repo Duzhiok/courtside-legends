@@ -185,6 +185,7 @@ function collectCareerTeams(career) {
     if (!map.has(t.bracketId)) map.set(t.bracketId, t);
   };
   visit(career.team);
+  for (const t of career.field || []) visit(t); // eliminated teams live only here once they leave alive[]
   for (const t of career.alive || []) visit(t);
   for (const pod of career.pods || []) {
     for (const t of pod.teams || []) visit(t);
@@ -274,6 +275,8 @@ export function serializeCareer(career) {
   const skeleton = { ...career };
   skeleton.team = stubTeam(career.team);
   skeleton.alive = (career.alive || []).map(stubTeam);
+  // B237: `field` was written in full next to the side table (a 614 KB byte-for-byte duplicate of it in a 32-team run)
+  if (Array.isArray(career.field)) skeleton.field = career.field.map(stubTeam);
   skeleton.pods = (career.pods || []).map(stubPod);
   skeleton.roundMatches = (career.roundMatches || []).map(stubMatch);
   if (career.series?.opp) skeleton.series = { ...career.series, opp: stubTeam(career.series.opp) };
@@ -294,6 +297,7 @@ export function reviveCareer(raw) {
 
   c.team = unstubTeam(raw.team, teamsById);
   c.alive = (raw.alive || []).map((t) => unstubTeam(t, teamsById));
+  if (Array.isArray(raw.field)) c.field = raw.field.map((t) => unstubTeam(t, teamsById)); // old saves hold full copies: those pass through untouched
   c.pods = (raw.pods || []).map((pod) => unstubPod(pod, teamsById));
   c.roundMatches = (raw.roundMatches || []).map((m) => unstubMatch(m, teamsById));
   if (raw.series?.opp) c.series = { ...raw.series, opp: unstubTeam(raw.series.opp, teamsById) };

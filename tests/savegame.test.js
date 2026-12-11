@@ -138,3 +138,39 @@ test("serializeCareer/reviveCareer: null/undefined career is a safe no-op", () =
   assert.equal(serializeCareer(null), null);
   assert.equal(reviveCareer(null), null);
 });
+
+// B237: the gold-challenge slot wrote `career.field` (all 32 teams) in full next to the side table that already holds them.
+test("serializeCareer: `field` is stored once, not a second full copy next to __teamsById", () => {
+  const career = { ...freshBracketCareer(32) };
+  career.field = career.alive; // the real run: the same team objects
+  const withField = serializeCareer(career);
+  const without = serializeCareer({ ...career, field: undefined });
+  assert.ok(withField.field.every((t) => t && t.__teamRef), "every field entry is a stub");
+  assert.ok(JSON.stringify(withField).length - JSON.stringify(without).length < 2_000, "a stubbed field costs a few hundred bytes, not a roster copy each");
+  assert.equal(Object.keys(withField.__teamsById).length, 32);
+});
+
+test("reviveCareer: field comes back as the same objects as alive (sharing restored); old full-copy saves still load", () => {
+  const career = { ...freshBracketCareer(8) };
+  career.field = career.alive;
+  const revived = reviveCareer(JSON.parse(JSON.stringify(serializeCareer(career))));
+  assert.equal(revived.field.length, 8);
+  revived.field.forEach((t, i) => assert.equal(t, revived.alive[i], "same object, so a roster change shows in both"));
+  // a payload written before this change holds full team copies in `field`
+  const old = JSON.parse(JSON.stringify(serializeCareer({ ...career, field: undefined })));
+  old.field = JSON.parse(JSON.stringify(career.alive));
+  const legacy = reviveCareer(old);
+  assert.equal(legacy.field.length, 8);
+  assert.equal(legacy.field[0].players.length, career.alive[0].players.length, "full copies pass through untouched");
+});
+
+test("serializeCareer: a field team that has left alive[] (eliminated) is still saved and revived", () => {
+  const career = { ...freshBracketCareer(8) };
+  career.field = [...career.alive];
+  const gone = career.alive[3];
+  career.alive = career.alive.filter((t) => t !== gone);
+  career.pods = []; career.roundMatches = []; // nothing else points at the eliminated team
+  const revived = reviveCareer(JSON.parse(JSON.stringify(serializeCareer(career))));
+  const back = revived.field.find((t) => t?.bracketId === gone.bracketId);
+  assert.ok(back && back.players.length === gone.players.length, "the eliminated team is not lost");
+});

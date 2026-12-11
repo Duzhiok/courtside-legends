@@ -58,3 +58,7 @@ Legends Cup / knockout share the gold slot today, so they cannot add to this; **
 - The multiplayer knockout (a different entry from the Legends Cup picker), Academy, Safari / iOS / Firefox quotas, a real long-played account with modded cards
   (the 502 KB account number is a database-sized stand-in, so it is a ceiling and not what a player has).
 - Write-time peaks while the slot is being replaced (`setItem` over an existing value) in a 5 MiB browser.
+
+## Slice 1 done: `field` stubbed (2026-12-11)
+
+`serializeCareer` now stubs `career.field` and `collectCareerTeams` visits it (an eliminated team that is only in `field` is still saved). `reviveCareer` restores the shared objects (`field[i] === alive[i]`) and passes old full-copy saves through untouched. Real browser, same flow as above: gold market slot **2,386,866 -> 1,777,964 chars (-25.5%)**, reload + Continue restores the same market (8 rows before and after, size identical after resume, 32/32 field entries stubbed, no page errors). Tests: 3 new in `tests/savegame.test.js` (10/10), 3 mutations caught (no field visit, field not stubbed, field not unstubbed). **Not done**: `startersA/B` on every match (~1 MB), left for slice 2 because the result / replay screens may read it.
