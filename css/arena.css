@@ -372,6 +372,18 @@ body.has-tabbar .account-gate { bottom: calc(var(--tabbar-pad, 96px) + env(safe-
   font-variant-numeric: tabular-nums;
 }
 #screen-result.arena #result-summary { color: var(--text-mid); max-width: 70ch; margin-inline: auto; }
+/* B237 followup: the game finished but the autosave right after it failed (quota/browser refusal). Loud enough to
+   notice next to the muted summary line, but not a modal -- it never blocks reading the rest of the result. */
+#screen-result.arena #result-save-warning {
+  max-width: 70ch;
+  margin: 6px auto 0;
+  padding: 8px 14px;
+  border-radius: 10px;
+  background: rgba(233, 196, 106, .14);
+  border: 1px solid rgba(233, 196, 106, .4);
+  color: var(--warn);
+  font-weight: 600;
+}
 #screen-result.arena .result-explain { max-width: none; background: rgba(0, 0, 0, .25); border-color: var(--surface-line); }
 #screen-result.arena .result-explain h3 { color: var(--gold); }
 #screen-result.arena .result-explain-team { background: var(--surface-1); border-color: rgba(255, 255, 255, .1); color: var(--text-mid); }

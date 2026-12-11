@@ -1795,7 +1795,7 @@ async function continueFromSave() {
         homeTeam,
         awayTeam,
         onFinished: () => {
-          if (state.career?.kind === "career") autosaveCareer();
+          if (state.career?.kind === "career") showResultSaveWarning(autosaveCareer());
           else clearSave();
           refreshSaveHomeBar();
         },
@@ -7638,9 +7638,9 @@ function beginGame(homeTeam, awayTeam, youSide) {
       state.domainEvents?.observeEnd(snap);
       const formNotes = syncFormToTeams(sim, homeTeam, awayTeam);
       showResult(snap, { formNotes });
-      if (state.career?.kind === "career") autosaveCareer();
+      if (state.career?.kind === "career") showResultSaveWarning(autosaveCareer());
       // A cup saved itself when it applied the result (the bracket is the progress); clearing here would delete it.
-      else if (state.tournament) autosaveSafe();
+      else if (state.tournament) showResultSaveWarning(autosaveSafe());
       // Only the current flow's own save goes. A quick game started while an older run sat in "Continue progress"
       // used to delete that run at the final buzzer without a word.
       else if (sessionSaveIsCurrentFlow()) clearSave();
@@ -9269,9 +9269,24 @@ function renderResultExplain(snap) {
   box.hidden = false;
 }
 
+/**
+ * B237 followup: a result screen used to say nothing about whether the game it is showing actually got saved.
+ * The autosave that fires right after onEnd (autosaveCareer / autosaveSafe) can fail silently -- quick-sim and
+ * hosted play never visit the live match feed where the in-game notice (afddd465) lives, so the result screen
+ * is the only place left where the player is guaranteed to look. `ok` is the autosave call's own return value;
+ * anything falsy means "did not save", true means "saved" (and clears a stale warning from an earlier result).
+ */
+function showResultSaveWarning(ok) {
+  const el = $("#result-save-warning");
+  if (!el) return;
+  el.hidden = !!ok;
+  if (!ok) el.textContent = L("这局没能存到本机（可能是存档已满或浏览器拒绝）。请在首页手动保存或清理浏览器空间。", "This game could not be saved on this device (storage may be full, or the browser refused it). Save by hand from home, or free some browser space.");
+}
+
 function showResult(snap, { formNotes = [] } = {}) {
   match3d.stop();
   show("result");
+  $("#result-save-warning").hidden = true; // cleared on every fresh result; the autosave call sites below re-show it if needed
   const hs = snap.score.home;
   const as = snap.score.away;
   $("#result-score").textContent = `${hs} - ${as}`;
@@ -10611,7 +10626,12 @@ function handleSeasonResult(snap) {
       }
     }
     if (!saveSeasonAndCareer(st, { liveGame: "clear" })) {
+      // B237 followup: saveSeasonAndCareer already offers a one-time export dialog for a long career
+      // (offerLongCareerExportAfterSaveFailure), but once that is dismissed the result screen itself
+      // went back to saying nothing. The dialog fires async and after this call returns, so the flag
+      // it leaves on the result screen survives the dialog either way.
       wireSeasonResultContinue(state.season, snap, { reports: report && [report], summaryExtra: axpNote });
+      showResultSaveWarning(false);
       return;
     }
   }
@@ -12033,9 +12053,10 @@ function playNextTournamentMatch() {
 /** The cup is saved between games like every other mode; a failed write must never stop play. */
 function autosaveSafe(forceScreen = "tournament") {
   try {
-    saveProgress({ silent: true, forceScreen });
+    return saveProgress({ silent: true, forceScreen });
   } catch (err) {
     console.error("[tournament] autosave", err);
+    return false;
   }
 }
 
