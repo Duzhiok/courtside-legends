@@ -258,6 +258,24 @@ function collectCareerTeams(career) {
   return map;
 }
 
+// B237: `career.roundMatches` is `listPodMatches(career.pods)` -- the SAME match objects the pods already hold -- but JSON wrote each of
+// them out twice, startersA/B (ten full player records a match) included: ~530 KB of a 1.7 MB gold-challenge slot. A match that is
+// found by identity in a pod slot is saved as a pointer instead. Anything not found that way (a legacy flat list, a filtered or copied
+// entry) makes the whole list fall back to the old full write, so no entry can ever be lost or mis-pointed.
+const POD_MATCH_SLOTS = ["openerA", "openerB", "winnersMatch", "revivalMatch", "deciderMatch"];
+const POD_REF_TAG = "__podRef";
+
+function roundMatchRefs(career) {
+  const rm = career.roundMatches;
+  if (!Array.isArray(rm) || !rm.length || !Array.isArray(career.pods)) return null;
+  const where = new Map();
+  career.pods.forEach((pod, i) => {
+    for (const slot of POD_MATCH_SLOTS) if (pod?.[slot]) where.set(pod[slot], [i, slot]);
+  });
+  const refs = rm.map((m) => where.get(m));
+  return refs.every(Boolean) ? refs : null;
+}
+
 function stubTeam(t) {
   if (!t || typeof t !== "object" || t.bracketId == null) return t ?? null;
   return { [TEAM_REF_TAG]: t.bracketId };
@@ -327,7 +345,9 @@ export function serializeCareer(career) {
   // B237: `field` was written in full next to the side table (a 614 KB byte-for-byte duplicate of it in a 32-team run)
   if (Array.isArray(career.field)) skeleton.field = career.field.map(stubTeam);
   skeleton.pods = (career.pods || []).map(stubPod);
-  skeleton.roundMatches = (career.roundMatches || []).map(stubMatch);
+  // array shape kept on purpose: an older build reading this save sees odd entries, not a crash, and re-derives them on the next stage sync
+  const refs = roundMatchRefs(career);
+  skeleton.roundMatches = refs ? refs.map((r) => ({ [POD_REF_TAG]: r })) : (career.roundMatches || []).map(stubMatch);
   if (career.series?.opp) skeleton.series = { ...career.series, opp: stubTeam(career.series.opp) };
 
   const c = jsonClone(skeleton);
@@ -348,7 +368,17 @@ export function reviveCareer(raw) {
   c.alive = (raw.alive || []).map((t) => unstubTeam(t, teamsById));
   if (Array.isArray(raw.field)) c.field = raw.field.map((t) => unstubTeam(t, teamsById)); // old saves hold full copies: those pass through untouched
   c.pods = (raw.pods || []).map((pod) => unstubPod(pod, teamsById));
-  c.roundMatches = (raw.roundMatches || []).map((m) => unstubMatch(m, teamsById));
+  // pointers resolve to the very match objects held by the revived pods (the sharing a live game has; a reload used to split them into two copies)
+  c.roundMatches = [];
+  for (const m of raw.roundMatches || []) {
+    if (m && typeof m === "object" && POD_REF_TAG in m) {
+      const [i, slot] = m[POD_REF_TAG];
+      const target = c.pods[i]?.[slot];
+      if (target) c.roundMatches.push(target); // a dead pointer is dropped; entries of an old-format save (even a null) are kept exactly as before
+    } else {
+      c.roundMatches.push(unstubMatch(m, teamsById));
+    }
+  }
   if (raw.series?.opp) c.series = { ...raw.series, opp: unstubTeam(raw.series.opp, teamsById) };
   return c;
 }

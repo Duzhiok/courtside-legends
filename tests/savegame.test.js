@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { applyMatchResult, buildStagePods, progressPodAfterMid, progressPodAfterOpeners } from "../js/engine/careerBracket.js";
+import { applyMatchResult, buildStagePods, listPodMatches, progressPodAfterMid, progressPodAfterOpeners } from "../js/engine/careerBracket.js";
 import { serializeCareer, reviveCareer, jsonClone } from "../js/data/savegame.js";
 
 /**
@@ -173,4 +173,69 @@ test("serializeCareer: a field team that has left alive[] (eliminated) is still 
   const revived = reviveCareer(JSON.parse(JSON.stringify(serializeCareer(career))));
   const back = revived.field.find((t) => t?.bracketId === gone.bracketId);
   assert.ok(back && back.players.length === gone.players.length, "the eliminated team is not lost");
+});
+
+// B237 slice 2: `roundMatches` is the same match objects the pods hold, but used to be written a second time in full.
+function withRoundMatches(teamCount = 32) {
+  const career = freshBracketCareer(teamCount);
+  career.field = career.alive;
+  for (const m of listPodMatches(career.pods)) {
+    m.startersA = career.alive.find((t) => t.bracketId === m.a.bracketId).players.slice(0, 5); // the ten full records a real match carries
+    m.startersB = career.alive.find((t) => t.bracketId === m.b.bracketId).players.slice(0, 5);
+  }
+  career.roundMatches = listPodMatches(career.pods); // exactly what app.js does
+  return career;
+}
+const roundtrip = (c) => reviveCareer(JSON.parse(JSON.stringify(serializeCareer(c))));
+
+test("serializeCareer: roundMatches that ARE the pods' matches are saved as pointers, not a second full copy", () => {
+  const career = withRoundMatches(32);
+  const saved = serializeCareer(career);
+  assert.equal(saved.roundMatches.length, career.roundMatches.length);
+  assert.ok(saved.roundMatches.every((m) => Array.isArray(m.__podRef)), "every entry is a pointer");
+  const pointerFree = serializeCareer({ ...career, roundMatches: career.roundMatches.map((m) => ({ ...m })) }); // same data, but copies
+  const saving = JSON.stringify(pointerFree).length - JSON.stringify(saved).length;
+  assert.ok(saving > JSON.stringify(saved.pods).length * 0.8, `the duplicate is gone (saved ${saving} chars; pods are ${JSON.stringify(saved.pods).length})`);
+});
+
+test("reviveCareer: pointers resolve to the very match objects the pods hold (and a result set on one shows on the other)", () => {
+  const career = withRoundMatches(8);
+  const back = roundtrip(career);
+  assert.equal(back.roundMatches.length, career.roundMatches.length);
+  const podMatches = listPodMatches(back.pods);
+  back.roundMatches.forEach((m, i) => assert.equal(m, podMatches[i], `entry ${i} is the pod's own object`));
+  assert.equal(back.roundMatches[0].startersA.length, 5, "the content is intact, not just the identity");
+  back.roundMatches[0].done = true;
+  assert.equal(back.pods[0].openerA.done, true);
+  // and saving the revived career again still dedupes (the identity survived the reload), so the slot does not creep back up
+  assert.ok(serializeCareer(back).roundMatches.every((m) => Array.isArray(m.__podRef)));
+  const again = roundtrip(back);
+  const againPods = listPodMatches(again.pods);
+  assert.ok(again.roundMatches.every((m, i) => m === againPods[i]));
+});
+
+test("serializeCareer: copies, a foreign entry or no pods keep the old full write (nothing is lost or mis-pointed)", () => {
+  const career = withRoundMatches(8);
+  const copies = serializeCareer({ ...career, roundMatches: career.roundMatches.map((m) => ({ ...m })) });
+  assert.ok(copies.roundMatches.every((m) => !("__podRef" in m)), "copies are not identity matches -> full write");
+  const foreign = { ...career.roundMatches[0], a: career.alive[1], b: career.alive[2] };
+  const mixed = serializeCareer({ ...career, roundMatches: [...career.roundMatches, foreign] });
+  assert.ok(mixed.roundMatches.every((m) => !("__podRef" in m)), "one unknown entry makes the whole list fall back");
+  assert.equal(roundtrip({ ...career, roundMatches: [...career.roundMatches, foreign] }).roundMatches.length, career.roundMatches.length + 1);
+  const flat = serializeCareer({ ...career, pods: [], roundMatches: [career.roundMatches[0]] });
+  assert.ok(!("__podRef" in flat.roundMatches[0]), "legacy flat roundMatches (no pods) is written in full");
+  assert.equal(roundtrip({ ...career, pods: [], roundMatches: [career.roundMatches[0]] }).roundMatches[0].a.bracketId, career.roundMatches[0].a.bracketId);
+});
+
+test("reviveCareer: a save written before this change (full matches, even a null) loads exactly as it did; a dead pointer is dropped", () => {
+  const career = withRoundMatches(8);
+  const old = JSON.parse(JSON.stringify(serializeCareer({ ...career, roundMatches: career.roundMatches.map((m) => ({ ...m })) })));
+  old.roundMatches.push(null);
+  const back = reviveCareer(old);
+  assert.equal(back.roundMatches.length, career.roundMatches.length + 1);
+  assert.equal(back.roundMatches.at(-1), null, "the null entry is kept like before");
+  assert.equal(back.roundMatches[0].a.bracketId, career.roundMatches[0].a.bracketId);
+  const dead = JSON.parse(JSON.stringify(serializeCareer(career)));
+  dead.roundMatches.push({ __podRef: [999, "openerA"] });
+  assert.equal(reviveCareer(dead).roundMatches.length, career.roundMatches.length, "a pointer to nothing is dropped, no crash");
 });
