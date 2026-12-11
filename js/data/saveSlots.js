@@ -102,3 +102,55 @@ export function restoreLegacySlot(storage) {
     return false;
   }
 }
+
+/* ---------------------------------------------------------------------------------------------------------------------------
+ * B230 A3 — parking. The primary key (`cls_savegame_v1`) stays "the save you are playing / will Continue", exactly as before, so
+ * ownership, resume, flow guard and the home bar need no change. What changes: starting a flow of ANOTHER mode no longer
+ * overwrites an unfinished save of this one; that save is PARKED in its own mode slot (`cls_savegame_v1:<mode>`) and comes back
+ * when the primary is finished or discarded. At most one save per mode exists (primary + parked never share a mode).
+ * ------------------------------------------------------------------------------------------------------------------------- */
+
+/** Copy `raw` into the parked slot of `mode` and read it back. Never overwrites: a taken slot is refused. */
+export function parkRaw(storage, raw, mode) {
+  const key = slotKey(mode);
+  if (storage.getItem(key) != null) return { ok: false, reason: "taken" };
+  try {
+    storage.setItem(key, raw);
+    if (storage.getItem(key) !== raw) throw new Error("the parked slot did not read back");
+  } catch (err) {
+    remove(storage, key);
+    return { ok: false, reason: String(err?.message || err) };
+  }
+  return { ok: true };
+}
+
+/** Every valid parked save, newest first: [{ mode, raw, savedAt }]. Unreadable slots are skipped, never deleted. */
+export function listParkedRaw(storage) {
+  const out = [];
+  for (const mode of SLOT_MODES) {
+    const raw = storage.getItem(slotKey(mode));
+    if (raw == null) continue;
+    try {
+      const d = JSON.parse(raw);
+      if (d && d.v === 1 && modeOfPayload(d) === mode) out.push({ mode, raw, savedAt: Number(d.savedAt) || 0 });
+    } catch { /* an unreadable parked save stays where it is */ }
+  }
+  return out.sort((a, b) => b.savedAt - a.savedAt);
+}
+
+/** Move one parked save into the (empty) primary key: written and read back first, the parked copy removed last. */
+export function promoteParked(storage, mode, primaryKey = LEGACY_SLOT_KEY) {
+  if (storage.getItem(primaryKey) != null) return { ok: false, reason: "primary is not empty" };
+  const key = slotKey(mode);
+  const raw = storage.getItem(key);
+  if (raw == null) return { ok: false, reason: "nothing parked" };
+  try {
+    storage.setItem(primaryKey, raw);
+    if (storage.getItem(primaryKey) !== raw) throw new Error("the primary slot did not read back");
+  } catch (err) {
+    remove(storage, primaryKey);
+    return { ok: false, reason: String(err?.message || err) };
+  }
+  remove(storage, key);
+  return { ok: true };
+}

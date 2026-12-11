@@ -1969,7 +1969,8 @@ const flowGuard = createFlowGuard();
 /** Clear the unfinished-game slot. When it is really gone, the current flow is over: see flowGuard / the beforeunload hook. */
 function clearSave(opts) {
   const result = clearSessionSlot(opts);
-  if (!hasSave()) flowGuard.retire(state.flowId);
+  // B230 A3: clearing can bring a parked save of another mode back as the primary; that save is not this flow's
+  if (result !== false && !sessionSaveIsCurrentFlow()) flowGuard.retire(state.flowId);
   return result;
 }
 /** True when the unfinished-game slot holds this flow's own save (or the legacy unstamped case on both sides). */

@@ -3,7 +3,8 @@
  * Covers live game, draft, setup, career market, legend, tournament.
  */
 
-import { clearSaveOwner, keyHasData, recordSaveWrite, sessionSig, slotLocked } from "./saveOwnership.js";
+import { clearSaveOwner, keyHasData, moveSaveOwner, recordSaveWrite, sessionSig, slotLockReason, slotLocked } from "./saveOwnership.js";
+import { listParkedRaw, modeOfPayload, parkRaw, promoteParked, slotKey } from "./saveSlots.js";
 
 const SAVE_KEY = "cls_savegame_v1";
 const SAVE_VERSION = 1;
@@ -51,10 +52,36 @@ export function clearSave({ release = false } = {}) {
     if (sessionSlotLocked({ release })) return false;
     localStorage.removeItem(SAVE_KEY);
     clearSaveOwner("session");
+    promoteNewestParked();
   } catch (err) {
     console.error("[savegame] clearSave failed", err);
   }
 }
+
+
+/** The ownership slot name of a parked save (the primary keeps "session"). */
+const parkedSlot = (mode) => `session:${mode}`;
+
+/** B230 A3: unfinished saves of other modes waiting behind the primary, newest first: [{ mode, savedAt, label }]. */
+export function listParkedSaves() {
+  try {
+    return listParkedRaw(localStorage).map(({ mode, raw, savedAt }) => ({ mode, savedAt, label: JSON.parse(raw).label || "" }));
+  } catch {
+    return [];
+  }
+}
+
+/** The primary was finished or discarded: the newest parked save becomes "Continue progress" (verified before the parked copy goes). */
+function promoteNewestParked() {
+  const next = listParkedRaw(localStorage)[0];
+  if (!next) return;
+  if (promoteParked(localStorage, next.mode).ok) moveSaveOwner(parkedSlot(next.mode), "session", "session");
+}
+
+// writeSave must never throw (disabled storage): a failed read here means "nothing there", the write itself then fails loudly
+const getItemSafe = (key) => { try { return localStorage.getItem(key); } catch { return null; } };
+let lastWritten = null; // { text, data }: what this page last stored in the primary key
+const parse = (raw) => { try { return JSON.parse(raw); } catch { return null; } };
 
 /** Stored save labels are written in the language active at save time; translate known fragments on display. */
 const STORED_LABEL_EN = [
@@ -120,11 +147,33 @@ export function writeSave(payload) {
     ...(payload.flowId ? { flowId: payload.flowId } : {}),
   };
   const text = JSON.stringify(data);
+  const nextMode = modeOfPayload(data);
+  // B230 A3: an unfinished save of ANOTHER mode is parked in its own slot instead of being overwritten. The same flow
+  // moving on (a draft turning into a career) is not "another mode": that save is simply replaced, as before.
+  const prevRaw = getItemSafe(SAVE_KEY);
+  // autosaves rewrite the same flow all the time: don't parse a multi-MB save just to learn what this page wrote a moment ago
+  const prev = prevRaw == null ? null : prevRaw === lastWritten?.text ? lastWritten.data : parse(prevRaw);
+  const prevMode = prev && prev.v === SAVE_VERSION && !(prev.flowId && prev.flowId === data.flowId) ? modeOfPayload(prev) : null;
+  const parking = prevMode && prevMode !== nextMode ? prevMode : null;
+  // a parked save of THIS mode is the one this new flow replaces; another player's (or an unassociated) one is never replaced silently
+  const staleParked = getItemSafe(slotKey(nextMode)) != null;
+  if (staleParked && slotLockReason(parkedSlot(nextMode), true)) return { bytes: 0, ...data, saveFailed: true, blocked: "foreign" };
+  if (parking && !parkRaw(localStorage, prevRaw, parking).ok) return { bytes: 0, ...data, saveFailed: true, blocked: "park" };
   try {
     localStorage.setItem(SAVE_KEY, text);
+    if (parking) {
+      moveSaveOwner("session", parkedSlot(parking), "session");
+      clearSaveOwner("session"); // the new flow is a new instance, not a resumed one
+    }
+    if (staleParked) {
+      localStorage.removeItem(slotKey(nextMode));
+      clearSaveOwner(parkedSlot(nextMode));
+    }
     recordSaveWrite("session", sessionSig(data));
+    lastWritten = { text, data: { v: data.v, flowId: data.flowId, app: { career: data.app?.career ? 1 : null, tournament: data.app?.tournament ? { kind: data.app.tournament.kind } : null } } };
     return { bytes: text.length, ...data };
   } catch (err) {
+    if (parking) localStorage.removeItem(slotKey(parking)); // the primary still holds the old save: undo the copy
     // Mid-session autosave is best-effort -- an unguarded throw here (e.g. quota exceeded) would
     // otherwise abort whatever UI action triggered this save, with no visible explanation.
     console.error("[savegame] writeSave failed (likely localStorage quota) -- progress was NOT saved", err);
