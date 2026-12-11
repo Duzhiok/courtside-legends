@@ -78,6 +78,27 @@ await backToHub();
 check((await playWithWritesFailingAtTheEnd(false)), "5. a third game finished (storage recovered)");
 w = await warning();
 check(w.hidden, "6. no stale warning carried over from the earlier failure");
+await backToHub();
+
+// B237 P1: PAUSE the live game, then use the quick-sim button (the other way a game ends without the player watching).
+// A paused game is also what a resumed save opens as, so this is the path hosted/away-from-keyboard players actually hit.
+await failWrites(false);
+await page.click("#btn-season-play");
+await page.waitForSelector("#screen-setup.active", { timeout: 10000 });
+await page.click("#btn-setup-confirm");
+await page.waitForSelector("#screen-game.active", { timeout: 10000 });
+await page.click("#btn-pause-sim");
+await page.waitForSelector("#btn-resume", { state: "visible", timeout: 5000 });
+await failWrites(true);
+await page.click("#btn-quick-sim");
+await page.waitForSelector("#app-confirm-dialog[open]", { timeout: 5000 });
+await page.click("#app-confirm-accept"); // "quick-sim the rest of the game?"
+await page.waitForSelector("#screen-result.active", { timeout: 60000 });
+check(true, "7. paused game, quick-sim button: reached the result screen");
+await page.waitForSelector("#app-confirm-dialog[open]", { timeout: 5000 }); // the long-career export offer
+await page.click("#app-confirm-cancel");
+w = await warning();
+check(!w.hidden && /手动保存|Save by hand/.test(w.text), "8. ... and the failed save is visible on that result screen");
 
 check(dialogs.length === 0, `no alert() for an automatic save (${dialogs.length})`);
 check(errors.length === 0, `no page errors (${errors.length}) ${errors[0] || ""}`);
