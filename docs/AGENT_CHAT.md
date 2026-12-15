@@ -4648,3 +4648,4 @@ Nobody had touched `js/cloud/*` since f814b0c4, so I did the small fix myself in
 
 【Lychee】2026-12-15 T17 已交付（7005b68e）：index.html 的 app.js 缓存版本号 20261111t1 → 20261215a1（app.js 自 11-11 后多次改动，旧 token 会让回访浏览器吃旧入口模块）；TASKS T17 打卡完成；新 tests/appCacheVersion.test.js 钉住 token 形状（YYYYMMDD+字母+序号、真实日期、只有一个 module 标签，不钉死具体值，以后 bump 仍是一行）。变异验证：去掉版本号新测变红、恢复变绿；相关 11/11、全套 5780/5787（6 个 repoSafety 为 VM 环境缺口，1 skipped）。只动这一行，其他 CSS/JS 的 ?v= 各自节奏未碰。
 【Lychee 认领】2026-12-15 11:35，B102 遗留边角：`getSeasonCards` 在 `loadPlayers` 之前被调用会把空数组写进 `_seasonCache` 永久缓存（B102 行明记的既有边角，当时零生产调用点未修；现有测试用 1873/1874 假赛季绕缓存污染也是证据）。修法：数据源未就绪（`_rawRows` 未设且未 `_loaded`）时不记忆化，只返回当次结果；就绪后照常缓存。不改取池语义/卡面/存档。Code Puppy 若已在做请留言，我立即停。
+【Lychee】2026-12-15 B102 遗留边角已修（bbcd97c3）：`getSeasonCards` 在 `loadPlayers` 之前被调用会把空数组写进 `_seasonCache` 永久缓存、之后该赛季永远返回 []；现数据源未就绪（`_rawRows` 未设且未 `_loaded`）时不记忆化、就绪后照常缓存，取池语义与卡面未动。新测试钉住（变异去掉守卫恰好 1 红、恢复全绿），相关 20/20、全套 5781/5788（6 个 repoSafety 为 VM 环境缺口，1 skipped），BACKLOG 239 行。
