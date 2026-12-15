@@ -9,14 +9,15 @@ import { html, raw } from "../core/html.js";
 import { overall } from "../data/players.js";
 import { resolveCoach } from "../data/account.js";
 import { styleLine } from "./styleLine.js";
-import { TEAM_NAMES_ZH } from "../data/legends.js";
-import { teamNameL } from "../i18n.js";
+import { opponentLabel } from "./opponentLabel.js";
 import { trainingInfo } from "../data/trainingCamp.js";
 import { ATTR_LABELS, CAMPS } from "../data/trainingRules.js";
 import {
   DAILY_GAMES, WEEKLY_PAID_GAMES, clearHostedPlan, dayOf, hostedState, setHostedPlan, settleHostedAsync, styleSummary, usageSummary, weekOf,
 } from "../data/hostedLeague.js";
 import { createHostedPlayGame, hostedReady } from "../data/hostedPlay.js";
+
+export { opponentLabel };
 
 const pick = (lang, zh, en) => (lang === "en" ? en : zh);
 const attrName = (key, lang) => (ATTR_LABELS[key] || [key, key])[lang === "en" ? 1 : 0];
@@ -25,14 +26,6 @@ const cardOf = (pool, id) => pool.find((p) => p.id === id);
 /** `day` is a local-calendar day number; as a UTC date it reads back as that same calendar date. */
 const dayLabel = (day) => new Date(day * 86400000).toISOString().slice(5, 10);
 const record = (rows) => ({ wins: rows.reduce((n, r) => n + r.wins, 0), games: rows.reduce((n, r) => n + r.games, 0) });
-
-/** The internal opponent key "SEA|2008" as a name a player can read: "2008 超音速" / "2008 SuperSonics". An abbreviation with no known name stays as the abbreviation. */
-export function opponentLabel(key, lang) {
-  const [abbr, season] = String(key ?? "").split("|");
-  const zh = TEAM_NAMES_ZH[abbr];
-  const name = zh ? teamNameL(zh, lang) : abbr;
-  return season ? `${season} ${name}` : name;
-}
 
 /** One sentence about the game worth remembering (row.key), or "" for rows saved before it existed. */
 function keyGameLine(key, lang) {

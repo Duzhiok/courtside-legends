@@ -6,13 +6,15 @@
  *   - a HARD weekly cap: after WEEKLY_PAID_GAMES paid games the week pays nothing (records are still kept);
  *   - the seed of every game is hash(account, day, index): reloading or settling late cannot reroll a result;
  *   - XP goes through trainingCamp.bankXp, so the tier budget is the only ceiling (no second growth route);
- *   - never ranked, never online bonuses, never trades/buys/pulls (it only touches gold, one card's XP bank, a log).
+ *   - never ranked, never online bonuses, never trades/buys/pulls (it only touches gold, one card's XP bank, a log,
+ *     and — B183 slice 5 — the squad's last-five highlight rows in its own state, information only).
  * Numbers are starting values from docs/implementation/b47-hosted-league-economy.md; change them here only.
  */
 import { saveAccount } from "./account.js";
 import { bankXp } from "./trainingCamp.js";
 import { loadAt, settleLoad } from "../engine/workload.js";
 import { sharesOf } from "../engine/tally.js";
+import { cleanHighlights, recordTeamHighlights } from "../engine/highlights.js";
 
 export const DAILY_GAMES = 20;
 export const WEEKLY_PAID_GAMES = 25;
@@ -56,9 +58,26 @@ export function hostedSeed(accountId, day, index) {
   return h >>> 0;
 }
 
+/**
+ * The squad's last-five game highlights (B183 slice 5), keyed by card id: `{ [cardId]: rows }` in the
+ * league's own account state, like `workload` — the squad is built from collection cards, and rows are
+ * NEVER written onto a collection card or a base-library object. Information only: nothing here feeds
+ * form, market, growth or the economy. Old accounts without the field read as empty; corrupt/foreign
+ * rows are dropped by cleanHighlights, never thrown on, and a card left with no clean rows loses its key.
+ */
+const cleanHostedHighlights = (value) => {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return {};
+  const out = {};
+  for (const [id, rows] of Object.entries(value)) {
+    const clean = cleanHighlights(rows);
+    if (clean.length) out[id] = clean;
+  }
+  return out;
+};
+
 export function hostedState(account) {
   const h = account?.hosted || {};
-  return { plan: h.plan || null, settledDay: Number.isFinite(h.settledDay) ? h.settledDay : null, paidWeek: h.paidWeek || { week: -1, paid: 0 }, log: Array.isArray(h.log) ? h.log : [], workload: h.workload && typeof h.workload === "object" ? h.workload : {} };
+  return { plan: h.plan || null, settledDay: Number.isFinite(h.settledDay) ? h.settledDay : null, paidWeek: h.paidWeek || { week: -1, paid: 0 }, log: Array.isArray(h.log) ? h.log : [], workload: h.workload && typeof h.workload === "object" ? h.workload : {}, highlights: cleanHostedHighlights(h.highlights) };
 }
 
 /** Start (or change) the plan. Games begin counting the next day; changing the plan never re-settles old days. */
@@ -72,6 +91,9 @@ export function setHostedPlan(account, { playerId = null, attr = null } = {}, { 
 /**
  * Turn hosted league off. Forgets the settled day on purpose: turning it back on starts from that day, so the days it was
  * off are never played retroactively (setHostedPlan seeds `settledDay` from `now` when it is null).
+ * The log, workload and highlights are kept, exactly as they are when the plan changes (setHostedPlan):
+ * they are the squad's history, not the plan's, and turning the league back on appends to them — the
+ * day:index gameIds only move forward, so kept rows can never collide with new ones.
  */
 export function clearHostedPlan(account, { save = saveAccount } = {}) {
   account.hosted = { ...hostedState(account), plan: null, settledDay: null };
@@ -107,6 +129,27 @@ const addStyle = (row, style) => {
 };
 /** Every man who played adds his minutes to his league load on `gameDay` (the league's own state: never written onto the collection card). */
 const settleUsage = (workload, gameDay, usage) => { for (const { id, min } of Array.isArray(usage) ? usage : []) workload[id] = settleLoad(workload[id], gameDay, min); };
+/**
+ * Record one settled game into the league's highlight rows (B183 slice 5), through the same pure recorder
+ * slices 2–4 use — one classifier, one row shape. `result.box` is the home squad's lines
+ * (`{ id, card, stats }`, stats null/absent = not in the box = a DNP row, as is min 0); the opponent is
+ * never in it and never stored. The card is copied before recording, so nothing is written onto a
+ * collection card or a base-library object — only the copy's rows are kept, under the card's id.
+ * A playGame without `box` (an older one, a test fake) records nothing and settles exactly as before.
+ * The gameId is `hosted:day:index` — the same (day, index) the seed is hashed from — so re-settling the
+ * same days dedupes instead of duplicating, and 20 games a day means the last five are usually same-day.
+ */
+const recordHostedHighlights = (highlights, result, gameId) => {
+  if (!Array.isArray(result?.box)) return;
+  const entries = result.box.filter((b) => b?.id);
+  const players = entries.map((b) => ({ ...b.card, id: b.id, highlights: highlights[b.id] }));
+  const roster = entries.filter((b) => b.stats).map((b) => ({ id: b.id, stats: b.stats }));
+  recordTeamHighlights(players, roster, { gameId, opp: result.opponent || null, won: !!result.won });
+  for (const p of players) {
+    if (p.highlights?.length) highlights[p.id] = p.highlights;
+    else delete highlights[p.id];
+  }
+};
 /** What is left of the loads at `gameDay`, small ones dropped. */
 const prunedLoads = (workload, gameDay) => Object.fromEntries(Object.entries(workload).filter(([, w]) => loadAt(w, gameDay) >= LOAD_KEEP));
 const roundUse = (row) => { for (const a of Object.values(row.use || {})) a[0] = Math.round(a[0] * 10) / 10; };
@@ -171,6 +214,7 @@ function* settleSteps(accountRef, { now = Date.now(), playGame, pool, save = sav
   let gained = 0;
   let done = 0;
   const workload = { ...state.workload };
+  const highlights = { ...state.highlights }; // rows are replaced, never mutated in place (appendHighlight is pure)
   let lastGameDay = 0;
   for (let day = first; day < today; day += 1) {
     if (weekOf(day) !== paidWeek.week) paidWeek = { week: weekOf(day), paid: 0 };
@@ -179,6 +223,7 @@ function* settleSteps(accountRef, { now = Date.now(), playGame, pool, save = sav
       const gameDay = hostedGameDay(day, index, gameGap);
       const result = playGame({ seed: hostedSeed(account.id, day, index), day, index, gameDay, workload });
       settleUsage(workload, gameDay, result.usage);
+      recordHostedHighlights(highlights, result, `hosted:${day}:${index}`);
       lastGameDay = gameDay;
       const won = !!result.won;
       const key = keyGameOf(result, index);
@@ -208,7 +253,7 @@ function* settleSteps(accountRef, { now = Date.now(), playGame, pool, save = sav
     const liveState = hostedState(live);
     live.gold = (live.gold || 0) + goldTotal;
     gained = addXpToCard(live, state.plan, xpTotal, pool);
-    live.hosted = { ...liveState, settledDay: today - 1, paidWeek, log: [...days].reverse().concat(liveState.log).slice(0, LOG_KEEP), workload: prunedLoads(workload, lastGameDay) };
+    live.hosted = { ...liveState, settledDay: today - 1, paidWeek, log: [...days].reverse().concat(liveState.log).slice(0, LOG_KEEP), workload: prunedLoads(workload, lastGameDay), highlights };
     save(live);
   }
   return { days, gold: goldTotal, xp: xpTotal, gained };

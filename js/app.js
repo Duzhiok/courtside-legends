@@ -12316,10 +12316,11 @@ async function boot() {
     // honors / card). Screen Shell: mount once at boot (museum pattern); open() only renders.
     playerDetailView = createPlayerDetailView({
       getLang, getAccount: activeAccount, show, goBack,
-      // B183 slices 2–3: last-five rows live on each mode's own copy of the card (never the collection
-      // card / base library) — hand the detail page those copies' rows, one section per mode, each
-      // scoped to its owning account: the My Team season by its ownerAccountId, the gold run by the
-      // session save's visibility (another account's / the guest's run is never read here).
+      // B183 slices 2–3 + 5: last-five rows live with each mode (never the collection card / base
+      // library) — hand the detail page those rows, one section per mode, each scoped to its owning
+      // account: the My Team season by its ownerAccountId, the gold run by the session save's
+      // visibility (another account's / the guest's run is never read here), the hosted league from
+      // the active account's own hosted state, keyed by card id.
       getHighlights: (card) => {
         const sections = [];
         const st = state.season?.myTeam ? state.season : readMyTeamSeason();
@@ -12332,6 +12333,7 @@ async function boot() {
             sections.push({ source: "gold", rows: gold.team?.players?.find((p) => p.id === card.id)?.highlights || null });
           }
         }
+        sections.push({ source: "hosted", rows: activeAccount()?.hosted?.highlights?.[card.id] || null });
         return sections;
       },
     });

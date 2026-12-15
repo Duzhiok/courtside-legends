@@ -75,7 +75,23 @@ const withLegs = (squad, workload, gameDay) => {
   return { ...squad, players };
 };
 
-/** `playGame({ seed, gameDay, workload }) -> { won, score, opponent, usage, style }` for settleHosted. Same inputs, same game, always. */
+/** The box-line fields engine/highlights.js classifies from (highlightOf + rateGame): nothing else is handed over. */
+const BOX_KEYS = ["min", "pts", "reb", "ast", "stl", "blk", "tov", "fgm", "fga", "fta"];
+
+/**
+ * The home squad's box lines for the highlights recorder (B183 slice 5): one entry per squad member, in
+ * squad order — `{ id, card, stats }`, `stats: null` when he is not in the sim's box at all (a DNP either
+ * way). `card` is the squad card itself, READ-ONLY for the classifier's expectations: settlement copies
+ * it before recording and never writes rows onto it (rows live in account.hosted.highlights). The
+ * opponent's lines are never included.
+ */
+const boxOf = (squad, side) => squad.players.map((card) => {
+  const line = side.roster.find((p) => p.id === card.id);
+  const stats = line?.stats ? Object.fromEntries(BOX_KEYS.map((k) => [k, line.stats[k] ?? 0])) : null;
+  return { id: card.id, card, stats };
+});
+
+/** `playGame({ seed, gameDay, workload }) -> { won, score, opponent, usage, style, box }` for settleHosted. Same inputs, same game, always. */
 export function createHostedPlayGame(account, { pool = PLAYERS } = {}) {
   const mine = hostedSquad(account, pool);
   const opponents = hostedOpponents(pool);
@@ -94,6 +110,6 @@ export function createHostedPlayGame(account, { pool = PLAYERS } = {}) {
       onEnd: () => {},
     }));
     const snap = sim.runFast();
-    return { won: snap.score.home > snap.score.away, score: { me: snap.score.home, opponent: snap.score.away }, opponent: opponent.name, usage: usageOf(sim.home), style: styleOf(sim, "home") };
+    return { won: snap.score.home > snap.score.away, score: { me: snap.score.home, opponent: snap.score.away }, opponent: opponent.name, usage: usageOf(sim.home), style: styleOf(sim, "home"), box: boxOf(mine, sim.home) };
   };
 }
