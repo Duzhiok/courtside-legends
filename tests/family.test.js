@@ -8,7 +8,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { FAMILY_GROUPS, activeFamilyBonds, familyChemistryBonus } from "../js/data/family.js";
-import { teamChemistry } from "../js/engine/chemistry.js";
+import { CHEM_SOFT, teamChemistry } from "../js/engine/chemistry.js";
 
 const ROWS = JSON.parse(readFileSync(new URL("../js/data/roster.json", import.meta.url), "utf8")).players;
 const VALID_BREFS = new Set(ROWS.map((r) => r.bref));
@@ -120,7 +120,7 @@ test("teamChemistry: a real father-son pair on the floor scores higher than two 
   assert.ok(famChem > strangerChem, `family lineup (${famChem}) should beat an otherwise-identical stranger lineup (${strangerChem})`);
 });
 
-test("teamChemistry: never crashes or goes out of [15,95] bounds with family bonuses stacked on top of everything else", () => {
+test("teamChemistry: never crashes or goes out of [15,cap] bounds (cap 100 since B174 V4, was 95) with family bonuses stacked on top of everything else", () => {
   const base = { pos: "SF", personality: { ego: 90, team: 90, fiery: 90 }, intangibles: { chemistryMagnet: 99, leadership: 99 }, raw: {} };
   const stacked = [
     { ...base, id: "curryde01", bref: "curryde01", name: "Dell Curry" },
@@ -130,5 +130,5 @@ test("teamChemistry: never crashes or goes out of [15,95] bounds with family bon
     { ...base, id: "grantho01", bref: "grantho01", name: "Horace Grant" },
   ];
   const chem = teamChemistry(stacked);
-  assert.ok(chem >= 15 && chem <= 95);
+  assert.ok(chem >= 15 && chem <= CHEM_SOFT.cap);
 });

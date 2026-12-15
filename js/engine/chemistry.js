@@ -10,6 +10,23 @@ import {
 import { overall } from "../data/players.js";
 import { clamp } from "../core/seededRandom.js";
 
+/**
+ * B174 V4: diminishing returns on the RAW sum, instead of a hard 95 wall.
+ *
+ * Why: two-thirds of real starting fives summed past 95, so the wall made them all look identical (the raw ordering a hard cap keeps: 0.85
+ * Spearman; this keeps 1.00). Above `knee` each extra raw point is worth `slope` of a point; at or below it nothing changes.
+ * `cap` is the visible ceiling (still a sane 0-100 number). Applied to the un-clamped sum, so the differences the wall used to eat come back.
+ *
+ * knee 87.5 is not arbitrary: it is where the average real starting five keeps its level (93.0 -> 92.3), so the league does not drift
+ * (GameSim paired seasons, chemistry-design.md section 13: PPG -0.08, APG -0.11 of 22). knee 75 (the first candidate) cost -1.0% PPG and
+ * -3.2% APG on the whole league; 80 cost -0.4% / -1.8%; 85 cost -0.26% / -1.0%. Lineups at or under the knee (random mixes, most
+ * hand-built fives) are not touched at all.
+ */
+export const CHEM_SOFT = Object.freeze({ knee: 87.5, slope: 0.5, cap: 100 });
+export function softChem(raw) {
+  return raw <= CHEM_SOFT.knee ? raw : CHEM_SOFT.knee + (raw - CHEM_SOFT.knee) * CHEM_SOFT.slope;
+}
+
 function effPos(p) {
   return p.playPos || p.pos;
 }
@@ -80,7 +97,7 @@ export function teamChemistry(players, { primaryId = null } = {}) {
   // 明牌组合技 DUO_COMBOS 不同。
   chem += familyChemistryBonus(players);
 
-  return clamp(Math.round(chem), 15, 95);
+  return clamp(Math.round(softChem(chem)), 15, CHEM_SOFT.cap);
 }
 
 export function lineupFit(players, coach, tactic, { primaryId = null } = {}) {

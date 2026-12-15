@@ -128,7 +128,12 @@ for (let guard = 0; sets.combo.length < 500 && guard < 200000; guard++) { const 
 
 // ---- fidelity: the term-by-term restatement must equal the production function on every lineup ----------------------
 // (since B174 V1 production no longer pays the duo copy, so the restatement to compare with is V1 once chemistry.js has dropped it)
-const PROD_VARIANT = /activeDuoIds/.test(readFileSync(new URL("../../js/engine/chemistry.js", import.meta.url), "utf8")) ? VARIANTS.V0 : VARIANTS.V1;
+const CHEM_SRC = readFileSync(new URL("../../js/engine/chemistry.js", import.meta.url), "utf8");
+// V4 in production (CHEM_SOFT): V1 terms, soft lever above the knee, clamp 15..cap -- read the constants from the source so this cannot drift
+const SOFT = /CHEM_SOFT = Object\.freeze\(\{ knee: ([\d.]+), slope: ([\d.]+), cap: (\d+) \}\)/.exec(CHEM_SRC);
+const PROD_VARIANT = SOFT
+  ? (t) => { const [knee, slope, cap] = [Number(SOFT[1]), Number(SOFT[2]), Number(SOFT[3])]; const raw = rawOf(t, ["duo"]); return Math.max(15, Math.min(cap, Math.round(raw <= knee ? raw : knee + (raw - knee) * slope))); }
+  : /activeDuoIds/.test(CHEM_SRC) ? VARIANTS.V0 : VARIANTS.V1;
 let checked = 0;
 for (const lineups of Object.values(sets)) {
   for (const l of lineups) {
