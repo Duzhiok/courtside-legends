@@ -1,7 +1,7 @@
 /**
  * B230 A1 -- the gold-challenge honours ledger. Pure: no storage, no clock.
  *
- * Why it exists: the only trace of past titles was the history list (`challengeArchive`, capped at 20, and the player can delete a
+ * Why it exists: the only trace of past titles was the history list (`challengeArchive`, once capped at 20, and the player can delete a
  * record). "Keep just the latest result per mode" and "delete this record" must not take the player's honours with them, so the
  * honours are counted ONCE, here, and the list becomes a view. A run is folded in at most once (by runId, or by the record id of
  * an old record), so the same run twice, a rebuild from the list, or a double tap never double counts.
@@ -9,7 +9,8 @@
  * Honest limit: a ledger seeded from an existing list can only see what the list still holds (<= 20 records). Titles that were
  * already pushed out of that list before this ledger existed are gone and are not guessed back.
  *
- * Only gold-challenge runs (kind "career") count. Duel games have no champion and are not honours.
+ * Only gold-challenge runs (kind "career") count as honours. Duel games have no champion and are not honours; the archive
+ * writer still remembers their ids here (`counted` + `latest`, B230 final step) so a superseded duel cannot resurrect either.
  */
 
 export const HONOURS_VERSION = 1;
@@ -22,7 +23,18 @@ const count = (n) => Math.max(0, Math.round(Number(n) || 0));
 const tierSlot = () => ({ runs: 0, titles: 0, bestRound: 0 });
 
 export function emptyHonours() {
-  return { v: HONOURS_VERSION, counted: [], runs: 0, titles: 0, finals: 0, bestRound: 0, bestRecord: null, byTier: {} };
+  // `latest`: the runId/id of the one kept archive record per kind (B230 final step). Together with `counted` it tells
+  // "already archived and since replaced/deleted" (a re-fire must stay a no-op) apart from "archived but the guest list
+  // write failed" (the retry must still land). Optional in stored v1 ledgers: older ones read back with {}.
+  return { v: HONOURS_VERSION, counted: [], latest: {}, runs: 0, titles: 0, finals: 0, bestRound: 0, bestRecord: null, byTier: {} };
+}
+
+function normalizeLatest(raw) {
+  const latest = {};
+  if (raw && typeof raw === "object" && !Array.isArray(raw)) {
+    for (const kind of ["career", "duel"]) if (typeof raw[kind] === "string" && raw[kind]) latest[kind] = raw[kind];
+  }
+  return latest;
 }
 
 function normalizeRecord(r) {
@@ -46,6 +58,7 @@ export function normalizeHonours(raw) {
   return {
     v: HONOURS_VERSION,
     counted,
+    latest: normalizeLatest(raw.latest),
     runs: count(raw.runs),
     titles: count(raw.titles),
     finals: count(raw.finals),
@@ -88,6 +101,7 @@ export function foldRun(honours, entry) {
     honours: {
       v: HONOURS_VERSION,
       counted: [...base.counted, key].slice(-MAX_COUNTED),
+      latest: { ...base.latest, career: key }, // folding happens in play order (live, or oldest-first when seeding), so the last fold is the kept record
       runs: base.runs + 1,
       titles: base.titles + (champion ? 1 : 0),
       finals: base.finals + (entry.finals || champion ? 1 : 0), // a title is a finals win

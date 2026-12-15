@@ -386,7 +386,7 @@ export function gamesHtml(games, lang) {
   const archiveBlock = archive.length
     ? `<h4 class="mw-subhead">${TL(lang, "历史记录", "History")}</h4>
     <ul class="mw-games">${archive.map((e) => archiveRow(e, lang)).join("")}</ul>
-    <p class="mw-line tiny">${TL(lang, "只保留最近 20 条已结束记录。", "Only the most recent 20 finished records are kept.")}</p>`
+    <p class="mw-line tiny">${TL(lang, "每个模式只保留最近一次已结束记录。", "Only the latest finished record of each mode is kept.")}</p>`
     : "";
   if (!rows.length && !archive.length) {
     return `<section class="mw-card">${title}

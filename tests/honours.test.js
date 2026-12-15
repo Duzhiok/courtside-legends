@@ -1,4 +1,4 @@
-// B230 A1: the gold-challenge honours ledger. The history list is capped at 20 and a record can be deleted; the honours must outlive both.
+// B230 A1: the gold-challenge honours ledger. The history list keeps only the latest record per kind (final step; legacy lists held 20) and a record can be deleted; the honours must outlive both.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createMemoryStorage } from "./helpers/memoryStorage.js";
@@ -93,10 +93,10 @@ test("an account: recording writes the list and the ledger together", () => {
   const stored = getAccount(acc.id);
   assert.equal(stored.honours.titles, 1);
   assert.equal(stored.honours.runs, 2);
-  assert.equal(readChallengeArchive(acc.id).length, 2);
+  assert.equal(readChallengeArchive(acc.id).length, 1, "two career finishes, one kept record (B230 per-kind cap)");
 });
 
-test("deleting a record, or filling the list past its cap, does not lower the honours", () => {
+test("deleting a record, or replacing it with newer finishes, does not lower the honours", () => {
   const acc = createAccount("Honours-2");
   const first = champion();
   recordChallengeArchive(acc.id, first);
@@ -105,8 +105,8 @@ test("deleting a record, or filling the list past its cap, does not lower the ho
   assert.equal(readChallengeArchive(acc.id).length, 0);
   assert.equal(readHonours(acc.id).titles, 1, "the title outlives its record");
   for (let i = 0; i < MAX_ARCHIVE + 5; i += 1) recordChallengeArchive(acc.id, champion());
-  assert.equal(readChallengeArchive(acc.id).length, MAX_ARCHIVE, "the list is still capped");
-  assert.equal(readHonours(acc.id).titles, 1 + MAX_ARCHIVE + 5, "every title is counted even though the list only shows 20");
+  assert.equal(readChallengeArchive(acc.id).length, 1, "only the latest career record is kept");
+  assert.equal(readHonours(acc.id).titles, 1 + MAX_ARCHIVE + 5, "every title is counted even though the list keeps just the latest");
 });
 
 test("an account from before the ledger: it is seeded from the list the moment a record is deleted, so the delete costs nothing", () => {
@@ -143,12 +143,14 @@ test("a guest (no account) keeps its ledger on the device, separate from the lis
   recordChallengeArchive(null, champion());
   const first = champion();
   recordChallengeArchive(null, first);
+  assert.equal(readChallengeArchive(null).length, 1, "the second champion replaced the first in the list");
   deleteChallengeArchive(null, first.runId);
-  assert.equal(readChallengeArchive(null).length, 1);
-  assert.equal(readHonours(null).titles, 2);
+  assert.equal(readChallengeArchive(null).length, 0, "deleting the sole kept record empties the list");
+  assert.equal(readHonours(null).titles, 2, "both titles live in the ledger");
   assert.ok(localStorage.getItem("cls_challenge_honours_v1"), "its own key");
+  recordChallengeArchive(null, champion());
   localStorage.setItem("cls_challenge_honours_v1", "{not json");
-  assert.equal(readHonours(null).titles, 1, "an unreadable device ledger is rebuilt from the list");
+  assert.equal(readHonours(null).titles, 1, "an unreadable device ledger is rebuilt from the list (honest limit: only what the capped list still holds)");
 });
 
 test("failed account archive writes leave existing results and honours intact and can be retried", (t) => {

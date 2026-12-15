@@ -1,14 +1,15 @@
 // B50: a finished gold-challenge run leaves a read-only record instead of vanishing with its save slot.
-// Review fixes: dedup by runId, design fields (wins / gold / finals score / eliminated by, no lineup), all 20
-// shown under a History head with View result + Delete.
+// Review fixes: dedup by runId, design fields (wins / gold / finals score / eliminated by, no lineup), records
+// shown under a History head with View result + Delete. B230 final step: the persisted archive keeps only the
+// latest record per kind (career / duel); reads still return a legacy list whole so honours seeding sees it all.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { createMemoryStorage } from "./helpers/memoryStorage.js";
 
 globalThis.localStorage = createMemoryStorage();
-const { createAccount, getAccount } = await import("../js/data/account.js");
-const { MAX_ARCHIVE, challengeArchiveEntry, deleteChallengeArchive, duelArchiveEntry, makeRunId, normalizeArchive, readChallengeArchive, recordChallengeArchive } = await import("../js/data/challengeArchive.js");
+const { createAccount, getAccount, saveAccount } = await import("../js/data/account.js");
+const { MAX_ARCHIVE, challengeArchiveEntry, deleteChallengeArchive, duelArchiveEntry, makeRunId, normalizeArchive, readChallengeArchive, readHonours, recordChallengeArchive } = await import("../js/data/challengeArchive.js");
 const view = await import("../js/ui/myWorldView.js");
 
 const CJK = /[\u4e00-\u9fff]/;
@@ -47,7 +48,7 @@ test("an entry keeps the design summary: outcome, W-L, gold, finals score, elimi
   assert.match(challengeArchiveEntry(run({ runId: undefined }), "eliminated").runId, /^run-/, "a run without one gets minted at archive time");
 });
 
-test("records live on the account, newest first, once per runId, capped, and survive a re-read", () => {
+test("records live on the account, once per runId, latest per kind only, and survive a re-read", () => {
   const acc = createAccount("Arch");
   const a = challengeArchiveEntry(run(), "eliminated", 1);
   assert.equal(recordChallengeArchive(acc.id, a).changed, true);
@@ -57,10 +58,11 @@ test("records live on the account, newest first, once per runId, capped, and sur
   assert.equal(recordChallengeArchive(acc.id, again).changed, false, "same runId twice is a no-op (double tap)");
   const b = challengeArchiveEntry(run({ runId: "run-test-2" }), "champion", 2);
   recordChallengeArchive(acc.id, b);
-  assert.deepEqual(readChallengeArchive(acc.id).map((e) => e.id), [b.id, a.id]);
-  assert.equal(getAccount(acc.id).challengeArchive.length, 2);
+  assert.deepEqual(readChallengeArchive(acc.id).map((e) => e.id), [b.id], "the newer career finish replaces the older one (B230: one result per mode)");
+  assert.equal(getAccount(acc.id).challengeArchive.length, 1);
   for (let i = 0; i < MAX_ARCHIVE + 5; i++) recordChallengeArchive(acc.id, challengeArchiveEntry(run({ runId: `run-cap-${i}` }), "eliminated", 10 + i));
-  assert.equal(readChallengeArchive(acc.id).length, MAX_ARCHIVE);
+  assert.deepEqual(readChallengeArchive(acc.id).map((e) => e.runId), [`run-cap-${MAX_ARCHIVE + 4}`], "however many finishes, only the latest career record stays");
+  assert.equal(readHonours(acc.id).runs, 2 + MAX_ARCHIVE + 5, "the honours ledger still counted every run the list dropped");
 });
 
 test("accounts do not see each other's records; a guest keeps a separate device list", () => {
@@ -74,16 +76,17 @@ test("accounts do not see each other's records; a guest keeps a separate device 
   assert.equal(readChallengeArchive(x.id).length, 1, "guest record is not on the account");
 });
 
-test("one record can be deleted by runId; a stale key is a no-op", () => {
+test("one record can be deleted by runId; a stale key is a no-op; the other kind stays", () => {
   const acc = createAccount("Del");
   const a = challengeArchiveEntry(run({ runId: "run-del-1" }), "eliminated", 1);
-  const b = challengeArchiveEntry(run({ runId: "run-del-2" }), "champion", 2);
+  const b = duelArchiveEntry({ kind: "duel", round: 1, gameId: "game-del-1", teamA: { name: "A" }, teamB: { name: "B" } }, { score: { home: 90, away: 80 }, home: { name: "A" }, away: { name: "B" } }, 2);
   recordChallengeArchive(acc.id, a);
   recordChallengeArchive(acc.id, b);
   assert.equal(deleteChallengeArchive(acc.id, "run-del-1").changed, true);
-  assert.deepEqual(readChallengeArchive(acc.id).map((e) => e.runId), ["run-del-2"]);
+  assert.deepEqual(readChallengeArchive(acc.id).map((e) => e.runId), ["game-del-1"], "deleting the sole career record leaves the duel record");
   assert.equal(deleteChallengeArchive(acc.id, "run-del-1").changed, false, "already gone");
   assert.equal(deleteChallengeArchive(acc.id, a.id).changed, false, "the other record stays");
+  assert.equal(recordChallengeArchive(acc.id, a).changed, false, "a deleted record does not resurrect on a re-fire");
   recordChallengeArchive(null, challengeArchiveEntry(run({ runId: "run-del-g" }), "champion", 3));
   assert.equal(deleteChallengeArchive(null, "run-del-g").changed, true);
   assert.ok(!readChallengeArchive(null).some((e) => e.runId === "run-del-g"), "the guest record is gone (other tests' guest records stay)");
@@ -112,7 +115,7 @@ test("My World lists every record under a History head: View result + Delete, no
     assert.equal((html.match(/mw-game mw-archive/g) || []).length, 7, "all 7 rows shown, none hidden behind a 5-cap");
     assert.doesNotMatch(html, /更早的记录|older record/, "no hidden-remainder line any more");
     assert.match(html, lang === "en" ? /History/ : /历史记录/, "its own section head");
-    assert.match(html, lang === "en" ? /most recent 20/ : /最近 20 条/, "the retention note is written out");
+    assert.match(html, lang === "en" ? /latest finished record of each mode/ : /每个模式只保留最近一次/, "the retention note is written out (B230 per-mode latest)");
     assert.match(html, lang === "en" ? /View result/ : /查看结果/, "a literal view entry");
     assert.match(html, lang === "en" ? /Delete/ : /删除/, "a delete entry");
     assert.doesNotMatch(html, /data-mw-action="resume-career"/, "a record has no Continue");
@@ -179,7 +182,7 @@ test("a duel game leaves a read-only record: scoreline, winner, per-game id -- n
   assert.equal(challengeArchiveEntry(duel(), "duel"), null, "the career builder never takes the duel outcome");
 });
 
-test("duel records share the store: newest first, once per gameId, capped, deletable, guests separate", () => {
+test("duel records share the store: newest first, once per gameId, latest per kind, deletable", () => {
   const acc = createAccount("DuelArch");
   const a = duelArchiveEntry(duel(), duelSnap(), 1);
   assert.equal(recordChallengeArchive(acc.id, a).changed, true);
@@ -188,10 +191,10 @@ test("duel records share the store: newest first, once per gameId, capped, delet
   const c = challengeArchiveEntry(run({ runId: "run-mix-1" }), "champion", 3);
   recordChallengeArchive(acc.id, b);
   recordChallengeArchive(acc.id, c);
-  assert.deepEqual(readChallengeArchive(acc.id).map((e) => e.id), [c.id, b.id, a.id], "career and duel records interleave newest first");
+  assert.deepEqual(readChallengeArchive(acc.id).map((e) => e.id), [c.id, b.id], "one record per kind, newest first: the newer duel replaced the older, the career record sits beside it");
   assert.equal(readChallengeArchive(acc.id)[1].kind, "duel");
   assert.equal(deleteChallengeArchive(acc.id, "game-duel-2").changed, true);
-  assert.deepEqual(readChallengeArchive(acc.id).map((e) => e.runId), ["run-mix-1", "game-duel-1"]);
+  assert.deepEqual(readChallengeArchive(acc.id).map((e) => e.runId), ["run-mix-1"], "deleting the sole duel record leaves the career record");
   const kept = normalizeArchive([duelArchiveEntry(duel({ gameId: "game-n-1" }), duelSnap(1, 2), 5)]);
   assert.equal(kept[0].homeScore, 1);
   assert.equal(kept[0].winnerName, "玩家 B");
@@ -244,4 +247,113 @@ test("wiring: a duel game archives at its result screen, keyed by the id minted 
   const index = readFileSync(new URL("../index.html", import.meta.url), "utf8");
   assert.match(index, /id="save-home-latest"/, "the latest line has its own bar under the save bar");
   assert.match(index, /id="btn-view-latest-archive"/, "the jump button exists");
+});
+
+// B230 final step: cap the archive at the latest result per kind, honours seeded from the full legacy list first.
+const legacyList = (careers = 18, duels = 2) => {
+  const list = [];
+  for (let i = careers; i >= 1; i--) list.push({ id: `gc_legacy_${i}`, runId: `run-legacy-${i}`, kind: "career", tier: i % 3 ? "gold" : "champ7", outcome: i % 2 ? "champion" : "eliminated", finals: i % 2 === 1, round: 4, wins: 7, losses: 1, gold: 100, finishedAt: 1000 + i });
+  const duelRows = []; for (let i = duels; i >= 1; i--) duelRows.push({ id: `du_legacy_${i}`, runId: `game-legacy-${i}`, kind: "duel", tier: "duel", outcome: "duel", round: 1, wins: 0, losses: 0, gold: 0, homeName: "A", awayName: "B", homeScore: 90, awayScore: 80, winnerName: "A", finishedAt: 500 + i });
+  list.splice(1, 0, ...duelRows);
+  return list; // newest first, 20 records, 9 champions among the 18 career runs
+};
+
+test("B230: replacement is per kind in both directions; the other kind is untouched", () => {
+  const acc = createAccount("PerKind");
+  const c1 = challengeArchiveEntry(run({ runId: "run-pk-c1" }), "champion", 1);
+  const d1 = duelArchiveEntry(duel({ gameId: "game-pk-d1" }), duelSnap(), 2);
+  recordChallengeArchive(acc.id, c1);
+  recordChallengeArchive(acc.id, d1);
+  assert.deepEqual(readChallengeArchive(acc.id).map((e) => e.runId), ["game-pk-d1", "run-pk-c1"]);
+  const c2 = challengeArchiveEntry(run({ runId: "run-pk-c2" }), "eliminated", 3);
+  recordChallengeArchive(acc.id, c2);
+  assert.deepEqual(readChallengeArchive(acc.id).map((e) => e.runId), ["run-pk-c2", "game-pk-d1"], "new career finish replaces only the career record");
+  const d2 = duelArchiveEntry(duel({ gameId: "game-pk-d2" }), duelSnap(70, 99), 4);
+  recordChallengeArchive(acc.id, d2);
+  assert.deepEqual(readChallengeArchive(acc.id).map((e) => e.runId), ["game-pk-d2", "run-pk-c2"], "new duel finish replaces only the duel record");
+  assert.equal(readHonours(acc.id).titles, 1, "the replaced champion still counts in honours");
+});
+
+test("B230: a legacy 20-record account with no ledger keeps every title when the first write caps the list", () => {
+  const acc = createAccount("LegacyCap");
+  const stored = getAccount(acc.id);
+  stored.challengeArchive = legacyList();
+  delete stored.honours;
+  saveAccount(stored);
+  assert.equal(readChallengeArchive(acc.id).length, 20, "reads return the legacy list whole; nothing is deleted on read");
+  assert.equal(getAccount(acc.id).challengeArchive.length, 20, "and the stored list is untouched by reading");
+  assert.equal(readHonours(acc.id).titles, 9, "derived from the full list");
+  recordChallengeArchive(acc.id, challengeArchiveEntry(run({ runId: "run-after-legacy" }), "eliminated", 9999));
+  assert.deepEqual(readChallengeArchive(acc.id).map((e) => e.runId), ["run-after-legacy", "game-legacy-2"], "the write shrinks to the latest per kind (the newest legacy duel survives beside the new career record)");
+  const honours = getAccount(acc.id).honours;
+  assert.equal(honours.titles, 9, "every legacy title survived the cap");
+  assert.equal(honours.runs, 19, "18 legacy runs + the new one, all counted");
+  assert.equal(honours.byTier.champ7.runs, 6, "per-tier history survived too");
+});
+
+test("B230: a legacy guest list seeds honours from all 20 before the first capped write", (t) => {
+  const previous = globalThis.localStorage;
+  t.after(() => { globalThis.localStorage = previous; });
+  globalThis.localStorage = createMemoryStorage();
+  localStorage.setItem("cls_challenge_archive_v1", JSON.stringify(legacyList()));
+  assert.equal(readChallengeArchive(null).length, 20);
+  recordChallengeArchive(null, duelArchiveEntry(duel({ gameId: "game-after-legacy" }), duelSnap(), 9999));
+  assert.deepEqual(readChallengeArchive(null).map((e) => e.runId), ["game-after-legacy", "run-legacy-18"], "latest duel + latest legacy career");
+  assert.equal(readHonours(null).titles, 9, "guest titles seeded from the full list before the cap");
+  assert.equal(readHonours(null).runs, 18);
+});
+
+test("B230: deleting from a legacy list seeds honours first, then caps; honours unchanged", () => {
+  const acc = createAccount("LegacyDelete");
+  const stored = getAccount(acc.id);
+  stored.challengeArchive = legacyList();
+  delete stored.honours;
+  saveAccount(stored);
+  assert.equal(deleteChallengeArchive(acc.id, "run-legacy-18").changed, true);
+  assert.deepEqual(readChallengeArchive(acc.id).map((e) => e.runId), ["game-legacy-2", "run-legacy-17"], "the next career record becomes the kept one");
+  assert.equal(readHonours(acc.id).titles, 9, "no title lost to the delete or the cap");
+  assert.equal(readHonours(acc.id).runs, 18);
+});
+
+test("B230: re-firing a replaced run (career or duel) is a no-op, even as a fresh entry with the same runId", () => {
+  const acc = createAccount("Refire");
+  const c1 = challengeArchiveEntry(run({ runId: "run-rf-c1" }), "champion", 1);
+  const d1 = duelArchiveEntry(duel({ gameId: "game-rf-d1" }), duelSnap(), 2);
+  recordChallengeArchive(acc.id, c1);
+  recordChallengeArchive(acc.id, d1);
+  recordChallengeArchive(acc.id, challengeArchiveEntry(run({ runId: "run-rf-c2" }), "eliminated", 3));
+  recordChallengeArchive(acc.id, duelArchiveEntry(duel({ gameId: "game-rf-d2" }), duelSnap(), 4));
+  const before = readChallengeArchive(acc.id).map((e) => e.runId);
+  assert.equal(recordChallengeArchive(acc.id, c1).changed, false, "same entry again");
+  assert.equal(recordChallengeArchive(acc.id, challengeArchiveEntry(run({ runId: "run-rf-c1" }), "champion", 9999)).changed, false, "fresh entry, same runId, newer timestamp");
+  assert.equal(recordChallengeArchive(acc.id, duelArchiveEntry(duel({ gameId: "game-rf-d1" }), duelSnap(), 9999)).changed, false, "superseded duel stays gone");
+  assert.deepEqual(readChallengeArchive(acc.id).map((e) => e.runId), before, "nothing resurrected");
+  assert.equal(readHonours(acc.id).titles, 1, "and no double count");
+  assert.equal(readHonours(acc.id).runs, 2);
+});
+
+test("B230: a failed write on a legacy account leaves the full list and honours untouched, retry caps once", (t) => {
+  const previous = globalThis.localStorage;
+  t.after(() => { globalThis.localStorage = previous; });
+  const storage = createMemoryStorage();
+  globalThis.localStorage = storage;
+  const acc = createAccount("LegacyQuota");
+  const stored = getAccount(acc.id);
+  stored.challengeArchive = legacyList();
+  delete stored.honours;
+  saveAccount(stored);
+  const before = storage.dump();
+  const write = storage.setItem;
+  const fault = t.mock.method(storage, "setItem", (key, value) => {
+    if (key === "cls_accounts_v1") throw new DOMException("Full", "QuotaExceededError");
+    write(key, value);
+  });
+  t.mock.method(console, "error", () => {});
+  const entry = challengeArchiveEntry(run({ runId: "run-quota-legacy" }), "champion", 9999);
+  assert.equal(recordChallengeArchive(acc.id, entry).ok, false);
+  assert.deepEqual(storage.dump(), before, "stored list still the full legacy 20, no half-written ledger");
+  fault.mock.restore();
+  assert.equal(recordChallengeArchive(acc.id, entry).ok, true, "retry lands");
+  assert.equal(readChallengeArchive(acc.id).length, 2);
+  assert.equal(readHonours(acc.id).titles, 10, "9 legacy titles + the retried champion, counted once");
 });
