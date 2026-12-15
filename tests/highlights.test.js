@@ -7,7 +7,10 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { seasonToCard } from "../js/data/players.js";
 import { gameNote, gameType, rateGame } from "../js/engine/formRating.js";
-import { HIGHLIGHT_GAMES, appendHighlight, cleanHighlights, hasFullLine, highlightOf, recentHighlights, recordTeamHighlights } from "../js/engine/highlights.js";
+import { HIGHLIGHT_GAMES, Q4_BURST_PTS, appendHighlight, cleanHighlights, hasFullLine, highlightOf, quarterSplitOf, recentHighlights, recordTeamHighlights } from "../js/engine/highlights.js";
+import { GameSim } from "../js/engine/sim.js";
+import { seededStream } from "../js/core/seededRandom.js";
+import { realTeam } from "./helpers/realGame.js";
 import { highlightLineHtml, highlightsHtml } from "../js/ui/reborn/highlightView.js";
 import { buildPlayerDetailModel, cardTabHtml } from "../js/ui/playerDetail.js";
 
@@ -218,4 +221,115 @@ test("14. reader: the detail page's My Card tab shows the stored last five facts
   // a season copy opened directly carries its own rows
   const direct = buildPlayerDetailModel({ card: { ...CURRY, highlights: rows }, ovr: 95, account });
   assert.equal(direct.highlights.length, 2);
+});
+
+// ---------------------------------------------------------------- slice 9: the fourth-quarter burst (engine counter)
+
+test("15. the counter: a real seeded game's quarter splits sum to every man's points; only the final snapshot carries them", () => {
+  const sim = new GameSim({ home: realTeam("CHI", 1996), away: realTeam("SEA", 1996), youSide: "home", injuries: false, speed: 3, rng: seededStream(4242), onEvent: () => {}, onTick: () => {}, onEnd: () => {} });
+  const mid = sim.snapshot();
+  assert.equal("qpts" in mid.home.roster[0], false, "mid-game snapshots (every event/tick) are byte-for-byte what they were");
+  const snap = sim.runFast();
+  let scorers = 0;
+  for (const side of ["home", "away"]) {
+    for (const p of sim[side].roster) {
+      assert.equal(p.qpts.length, 5);
+      assert.equal(p.qpts.reduce((a, b) => a + b, 0), p.stats.pts, `${p.id}: quarters sum to points (field goals and free throws both counted)`);
+      if (p.stats.pts > 0) scorers += 1;
+      const entry = snap[side].roster.find((x) => x.id === p.id);
+      assert.deepEqual(entry.qpts, p.qpts, "the final snapshot settlement reads carries the split");
+      assert.equal("qpts" in entry.stats, false, "never inside stats: the box-line golden checksums hash every stats value");
+    }
+    const teamQ = [0, 1, 2, 3, 4].map((q) => sim[side].roster.reduce((a, p) => a + p.qpts[q], 0));
+    assert.equal(teamQ.reduce((a, b) => a + b, 0), sim.score[side], "the splits add up to the team score");
+  }
+  assert.ok(scorers >= 10, "the game really had scorers to count");
+});
+
+test("16. a game resumed from a save written before the counter existed: no crash, and a short split reads unknown", () => {
+  const sim = new GameSim({ home: realTeam("CHI", 1996), away: realTeam("SEA", 1996), youSide: "home", injuries: false, speed: 3, rng: seededStream(777), onEvent: () => {}, onTick: () => {}, onEnd: () => {} });
+  sim.running = true;
+  for (let i = 0; i < 200 && sim.score.home + sim.score.away === 0; i++) sim.step();
+  assert.ok(sim.score.home + sim.score.away > 0, "someone scored before the save");
+  const saved = sim.exportState();
+  for (const side of [saved.home, saved.away]) for (const p of side.roster) delete p.qpts; // the old save's shape
+  const resumed = GameSim.fromSave(saved, { onEvent: () => {}, onTick: () => {}, onEnd: () => {} });
+  resumed.runFast();
+  let short = 0;
+  for (const side of [resumed.home, resumed.away]) for (const p of side.roster) {
+    const sum = (p.qpts || []).reduce((a, b) => a + b, 0);
+    assert.ok(sum <= p.stats.pts, "the counter only ever counts from the resume on");
+    if (sum !== p.stats.pts) {
+      short += 1;
+      assert.equal(quarterSplitOf({ pts: p.stats.pts, qpts: p.qpts }), null, "a split short of the points is unknown, never a fabricated no-burst");
+    }
+  }
+  assert.ok(short > 0, "the pre-save scorers really are short");
+});
+
+test("17. burst classification: 10 in the fourth takes a quiet night's headline; 9 does not; next to a real story it is the first secondary", () => {
+  assert.equal(Q4_BURST_PTS, 10, "the measured threshold (scripts/measure/highlight-q4.mjs)");
+  const quiet = row({ qpts: [2, 3, 3, 10, 0] }); // 18 pts, a poor/cold line without the split
+  assert.notEqual(highlightOf(CURRY, row()).type, "q4_burst");
+  const burst = highlightOf(CURRY, quiet);
+  assert.equal(burst.type, "q4_burst", "on a quiet night the burst is the story");
+  assert.deepEqual(burst.facts, [{ k: "q4pts", v: 10 }, { k: "pts", v: 18 }], "facts first: the fourth-quarter figure, then the night");
+  const nine = highlightOf(CURRY, row({ pts: 17, qpts: [2, 3, 3, 9, 0] }));
+  assert.notEqual(nine.type, "q4_burst", "9 in the fourth is below the threshold");
+  assert.ok(!nine.secondary.includes("q4burst"));
+  // overtime is its own figure, never folded into the fourth
+  const ot = highlightOf(CURRY, row({ pts: 22, fgm: 8, fga: 17, qpts: [2, 3, 3, 10, 4] }));
+  assert.deepEqual([ot.type, ot.facts], ["q4_burst", [{ k: "q4pts", v: 10 }, { k: "otpts", v: 4 }, { k: "pts", v: 22 }]]);
+  const otOnly = highlightOf(CURRY, row({ pts: 22, fgm: 8, fga: 17, qpts: [4, 4, 4, 2, 8] }));
+  assert.notEqual(otOnly.type, "q4_burst", "8 in overtime is not a fourth-quarter burst");
+  // a cameo that explodes in the fourth is a burst, not "limited minutes"
+  const cameo = highlightOf(CURRY, row({ min: 4, pts: 10, reb: 0, ast: 0, stl: 0, tov: 0, fgm: 4, fga: 5, qpts: [0, 0, 0, 10, 0] }));
+  assert.equal(cameo.type, "q4_burst");
+  // next to a real main story: first secondary, its figure appended to the facts, cap still two
+  const hot = highlightOf(CURRY, row({ min: 36, pts: 46, reb: 4, ast: 4, fgm: 17, fga: 26, qpts: [10, 10, 11, 15, 0] }));
+  assert.notEqual(hot.type, "q4_burst");
+  assert.equal(hot.secondary[0], "q4burst");
+  assert.ok(hot.secondary.length <= 2);
+  assert.deepEqual(hot.facts.at(-1), { k: "q4pts", v: 15 }, "the second story carries its number");
+});
+
+test("18. unknown split, corrupt split, split that does not sum: exactly the highlight the box line alone gives", () => {
+  const plain = highlightOf(CURRY, row());
+  for (const qpts of [undefined, null, "10", [8, 10], [2, 3, 3, "10", 0], [2, 3, 3, 10, -1], [2, 3, 3, 10.5, -0.5], [2, 3, 3, 10, 0, 0]]) {
+    assert.deepEqual(highlightOf(CURRY, row({ qpts })), plain, `qpts=${JSON.stringify(qpts)} is unknown, not zero and not a burst`);
+  }
+  assert.deepEqual(highlightOf(CURRY, row({ pts: 25, qpts: [2, 3, 3, 10, 0] })), highlightOf(CURRY, row({ pts: 25 })), "a split short of the points proves nothing");
+  assert.equal(quarterSplitOf(row({ qpts: [2, 3, 3, 10, 0] })).join(","), "2,3,3,10,0");
+  assert.equal(quarterSplitOf(null), null);
+  // an old log row (no full line) stays unclassified even if a split somehow rides along
+  const old = highlightOf(CURRY, { year: 2016, game: 2, opp: "BOS", won: false, min: 30, pts: 18, reb: 4, ast: 2, qpts: [2, 3, 3, 10, 0] });
+  assert.equal(old.type, null);
+});
+
+test("19. stored burst rows round-trip; the shared recorder picks the split up, and a box without it records as before", () => {
+  const main = appendHighlight([], highlightOf(CURRY, row({ gameId: "b1", qpts: [2, 3, 3, 10, 0] })));
+  assert.deepEqual(cleanHighlights(main), main, "a q4_burst row survives cleaning verbatim");
+  assert.equal(main[0].type, "q4_burst");
+  const second = appendHighlight([], highlightOf(CURRY, row({ gameId: "b2", min: 36, pts: 46, reb: 4, ast: 4, fgm: 17, fga: 26, qpts: [10, 10, 11, 15, 0] })));
+  assert.deepEqual(cleanHighlights(second), second, "a q4burst secondary + its fourth fact survive cleaning");
+  assert.equal(second[0].facts.length, 3);
+  // settlement shape: split beside the stats (final snapshot / live roster / hosted box)
+  const copy = structuredClone(CURRY);
+  const stats = { min: 34, pts: 18, reb: 5, ast: 5, stl: 1, blk: 0, tov: 2, fgm: 7, fga: 15 };
+  recordTeamHighlights([copy], [{ id: copy.id, stats, qpts: [2, 3, 3, 10, 0] }], { gameId: "s:1", opp: "LAL", won: true });
+  assert.equal(copy.highlights[0].type, "q4_burst");
+  const plainCopy = structuredClone(CURRY);
+  recordTeamHighlights([plainCopy], [{ id: plainCopy.id, stats }], { gameId: "s:1", opp: "LAL", won: true });
+  assert.notEqual(plainCopy.highlights[0].type, "q4_burst", "a mode whose box lacks the counter is unbroken and claims nothing");
+});
+
+test("20. the burst renders facts-first in both languages from the same row", () => {
+  const h = highlightOf(CURRY, row({ pts: 22, fgm: 8, fga: 17, qpts: [2, 3, 3, 10, 4] }));
+  const zh = highlightLineHtml(h, "zh");
+  const en = highlightLineHtml(h, "en");
+  assert.match(zh, /10 末节分 · 4 加时分 · 22 分 <small>末节爆发<\/small>/);
+  assert.match(en, /10 Q4 pts · 4 OT pts · 22 pts <small>Fourth-quarter burst<\/small>/);
+  assert.doesNotMatch(en, /[\u3000-\u303f\u3400-\u9fff\uff00-\uffef]/, "no Chinese in English");
+  const hot = highlightLineHtml(highlightOf(CURRY, row({ min: 36, pts: 46, reb: 4, ast: 4, fgm: 17, fga: 26, qpts: [10, 10, 11, 15, 0] })), "en");
+  assert.match(hot, /15 Q4 pts <small>.*also: fourth-quarter burst/);
 });

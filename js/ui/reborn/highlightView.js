@@ -12,11 +12,13 @@ const TYPE = Object.freeze({
   lockdown: ["防守锁死", "Lockdown defence"], defense_only: ["防守强进攻弱", "Defence over offence"], volume_inefficient: ["高产低效", "High volume, low efficiency"],
   efficient: ["进攻高效", "Efficient scoring"], connector: ["串联出色", "Connected the team"], defensive_duty: ["防守尽责", "Solid defence"], cold: ["进攻哑火", "Cold shooting night"],
   sloppy: ["传导不顺", "Loose with the ball"], poor: ["表现低迷", "Quiet night"], steady: ["平稳的一晚", "Steady night"],
-  // secondary stories reuse glass / rim / lockdown, and add these two
-  scoring: ["得分", "scoring"], playmaking: ["组织", "playmaking"],
+  q4_burst: ["末节爆发", "Fourth-quarter burst"],
+  // secondary stories reuse glass / rim / lockdown, and add these
+  scoring: ["得分", "scoring"], playmaking: ["组织", "playmaking"], q4burst: ["末节爆发", "fourth-quarter burst"],
 });
 const FACT = Object.freeze({
   pts: ["分", "pts"], reb: ["篮板", "reb"], ast: ["助攻", "ast"], stl: ["抢断", "stl"], blk: ["盖帽", "blk"], tov: ["失误", "TO"], fg: ["投篮", "FG"], min: ["分钟", "min"],
+  q4pts: ["末节分", "Q4 pts"], otpts: ["加时分", "OT pts"],
 });
 const word = (table, id, lang) => (table[id] ? L(table[id][0], table[id][1], lang) : id);
 const factText = (f, lang) => (lang === "en" ? `${f.v} ${FACT[f.k][1]}` : `${f.v} ${FACT[f.k][0]}`);

@@ -1536,6 +1536,7 @@ export class GameSim {
       const pts = shot.pts;
       this.score[off.side] += pts;
       baller.stats.pts += pts;
+      noteQuarterPoints(baller, this.quarter, pts);
       baller.stats.fgm += 1;
       baller.stats.fga += 1;
       tallyShot(baller, shot.zone, { made: true, selfCreated: !sideCtx.kickedOut, sigId: sigOff?.id || null, creator });
@@ -2937,7 +2938,7 @@ export class GameSim {
       this.step();
     }
     this._quiet = false;
-    return this.snapshot();
+    return this.snapshot(true);
   }
 
   decayMods() {
@@ -2969,7 +2970,7 @@ export class GameSim {
       for (const p of side.roster) p.stats.min = Math.round(p.stats.min);
     }
     this.emit("coach", this.S("终场哨响！", "Final buzzer!"));
-    this.onEnd(this.snapshot());
+    this.onEnd(this.snapshot(true));
   }
 
   /** Pick a feed/UI string in this game's language. */
@@ -2996,14 +2997,19 @@ export class GameSim {
     this.onEvent(payload);
   }
 
-  snapshot() {
+  /**
+   * `final` (the runFast return and the onEnd payload, the two snapshots settlement reads) also carries
+   * each man's per-quarter points (B183 slice 9). Mid-game snapshots — every event and tick — do not:
+   * they are byte-for-byte what they were, golden event hashes included.
+   */
+  snapshot(final = false) {
     return {
       quarter: this.quarter,
       clock: this.clock,
       score: { ...this.score },
       possession: this.possession,
-      home: publicTeam(this.home, this.lang),
-      away: publicTeam(this.away, this.lang),
+      home: publicTeam(this.home, this.lang, final),
+      away: publicTeam(this.away, this.lang, final),
       youSide: this.youSide,
       timeouts: { ...this.timeouts },
       defensePlan: {
@@ -3146,6 +3152,19 @@ export function turnoverHabit(p) {
   return Math.min(1.35, Math.max(0.75, (per36 / REAL_TOV_PER_36) ** TOV_HABIT_EXPONENT));
 }
 
+/**
+ * B183 slice 9: per-quarter points [Q1, Q2, Q3, Q4, OT] on the sim player (NOT in `stats`: the box-line
+ * golden checksums hash every stats value, and a recording counter must not move them). Pure recording —
+ * no RNG, no decision reads it; it exists so the highlight classifier can prove a fourth-quarter burst
+ * from the box. A player from a save written before this counter existed has none: it starts empty here,
+ * so its sum falls short of his points and the classifier reads the split as unknown, never as no burst.
+ */
+function noteQuarterPoints(p, quarter, pts) {
+  if (!Array.isArray(p.qpts) || p.qpts.length !== 5) p.qpts = [0, 0, 0, 0, 0];
+  const q = Number.isFinite(quarter) ? Math.min(Math.max(Math.round(quarter), 1), 5) : 1;
+  p.qpts[q - 1] += pts;
+}
+
 function emptyStats() {
   return {
     min: 0,
@@ -3234,6 +3253,7 @@ function wrapTeam(team, side) {
       hot: conf >= 74 ? 1 : conf <= 34 ? -1 : 0, // -3..+3 手感 streak
       mood: clamp(baseMood + (conf - 50) * 0.28, 30, 88),
       stats: emptyStats(),
+      qpts: [0, 0, 0, 0, 0], // B183 slice 9: per-quarter points, recording only (see noteQuarterPoints)
       gradeScore: 78,
       grade: "C+",
       gradeLast: null,
@@ -3306,8 +3326,8 @@ function wrapTeam(team, side) {
   };
 }
 
-function publicTeam(t, lang = "zh") {
-  const s = (p) => slim(p, lang);
+function publicTeam(t, lang = "zh", final = false) {
+  const s = (p) => slim(p, lang, final);
   return {
     name: t.name,
     side: t.side,
@@ -3429,7 +3449,7 @@ function assignFeedDisplayNames(home, away, lang = "zh") {
   }
 }
 
-function slim(p, slimLang = "zh") {
+function slim(p, slimLang = "zh", final = false) {
   const s = p.stats || emptyStats();
   const fgPct = s.fga ? Math.round((s.fgm / s.fga) * 100) : null;
   ensureGrade(p);
@@ -3476,6 +3496,8 @@ function slim(p, slimLang = "zh") {
     gradeLast: p.gradeLast || null,
     fgPct,
     stats: { ...s, min: Math.round(s.min) },
+    // B183 slice 9: the quarter split rides only the final snapshot settlement reads (see snapshot()).
+    ...(final ? { qpts: Array.isArray(p.qpts) ? [...p.qpts] : null } : {}),
     overall: overall(p),
     injuredGames: p.injuredGames || 0,
     injuryStatus: p.injuryStatus || null,
@@ -3863,6 +3885,7 @@ function shootFts(baller, off, sim, n, { dead = false } = {}) {
     if (rnd() < baller.ft) {
       baller.stats.ftm += 1;
       baller.stats.pts += 1;
+      noteQuarterPoints(baller, sim.quarter, 1);
       sim.score[off.side] += 1;
       applyPlusMinus(off, def, 1);
       gradeFtMake(baller);

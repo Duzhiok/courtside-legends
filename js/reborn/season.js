@@ -708,6 +708,10 @@ export async function playGame(
     ftm: stats.ftm || 0,
     fta: stats.fta || 0,
     pf: stats.pf || 0,
+    // B183 slice 9: the quarter split [Q1..Q4, OT] off the sim player (null when the counter is absent:
+    // a game resumed from a save that predates it — unknown, not a fabricated no-burst).
+    qpts: Array.isArray(youSide.roster.find((p) => p.id === playerCard.id)?.qpts)
+      ? [...youSide.roster.find((p) => p.id === playerCard.id).qpts] : null,
     // Skills M1a: the engine's own shot-zone log (null when he never took a shot: nothing to count, not a fabricated zero).
     zones: shotLogOf(youSide.roster.find((p) => p.id === playerCard.id)),
     created: createdOf(youSide.roster.find((p) => p.id === playerCard.id)), // AS9: the chances his passes made for teammates (null: none)
@@ -872,6 +876,9 @@ export async function playGame(
     // C5: the rest of the line (a start review is judged on it), and whether this game closed a trained week (the coach reads the training
     // record from it). A log from before has none of them: unknown, not zero.
     stl: line.stl, blk: line.blk, tov: line.tov, pf: line.pf, fgm: line.fgm, fga: line.fga,
+    // B183 slice 9: the quarter split (~19 bytes a row), so the hero's derived highlight can prove a
+    // fourth-quarter burst; a log from before has none of it: unknown, not zero.
+    ...(Array.isArray(line.qpts) ? { qpts: line.qpts } : {}),
     ...(trainingThisWeek ? { trained: true } : {}),
     // C3: what the coach saw (the line he judged, the trust it left, the minutes he was aiming for). A log from before has none of them.
     gs,

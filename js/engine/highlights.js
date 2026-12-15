@@ -4,7 +4,8 @@
  *
  * A highlight is `type + facts`, never a sentence: the view renders it per language, so switching language re-renders every old row. It is built on the
  * same classifier the form system already uses (formRating.js `gameType`, the one with the thresholds), so there is one opinion of a night's play, not two.
- * Only what a box score can prove has a type; "scored 14 in the fourth" and "the go-ahead three" need a counter the engine does not keep yet (second slice).
+ * Only what a box score can prove has a type. Slice 9 added the first engine counter (per-quarter points on the sim player, pure recording), so a
+ * fourth-quarter burst is provable when the split is present and sums to the points; "the go-ahead three" still needs a counter nobody keeps.
  *
  * Pure, and DERIVED where the rows already exist: for a Reborn hero the per-game rows are in `seasonLog`, so a highlight is computed when it is read and
  * nothing new is saved (idempotent by construction, and a log row from before the line was complete is shown as the line it has, never as a made-up zero).
@@ -24,13 +25,36 @@ const FACTS = Object.freeze({
   all_round: ["pts", "reb", "ast"], scoring_hot: ["pts", "fg"], offense_only: ["pts", "fg"], efficient: ["pts", "fg"], volume_inefficient: ["pts", "fg"], cold: ["pts", "fg"],
   orchestrator: ["ast", "tov"], connector: ["ast", "tov"], sloppy: ["ast", "tov"], glass: ["reb"], rim: ["blk", "reb"], lockdown: ["stl"],
   defense_only: ["stl", "blk"], defensive_duty: ["stl", "blk"], steady: ["pts", "reb", "ast"], poor: ["pts", "fg"], limited: ["min"], dnp: [],
+  q4_burst: ["q4pts", "pts"], // slice 9; an overtime figure is inserted between the two when he scored in OT
 });
+/**
+ * Slice 9: a fourth-quarter burst is 10+ points in Q4 alone (OT is its own figure, never folded in).
+ * Measured (`scripts/measure/highlight-q4.mjs`, 80 seeded 2016 games, 1920 player-games): Q4 >= 10 is
+ * 1.61% of men who played (~0.4 a game, both teams) — the same rarity class as scoring_hot (1.9% in
+ * the slice-0 measurement); >= 12 would be 0.68%, a story a roster sees a few times a season.
+ */
+export const Q4_BURST_PTS = 10;
+
+/**
+ * The quarter split [Q1, Q2, Q3, Q4, OT] a row carries, or null when it is unknown: no counter (an old
+ * save, a mode whose box lacks it), a corrupt shape, or a split that does not sum to the points (a game
+ * resumed from a save written before the counter existed). Unknown is never read as "no burst".
+ */
+export function quarterSplitOf(row) {
+  const q = row?.qpts;
+  if (!Array.isArray(q) || q.length !== 5 || !Number.isFinite(row?.pts)) return null;
+  if (!q.every((v) => Number.isInteger(v) && v >= 0 && v <= 100)) return null;
+  return q.reduce((a, b) => a + b, 0) === row.pts ? q : null;
+}
 /** A second story, from the categories of the same rating: [rating key, threshold, id]. A type already told as the main story is not repeated. */
 const SECONDARY = Object.freeze([["scoring", 4, "scoring"], ["playmaking", 4, "playmaking"], ["rebounding", 3, "glass"], ["rimProtection", 2, "rim"], ["perimeter", 3, "lockdown"]]);
-const MAIN_COVERS = Object.freeze({ scoring_hot: "scoring", efficient: "scoring", all_round: "scoring", offense_only: "scoring", orchestrator: "playmaking", connector: "playmaking", glass: "glass", rim: "rim", lockdown: "lockdown" });
+const MAIN_COVERS = Object.freeze({ scoring_hot: "scoring", efficient: "scoring", all_round: "scoring", offense_only: "scoring", orchestrator: "playmaking", connector: "playmaking", glass: "glass", rim: "rim", lockdown: "lockdown", q4_burst: "scoring" });
 const QUIET = new Set(["steady", "limited", "dnp", "poor", "cold", "sloppy"]);
 
-const factOf = (key, row) => (key === "fg" ? { k: "fg", v: `${row.fgm}/${row.fga}` } : { k: key, v: row[key] });
+const factOf = (key, row) => (key === "fg" ? { k: "fg", v: `${row.fgm}/${row.fga}` }
+  : key === "q4pts" ? { k: key, v: row.qpts[3] }
+  : key === "otpts" ? { k: key, v: row.qpts[4] }
+  : { k: key, v: row[key] });
 
 /**
  * One game's highlight from a box line (a `seasonLog` row) and the player's card.
@@ -45,10 +69,26 @@ export function highlightOf(card, row) {
     return { ...base, type: null, facts: known.map((k) => factOf(k, row)), secondary: [] };
   }
   const r = rateGame(card, row);
-  const type = gameType(r);
-  const covered = MAIN_COVERS[type];
-  const secondary = QUIET.has(type) ? [] : SECONDARY.filter(([key, min, id]) => r[key] >= min && id !== covered).map(([, , id]) => id).slice(0, 2);
-  return { ...base, type, facts: FACTS[type].map((k) => factOf(k, row)), secondary };
+  const rated = gameType(r);
+  // Slice 9: the timing story the box line alone cannot tell. On a quiet night the burst IS the story
+  // (it takes the headline, facts first); next to a real main story it is the first secondary, with its
+  // figure appended to the facts so the second story carries its number too.
+  const split = quarterSplitOf(row);
+  const burst = !!split && split[3] >= Q4_BURST_PTS;
+  if (burst && QUIET.has(rated)) {
+    const keys = split[4] > 0 ? ["q4pts", "otpts", "pts"] : FACTS.q4_burst;
+    const secondary = SECONDARY.filter(([key, min, id]) => r[key] >= min && id !== MAIN_COVERS.q4_burst).map(([, , id]) => id).slice(0, 2);
+    return { ...base, type: "q4_burst", facts: keys.map((k) => factOf(k, row)), secondary };
+  }
+  const covered = MAIN_COVERS[rated];
+  const secondary = QUIET.has(rated) ? [] : SECONDARY.filter(([key, min, id]) => r[key] >= min && id !== covered).map(([, , id]) => id).slice(0, 2);
+  const facts = FACTS[rated].map((k) => factOf(k, row));
+  if (burst) {
+    secondary.unshift("q4burst");
+    secondary.length = Math.min(secondary.length, 2);
+    facts.push(factOf("q4pts", row));
+  }
+  return { ...base, type: rated, facts, secondary };
 }
 
 /** The last `n` team games of a log, oldest first (DNP rows included: sitting is a game too). */
@@ -61,8 +101,8 @@ export const recentHighlights = (card, log, n = HIGHLIGHT_GAMES) => (log || []).
  * A stored row is exactly what `highlightOf` returns: `type + facts`, no prose, so a language switch re-renders it.
  */
 const STORED_TYPES = new Set(Object.keys(FACTS));
-const SECONDARY_IDS = new Set(SECONDARY.map(([, , id]) => id));
-const FACT_KEYS = new Set(["pts", "reb", "ast", "stl", "blk", "tov", "fg", "min"]);
+const SECONDARY_IDS = new Set([...SECONDARY.map(([, , id]) => id), "q4burst"]); // slice 9's second story
+const FACT_KEYS = new Set(["pts", "reb", "ast", "stl", "blk", "tov", "fg", "min", "q4pts", "otpts"]);
 
 /** One stored row, rebuilt from known fields only — or null when it is corrupt/foreign (dropped, never thrown on). */
 function cleanHighlightRow(row) {
@@ -74,7 +114,7 @@ function cleanHighlightRow(row) {
   if (!Number.isFinite(min) || min < 0) return null;
   const played = min > 0;
   if (played === (row.type === "dnp")) return null; // a DNP row has no minutes; a played row is never "dnp"
-  if (!Array.isArray(row.facts) || row.facts.length > 3) return null;
+  if (!Array.isArray(row.facts) || row.facts.length > 4) return null; // 4 since slice 9: a burst second story appends its figure
   const facts = [];
   for (const f of row.facts) {
     if (!f || !FACT_KEYS.has(f.k)) return null;
@@ -136,9 +176,12 @@ export function recordTeamHighlights(players, roster, { gameId, opp = null, won 
   let added = 0;
   for (const player of players) {
     if (!player?.id) continue;
-    const stats = byId.get(player.id)?.stats || {};
+    const entry = byId.get(player.id);
+    const stats = entry?.stats || {};
     const had = cleanHighlights(player).some((r) => r.gameId === String(gameId));
-    player.highlights = appendHighlight(player.highlights, highlightOf(player, { ...stats, gameId, opp, won }));
+    // Slice 9: the quarter split rides beside the box line (final snapshot / live roster / hosted box);
+    // a roster entry without it records exactly as before — unknown, never a fabricated no-burst.
+    player.highlights = appendHighlight(player.highlights, highlightOf(player, { ...stats, qpts: entry?.qpts ?? stats.qpts, gameId, opp, won }));
     if (!had && player.highlights.some((r) => r.gameId === String(gameId))) added += 1;
   }
   return added;
