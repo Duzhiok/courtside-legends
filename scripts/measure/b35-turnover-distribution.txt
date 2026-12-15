@@ -1,0 +1,127 @@
+
+===== Part 1 · 1995 whole season, seed 1 · matched pool 307 players · 27 teams =====
+team tov/game level (matched pool): sim 13.67 vs real 14.58 (ratio 0.94) · team FGA/game pace proxy: sim 80.3 vs real 77.6 (ratio 1.03)
+steal/non-steal split [aggregate, accounting identity]: steal-TOV/game sim 7.68 vs real 7.86 (ratio 0.98) · non-steal TOV/game sim 5.99 vs real 6.72 (ratio 0.89) · steal share of TOV sim 56.2% vs real 53.9%
+team tov share (matched pool, season totals): top1 sim 20.0% vs real 19.0% · top2 sim 35.7% vs real 34.9% · real full-roster top1 18.3% top2 33.6%
+Gini (rotation mpg>=10 both): TPG sim 0.30 vs real 0.26 · TO36 sim 0.19 vs real 0.15
+counterfactual top1 share [rule-derived]: sim36xsimMin 20.0% · sim36xrealMin 20.0% · real36xsimMin 17.7% · real36xrealMin 17.6%
+  gap sim-real 2.4pt = per-minute rate 2.3pt + minutes 0.1pt (Shapley over both paths)
+TO36 distribution (n=175, gp>=40 & mpg>=15 both): mean sim 2.18 (sd 0.86) vs real 2.30 (sd 0.62)
+  p10: TO36 sim 1.05 vs real 1.54 · ratio p10 0.42 · TPG sim 0.61 vs real 1.00
+  p25: TO36 sim 1.54 vs real 1.85 · ratio p25 0.70 · TPG sim 0.94 vs real 1.40
+  p50: TO36 sim 2.12 vs real 2.26 · ratio p50 0.97 · TPG sim 1.43 vs real 1.90
+  p75: TO36 sim 2.81 vs real 2.74 · ratio p75 1.30 · TPG sim 2.12 vs real 2.50
+  p90: TO36 sim 3.35 vs real 3.16 · ratio p90 1.55 · TPG sim 2.62 vs real 3.10
+  p95: TO36 sim 3.62 vs real 3.27 · ratio p95 1.71 · TPG sim 2.88 vs real 3.23
+  p99: TO36 sim 4.13 vs real 3.78 · ratio p99 2.26 · TPG sim 3.39 vs real 3.43
+  max: TO36 sim 4.29 vs real 4.24 · TPG sim 3.61 vs real 3.90
+  Spearman sim vs real: TO36 0.19 · TPG 0.45 · Pearson TO36 0.19
+thirds by real TO36 (dist pool): bottom n=58 real36 1.64 sim36 1.93 ratio 1.18 · middle n=58 real36 2.25 sim36 2.20 ratio 0.98 · top n=59 real36 3.00 sim36 2.41 ratio 0.80
+Spearman vs TO36 (sim | real): pass -0.32|0.18 · handle -0.28|0.13 · iq -0.27|0.10 · scoring 0.30|0.36 · speed -0.14|0.17 · habit 0.19|1.00 · OVR 0.14|0.44
+Spearman exposure vs TO36: FGA36 sim 0.63 | real 0.36 · AP36 sim -0.42 | real 0.41
+exposure-normalised (dist pool medians): tov/FGA sim 0.17 vs real 0.18 · AST/TO sim 1.44 vs real 1.30 · Spearman sim-vs-real tov/FGA 0.08
+by card pos (dist pool): PG n=31 sim36 1.39 real36 2.70 ratio 0.52 · SG n=44 sim36 2.35 real36 2.15 ratio 1.09 · SF n=42 sim36 2.47 real36 2.20 ratio 1.12 · PF n=30 sim36 2.32 real36 2.24 ratio 1.03 · C n=28 sim36 2.21 real36 2.29 ratio 0.97
+by pass rating: [0,40) n=65 real36 2.23 sim36 2.37 ratio 1.06 · [40,55) n=63 real36 2.17 sim36 2.45 ratio 1.13 · [55,70) n=23 real36 2.30 sim36 1.80 ratio 0.78 · [70,85) n=16 real36 2.86 sim36 1.45 ratio 0.51 · [85,101) n=8 real36 2.78 sim36 1.13 ratio 0.41
+by habit multiplier: [0,0.85) n=21 real36 1.33 sim36 2.00 ratio 1.50 · [0.85,0.95) n=36 real36 1.80 sim36 1.87 ratio 1.04 · [0.95,1.05) n=47 real36 2.18 sim36 2.23 ratio 1.02 · [1.05,1.15) n=39 real36 2.66 sim36 2.36 ratio 0.89 · [1.15,1.36) n=32 real36 3.22 sim36 2.35 ratio 0.73
+by real TO36: [0,1.5) n=14 real36 1.23 sim36 1.90 ratio 1.55 · [1.5,2) n=43 real36 1.76 sim36 1.93 ratio 1.09 · [2,2.5) n=52 real36 2.21 sim36 2.19 ratio 0.99 · [2.5,3.2) n=51 real36 2.80 sim36 2.48 ratio 0.88 · [3.2,99) n=15 real36 3.44 sim36 2.13 ratio 0.62
+named: name · sim TPG (min/g, TO36) vs real TPG (mpg, TO36)
+  Jason Kidd (DAL, pos PG, pass 72 handle 91 iq 53 habit 1.24): sim 1.15 (24.2, 1.71) vs real 3.20 (33.8, 3.41)
+  John Stockton (UTA, pos PG, pass 100 handle 99 iq 98 habit 1.24): sim 0.91 (27.6, 1.19) vs real 3.30 (35.0, 3.39)
+  Gary Payton (SEA, pos PG, pass 77 handle 93 iq 75 habit 1.05): sim 0.96 (28.6, 1.21) vs real 2.50 (36.8, 2.45)
+  Michael Jordan: not in matched pool (gp<20 one side or not rostered)
+  Scottie Pippen (CHI, pos SF, pass 55 handle 56 iq 70 habit 1.21): sim 1.83 (27.0, 2.44) vs real 3.40 (38.2, 3.20)
+  Karl Malone (UTA, pos PF, pass 46 handle 20 iq 64 habit 1.12): sim 3.20 (32.7, 3.52) vs real 2.90 (38.1, 2.74)
+  Shaquille O'Neal (ORL, pos C, pass 41 handle 15 iq 62 habit 1.07): sim 3.61 (33.7, 3.85) vs real 2.60 (37.0, 2.53)
+  Hakeem Olajuwon (HOU, pos C, pass 48 handle 15 iq 69 habit 1.17): sim 2.87 (33.4, 3.09) vs real 3.30 (39.6, 3.00)
+top sim TPG: Shaquille O'Neal 3.61 (real 2.60) · Isaiah Rider 3.61 (real 3.10) · Patrick Ewing 3.32 (real 3.20) · Glenn Robinson 3.28 (real 3.90) · Grant Hill 3.23 (real 2.90) · Karl Malone 3.20 (real 2.90)
+top sim/real TO36 ratio (real TPG>=1.0, mpg>=20): Dale Ellis 2.35x (3.44 vs 1.46/36, pos SG, pass 39 handle 56 iq 60 habit 0.82) · Chris Mills 2.23x (3.43 vs 1.53/36, pos SF, pass 37 handle 47 iq 43 habit 0.84) · Wesley Person 1.97x (3.07 vs 1.56/36, pos SG, pass 36 handle 58 iq 48 habit 0.84) · Eddie Jones 1.95x (2.72 vs 1.39/36, pos SF, pass 41 handle 51 iq 52 habit 0.80) · Eric Montross 1.77x (3.01 vs 1.70/36, pos C, pass 26 handle 15 iq 44 habit 0.88) · Hubert Davis 1.70x (3.26 vs 1.91/36, pos SG, pass 40 handle 59 iq 54 habit 0.93)
+lowest sim/real TO36 ratio (real TPG>=2.5, mpg>=20): Avery Johnson 0.29x (0.71 vs 2.45/36, pos PG, pass 90 handle 97 iq 79 habit 1.06) · Rod Strickland 0.30x (1.02 vs 3.36/36, pos PG, pass 88 handle 97 iq 78 habit 1.24) · Robert Pack 0.31x (1.31 vs 4.24/36, pos PG, pass 70 handle 88 iq 62 habit 1.35) · Tim Hardaway 0.32x (1.06 vs 3.37/36, pos PG, pass 89 handle 98 iq 79 habit 1.24) · Mark Jackson 0.32x (1.02 vs 3.19/36, pos PG, pass 80 handle 99 iq 68 habit 1.21) · John Stockton 0.35x (1.19 vs 3.39/36, pos PG, pass 100 handle 99 iq 98 habit 1.24)
+lowest sim/real TO36 ratio (real mpg>=25, TPG>=1.0, all roles): Avery Johnson 0.29x (0.48 vs 2.50 TPG, pos PG) · Winston Garland 0.30x (0.38 vs 1.40 TPG, pos PG) · Rod Strickland 0.30x (0.85 vs 3.30 TPG, pos PG) · Robert Pack 0.31x (0.87 vs 3.20 TPG, pos PG) · Tim Hardaway 0.32x (0.95 vs 3.50 TPG, pos PG) · Lorenzo Williams 0.32x (0.29 vs 1.30 TPG, pos PF)
+
+===== Part 1 · 1996 whole season, seed 1 · matched pool 325 players · 29 teams =====
+team tov/game level (matched pool): sim 12.95 vs real 14.13 (ratio 0.92) · team FGA/game pace proxy: sim 78.1 vs real 75.2 (ratio 1.04)
+steal/non-steal split [aggregate, accounting identity]: steal-TOV/game sim 7.29 vs real 7.44 (ratio 0.98) · non-steal TOV/game sim 5.65 vs real 6.69 (ratio 0.85) · steal share of TOV sim 56.3% vs real 52.7%
+team tov share (matched pool, season totals): top1 sim 19.9% vs real 20.1% · top2 sim 34.4% vs real 36.0% · real full-roster top1 19.5% top2 34.9%
+Gini (rotation mpg>=10 both): TPG sim 0.28 vs real 0.26 · TO36 sim 0.17 vs real 0.15
+counterfactual top1 share [rule-derived]: sim36xsimMin 19.9% · sim36xrealMin 20.0% · real36xsimMin 17.4% · real36xrealMin 17.8%
+  gap sim-real 2.2pt = per-minute rate 2.4pt + minutes -0.2pt (Shapley over both paths)
+TO36 distribution (n=172, gp>=40 & mpg>=15 both): mean sim 2.12 (sd 0.76) vs real 2.30 (sd 0.64)
+  p10: TO36 sim 1.21 vs real 1.47 · ratio p10 0.51 · TPG sim 0.76 vs real 1.10
+  p25: TO36 sim 1.62 vs real 1.86 · ratio p25 0.70 · TPG sim 1.09 vs real 1.40
+  p50: TO36 sim 2.02 vs real 2.24 · ratio p50 0.95 · TPG sim 1.38 vs real 1.90
+  p75: TO36 sim 2.60 vs real 2.73 · ratio p75 1.20 · TPG sim 1.86 vs real 2.40
+  p90: TO36 sim 3.05 vs real 3.14 · ratio p90 1.44 · TPG sim 2.52 vs real 2.90
+  p95: TO36 sim 3.42 vs real 3.37 · ratio p95 1.65 · TPG sim 2.73 vs real 3.34
+  p99: TO36 sim 4.23 vs real 3.86 · ratio p99 2.14 · TPG sim 3.58 vs real 3.86
+  max: TO36 sim 5.33 vs real 4.32 · TPG sim 4.38 vs real 4.00
+  Spearman sim vs real: TO36 0.18 · TPG 0.39 · Pearson TO36 0.21
+thirds by real TO36 (dist pool): bottom n=57 real36 1.61 sim36 1.91 ratio 1.19 · middle n=57 real36 2.25 sim36 2.26 ratio 1.00 · top n=58 real36 3.02 sim36 2.19 ratio 0.72
+Spearman vs TO36 (sim | real): pass -0.51|0.10 · handle -0.45|0.08 · iq -0.38|0.04 · scoring 0.22|0.28 · speed -0.19|0.11 · habit 0.18|1.00 · OVR 0.06|0.36
+Spearman exposure vs TO36: FGA36 sim 0.43 | real 0.33 · AP36 sim -0.52 | real 0.38
+exposure-normalised (dist pool medians): tov/FGA sim 0.16 vs real 0.18 · AST/TO sim 1.54 vs real 1.33 · Spearman sim-vs-real tov/FGA 0.12
+by card pos (dist pool): PG n=31 sim36 1.49 real36 2.60 ratio 0.57 · SG n=47 sim36 2.15 real36 2.21 ratio 0.97 · SF n=38 sim36 2.26 real36 2.11 ratio 1.07 · PF n=32 sim36 2.41 real36 2.18 ratio 1.11 · C n=24 sim36 2.28 real36 2.53 ratio 0.90
+by pass rating: [0,40) n=57 real36 2.28 sim36 2.44 ratio 1.07 · [40,55) n=66 real36 2.23 sim36 2.23 ratio 1.00 · [55,70) n=32 real36 2.25 sim36 1.66 ratio 0.74 · [70,85) n=12 real36 2.53 sim36 1.68 ratio 0.67 · [85,101) n=5 real36 3.17 sim36 1.05 ratio 0.33
+by habit multiplier: [0,0.85) n=27 real36 1.36 sim36 1.73 ratio 1.27 · [0.85,0.95) n=30 real36 1.82 sim36 2.06 ratio 1.13 · [0.95,1.05) n=48 real36 2.20 sim36 2.18 ratio 0.99 · [1.05,1.15) n=36 real36 2.69 sim36 2.30 ratio 0.85 · [1.15,1.36) n=31 real36 3.26 sim36 2.21 ratio 0.68
+by real TO36: [0,1.5) n=20 real36 1.30 sim36 1.88 ratio 1.45 · [1.5,2) n=40 real36 1.79 sim36 1.92 ratio 1.07 · [2,2.5) n=48 real36 2.23 sim36 2.23 ratio 1.00 · [2.5,3.2) n=50 real36 2.82 sim36 2.23 ratio 0.79 · [3.2,99) n=14 real36 3.54 sim36 2.30 ratio 0.65
+named: name · sim TPG (min/g, TO36) vs real TPG (mpg, TO36)
+  Jason Kidd (DAL, pos PG, pass 85 handle 99 iq 60 habit 1.32): sim 1.34 (28.7, 1.68) vs real 4.00 (37.5, 3.84)
+  John Stockton (UTA, pos PG, pass 100 handle 99 iq 95 habit 1.18): sim 0.52 (24.0, 0.79) vs real 3.00 (35.5, 3.04)
+  Gary Payton (SEA, pos PG, pass 75 handle 99 iq 70 habit 1.16): sim 1.24 (28.1, 1.59) vs real 3.20 (39.0, 2.95)
+  Michael Jordan (CHI, pos SG, pass 79 handle 82 iq 100 habit 1.02): sim 2.39 (28.0, 3.07) vs real 2.40 (37.7, 2.29)
+  Scottie Pippen (CHI, pos SF, pass 65 handle 58 iq 70 habit 1.10): sim 1.73 (31.7, 1.96) vs real 2.70 (36.7, 2.65)
+  Karl Malone (UTA, pos PF, pass 58 handle 25 iq 73 habit 1.02): sim 2.54 (34.4, 2.66) vs real 2.40 (38.0, 2.27)
+  Shaquille O'Neal (ORL, pos C, pass 41 handle 15 iq 61 habit 1.15): sim 2.54 (33.0, 2.76) vs real 2.90 (36.0, 2.90)
+  Hakeem Olajuwon (HOU, pos C, pass 48 handle 15 iq 69 habit 1.20): sim 2.72 (33.0, 2.96) vs real 3.40 (38.8, 3.15)
+top sim TPG: Mitch Richmond 4.38 (real 2.70) · Reggie Miller 3.83 (real 2.50) · Glenn Robinson 3.48 (real 3.40) · Grant Hill 3.44 (real 3.30) · Patrick Ewing 3.00 (real 2.90) · Vin Baker 2.99 (real 2.60)
+top sim/real TO36 ratio (real TPG>=1.0, mpg>=20): Wesley Person 2.77x (3.45 vs 1.25/36, pos SG, pass 39 handle 62 iq 50 habit 0.75) · Dale Ellis 2.38x (3.18 vs 1.33/36, pos SG, pass 47 handle 60 iq 66 habit 0.78) · Sam Perkins 2.04x (2.78 vs 1.36/36, pos PF, pass 47 handle 33 iq 61 habit 0.79) · Mitch Richmond 2.00x (5.33 vs 2.67/36, pos SG, pass 44 handle 61 iq 60 habit 1.10) · Chuck Person 1.91x (2.84 vs 1.49/36, pos SF, pass 39 handle 44 iq 59 habit 0.82) · Steve Smith 1.73x (3.32 vs 1.92/36, pos SG, pass 46 handle 62 iq 53 habit 0.93)
+lowest sim/real TO36 ratio (real TPG>=2.5, mpg>=20): John Stockton 0.26x (0.79 vs 3.04/36, pos PG, pass 100 handle 99 iq 95 habit 1.18) · Oliver Miller 0.28x (0.83 vs 2.94/36, pos C, pass 42 handle 15 iq 55 habit 1.16) · Kevin Johnson 0.29x (0.87 vs 3.02/36, pos PG, pass 93 handle 99 iq 83 habit 1.17) · Rod Strickland 0.33x (1.21 vs 3.63/36, pos PG, pass 90 handle 97 iq 79 habit 1.28) · Kendall Gill 0.36x (1.15 vs 3.18/36, pos SG, pass 63 handle 81 iq 65 habit 1.20) · Mark Jackson 0.37x (1.02 vs 2.76/36, pos PG, pass 83 handle 99 iq 77 habit 1.12)
+lowest sim/real TO36 ratio (real mpg>=25, TPG>=1.0, all roles): John Stockton 0.26x (0.52 vs 3.00 TPG, pos PG) · Oliver Miller 0.28x (0.51 vs 2.70 TPG, pos C) · Kevin Johnson 0.29x (0.76 vs 3.00 TPG, pos PG) · Avery Johnson 0.31x (0.50 vs 2.40 TPG, pos PG) · Lorenzo Williams 0.33x (0.32 vs 1.20 TPG, pos PF) · Rod Strickland 0.33x (1.10 vs 3.80 TPG, pos PG)
+
+===== Part 2 · 1996 ablation, 150 paired games per variant =====
+base: team tov/g 13.75 (steal-TOV 7.64 + non-steal 6.11) · top1 19.2% top2 33.8% Gini(TPG) 0.32 · organize slots 5.7% taking 6.5% of tov
+  TO36 by pos: PG 1.68 (n=52) · SG 2.18 (n=98) · SF 2.08 (n=93) · PF 2.30 (n=46) · C 2.07 (n=59)
+  named: Jason Kidd 2.45 TPG (3.12/36, 28.4 mpg) · John Stockton 0.40 TPG (0.57/36, 25.3 mpg) · Gary Payton 1.90 TPG (2.29/36, 29.9 mpg) · Michael Jordan 2.09 TPG (2.62/36, 28.7 mpg) · Scottie Pippen 1.73 TPG (2.02/36, 30.8 mpg) · Karl Malone 2.90 TPG (2.90/36, 36.0 mpg) · Shaquille O'Neal 2.60 TPG (2.70/36, 34.7 mpg) · Hakeem Olajuwon 2.00 TPG (2.13/36, 33.8 mpg)
+pass-neutral: team tov/g 12.09 (steal-TOV 7.01 + non-steal 5.07) · top1 20.3% top2 35.7% Gini(TPG) 0.35 · organize slots 5.1% taking 7.7% of tov
+  TO36 by pos: PG 1.93 (n=52) · SG 1.86 (n=98) · SF 1.62 (n=93) · PF 2.08 (n=46) · C 1.77 (n=59)
+  named: Jason Kidd 3.36 TPG (4.19/36, 28.9 mpg) · John Stockton 0.90 TPG (1.38/36, 23.4 mpg) · Gary Payton 2.70 TPG (3.27/36, 29.7 mpg) · Michael Jordan 2.73 TPG (3.34/36, 29.4 mpg) · Scottie Pippen 1.82 TPG (2.13/36, 30.7 mpg) · Karl Malone 3.20 TPG (3.43/36, 33.6 mpg) · Shaquille O'Neal 2.30 TPG (2.35/36, 35.2 mpg) · Hakeem Olajuwon 2.09 TPG (2.30/36, 32.7 mpg)
+habit-off: team tov/g 13.65 (steal-TOV 7.64 + non-steal 6.02) · top1 18.3% top2 32.3% Gini(TPG) 0.30 · organize slots 5.7% taking 5.9% of tov
+  TO36 by pos: PG 1.63 (n=52) · SG 2.17 (n=98) · SF 2.15 (n=93) · PF 2.19 (n=46) · C 2.02 (n=59)
+  named: Jason Kidd 2.45 TPG (3.10/36, 28.5 mpg) · John Stockton 0.50 TPG (0.71/36, 25.5 mpg) · Gary Payton 1.80 TPG (2.19/36, 29.6 mpg) · Michael Jordan 2.18 TPG (2.83/36, 27.7 mpg) · Scottie Pippen 1.18 TPG (1.39/36, 30.5 mpg) · Karl Malone 2.40 TPG (2.45/36, 35.2 mpg) · Shaquille O'Neal 2.70 TPG (2.80/36, 34.7 mpg) · Hakeem Olajuwon 2.00 TPG (2.18/36, 33.0 mpg)
+habit-strong: team tov/g 13.66 (steal-TOV 7.49 + non-steal 6.17) · top1 19.6% top2 34.5% Gini(TPG) 0.33 · organize slots 5.7% taking 6.8% of tov
+  TO36 by pos: PG 1.74 (n=52) · SG 2.19 (n=98) · SF 1.99 (n=93) · PF 2.24 (n=46) · C 2.13 (n=59)
+  named: Jason Kidd 2.18 TPG (2.78/36, 28.3 mpg) · John Stockton 0.60 TPG (0.86/36, 25.1 mpg) · Gary Payton 2.00 TPG (2.38/36, 30.2 mpg) · Michael Jordan 2.36 TPG (2.95/36, 28.8 mpg) · Scottie Pippen 1.73 TPG (1.97/36, 31.6 mpg) · Karl Malone 2.70 TPG (2.69/36, 36.1 mpg) · Shaquille O'Neal 2.60 TPG (2.68/36, 34.9 mpg) · Hakeem Olajuwon 2.91 TPG (3.16/36, 33.1 mpg)
+orders-neutral: team tov/g 13.00 (steal-TOV 7.17 + non-steal 5.83) · top1 17.3% top2 31.3% Gini(TPG) 0.29 · organize slots 0.0% taking 0.0% of tov
+  TO36 by pos: PG 1.79 (n=52) · SG 2.23 (n=98) · SF 2.06 (n=93) · PF 1.80 (n=46) · C 1.69 (n=59)
+  named: Jason Kidd 2.09 TPG (2.58/36, 29.2 mpg) · John Stockton 0.70 TPG (1.00/36, 25.2 mpg) · Gary Payton 1.50 TPG (1.78/36, 30.4 mpg) · Michael Jordan 1.82 TPG (1.85/36, 35.5 mpg) · Scottie Pippen 1.91 TPG (2.25/36, 30.5 mpg) · Karl Malone 2.40 TPG (2.51/36, 34.4 mpg) · Shaquille O'Neal 1.50 TPG (1.56/36, 34.7 mpg) · Hakeem Olajuwon 1.73 TPG (1.81/36, 34.3 mpg)
+steal-neutral: team tov/g 12.93 (steal-TOV 7.10 + non-steal 5.82) · top1 19.4% top2 34.4% Gini(TPG) 0.32 · organize slots 5.7% taking 6.0% of tov
+  TO36 by pos: PG 1.49 (n=52) · SG 2.09 (n=98) · SF 1.88 (n=93) · PF 2.22 (n=46) · C 2.03 (n=59)
+  named: Jason Kidd 1.82 TPG (2.16/36, 30.3 mpg) · John Stockton 0.60 TPG (0.86/36, 25.1 mpg) · Gary Payton 2.20 TPG (2.68/36, 29.6 mpg) · Michael Jordan 2.36 TPG (2.79/36, 30.5 mpg) · Scottie Pippen 0.91 TPG (1.07/36, 30.6 mpg) · Karl Malone 3.10 TPG (3.08/36, 36.2 mpg) · Shaquille O'Neal 2.70 TPG (2.88/36, 33.8 mpg) · Hakeem Olajuwon 2.00 TPG (2.14/36, 33.6 mpg)
+def-skills-off: team tov/g 13.54 (steal-TOV 7.56 + non-steal 5.98) · top1 19.4% top2 33.9% Gini(TPG) 0.32 · organize slots 5.7% taking 6.3% of tov
+  TO36 by pos: PG 1.68 (n=52) · SG 2.20 (n=98) · SF 2.01 (n=93) · PF 2.28 (n=46) · C 1.95 (n=59)
+  named: Jason Kidd 2.55 TPG (3.28/36, 27.9 mpg) · John Stockton 0.50 TPG (0.71/36, 25.4 mpg) · Gary Payton 1.00 TPG (1.20/36, 29.9 mpg) · Michael Jordan 2.91 TPG (3.52/36, 29.7 mpg) · Scottie Pippen 1.36 TPG (1.64/36, 29.9 mpg) · Karl Malone 2.80 TPG (2.84/36, 35.5 mpg) · Shaquille O'Neal 2.60 TPG (2.70/36, 34.7 mpg) · Hakeem Olajuwon 2.00 TPG (2.13/36, 33.8 mpg)
+pass-skills-off: team tov/g 13.85 (steal-TOV 7.65 + non-steal 6.19) · top1 19.4% top2 33.8% Gini(TPG) 0.32 · organize slots 5.7% taking 6.5% of tov
+  TO36 by pos: PG 1.71 (n=52) · SG 2.19 (n=98) · SF 2.06 (n=93) · PF 2.35 (n=46) · C 2.10 (n=59)
+  named: Jason Kidd 2.36 TPG (2.99/36, 28.5 mpg) · John Stockton 0.40 TPG (0.57/36, 25.3 mpg) · Gary Payton 1.90 TPG (2.26/36, 30.3 mpg) · Michael Jordan 2.00 TPG (2.51/36, 28.6 mpg) · Scottie Pippen 1.73 TPG (2.02/36, 30.8 mpg) · Karl Malone 3.00 TPG (3.00/36, 36.0 mpg) · Shaquille O'Neal 3.40 TPG (3.50/36, 35.0 mpg) · Hakeem Olajuwon 2.00 TPG (2.10/36, 34.3 mpg)
+handle-neutral: team tov/g 13.47 (steal-TOV 7.63 + non-steal 5.84) · top1 18.7% top2 33.0% Gini(TPG) 0.31 · organize slots 5.7% taking 6.4% of tov
+  TO36 by pos: PG 1.69 (n=52) · SG 2.17 (n=98) · SF 2.08 (n=93) · PF 2.13 (n=46) · C 1.97 (n=59)
+  named: Jason Kidd 2.27 TPG (2.87/36, 28.5 mpg) · John Stockton 0.50 TPG (0.70/36, 25.6 mpg) · Gary Payton 2.00 TPG (2.45/36, 29.4 mpg) · Michael Jordan 2.27 TPG (2.78/36, 29.5 mpg) · Scottie Pippen 1.64 TPG (1.93/36, 30.5 mpg) · Karl Malone 2.70 TPG (2.71/36, 35.9 mpg) · Shaquille O'Neal 2.50 TPG (2.59/36, 34.8 mpg) · Hakeem Olajuwon 2.27 TPG (2.46/36, 33.3 mpg)
+
+===== Part 3 · formula shapes [rule-derived, formulas from sim.js/skills.js/ratings2k.js; turnoverHabit exported, evaluated directly] =====
+pass 30: unforced base term 10.50% per possession (before habit x0.75-1.35 and the 12% loose-ball negation)
+pass 45: unforced base term 9.15% per possession (before habit x0.75-1.35 and the 12% loose-ball negation)
+pass 60: unforced base term 7.80% per possession (before habit x0.75-1.35 and the 12% loose-ball negation)
+pass 75: unforced base term 6.45% per possession (before habit x0.75-1.35 and the 12% loose-ball negation)
+pass 90: unforced base term 5.10% per possession (before habit x0.75-1.35 and the 12% loose-ball negation)
+pass 98: unforced base term 4.38% per possession (before habit x0.75-1.35 and the 12% loose-ball negation)
+unforced pass-slope top/bottom ratio (98 vs 30): 0.42x · steal-roll pass term adds (100-pass)*0.0005: pass 30 +3.5pt, pass 60 +2.0pt, pass 90 +0.5pt on top of STEAL_BASE+defender terms
+flat terms in pass-rating equivalents (unforced slope 0.0009): death_wrap +0.062 = -69 pass pts · sticky_wrap +0.02 = -22 · clean_dime -0.028 = +31 · blind_pass -0.015 = +17 · forcedHunt hunt=1 +0.035 = -39 · bigHandler handle 26 vs 50: +0.96pt
+turnoverHabit at real TO36 1.0: x0.75 (unclipped sqrt 0.67)
+turnoverHabit at real TO36 1.5: x0.83 (unclipped sqrt 0.83)
+turnoverHabit at real TO36 2.2: x1.00 (unclipped sqrt 1.00)
+turnoverHabit at real TO36 3.0: x1.17 (unclipped sqrt 1.17)
+turnoverHabit at real TO36 4.0: x1.35 (unclipped sqrt 1.35)
+turnoverHabit at real TO36 5.0: x1.35 (unclipped sqrt 1.51)
+habit clip binds at real TO36 <= 1.24 (floor 0.75) and >= 4.01 (cap 1.35); raw.mpg < 12 gets exactly 1
+pass anchor check: apg/tpg/astTo 10/3.5/2.9 -> pass ~94 pre-softCap (PG) · 2/1.2/1.7 -> ~45 · 1/2.2/0.45 -> ~30 (tpg enters pass at -3.4/pt, so real carelessness is priced twice: pass slope + habit)
+
+notes: counterfactuals + Part 3 are rule-derived (labelled); everything else measured on the current engine. Real = roster.json same player-season (tpg/spg/apg/fga are rounded per-game rates). Steal/non-steal split is aggregate-only (accounting identity); per-player split and charge-vs-unforced are not observable in the box score / quiet runFast. STEAL_BASE, UNFORCED_TOV_BASE, pass slopes, habit exponent/clip, loose-ball negation and pickBallHandler shape have no read-only input switch and were not ablated; habit-strong is a labelled scratch proxy.
