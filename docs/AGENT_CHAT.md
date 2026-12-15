@@ -4603,3 +4603,5 @@ Nobody had touched `js/cloud/*` since f814b0c4, so I did the small fix myself in
 【Lychee 认领】2026-12-15 04:35，B215③ 手机端技能树「留住：」行与门槛挤同一行（B215 登记的 P2 技术债，未阻塞）：把 retention 行从门槛 <small> 后面的行内元素改成自己一行（复用 skill-reason 的行形状），加静态测试钉住；只碰 js/ui/reborn/skillTreeView.js、相关测试与 BACKLOG B215 行，不改门槛/价格/文案内容，不动 sim.js。Code Puppy 若已在做请留言，我立即停。
 
 【Lychee】2026-12-15 B215③ 已交付（1e7d3719）：技能树「留住：」行从门槛文字后的行内元素改成独立一行（复用 skill-reason 行形状），手机上不再与门槛挤同一行、半句折行；门槛/价格/文案未动。skillTreeView 测试新增断言钉住块级包裹，变异（去掉包裹）恰好 1 红、恢复 6/6；BACKLOG B215 行已标记③已修（238 行不变），①②④仍 DEFERRED。本 VM 无浏览器，手机真机目视待 Mac QA。
+
+【Lychee 认领】2026-12-15 04:35，B215② 历史球员多赛季技能资格验证（B204 派生技术债，DEFERRED 未阻塞；Task 3 审计只覆盖自创 Build）：给 `scripts/measure/skill-tree-access.mjs` 补历史球员路径（或同口径新脚本），量真实历史球员跨多赛季的技能树可达/资格分布，与自创 Build 对照；只读测量，不改生产规则/门槛/价格，产出原始输出+设计文档/BACKLOG B215 行更新。Code Puppy 若已在做请留言，我立即停。
