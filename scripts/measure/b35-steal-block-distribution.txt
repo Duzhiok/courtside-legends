@@ -1,0 +1,198 @@
+
+===== Part 1 · 1995 whole season, seed 1 · matched pool 307 players =====
+[turnover sanity] team tov/game (matched pool): sim 13.7 vs real 14.6 (ratio 0.94) · team FGA/game pace proxy: sim 80.3 vs real 77.6 (ratio 1.03)
+
+--- STEALS · 1995 · 27 teams ---
+team stl/game level (matched pool): sim 7.68 vs real 7.86 (ratio 0.98)
+team stl share (matched pool, season totals): top1 sim 27.6% vs real 20.7% · top2 sim 42.0% vs real 36.5% · real full-roster top1 20.0% top2 35.3%
+Gini (rotation mpg>=10 both): SPG sim 0.35 vs real 0.28 · STL36 sim 0.24 vs real 0.21
+counterfactual top1 share [rule-derived]: sim36xsimMin 27.6% · sim36xrealMin 29.3% · real36xsimMin 18.1% · real36xrealMin 18.7%
+  gap sim-real 8.9pt = per-minute rate 10.0pt + minutes -1.1pt (Shapley over both paths)
+STL36 distribution (n=175, gp>=40 & mpg>=15 both): mean sim 1.33 (sd 0.92) vs real 1.23 (sd 0.47)
+  p10: STL36 sim 0.71 vs real 0.70 · ratio p10 0.57 · SPG sim 0.40 vs real 0.50
+  p25: STL36 sim 0.83 vs real 0.91 · ratio p25 0.69 · SPG sim 0.53 vs real 0.70
+  p50: STL36 sim 1.03 vs real 1.15 · ratio p50 0.91 · SPG sim 0.71 vs real 1.00
+  p75: STL36 sim 1.36 vs real 1.51 · ratio p75 1.32 · SPG sim 1.02 vs real 1.35
+  p90: STL36 sim 2.51 vs real 1.82 · ratio p90 1.80 · SPG sim 1.76 vs real 1.60
+  p95: STL36 sim 3.36 vs real 2.01 · ratio p95 2.23 · SPG sim 2.45 vs real 1.83
+  p99: STL36 sim 4.96 vs real 2.76 · ratio p99 4.85 · SPG sim 3.21 vs real 2.50
+  max: STL36 sim 5.31 vs real 2.92 · SPG sim 3.40 vs real 2.90
+  Spearman sim vs real: STL36 0.31 · SPG 0.51 · Pearson STL36 0.32
+thirds by real STL36 (dist pool): bottom n=58 real36 0.77 sim36 1.13 ratio 1.48 · middle n=58 real36 1.17 sim36 1.24 ratio 1.06 · top n=59 real36 1.75 sim36 1.60 ratio 0.91
+Spearman vs STL36 (sim | real): steal 0.43|0.88 · defense 0.64|0.34 · speed 0.04|0.56 · iq -0.11|0.38 · heightCm 0.26|-0.44 · OVR 0.34|0.35
+by card pos (dist pool): PG n=31 sim36 1.30 real36 1.61 ratio 0.81 · SG n=44 sim36 1.06 real36 1.30 ratio 0.82 · SF n=42 sim36 1.16 real36 1.22 ratio 0.95 · PF n=30 sim36 1.30 real36 1.06 ratio 1.23 · C n=28 sim36 2.04 real36 0.90 ratio 2.28
+by steal rating: [0,40) n=9 real36 0.66 sim36 0.75 ratio 1.14 · [40,55) n=72 real36 0.93 sim36 1.09 ratio 1.17 · [55,70) n=58 real36 1.29 sim36 1.34 ratio 1.04 · [70,85) n=29 real36 1.73 sim36 1.63 ratio 0.95 · [85,101) n=7 real36 2.47 sim36 3.08 ratio 1.25
+by real STL36: [0,0.8) n=31 real36 0.64 sim36 1.17 ratio 1.82 · [0.8,1.2) n=64 real36 1.01 sim36 1.18 ratio 1.17 · [1.2,1.7) n=60 real36 1.46 sim36 1.31 ratio 0.89 · [1.7,2.3) n=13 real36 1.93 sim36 1.53 ratio 0.80 · [2.3,99) n=7 real36 2.58 sim36 3.06 ratio 1.19
+named elite: name · sim SPG (min/g, STL36) vs real SPG (mpg, STL36)
+  Gary Payton (SEA, pos PG, steal 95 def 75 spd 84): sim 3.17 (28.6, 3.99) vs real 2.50 (36.8, 2.45)
+  Mookie Blaylock (ATL, pos PG, steal 95 def 76 spd 84): sim 2.30 (28.8, 2.89) vs real 2.50 (38.4, 2.34)
+  Michael Jordan: not in matched pool (gp<20 one side or not rostered)
+  Scottie Pippen (CHI, pos SF, steal 96 def 88 spd 73): sim 3.40 (27.0, 4.54) vs real 2.90 (38.2, 2.73)
+  Jason Kidd (DAL, pos PG, steal 86 def 60 spd 86): sim 1.72 (24.2, 2.56) vs real 1.90 (33.8, 2.02)
+  John Stockton (UTA, pos PG, steal 93 def 77 spd 72): sim 2.35 (27.6, 3.07) vs real 2.40 (35.0, 2.47)
+top sim SPG: Scottie Pippen 3.40 (real 2.90) · Dikembe Mutombo 3.32 (real 0.50) · Gary Payton 3.17 (real 2.50) · Hakeem Olajuwon 3.09 (real 1.80) · Dale Davis 2.94 (real 1.00) · David Robinson 2.94 (real 1.70)
+top sim/real STL36 ratio (real SPG>=0.8, mpg>=20): P.J. Brown 4.72x (4.96 vs 1.05/36, pos C, steal 56 def 72 spd 50) · Dale Davis 4.22x (4.79 vs 1.14/36, pos PF, steal 56 def 74 spd 54) · Hot Rod Williams 4.01x (4.45 vs 1.11/36, pos C, steal 59 def 74 spd 41) · Oliver Miller 3.72x (4.96 vs 1.33/36, pos C, steal 56 def 71 spd 54) · David Robinson 2.13x (3.44 vs 1.61/36, pos C, steal 77 def 94 spd 45) · Vlade Divac 2.11x (3.03 vs 1.44/36, pos C, steal 68 def 86 spd 44)
+lowest sim/real STL36 ratio (real SPG>=1.8, mpg>=20): Nate McMillan 0.82x (2.39 vs 2.92/36, pos PG, steal 92 def 72 spd 78) · Elliot Perry 0.86x (2.45 vs 2.84/36, pos SG, steal 83 def 57 spd 74) · Eddie Jones 0.91x (2.11 vs 2.32/36, pos SF, steal 93 def 70 spd 82) · Rod Strickland 1.11x (2.15 vs 1.93/36, pos PG, steal 83 def 62 spd 76) · Dana Barros 1.18x (1.89 vs 1.60/36, pos PG, steal 80 def 60 spd 80) · Mookie Blaylock 1.23x (2.89 vs 2.34/36, pos PG, steal 95 def 76 spd 84)
+lowest sim/real STL36 ratio (real mpg>=25, SPG>=0.8, all roles): Robert Pack 0.35x (0.46 vs 1.50 SPG, pos PG) · Terrell Brandon 0.41x (0.55 vs 1.60 SPG, pos PG) · Toni Kukoc 0.53x (0.55 vs 1.30 SPG, pos SF) · Kenny Smith 0.54x (0.51 vs 0.90 SPG, pos PG) · Rodney Rogers 0.55x (0.59 vs 1.20 SPG, pos SF) · Mahmoud Abdul-Rauf 0.55x (0.68 vs 1.10 SPG, pos PG)
+
+--- BLOCKS · 1995 · 27 teams ---
+team blk/game level (matched pool): sim 5.06 vs real 4.84 (ratio 1.05)
+team blk share (matched pool, season totals): top1 sim 34.7% vs real 35.5% · top2 sim 50.1% vs real 53.6% · real full-roster top1 34.1% top2 51.5%
+Gini (rotation mpg>=10 both): BPG sim 0.45 vs real 0.50 · BLK36 sim 0.39 vs real 0.47
+counterfactual top1 share [rule-derived]: sim36xsimMin 34.7% · sim36xrealMin 36.0% · real36xsimMin 31.5% · real36xrealMin 32.5%
+  gap sim-real 2.1pt = per-minute rate 3.3pt + minutes -1.2pt (Shapley over both paths)
+BLK36 distribution (n=175, gp>=40 & mpg>=15 both): mean sim 0.91 (sd 0.96) vs real 0.77 (sd 0.78)
+  p10: BLK36 sim 0.27 vs real 0.11 · ratio p10 0.65 · BPG sim 0.17 vs real 0.10
+  p25: BLK36 sim 0.40 vs real 0.23 · ratio p25 0.87 · BPG sim 0.27 vs real 0.20
+  p50: BLK36 sim 0.58 vs real 0.47 · ratio p50 1.28 · BPG sim 0.39 vs real 0.40
+  p75: BLK36 sim 1.01 vs real 1.09 · ratio p75 2.01 · BPG sim 0.69 vs real 0.90
+  p90: BLK36 sim 1.72 vs real 1.81 · ratio p90 3.42 · BPG sim 1.33 vs real 1.56
+  p95: BLK36 sim 2.86 vs real 2.34 · ratio p95 9.36 · BPG sim 2.35 vs real 1.83
+  p99: BLK36 sim 5.02 vs real 3.45 · ratio p99 48.87 · BPG sim 3.17 vs real 3.33
+  max: BLK36 sim 5.26 vs real 4.13 · BPG sim 3.46 vs real 3.90
+  Spearman sim vs real: BLK36 0.79 · BPG 0.80 · Pearson BLK36 0.81
+thirds by real BLK36 (dist pool): bottom n=58 real36 0.16 sim36 0.39 ratio 2.51 · middle n=58 real36 0.49 sim36 0.58 ratio 1.19 · top n=59 real36 1.65 sim36 1.75 ratio 1.06
+Spearman vs BLK36 (sim | real): block 0.82|0.97 · defense 0.57|0.51 · heightCm 0.76|0.70 · strength 0.49|0.51 · speed -0.49|-0.54 · OVR 0.09|-0.06
+by card pos (dist pool): PG n=31 sim36 0.36 real36 0.21 ratio 1.68 · SG n=44 sim36 0.45 real36 0.30 ratio 1.48 · SF n=42 sim36 0.75 real36 0.78 ratio 0.96 · PF n=30 sim36 1.16 real36 0.94 ratio 1.23 · C n=28 sim36 2.24 real36 1.92 ratio 1.17
+by block rating: [0,40) n=105 real36 0.29 sim36 0.46 ratio 1.62 · [40,55) n=35 real36 0.98 sim36 0.85 ratio 0.86 · [55,70) n=14 real36 1.37 sim36 1.53 ratio 1.12 · [70,85) n=13 real36 2.18 sim36 2.47 ratio 1.13 · [85,101) n=8 real36 2.90 sim36 3.52 ratio 1.21
+by real BLK36: [0,0.5) n=92 real36 0.24 sim36 0.44 ratio 1.86 · [0.5,1) n=35 real36 0.72 sim36 0.73 ratio 1.02 · [1,1.8) n=29 real36 1.35 sim36 1.27 ratio 0.94 · [1.8,2.8) n=14 real36 2.23 sim36 2.68 ratio 1.20 · [2.8,99) n=5 real36 3.46 sim36 3.78 ratio 1.09
+named elite: name · sim BPG (min/g, BLK36) vs real BPG (mpg, BLK36)
+  Dikembe Mutombo (DEN, pos C, block 98 def 94 ht 226): sim 3.26 (22.5, 5.21) vs real 3.90 (37.8, 3.71)
+  Shawn Bradley (PHI, pos C, block 98 def 88 ht 226): sim 2.56 (20.7, 4.45) vs real 3.30 (28.8, 4.13)
+  David Robinson (SAS, pos C, block 98 def 94 ht 215): sim 3.15 (30.8, 3.68) vs real 3.20 (38.0, 3.03)
+  Hakeem Olajuwon (HOU, pos C, block 98 def 97 ht 219): sim 3.46 (33.4, 3.73) vs real 3.40 (39.6, 3.09)
+  Alonzo Mourning (CHH, pos C, block 98 def 86 ht 223): sim 2.82 (30.8, 3.29) vs real 2.90 (38.2, 2.73)
+  Shaquille O'Neal (ORL, pos C, block 95 def 84 ht 216): sim 2.39 (33.7, 2.55) vs real 2.40 (37.0, 2.34)
+top sim BPG: Hakeem Olajuwon 3.46 (real 3.40) · Dikembe Mutombo 3.26 (real 3.90) · David Robinson 3.15 (real 3.20) · Dale Davis 3.04 (real 1.60) · Alonzo Mourning 2.82 (real 2.90) · Oliver Miller 2.67 (real 1.80)
+top sim/real BLK36 ratio (real BPG>=0.8, mpg>=20): Hot Rod Williams 2.74x (3.87 vs 1.41/36, pos C, block 68 def 74 ht 218) · Dale Davis 2.72x (4.95 vs 1.82/36, pos PF, block 74 def 74 ht 211) · P.J. Brown 2.65x (5.26 vs 1.99/36, pos C, block 78 def 72 ht 223) · Scottie Pippen 2.24x (2.33 vs 1.04/36, pos SF, block 57 def 88 ht 209) · Grant Hill 2.04x (1.72 vs 0.85/36, pos SF, block 51 def 73 ht 213) · Oliver Miller 1.77x (4.72 vs 2.67/36, pos C, block 81 def 71 ht 216)
+lowest sim/real BLK36 ratio (real BPG>=2, mpg>=20): Shawn Bradley 1.08x (4.45 vs 4.13/36, pos C, block 98 def 88 ht 226) · Shaquille O'Neal 1.09x (2.55 vs 2.34/36, pos C, block 95 def 84 ht 216) · Vlade Divac 1.19x (2.68 vs 2.26/36, pos C, block 94 def 86 ht 215) · Alonzo Mourning 1.20x (3.29 vs 2.73/36, pos C, block 98 def 86 ht 223) · Hakeem Olajuwon 1.21x (3.73 vs 3.09/36, pos C, block 98 def 97 ht 219) · David Robinson 1.21x (3.68 vs 3.03/36, pos C, block 98 def 94 ht 215)
+lowest sim/real BLK36 ratio (real mpg>=25, BPG>=0.8, all roles): Reggie Williams 0.52x (0.38 vs 0.90 BPG, pos SF) · Sharone Wright 0.57x (0.73 vs 1.30 BPG, pos SF) · Rony Seikaly 0.58x (0.49 vs 1.00 BPG, pos C) · Charles Smith 0.64x (0.65 vs 1.20 BPG, pos SF) · Chris Gatling 0.64x (0.59 vs 0.90 BPG, pos SF) · Benoit Benjamin 0.65x (0.63 vs 1.00 BPG, pos C)
+
+===== Part 1 · 1996 whole season, seed 1 · matched pool 325 players =====
+[turnover sanity] team tov/game (matched pool): sim 12.9 vs real 14.1 (ratio 0.92) · team FGA/game pace proxy: sim 78.1 vs real 75.2 (ratio 1.04)
+
+--- STEALS · 1996 · 29 teams ---
+team stl/game level (matched pool): sim 7.29 vs real 7.44 (ratio 0.98)
+team stl share (matched pool, season totals): top1 sim 25.1% vs real 21.0% · top2 sim 40.0% vs real 37.3% · real full-roster top1 20.4% top2 36.4%
+Gini (rotation mpg>=10 both): SPG sim 0.32 vs real 0.28 · STL36 sim 0.22 vs real 0.21
+counterfactual top1 share [rule-derived]: sim36xsimMin 25.1% · sim36xrealMin 25.9% · real36xsimMin 18.2% · real36xrealMin 19.0%
+  gap sim-real 6.1pt = per-minute rate 6.9pt + minutes -0.8pt (Shapley over both paths)
+STL36 distribution (n=172, gp>=40 & mpg>=15 both): mean sim 1.27 (sd 0.79) vs real 1.22 (sd 0.48)
+  p10: STL36 sim 0.68 vs real 0.68 · ratio p10 0.57 · SPG sim 0.42 vs real 0.50
+  p25: STL36 sim 0.84 vs real 0.84 · ratio p25 0.72 · SPG sim 0.55 vs real 0.70
+  p50: STL36 sim 1.02 vs real 1.17 · ratio p50 0.92 · SPG sim 0.72 vs real 1.00
+  p75: STL36 sim 1.32 vs real 1.48 · ratio p75 1.30 · SPG sim 0.95 vs real 1.30
+  p90: STL36 sim 2.36 vs real 1.83 · ratio p90 1.80 · SPG sim 1.78 vs real 1.60
+  p95: STL36 sim 2.93 vs real 2.03 · ratio p95 2.08 · SPG sim 2.22 vs real 1.80
+  p99: STL36 sim 4.00 vs real 2.67 · ratio p99 3.56 · SPG sim 3.01 vs real 2.32
+  max: STL36 sim 5.44 vs real 3.12 · SPG sim 3.33 vs real 2.90
+  Spearman sim vs real: STL36 0.39 · SPG 0.56 · Pearson STL36 0.37
+thirds by real STL36 (dist pool): bottom n=57 real36 0.73 sim36 1.10 ratio 1.50 · middle n=57 real36 1.16 sim36 1.11 ratio 0.96 · top n=58 real36 1.75 sim36 1.59 ratio 0.91
+Spearman vs STL36 (sim | real): steal 0.46|0.86 · defense 0.71|0.35 · speed -0.12|0.46 · iq 0.06|0.41 · heightCm 0.23|-0.46 · OVR 0.37|0.25
+by card pos (dist pool): PG n=31 sim36 1.27 real36 1.64 ratio 0.77 · SG n=47 sim36 1.09 real36 1.32 ratio 0.82 · SF n=38 sim36 1.11 real36 1.11 ratio 1.00 · PF n=32 sim36 1.26 real36 1.00 ratio 1.26 · C n=24 sim36 1.86 real36 0.91 ratio 2.05
+by steal rating: [0,40) n=11 real36 0.65 sim36 0.91 ratio 1.39 · [40,55) n=62 real36 0.89 sim36 1.05 ratio 1.19 · [55,70) n=71 real36 1.33 sim36 1.19 ratio 0.90 · [70,85) n=20 real36 1.70 sim36 1.74 ratio 1.03 · [85,101) n=8 real36 2.36 sim36 2.88 ratio 1.22
+by real STL36: [0,0.8) n=38 real36 0.66 sim36 1.11 ratio 1.67 · [0.8,1.2) n=54 real36 1.00 sim36 1.01 ratio 1.01 · [1.2,1.7) n=55 real36 1.43 sim36 1.32 ratio 0.93 · [1.7,2.3) n=20 real36 1.90 sim36 1.76 ratio 0.93 · [2.3,99) n=5 real36 2.71 sim36 2.60 ratio 0.96
+named elite: name · sim SPG (min/g, STL36) vs real SPG (mpg, STL36)
+  Gary Payton (SEA, pos PG, steal 96 def 79 spd 86): sim 2.88 (28.1, 3.68) vs real 2.90 (39.0, 2.68)
+  Mookie Blaylock (ATL, pos PG, steal 96 def 76 spd 80): sim 2.17 (23.8, 3.29) vs real 2.60 (35.7, 2.62)
+  Michael Jordan (CHI, pos SG, steal 89 def 95 spd 86): sim 2.93 (28.0, 3.76) vs real 2.20 (37.7, 2.10)
+  Scottie Pippen (CHI, pos SF, steal 77 def 66 spd 63): sim 2.07 (31.7, 2.35) vs real 1.70 (36.7, 1.67)
+  Jason Kidd (DAL, pos PG, steal 96 def 71 spd 88): sim 2.05 (28.7, 2.57) vs real 2.20 (37.5, 2.11)
+  John Stockton (UTA, pos PG, steal 75 def 63 spd 68): sim 1.27 (24.0, 1.90) vs real 1.70 (35.5, 1.72)
+top sim SPG: Dikembe Mutombo 3.33 (real 0.50) · David Robinson 3.21 (real 1.40) · Michael Jordan 2.93 (real 2.20) · Gary Payton 2.88 (real 2.90) · Oliver Miller 2.85 (real 1.40) · Hakeem Olajuwon 2.66 (real 1.60)
+top sim/real STL36 ratio (real SPG>=0.8, mpg>=20): Oliver Miller 3.02x (4.60 vs 1.52/36, pos C, steal 68 def 81 spd 54) · Alonzo Mourning 2.82x (2.66 vs 0.94/36, pos C, steal 56 def 89 spd 46) · Patrick Ewing 2.66x (2.36 vs 0.89/36, pos C, steal 51 def 86 spd 31) · David Robinson 2.45x (3.35 vs 1.37/36, pos C, steal 68 def 94 spd 38) · Elden Campbell 2.08x (2.51 vs 1.20/36, pos C, steal 59 def 87 spd 50) · Hakeem Olajuwon 1.95x (2.90 vs 1.48/36, pos C, steal 72 def 95 spd 38)
+lowest sim/real STL36 ratio (real SPG>=1.8, mpg>=20): Doug Christie 0.68x (1.71 vs 2.53/36, pos SG, steal 80 def 61 spd 74) · Eric Murdock 0.83x (2.59 vs 3.12/36, pos PG, steal 90 def 59 spd 81) · Alvin Robertson 0.84x (2.07 vs 2.46/36, pos SG, steal 91 def 75 spd 65) · Hersey Hawkins 0.98x (1.85 vs 1.88/36, pos SG, steal 80 def 62 spd 70) · Robert Pack 1.05x (2.15 vs 2.06/36, pos PG, steal 90 def 62 spd 81) · Terrell Brandon 1.15x (2.18 vs 1.89/36, pos PG, steal 80 def 64 spd 80)
+lowest sim/real STL36 ratio (real mpg>=25, SPG>=0.8, all roles): Brent Price 0.35x (0.33 vs 1.00 SPG, pos PG) · Sam Cassell 0.43x (0.34 vs 0.90 SPG, pos PG) · Mario Elie 0.45x (0.35 vs 1.00 SPG, pos SG) · David Wesley 0.48x (0.52 vs 1.20 SPG, pos SG) · Earvin Johnson 0.50x (0.30 vs 0.80 SPG, pos PG) · Greg Anthony 0.50x (0.77 vs 1.70 SPG, pos PG)
+
+--- BLOCKS · 1996 · 29 teams ---
+team blk/game level (matched pool): sim 4.66 vs real 4.75 (ratio 0.98)
+team blk share (matched pool, season totals): top1 sim 32.1% vs real 33.8% · top2 sim 47.5% vs real 53.1% · real full-roster top1 32.9% top2 51.6%
+Gini (rotation mpg>=10 both): BPG sim 0.42 vs real 0.47 · BLK36 sim 0.36 vs real 0.46
+counterfactual top1 share [rule-derived]: sim36xsimMin 32.1% · sim36xrealMin 32.9% · real36xsimMin 30.5% · real36xrealMin 31.5%
+  gap sim-real 0.6pt = per-minute rate 1.5pt + minutes -0.9pt (Shapley over both paths)
+BLK36 distribution (n=172, gp>=40 & mpg>=15 both): mean sim 0.81 (sd 0.77) vs real 0.74 (sd 0.76)
+  p10: BLK36 sim 0.25 vs real 0.13 · ratio p10 0.64 · BPG sim 0.17 vs real 0.10
+  p25: BLK36 sim 0.38 vs real 0.23 · ratio p25 0.86 · BPG sim 0.26 vs real 0.20
+  p50: BLK36 sim 0.56 vs real 0.48 · ratio p50 1.19 · BPG sim 0.39 vs real 0.40
+  p75: BLK36 sim 0.89 vs real 0.96 · ratio p75 1.89 · BPG sim 0.63 vs real 0.80
+  p90: BLK36 sim 1.57 vs real 1.72 · ratio p90 2.85 · BPG sim 1.21 vs real 1.50
+  p95: BLK36 sim 2.48 vs real 2.22 · ratio p95 3.37 · BPG sim 1.89 vs real 1.99
+  p99: BLK36 sim 3.13 vs real 3.57 · ratio p99 21.62 · BPG sim 2.72 vs real 3.42
+  max: BLK36 sim 6.29 vs real 4.47 · BPG sim 3.85 vs real 4.50
+  Spearman sim vs real: BLK36 0.82 · BPG 0.82 · Pearson BLK36 0.87
+thirds by real BLK36 (dist pool): bottom n=57 real36 0.17 sim36 0.35 ratio 2.05 · middle n=57 real36 0.50 sim36 0.58 ratio 1.16 · top n=58 real36 1.53 sim36 1.48 ratio 0.96
+Spearman vs BLK36 (sim | real): block 0.86|0.97 · defense 0.57|0.49 · heightCm 0.79|0.75 · strength 0.53|0.54 · speed -0.49|-0.54 · OVR 0.17|-0.02
+by card pos (dist pool): PG n=31 sim36 0.32 real36 0.20 ratio 1.61 · SG n=47 sim36 0.48 real36 0.37 ratio 1.30 · SF n=38 sim36 0.62 real36 0.62 ratio 1.00 · PF n=32 sim36 1.15 real36 1.02 ratio 1.13 · C n=24 sim36 1.91 real36 1.97 ratio 0.97
+by block rating: [0,40) n=105 real36 0.32 sim36 0.44 ratio 1.40 · [40,55) n=38 real36 0.93 sim36 0.83 ratio 0.90 · [55,70) n=10 real36 1.30 sim36 1.27 ratio 0.98 · [70,85) n=8 real36 1.72 sim36 1.75 ratio 1.02 · [85,101) n=11 real36 2.91 sim36 3.09 ratio 1.06
+by real BLK36: [0,0.5) n=89 real36 0.26 sim36 0.43 ratio 1.67 · [0.5,1) n=42 real36 0.71 sim36 0.74 ratio 1.05 · [1,1.8) n=25 real36 1.31 sim36 1.19 ratio 0.91 · [1.8,2.8) n=11 real36 2.17 sim36 2.07 ratio 0.95 · [2.8,99) n=5 real36 3.55 sim36 3.35 ratio 0.94
+named elite: name · sim BPG (min/g, BLK36) vs real BPG (mpg, BLK36)
+  Dikembe Mutombo (DEN, pos C, block 98 def 95 ht 226): sim 3.85 (22.0, 6.29) vs real 4.50 (36.7, 4.41)
+  Shawn Bradley (NJN, pos C, block 98 def 91 ht 226): sim 1.80 (25.7, 2.53) vs real 3.70 (29.8, 4.47)
+  David Robinson (SAS, pos C, block 98 def 94 ht 215): sim 2.82 (34.5, 2.94) vs real 3.30 (36.8, 3.23)
+  Hakeem Olajuwon (HOU, pos C, block 98 def 95 ht 219): sim 2.68 (33.0, 2.92) vs real 2.90 (38.8, 2.69)
+  Alonzo Mourning (MIA, pos C, block 97 def 89 ht 223): sim 2.56 (29.4, 3.14) vs real 2.70 (38.2, 2.54)
+  Shaquille O'Neal (ORL, pos C, block 91 def 78 ht 216): sim 2.24 (33.0, 2.44) vs real 2.10 (36.0, 2.10)
+top sim BPG: Dikembe Mutombo 3.85 (real 4.50) · David Robinson 2.82 (real 3.30) · Hakeem Olajuwon 2.68 (real 2.90) · Alonzo Mourning 2.56 (real 2.70) · Shaquille O'Neal 2.24 (real 2.10) · Patrick Ewing 2.16 (real 2.40)
+top sim/real BLK36 ratio (real BPG>=0.8, mpg>=20): Charles Barkley 1.95x (1.51 vs 0.78/36, pos PF, block 47 def 67 ht 218) · Tom Gugliotta 1.65x (1.97 vs 1.19/36, pos PF, block 61 def 78 ht 218) · Robert Horry 1.55x (2.25 vs 1.46/36, pos SF, block 70 def 79 ht 212) · Oliver Miller 1.51x (3.13 vs 2.07/36, pos C, block 85 def 81 ht 216) · Dikembe Mutombo 1.43x (6.29 vs 4.41/36, pos C, block 98 def 95 ht 226) · Vin Baker 1.36x (1.33 vs 0.98/36, pos PF, block 57 def 60 ht 216)
+lowest sim/real BLK36 ratio (real BPG>=2, mpg>=20): Shawn Bradley 0.57x (2.53 vs 4.47/36, pos C, block 98 def 91 ht 226) · Gheorghe Muresan 0.67x (1.89 vs 2.81/36, pos C, block 95 def 76 ht 225) · David Robinson 0.91x (2.94 vs 3.23/36, pos C, block 98 def 94 ht 215) · Hakeem Olajuwon 1.09x (2.92 vs 2.69/36, pos C, block 98 def 95 ht 219) · Elden Campbell 1.09x (3.11 vs 2.84/36, pos C, block 97 def 87 ht 225) · Patrick Ewing 1.10x (2.59 vs 2.36/36, pos C, block 95 def 86 ht 221)
+lowest sim/real BLK36 ratio (real mpg>=25, BPG>=0.8, all roles): Keith Askins 0.49x (0.22 vs 0.80 BPG, pos SG) · Shawn Bradley 0.57x (1.80 vs 3.70 BPG, pos C) · P.J. Brown 0.58x (0.49 vs 1.20 BPG, pos C) · Walt Williams 0.58x (0.41 vs 0.90 BPG, pos SF) · Antonio Davis 0.63x (0.30 vs 0.80 BPG, pos PF) · Willie Anderson 0.67x (0.51 vs 1.00 BPG, pos SG)
+
+===== Part 2 · 1996 ablation, 150 paired games per variant =====
+base: team stl/g 7.85 blk/g 4.72 tov/g 13.9 · stl top1 24.8% top2 39.7% Gini(SPG) 0.38 · blk top1 30.6% top2 47.4% Gini(BPG) 0.49 · def-order slots 10.4% taking 27.4% of stl
+  STL36 by pos: PG 1.23 (n=52) · SG 1.10 (n=98) · SF 1.04 (n=93) · PF 1.27 (n=46) · C 1.47 (n=59) · BLK36 by pos: PG 0.31 · SG 0.46 · SF 0.55 · PF 1.03 · C 1.55
+  named steal men: Gary Payton 3.60 SPG (4.28/36, 30.3 mpg) · Mookie Blaylock 2.73 SPG (3.99/36, 24.6 mpg) · Michael Jordan 1.82 SPG (2.47/36, 26.5 mpg) · Scottie Pippen 1.18 SPG (1.37/36, 31.0 mpg) · Jason Kidd 2.27 SPG (2.92/36, 28.0 mpg) · John Stockton 1.60 SPG (2.24/36, 25.7 mpg)
+  named block men: Dikembe Mutombo 3.00 BPG (5.14/36, 21.0 mpg) · Shawn Bradley 2.10 BPG (3.04/36, 24.9 mpg) · David Robinson 1.60 BPG (1.82/36, 31.6 mpg) · Hakeem Olajuwon 1.73 BPG (2.02/36, 30.8 mpg) · Alonzo Mourning 2.90 BPG (3.66/36, 28.5 mpg) · Shaquille O'Neal 0.90 BPG (0.95/36, 34.2 mpg)
+steal-neutral: team stl/g 7.26 blk/g 5.00 tov/g 13.1 · stl top1 22.3% top2 35.9% Gini(SPG) 0.33 · blk top1 31.0% top2 46.8% Gini(BPG) 0.48 · def-order slots 6.7% taking 17.0% of stl
+  STL36 by pos: PG 0.94 (n=52) · SG 1.00 (n=98) · SF 0.98 (n=93) · PF 1.13 (n=46) · C 1.60 (n=59) · BLK36 by pos: PG 0.28 · SG 0.45 · SF 0.61 · PF 1.09 · C 1.72
+  named steal men: Gary Payton 2.10 SPG (2.57/36, 29.4 mpg) · Mookie Blaylock 1.00 SPG (1.45/36, 24.8 mpg) · Michael Jordan 2.45 SPG (3.06/36, 28.9 mpg) · Scottie Pippen 0.82 SPG (0.94/36, 31.2 mpg) · Jason Kidd 1.27 SPG (1.53/36, 29.9 mpg) · John Stockton 1.20 SPG (1.75/36, 24.7 mpg)
+  named block men: Dikembe Mutombo 3.91 BPG (6.45/36, 21.8 mpg) · Shawn Bradley 2.60 BPG (3.69/36, 25.4 mpg) · David Robinson 2.30 BPG (2.71/36, 30.6 mpg) · Hakeem Olajuwon 2.73 BPG (3.41/36, 28.8 mpg) · Alonzo Mourning 2.60 BPG (3.15/36, 29.7 mpg) · Shaquille O'Neal 2.10 BPG (2.15/36, 35.1 mpg)
+block-neutral: team stl/g 7.40 blk/g 4.52 tov/g 13.4 · stl top1 25.0% top2 40.3% Gini(SPG) 0.39 · blk top1 25.6% top2 40.8% Gini(BPG) 0.41 · def-order slots 10.4% taking 27.3% of stl
+  STL36 by pos: PG 1.10 (n=52) · SG 1.08 (n=98) · SF 1.03 (n=93) · PF 1.10 (n=46) · C 1.37 (n=59) · BLK36 by pos: PG 0.43 · SG 0.52 · SF 0.59 · PF 0.93 · C 1.15
+  named steal men: Gary Payton 3.30 SPG (4.15/36, 28.6 mpg) · Mookie Blaylock 2.55 SPG (3.64/36, 25.2 mpg) · Michael Jordan 2.55 SPG (3.28/36, 27.9 mpg) · Scottie Pippen 1.55 SPG (1.83/36, 30.5 mpg) · Jason Kidd 1.55 SPG (2.00/36, 27.8 mpg) · John Stockton 1.30 SPG (1.83/36, 25.6 mpg)
+  named block men: Dikembe Mutombo 2.73 BPG (5.32/36, 18.5 mpg) · Shawn Bradley 1.00 BPG (1.37/36, 26.2 mpg) · David Robinson 2.00 BPG (2.31/36, 31.2 mpg) · Hakeem Olajuwon 1.91 BPG (2.23/36, 30.8 mpg) · Alonzo Mourning 2.30 BPG (2.87/36, 28.9 mpg) · Shaquille O'Neal 0.50 BPG (0.53/36, 33.9 mpg)
+steal+block-neutral: team stl/g 7.29 blk/g 4.75 tov/g 13.1 · stl top1 20.7% top2 34.7% Gini(SPG) 0.33 · blk top1 23.3% top2 38.3% Gini(BPG) 0.39 · def-order slots 6.7% taking 15.1% of stl
+  STL36 by pos: PG 0.96 (n=52) · SG 0.99 (n=98) · SF 1.04 (n=93) · PF 1.18 (n=46) · C 1.49 (n=59) · BLK36 by pos: PG 0.38 · SG 0.54 · SF 0.68 · PF 0.93 · C 1.26
+  named steal men: Gary Payton 1.90 SPG (2.32/36, 29.5 mpg) · Mookie Blaylock 1.18 SPG (1.75/36, 24.4 mpg) · Michael Jordan 1.82 SPG (2.36/36, 27.7 mpg) · Scottie Pippen 0.73 SPG (0.85/36, 30.8 mpg) · Jason Kidd 0.73 SPG (0.90/36, 29.1 mpg) · John Stockton 1.10 SPG (1.58/36, 25.0 mpg)
+  named block men: Dikembe Mutombo 2.82 BPG (5.52/36, 18.4 mpg) · Shawn Bradley 1.40 BPG (1.96/36, 25.7 mpg) · David Robinson 1.50 BPG (1.89/36, 28.6 mpg) · Hakeem Olajuwon 1.73 BPG (2.04/36, 30.5 mpg) · Alonzo Mourning 1.70 BPG (2.13/36, 28.7 mpg) · Shaquille O'Neal 0.90 BPG (0.98/36, 33.1 mpg)
+defense-neutral: team stl/g 7.58 blk/g 4.85 tov/g 13.6 · stl top1 20.8% top2 35.5% Gini(SPG) 0.34 · blk top1 27.9% top2 44.5% Gini(BPG) 0.47 · def-order slots 7.8% taking 16.9% of stl
+  STL36 by pos: PG 1.18 (n=52) · SG 1.13 (n=98) · SF 1.04 (n=93) · PF 1.28 (n=46) · C 1.18 (n=59) · BLK36 by pos: PG 0.27 · SG 0.49 · SF 0.64 · PF 1.09 · C 1.43
+  named steal men: Gary Payton 2.90 SPG (3.54/36, 29.5 mpg) · Mookie Blaylock 2.00 SPG (2.73/36, 26.4 mpg) · Michael Jordan 1.91 SPG (2.33/36, 29.5 mpg) · Scottie Pippen 0.82 SPG (0.94/36, 31.2 mpg) · Jason Kidd 1.91 SPG (2.42/36, 28.5 mpg) · John Stockton 1.10 SPG (1.57/36, 25.3 mpg)
+  named block men: Dikembe Mutombo 2.09 BPG (3.20/36, 23.5 mpg) · Shawn Bradley 1.60 BPG (2.27/36, 25.4 mpg) · David Robinson 2.50 BPG (2.54/36, 35.5 mpg) · Hakeem Olajuwon 1.36 BPG (1.41/36, 34.8 mpg) · Alonzo Mourning 1.80 BPG (2.06/36, 31.4 mpg) · Shaquille O'Neal 1.60 BPG (1.60/36, 35.9 mpg)
+height-neutral: team stl/g 7.42 blk/g 5.32 tov/g 13.5 · stl top1 24.0% top2 38.8% Gini(SPG) 0.37 · blk top1 28.9% top2 44.0% Gini(BPG) 0.44 · def-order slots 10.4% taking 26.4% of stl
+  STL36 by pos: PG 1.22 (n=52) · SG 1.01 (n=98) · SF 0.92 (n=93) · PF 1.26 (n=46) · C 1.42 (n=59) · BLK36 by pos: PG 0.53 · SG 0.56 · SF 0.65 · PF 1.07 · C 1.54
+  named steal men: Gary Payton 2.50 SPG (3.02/36, 29.8 mpg) · Mookie Blaylock 2.27 SPG (3.23/36, 25.4 mpg) · Michael Jordan 3.00 SPG (3.74/36, 28.9 mpg) · Scottie Pippen 1.09 SPG (1.31/36, 30.1 mpg) · Jason Kidd 3.00 SPG (3.75/36, 28.8 mpg) · John Stockton 1.10 SPG (1.56/36, 25.4 mpg)
+  named block men: Dikembe Mutombo 3.36 BPG (5.69/36, 21.3 mpg) · Shawn Bradley 2.30 BPG (3.20/36, 25.9 mpg) · David Robinson 2.00 BPG (2.26/36, 31.8 mpg) · Hakeem Olajuwon 2.27 BPG (2.62/36, 31.2 mpg) · Alonzo Mourning 2.80 BPG (3.71/36, 27.2 mpg) · Shaquille O'Neal 2.10 BPG (2.15/36, 35.2 mpg)
+orders-neutral: team stl/g 7.17 blk/g 5.13 tov/g 12.9 · stl top1 19.3% top2 34.0% Gini(SPG) 0.32 · blk top1 24.6% top2 40.1% Gini(BPG) 0.40 · def-order slots 0.0% taking 0.0% of stl
+  STL36 by pos: PG 1.22 (n=52) · SG 1.10 (n=98) · SF 1.00 (n=93) · PF 1.08 (n=46) · C 1.04 (n=59) · BLK36 by pos: PG 0.41 · SG 0.59 · SF 0.67 · PF 1.12 · C 1.31
+  named steal men: Gary Payton 2.70 SPG (3.25/36, 29.9 mpg) · Mookie Blaylock 1.36 SPG (1.88/36, 26.2 mpg) · Michael Jordan 1.64 SPG (1.68/36, 35.0 mpg) · Scottie Pippen 1.55 SPG (1.82/36, 30.6 mpg) · Jason Kidd 1.91 SPG (2.33/36, 29.5 mpg) · John Stockton 1.10 SPG (1.59/36, 24.9 mpg)
+  named block men: Dikembe Mutombo 1.64 BPG (2.62/36, 22.5 mpg) · Shawn Bradley 1.80 BPG (2.68/36, 24.2 mpg) · David Robinson 2.80 BPG (3.00/36, 33.6 mpg) · Hakeem Olajuwon 2.00 BPG (2.06/36, 35.0 mpg) · Alonzo Mourning 1.40 BPG (1.70/36, 29.6 mpg) · Shaquille O'Neal 2.50 BPG (2.51/36, 35.9 mpg)
+steal-skills-off: team stl/g 7.61 blk/g 4.74 tov/g 13.6 · stl top1 24.2% top2 39.5% Gini(SPG) 0.38 · blk top1 31.3% top2 47.7% Gini(BPG) 0.49 · def-order slots 10.4% taking 25.9% of stl
+  STL36 by pos: PG 1.15 (n=52) · SG 1.06 (n=98) · SF 1.06 (n=93) · PF 1.16 (n=46) · C 1.45 (n=59) · BLK36 by pos: PG 0.30 · SG 0.47 · SF 0.56 · PF 1.01 · C 1.55
+  named steal men: Gary Payton 2.60 SPG (3.25/36, 28.8 mpg) · Mookie Blaylock 2.64 SPG (3.77/36, 25.2 mpg) · Michael Jordan 3.18 SPG (3.85/36, 29.7 mpg) · Scottie Pippen 2.27 SPG (2.67/36, 30.6 mpg) · Jason Kidd 1.82 SPG (2.27/36, 28.8 mpg) · John Stockton 1.20 SPG (1.72/36, 25.1 mpg)
+  named block men: Dikembe Mutombo 3.82 BPG (6.60/36, 20.8 mpg) · Shawn Bradley 2.40 BPG (3.39/36, 25.5 mpg) · David Robinson 2.30 BPG (2.75/36, 30.1 mpg) · Hakeem Olajuwon 1.73 BPG (2.02/36, 30.8 mpg) · Alonzo Mourning 2.90 BPG (3.66/36, 28.5 mpg) · Shaquille O'Neal 0.90 BPG (0.95/36, 34.2 mpg)
+block-skills-off: team stl/g 7.89 blk/g 4.67 tov/g 13.9 · stl top1 24.5% top2 39.5% Gini(SPG) 0.38 · blk top1 30.1% top2 47.0% Gini(BPG) 0.49 · def-order slots 10.4% taking 27.4% of stl
+  STL36 by pos: PG 1.23 (n=52) · SG 1.11 (n=98) · SF 1.05 (n=93) · PF 1.27 (n=46) · C 1.47 (n=59) · BLK36 by pos: PG 0.31 · SG 0.45 · SF 0.55 · PF 1.02 · C 1.53
+  named steal men: Gary Payton 3.60 SPG (4.28/36, 30.3 mpg) · Mookie Blaylock 2.55 SPG (3.72/36, 24.6 mpg) · Michael Jordan 2.18 SPG (2.88/36, 27.3 mpg) · Scottie Pippen 1.18 SPG (1.37/36, 31.1 mpg) · Jason Kidd 2.27 SPG (2.92/36, 28.0 mpg) · John Stockton 1.60 SPG (2.24/36, 25.7 mpg)
+  named block men: Dikembe Mutombo 3.09 BPG (5.28/36, 21.1 mpg) · Shawn Bradley 2.10 BPG (3.04/36, 24.9 mpg) · David Robinson 1.60 BPG (1.82/36, 31.6 mpg) · Hakeem Olajuwon 1.64 BPG (1.91/36, 30.9 mpg) · Alonzo Mourning 2.90 BPG (3.66/36, 28.5 mpg) · Shaquille O'Neal 0.60 BPG (0.63/36, 34.2 mpg)
+
+===== Part 3 · formula shapes [rule-derived, formulas from sim.js/skills.js/ratings2k.js] =====
+steal rating 26 (real spg ~0.0 by the anchor): STEAL_BASE+attribute term 3.73% per possession
+steal rating 41 (real spg ~0.5 by the anchor): STEAL_BASE+attribute term 4.55% per possession
+steal rating 56 (real spg ~1.0 by the anchor): STEAL_BASE+attribute term 5.38% per possession
+steal rating 71 (real spg ~1.5 by the anchor): STEAL_BASE+attribute term 6.21% per possession
+steal rating 86 (real spg ~2.0 by the anchor): STEAL_BASE+attribute term 7.03% per possession
+steal rating 97 (real spg ~2.4 by the anchor): STEAL_BASE+attribute term 7.63% per possession
+steal top/bottom attribute ratio (97 vs 26, base+attribute only): 2.05x · adding a typical (100-pass)*0.0005 with pass=60 (+2.0pt): 1.68x
+flat bonuses in steal-rating equivalents (bonus / 0.00055): defFocus deny/onball/smart +0.018 = +33 rating pts · allout +0.028 = +51 · thief/death_wrap +0.022 = +40 · glove +0.015 = +27 · defPress 0.5 x0.028 = +25
+anchor check: real spg 0.5/1.0/1.5/2.0/2.5/3.0 -> steal rating 41/56/71/90/105/120 (per-game anchor, minutes not divided out)
+calcBlockChance paint, C-on-C same height, open 0.4, no skills/press: block 20 5.42% · block 40 8.54% · block 60 11.66% · block 80 14.78% · block 95 17.12%
+calcBlockChance mid, C-on-C same height, open 0.4, no skills/press: block 20 4.48% · block 40 6.78% · block 60 9.08% · block 80 10.00% · block 95 10.00%
+calcBlockChance three, C-on-C same height, open 0.4, no skills/press: block 20 0.49% · block 40 0.73% · block 60 0.97% · block 80 1.21% · block 95 1.39%
+paint mismatch (block 60 defender vs C baller 213cm/str75): C def 213cm 11.66% · SF def 203cm 3.03% · PG def 188cm 0.02%
+skill flat bonuses in block-rating equivalents (paint slope 0.00156): block_artist +0.04 = +26 rating pts · rim_protector +0.035 = +22 · high_tower +0.022 = +14
+anchor check: real bpg 0.5/1.0/1.5/2.0/2.5/3.0/4.0 -> block rating 37/54/71/88/110/127/161 (non-bigs capped 70; per-game anchor)
+pickDefender synthetic lineup vs PG ball-handler (no orders): PG 31.4% · SG 23.2% · SF 16.7% · PF 16.1% · C 12.6%
+pickDefender synthetic lineup vs C ball-handler (no orders): PG 5.7% · SG 9.4% · SF 15.4% · PF 26.6% · C 42.9%
+same vs PG with PG defFocus=allout (x1.95, plus all-out x1.45): PG share 56.4% (from 31.4%)
+
+notes: counterfactuals + Part 3 are rule-derived (labelled); everything else measured on the current engine. Real = roster.json same player-season (spg/bpg/tpg are rounded per-game rates). STEAL_BASE, the steal/block slopes, flat order/skill bonuses, pickDefender shape and on-ball-only attribution have no read-only input switch and were not ablated; calcBlockChance is exported and evaluated directly in Part 3. Turnover line is a level sanity check only.
