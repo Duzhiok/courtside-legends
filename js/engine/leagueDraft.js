@@ -27,10 +27,16 @@ function clone(value) {
   return structuredClone(value);
 }
 
-function historicalProspect(year, player, seed) {
+function historicalProspect(year, player, seed, generator = LEGACY_GENERATOR) {
   const copied = clone(player);
   const bref = String(copied.bref);
-  const scouting = scoutingFor(copied, `${seed}|${year}|${bref}`);
+  // B236-B: in a v2 draft the historical prospect's scout potential uses the same calibrated room as a generated one's, on the
+  // same formula-OVR scale (overall() would blend in his 2K anchor and stat-line floor), so the CPU's potential term compares
+  // like with like. His card itself is untouched (no ceilings: his real later cards are his ceiling). A v1 draft keeps the
+  // legacy rule bit-for-bit.
+  const scouting = generator === LEGACY_GENERATOR
+    ? scoutingFor(copied, `${seed}|${year}|${bref}`)
+    : scoutingFor(copied, `${seed}|${year}|${bref}`, overall({ ...copied, ovr2k: undefined, ratingSource: undefined, raw: undefined, archetype: undefined, twilight: undefined }), "calibrated");
   return {
     prospectId: `historical-${year}-${bref}`,
     bref,
@@ -83,7 +89,7 @@ export function rookieClassForYear(
       const rightHash = hash32(`${seed}|${year}|${right.bref}`);
       return leftHash - rightHash || String(left.bref).localeCompare(String(right.bref));
     })
-    .map((player) => historicalProspect(year, player, seed));
+    .map((player) => historicalProspect(year, player, seed, generator));
 
   const generated = [];
   for (let index = 0; historical.length + generated.length < minimumSize; index++) {

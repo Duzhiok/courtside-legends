@@ -51,7 +51,16 @@ test("the plan map is what awardGrowth consumes", () => {
 });
 
 test("games under a focus grow the card — and never past the ceiling", () => {
-  let reborn = createRebornState("reborn-train-1", ROWS);
+  // Premise (B236-B): the calibrated potential can give a hero no ceiling room at all (a quarter of real rookies never
+  // beat their debut), and such a man correctly never levels. Derive a seed whose hero has shooting room to grow into.
+  let reborn = null;
+  for (let i = 1; i <= 50 && !reborn; i++) {
+    const candidate = createRebornState(`reborn-train-${i}`, ROWS);
+    const card = buildPlayerCard(candidate.identity, ROWS);
+    if (candidate.identity.kind === "fictional" && card.age <= 22
+      && ["three", "mid", "scoring"].some((a) => (card.ceilings?.[a] ?? 99) > card[a])) reborn = candidate;
+  }
+  assert.ok(reborn, "a seed whose hero has shooting ceiling room exists");
   reborn = chooseFocus(reborn, "shooting", 1);
   const cards = applyIdentityToRoster(rosterCards(ROWS, reborn.player.teamId, 1997), reborn.identity, {
     players: ROWS,

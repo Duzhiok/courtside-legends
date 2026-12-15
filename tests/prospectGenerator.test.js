@@ -80,14 +80,16 @@ test("v2 is deterministic and keeps each generated identity: only ratings and bo
   assert.throws(() => generatedProspect(2026, 0, "x", 3), RangeError);
 });
 
-test("v2 cards are complete and in range: ratings 20-99, the builder's body range, potential an OVR at least 8 above", () => {
+test("v2 cards are complete and in range: ratings 20-99, the builder's body range, potential a calibrated OVR at or above current", () => {
   for (const p of v2Population(2026, 20)) {
     for (const key of CUSTOM_ATTRIBUTES) assert.ok(p.player[key] >= 20 && p.player[key] <= 99, `${key} ${p.player[key]}`);
     assert.ok(p.player.heightCm >= HEIGHT_RANGE.min && p.player.heightCm <= HEIGHT_RANGE.max);
     assert.ok(p.player.weightKg >= WEIGHT_RANGE.min && p.player.weightKg <= WEIGHT_RANGE.max);
     const card = completeProspectCard(structuredClone(p.player));
     assert.ok(Number.isFinite(card.threeFg) && Number.isFinite(card.paintFg));
-    assert.ok(p.potential >= Math.min(99, ovrOf(p) + 8), `potential ${p.potential} vs OVR ${ovrOf(p)}`);
+    // B236-B: the room is calibrated to real peak-minus-debut (mean ~6, a quarter of real rookies never beat their debut),
+    // so potential may equal current OVR; it never sits below it or above 99. Distribution bounds: tests/prospectPotential.test.js.
+    assert.ok(p.potential >= ovrOf(p) && p.potential <= 99, `potential ${p.potential} vs OVR ${ovrOf(p)}`);
     assert.ok(p.scoutingRange.min <= p.potential && p.potential <= p.scoutingRange.max);
   }
 });

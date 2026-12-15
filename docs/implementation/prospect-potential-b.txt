@@ -1,0 +1,64 @@
+B236 slice B measurement: scripts/measure/prospect-potential-b.mjs (2400 prospects, draft years 2026/2031, 15 summers, same seeds/yardstick as prospect-league-s3.mjs)
+
+=== BEFORE slice B (HEAD 8ee61ad4: potential = current + 8..23, no ceilings on the drafted card) ===
+
+1. REAL ANCHOR (debut rookies 1986-2024, >=20gp >=10mpg; formula OVR)
+debut OVR                                      n= 1503 mean 54.1 sd 7.3 p10 45 p25 48 p50 53 p75 60 p90 64 p97 68
+peak OVR (best season of his career)           n= 1503 mean 60.8 sd 9.2 p10 48 p25 53 p50 62 p75 67 p90 72 p97 77
+peak - debut (the potential room)              n= 1503 mean 6.7 sd 6.6 p10 0 p25 0 p50 5 p75 11 p90 16 p97 22
+   share peak == debut (never better): 25%; share peak >= 75: 6.1%
+realised gain +4y (rotation that season)       n=  825 mean 5.6 sd 7.1 p10 -3 p25 1 p50 6 p75 10 p90 15 p97 20
+realised gain +9y (rotation that season)       n=  454 mean 5.5 sd 9.3 p10 -6 p25 -1 p50 5 p75 12 p90 17 p97 24
+peak - debut | debut OVR 0-49                  n=  490 mean 7.2 sd 7.4 p10 0 p25 0 p50 6 p75 12 p90 18 p97 23
+peak - debut | debut OVR 50-54                 n=  323 mean 8.1 sd 7.3 p10 0 p25 1 p50 7 p75 13 p90 17 p97 23
+peak - debut | debut OVR 55-59                 n=  314 mean 6.6 sd 6.0 p10 0 p25 1 p50 6 p75 10 p90 15 p97 20
+peak - debut | debut OVR 60-64                 n=  242 mean 5.4 sd 4.9 p10 0 p25 1 p50 5 p75 9 p90 12 p97 15
+peak - debut | debut OVR 65-69                 n=  103 mean 4.2 sd 4.0 p10 0 p25 1 p50 3 p75 6 p90 10 p97 13
+peak - debut | debut OVR 70-99                 n=   31 mean 4.4 sd 4.4 p10 0 p25 1 p50 4 p75 7 p90 10 p97 16
+   OLS room ~ debut OVR: room = 13.03 - 0.116 * debut
+
+2. PRODUCTION DRAW (2400 generated prospects, draft years 2026, 2031, generator v2)
+current OVR                                    n= 2400 mean 62.0 sd 6.1 p10 54 p25 58 p50 62 p75 66 p90 69 p97 73
+potential - current OVR (the drawn room)       n= 2400 mean 15.5 sd 4.6 p10 9 p25 11 p50 15 p75 19 p90 22 p97 23
+potential OVR                                  n= 2400 mean 77.4 sd 7.6 p10 68 p25 72 p50 77 p75 83 p90 87 p97 91
+   drafted cards carrying ceilings: 0/2400
+
+3. CAREER LEAGUE PATH: the cohort as drafted, 15 summers through advancePlayerOneYear (same seeds as prospect-league-s3.mjs)
+year of career:     y1    y3    y5    y8   y11   y15
+  mean OVR                      62.0  64.8  67.2  68.5  68.4  66.8
+  OVR sd (the cohort)            6.1   6.1   6.2   6.3   6.4   6.8
+  share OVR >= 75 (stars)         1%    5%   11%   17%   17%   13%
+  share OVR < 45                  1%    0%    0%    0%    0%    0%
+  peak cohort mean OVR 68.6 (real rotation 2015-2024: mean 64.3, sd 6.4, 7% >= 75 — prospect-league-s3.txt)
+
+=== AFTER slice B (calibrated room, ceilings stamped at generation, yearly development capped) ===
+
+1. REAL ANCHOR (debut rookies 1986-2024, >=20gp >=10mpg; formula OVR)
+debut OVR                                      n= 1503 mean 54.1 sd 7.3 p10 45 p25 48 p50 53 p75 60 p90 64 p97 68
+peak OVR (best season of his career)           n= 1503 mean 60.8 sd 9.2 p10 48 p25 53 p50 62 p75 67 p90 72 p97 77
+peak - debut (the potential room)              n= 1503 mean 6.7 sd 6.6 p10 0 p25 0 p50 5 p75 11 p90 16 p97 22
+   share peak == debut (never better): 25%; share peak >= 75: 6.1%
+realised gain +4y (rotation that season)       n=  825 mean 5.6 sd 7.1 p10 -3 p25 1 p50 6 p75 10 p90 15 p97 20
+realised gain +9y (rotation that season)       n=  454 mean 5.5 sd 9.3 p10 -6 p25 -1 p50 5 p75 12 p90 17 p97 24
+peak - debut | debut OVR 0-49                  n=  490 mean 7.2 sd 7.4 p10 0 p25 0 p50 6 p75 12 p90 18 p97 23
+peak - debut | debut OVR 50-54                 n=  323 mean 8.1 sd 7.3 p10 0 p25 1 p50 7 p75 13 p90 17 p97 23
+peak - debut | debut OVR 55-59                 n=  314 mean 6.6 sd 6.0 p10 0 p25 1 p50 6 p75 10 p90 15 p97 20
+peak - debut | debut OVR 60-64                 n=  242 mean 5.4 sd 4.9 p10 0 p25 1 p50 5 p75 9 p90 12 p97 15
+peak - debut | debut OVR 65-69                 n=  103 mean 4.2 sd 4.0 p10 0 p25 1 p50 3 p75 6 p90 10 p97 13
+peak - debut | debut OVR 70-99                 n=   31 mean 4.4 sd 4.4 p10 0 p25 1 p50 4 p75 7 p90 10 p97 16
+   OLS room ~ debut OVR: room = 13.03 - 0.116 * debut
+
+2. PRODUCTION DRAW (2400 generated prospects, draft years 2026, 2031, generator v2)
+current OVR                                    n= 2400 mean 62.0 sd 6.1 p10 54 p25 58 p50 62 p75 66 p90 69 p97 73
+potential - current OVR (the drawn room)       n= 2400 mean 5.8 sd 5.9 p10 0 p25 0 p50 4 p75 9 p90 14 p97 20
+potential OVR                                  n= 2400 mean 67.7 sd 8.0 p10 58 p25 62 p50 68 p75 73 p90 78 p97 83
+   drafted cards carrying ceilings: 2400/2400
+ceilings OVR - current OVR                     n= 2400 mean 5.8 sd 5.8 p10 0 p25 0 p50 4 p75 9 p90 14 p97 19
+
+3. CAREER LEAGUE PATH: the cohort as drafted, 15 summers through advancePlayerOneYear (same seeds as prospect-league-s3.mjs)
+year of career:     y1    y3    y5    y8   y11   y15
+  mean OVR                      62.0  63.7  64.7  64.9  64.4  62.0
+  OVR sd (the cohort)            6.1   6.2   6.4   6.6   6.7   6.9
+  share OVR >= 75 (stars)         1%    3%    5%    6%    6%    4%
+  share OVR < 45                  1%    0%    0%    0%    1%    1%
+  peak cohort mean OVR 64.9 (real rotation 2015-2024: mean 64.3, sd 6.4, 7% >= 75 — prospect-league-s3.txt)

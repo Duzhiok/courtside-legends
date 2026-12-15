@@ -1,10 +1,10 @@
 # Generated Prospect Diversity (B236)
 
-Status: **Slice A (the prospect generator, v2) is implemented**; slices B (potential carried into Career) and C (type-aware career lifecycle) are approved and not started.
+Status: **Slice A (the prospect generator, v2) and slice B (potential carried into Career) are implemented**; slice C (type-aware career lifecycle) is approved and not started.
 Owner decisions (2026-12-11): option A, era-faithful (the class is *not* pinned to OVR 65); attribute specialisation approved; historical cards and saved players untouched; custom-player budgets frozen; the Career potential ceiling and the Career type-aware ageing are separate slices.
 
-Raw output: `prospect-diversity-s0.txt` (legacy v1 vs real rookies), `prospect-diversity-v2.txt` (the same report on the production v2), `prospect-candidate-s1.txt` (held-out evaluation), `prospect-growth-s2.txt`, `prospect-league-s3.txt`, `custom-vs-candidate-s4.txt`.
-Scripts: `scripts/measure/` `prospect-diversity-s0.mjs` (`GEN=1|2`), `fit-prospect-model.mjs` (writes `js/data/prospectModel.js`), `prospect-candidate-s1.mjs`, `prospect-growth-s2.mjs`, `prospect-league-s3.mjs`, `custom-vs-candidate-s4.mjs`; libraries in `scripts/measure/lib/`.
+Raw output: `prospect-diversity-s0.txt` (legacy v1 vs real rookies), `prospect-diversity-v2.txt` (the same report on the production v2), `prospect-candidate-s1.txt` (held-out evaluation), `prospect-growth-s2.txt`, `prospect-league-s3.txt`, `custom-vs-candidate-s4.txt`, `prospect-potential-b.txt` (slice B before/after).
+Scripts: `scripts/measure/` `prospect-diversity-s0.mjs` (`GEN=1|2`), `fit-prospect-model.mjs` (writes `js/data/prospectModel.js`), `prospect-candidate-s1.mjs`, `prospect-growth-s2.mjs`, `prospect-league-s3.mjs`, `custom-vs-candidate-s4.mjs`, `prospect-potential-b.mjs`; libraries in `scripts/measure/lib/`.
 
 ## 1. The yardstick, and two corrections to earlier versions of this document
 
@@ -52,7 +52,7 @@ x = mean[pos] + era[pos](year) + spread[pos](year) * (L[pos] * z + noise)       
 - **No "special player" multiplier.** An earlier prototype added one (20% of prospects with factors x1.8) to reproduce the real right tail. With the corrected yardstick and the era-varying spread the plain model already matches it, and the multiplier overshoots (`DEFAULT_TAIL = null`; `TAIL_P` / `TAIL_K` re-test it).
 - Types are **regions of factor space**, not a list. The project's `ARCHETYPES` (`js/reborn/customPlayer.js`) only *name* what comes out in the measurements; there is still one set of archetype definitions.
 - Deterministic: the same `seed|generated-<year>-<index>` stream as v1 draws position, name and age **first**, so a prospect id is the same young man in both versions; only his ratings and body differ.
-- Scouting `potential` is still v1's rule (current OVR + 8..23) computed from the **formula OVR**. Calibrating it is slice B.
+- Scouting `potential` was v1's rule (current OVR + 8..23) computed from the **formula OVR**; slice B calibrated it (below).
 
 ### Versioning (what keeps old saves and drawn classes unchanged)
 
@@ -125,6 +125,24 @@ A generated rookie in the Career league is a rating-only card with **no potentia
 - The same rule moves every center's three-point rating from 58 to 67 and every point guard's from 75 to 85 while rebound and strength stay frozen: type-blind growth erodes specialisation slowly (rank kept 0.79 by year 15).
 - These two numbers (peak mean, star share) are the acceptance targets of slices B and C.
 
+### Slice B: potential into Career (`prospect-potential-b.txt`; `prospect-potential-b.mjs`)
+
+The real anchor, same yardstick and population: peak-minus-debut **mean 6.7, sd 6.6, p25 0 (25% never beat their debut), p50 5, p75 11, p90 16, p97 22**; realised gain +4y 5.6, +9y 5.5; room shrinks with debut OVR (OLS room = 13.03 − 0.116 × debut; debut 50–54 mean 8.1, 65–69 mean 4.2). The old draw (current + 8..23, mean room 15.5, potential mean 77.4 on a modern class) promised every prospect a star's growth.
+
+What shipped: the v2 potential room is drawn from that measured quantile distribution, scaled by the OLS headroom (`calibratedPotentialRoom`, `js/engine/prospectGenerator.js`); the generated card is stamped at generation with per-attribute `ceilings` (`ceilingsFromPotential`, moved to `js/data/prospectCard.js` so the engine does not import reborn — that import would cycle through customPlayer → identity → leagueDraft), so the draft clone carries them onto the Career card; `attributeCeiling` already honoured `ceilings`, and `declineWithoutHistory` now caps growth at them (decline untouched; no-ceilings cards bit-for-bit). Historical prospects in a v2 draft get the same calibrated scout potential on the formula-OVR scale (so the CPU's potential term compares like with like) but no ceilings and an untouched card. v1 drafts keep the legacy rule bit-for-bit (the golden hash still passes); an already-drawn class in an old save has no ceilings on its stored prospects and drafts exactly as before — the only seam is a v2 draft drawn before slice B whose round-2 pool is drawn after it (calibrated potential + ceilings, as with slice A's generator seam). A new Reborn run's hero potential is the same calibrated draw (a saved run keeps its stored potential) — so a random-draw hero can now arrive with room 0 and never grow, as a quarter of real rookies never beat their debut; whether the hero (as opposed to the CPU league) wants a room floor is an owner follow-up, not decided here.
+
+Same cohort, seeds and yardstick as the league path above (2400 prospects, draft years 2026/2031, 15 summers):
+
+| | before B | **after B** | real rotation 2015–2024 |
+|---|---|---|---|
+| Drawn room (potential − current), mean / sd / p50 | 15.5 / 4.6 / 15 | **5.8 / 5.9 / 4** | peak−debut 6.7 / 6.6 / 5 (all-era debuts; a modern class sits at OVR 62, where the OLS room is 5.8) |
+| Drafted cards carrying ceilings | 0/2400 | **2400/2400** (ceilings OVR − current mean 5.8) | |
+| Cohort mean OVR, years 1 / 5 / 8 / 11 / 15 | 62.0 / 67.2 / 68.5 / 68.4 / 66.8 | **62.0 / 64.7 / 64.9 / 64.4 / 62.0** | 64.3 |
+| Cohort sd (year 8) | 6.3 | **6.6** | 6.4 |
+| Stars (>= 75), years 5 / 8 / 11 | 11 / 17 / 17% | **5 / 6 / 6%** | **7%** |
+
+Slice B alone moves both acceptance numbers materially to the target's neighbourhood (peak mean 68.5 → 64.9 against 64.3; stars 17% → 6% against 7%) — but this cohort is every drafted man with no attrition or selection, not a rotation, so the combined B+C acceptance (seasons 1/5/10/20 of a Career league: distribution, position talent, rotation entry, specialisation, ageing by type) is **not** claimed; slice C (type-aware ageing) is still what fixes the type-blind growth shape. Known follow-ups not in slice B: `js/engine/draftPickValue.js` still prices picks off the old potential scale (its own expected-prospect model, current + ~12); the user-team training-plan modifier (`developmentModifier`) does not check ceilings (in-season XP via `attributeCeiling` does).
+
 ### Custom-player budget fairness (`custom-vs-candidate-s4.txt`) — measured, **no budget changed**
 
 Percentile of the custom player's OVR (1996 start, the eight archetypes) among real 1994-98 debut rookies (median 50, p90 60) / v1 / v2:
@@ -163,7 +181,7 @@ The first 8 games of a 1996 start through the real Reborn pipeline (real GameSim
 | Slice | Content | Status |
 |---|---|---|
 | **A** | v2 generator in production (Reborn creation, Career/My Team draft; scouting intel is the 1996 board of real prospects and is unaffected), version flag, tests, 7 mutations caught | **implemented** |
-| **B** | Potential into Career: calibrate the potential draw (today's rule gives every prospect >= 8 of room; real rookies gain +5.6 in four years), carry it to the card as `ceilings`, honour it in `attributeCeiling` and the CPU league's yearly development | approved, not started |
+| **B** | Potential into Career: calibrate the potential draw (today's rule gives every prospect >= 8 of room; real rookies gain +5.6 in four years), carry it to the card as `ceilings`, honour it in `attributeCeiling` and the CPU league's yearly development | **implemented** (peak mean 68.5 → 64.9, stars 17% → 6% on the §5 cohort; see "Slice B" above) |
 | **C** | Career lifecycle: a type-aware `declineWithoutHistory` reusing the Reborn per-attribute ageing curves (`js/reborn/aging.js`), long-run league validation | approved, not started |
 
 Acceptance of B and C: seasons 1, 5, 10 and 20 of a Career league (several seeds): league OVR distribution, talent by position, number of stars (**target: close to the real 7% of rotation players, not 17%**), rookies entering the rotation and the starting lineup, potential realised, specialisation (rank kept, archetype mix; no convergence to all-rounders), age and career length, awakening-skill eligibility and rarity; no decline of league talent once the historical players retire, no inflation of generated careers, no position permanently short of good players, and athletic vs skill players ageing differently.

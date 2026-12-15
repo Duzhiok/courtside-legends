@@ -12,7 +12,8 @@
  * already has a field keeps it (idempotent: safe on old saves and on already-complete cards).
  * Pure: no randomness, no storage, the input is not mutated.
  */
-import { deriveSubAttributes } from "./players.js";
+import { deriveSubAttributes, overall } from "./players.js";
+import { BODY_SHIFT_PER_CM } from "./bodyRange.js";
 import { clamp } from "../core/seededRandom.js";
 
 const num = (value, fallback) => (Number.isFinite(value) ? value : fallback);
@@ -76,4 +77,32 @@ export function applyRatingChanges(card, changes) {
   const before = { ...card };
   Object.assign(card, changes);
   return followRatings(card, before);
+}
+
+/** The 14 ratings a ceiling is stated in (the same list as reborn/customPlayer.js CUSTOM_ATTRIBUTES and engine/prospectGenerator.js ATTRIBUTES). */
+const CEILING_ATTRIBUTES = [
+  "scoring", "three", "mid", "paint", "defense", "rebound", "pass",
+  "speed", "strength", "stamina", "iq", "clutch", "steal", "block",
+];
+
+/**
+ * Per-attribute potential for a man who only has a potential OVR (a generated prospect): the ratings his card would have at that OVR, growing the
+ * strengths first (a specialist's ceiling is his speciality), never past the body's own caps. A prospect that already is at or past it gets his
+ * current ratings. Deterministic. Lives in the data layer (B236-B) so the engine's draft can stamp ceilings on a generated card without importing
+ * reborn/ (reborn/development.js re-exports it; reborn/customPlayer.js -> identity.js -> engine/leagueDraft.js would make that import a cycle).
+ */
+export function ceilingsFromPotential(card, potentialOvr) {
+  const current = Object.fromEntries(CEILING_ATTRIBUTES.map((a) => [a, Number(card[a])]));
+  const bodyCap = (a) => Math.max(60, Math.min(99, 99 + Math.round((BODY_SHIFT_PER_CM[a] || 0) * (Number(card.heightCm) - 200))));
+  const caps = Object.fromEntries(CEILING_ATTRIBUTES.map((a) => [a, Math.max(current[a], bodyCap(a))]));
+  const lean = Object.fromEntries(CEILING_ATTRIBUTES.map((a) => [a, (current[a] / 75) ** 2]));
+  const at = (reach) => Object.fromEntries(CEILING_ATTRIBUTES.map((a) => [a, Math.min(caps[a], Math.round(current[a] + reach * lean[a]))]));
+  const ovrAt = (reach) => overall(completeProspectCard({ ...card, ...at(reach) }));
+  let lo = 0, hi = 60;
+  if (ovrAt(hi) < potentialOvr) return at(hi);
+  for (let i = 0; i < 14; i += 1) {
+    const mid = (lo + hi) / 2;
+    if (ovrAt(mid) < potentialOvr) lo = mid; else hi = mid;
+  }
+  return at(hi);
 }

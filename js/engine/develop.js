@@ -246,7 +246,13 @@ function declineWithoutHistory(player, rng) {
       if (["speed", "stamina", "steal", "paint", "scoring"].includes(k)) d = -3 - rng() * 2;
       if (["iq", "clutch"].includes(k)) d = 0.5;
     }
-    p[k] = Math.max(10, Math.min(99, Math.round(Number(p[k]) + d)));
+    let value = Math.max(10, Math.min(99, Math.round(Number(p[k]) + d)));
+    // B236-B: a generated Career card carries per-attribute ceilings (his potential, stamped at generation); yearly
+    // development never grows him past them. Decline is untouched, and a ceiling below where he already is (an old save,
+    // a hand-edited card) never forces him down. Cards without ceilings keep the old arithmetic exactly.
+    const ceiling = Number(p.ceilings?.[k]);
+    if (Number.isFinite(ceiling)) value = Math.min(value, Math.max(Number(p[k]), ceiling));
+    p[k] = value;
   }
   followRatings(p, asDrawn);   // the engine reads the percentages and sub-attributes: they age with the ratings
   p._developedFrom = player.season;

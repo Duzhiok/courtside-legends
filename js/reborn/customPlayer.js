@@ -13,7 +13,7 @@
  */
 import { hashSeed } from "../core/seededRandom.js";
 import { identityForGenerated } from "./identity.js";
-import { HEIGHT_RANGE, WEIGHT_RANGE } from "../data/bodyRange.js";
+import { HEIGHT_RANGE, WEIGHT_RANGE, BODY_SHIFT_PER_CM } from "../data/bodyRange.js";
 
 export const CUSTOM_ATTRIBUTES = Object.freeze([
   "scoring", "three", "mid", "paint", "defense", "rebound", "pass",
@@ -51,8 +51,6 @@ function costBetween(from, to, step) {
 }
 export const costOfRating = (value) => costBetween(FLOOR, value, stepCost);
 
-/** How the body shifts the highest value an attribute can be taken to (points off / on the origin's cap). Tall: height under the rim, not on the dribble. */
-const BODY_SHIFT_PER_CM = Object.freeze({ speed: -0.45, pass: -0.1, steal: -0.2, block: 0.35, rebound: 0.3, paint: 0.15 });
 export function attributeCap(attribute, heightCm, origin = ORIGINS[DEFAULT_ORIGIN], kind = "rating") {
   const shift = Math.round((BODY_SHIFT_PER_CM[attribute] || 0) * (Number(heightCm) - 200));
   const base = kind === "ceiling" ? origin.ceilingCap : origin.cap;

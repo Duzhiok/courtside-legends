@@ -16,10 +16,8 @@
  *              past it, no training, no multiplier. Not guaranteed either: reaching it takes years of playing and training.
  * Pure and deterministic: no randomness, no storage. The same inputs give the same points, so the UI can preview exactly what the rollover will do.
  */
-import { overall } from "../data/players.js";
 import { staminaMinuteCap } from "../data/playerMinutes.js";
-import { completeProspectCard } from "../data/prospectCard.js";
-import { CUSTOM_ATTRIBUTES, attributeCap, stepCost } from "./customPlayer.js";
+import { CUSTOM_ATTRIBUTES, stepCost } from "./customPlayer.js";
 import { AGING_CLASS, agingStep } from "./aging.js";
 import { clamp } from "../core/seededRandom.js";
 
@@ -278,24 +276,10 @@ export function developOffseason({ card, log, year, focus = [], plan = null, ban
 }
 
 /**
- * Per-attribute potential for a hero who only has a potential OVR (a generated prospect): the ratings his card would have at that OVR, growing the
- * strengths first (a specialist's ceiling is his speciality), never past the body's own caps. A prospect that already is at or past it gets his
- * current ratings. Deterministic.
+ * Per-attribute potential for a hero who only has a potential OVR: ceilingsFromPotential, now in js/data/prospectCard.js (B236-B: the engine's
+ * draft stamps the same ceilings on a generated Career card, and engine -> reborn would be a cycle). Re-exported so existing imports stand.
  */
-export function ceilingsFromPotential(card, potentialOvr) {
-  const current = Object.fromEntries(CUSTOM_ATTRIBUTES.map((a) => [a, Number(card[a])]));
-  const caps = Object.fromEntries(CUSTOM_ATTRIBUTES.map((a) => [a, Math.max(current[a], attributeCap(a, card.heightCm, { cap: 99, ceilingCap: 99 }, "ceiling"))]));
-  const lean = Object.fromEntries(CUSTOM_ATTRIBUTES.map((a) => [a, (current[a] / 75) ** 2]));
-  const at = (reach) => Object.fromEntries(CUSTOM_ATTRIBUTES.map((a) => [a, Math.min(caps[a], Math.round(current[a] + reach * lean[a]))]));
-  const ovrAt = (reach) => overall(completeProspectCard({ ...card, ...at(reach) }));
-  let lo = 0, hi = 60;
-  if (ovrAt(hi) < potentialOvr) return at(hi);
-  for (let i = 0; i < 14; i += 1) {
-    const mid = (lo + hi) / 2;
-    if (ovrAt(mid) < potentialOvr) lo = mid; else hi = mid;
-  }
-  return at(hi);
-}
+export { ceilingsFromPotential } from "../data/prospectCard.js";
 
 /** The potential a prospect is assumed to have when his record has none (an older save): the draft's own rule of thumb, current + 12. */
 export const DEFAULT_POTENTIAL_GAP = 12;
