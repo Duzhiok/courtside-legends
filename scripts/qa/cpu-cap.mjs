@@ -27,6 +27,7 @@ await page.goto(BASE, { waitUntil: "domcontentloaded" });
 const result = await page.evaluate(async (LEAGUES) => {
   const players = await import("/js/data/players.js");
   await players.loadPlayers();
+  await players.playersReady(); // perf-r3: loadPlayers() resolves before the lazy backfill — PLAYERS is still [] here (B162)
   const { createSeason } = await import("/js/engine/season.js");
   const market = await import("/js/engine/seasonMarket.js");
   const proposals = await import("/js/engine/tradeProposals.js");

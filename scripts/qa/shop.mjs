@@ -20,7 +20,9 @@ const check = (l, ok, d = "") => { const line = `${ok ? "PASS" : "FAIL"} ${l}${d
 const reload = async (page) => { await page.reload({ waitUntil: "domcontentloaded" }); await homeActive(page); };
 
 const seed = (page) => page.evaluate(async () => {
-  const { PLAYERS, overall } = await import("/js/data/players.js");
+  const players = await import("/js/data/players.js");
+  await players.playersReady(); // perf-r3: home-active no longer implies the pool is built — wait before reading PLAYERS (B162); destructure after — PLAYERS is reassigned when the pool lands
+  const { PLAYERS, overall } = players;
   const { createAccount, getAccount, saveAccount, setActiveAccountId } = await import("/js/data/account.js");
   const sorted = [...PLAYERS].sort((a, b) => overall(b) - overall(a));
   const seen = new Set();

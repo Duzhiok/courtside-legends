@@ -93,6 +93,7 @@ async function run(tag, viewport, lang) {
   await page.waitForFunction(() => document.querySelector("#screen-home")?.classList.contains("active"), null, { timeout: 60000 });
   await page.evaluate(async () => {
     const acc = await import("/js/data/account.js"); const players = await import("/js/data/players.js");
+    await players.playersReady(); // perf-r3: home-active no longer implies the pool is built — wait before reading PLAYERS (B162)
     const a = acc.createAccount("QA 教练"); a.playerIds = players.PLAYERS.slice(0, 2).map((p) => p.id); a.onboardingDone = true;
     acc.saveAccount(a); acc.setActiveAccountId(a.id);
   });

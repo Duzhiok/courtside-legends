@@ -30,6 +30,7 @@ for (const [width, height, tag] of [[1280, 800, "desktop"], [390, 844, "mobile"]
 
   const target = await page.evaluate(async () => {
     const acc = await import("/js/data/account.js"); const pl = await import("/js/data/players.js");
+    await pl.playersReady(); // perf-r3: home-active no longer implies the pool is built — wait before reading PLAYERS (B162)
     const co = await import("/js/data/coaches.js"); const g = await import("/js/data/gacha.js");
     const cards = pl.PLAYERS.filter((p) => pl.overall(p) < 70).slice(0, 12);
     const a = acc.createAccount("gift QA");

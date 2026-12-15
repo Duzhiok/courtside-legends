@@ -43,6 +43,7 @@ async function seedAccount(page) {
     const acc = await import("/js/data/account.js");
     const roll = await import("/js/data/cardRoll.js");
     const pl = await import("/js/data/players.js");
+    await pl.playersReady(); // perf-r3: home-active no longer implies the pool is built — wait before reading PLAYERS (B162)
     const co = await import("/js/data/coaches.js");
     const a = acc.createAccount("photo QA");
     // eleven with a credited photo, two whose only photos were blocked (→ generated avatar);

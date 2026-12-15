@@ -21,6 +21,7 @@ async function run(width, height, tag) {
   await page.evaluate(async () => {
     const acc = await import("/js/data/account.js");
     const players = await import("/js/data/players.js");
+    await players.playersReady(); // perf-r3: home-active no longer implies the pool is built — wait before reading PLAYERS (B162)
     const a = acc.createAccount("QA 教练");
     const pick = (bref, season) => players.PLAYERS.find((p) => p.bref === bref && p.season === season)?.id;
     a.playerIds = [pick("livinsh01", 2015), pick("livinsh01", 2016), pick("jokicni01", 2021), pick("curryst01", 2016), pick("greendr01", 2016), pick("thompkl01", 2016), pick("iguodan01", 2015), pick("duranke01", 2014), pick("hardeja01", 2018), pick("leonaka01", 2019), pick("paulch01", 2008), pick("howardw01", 2009), pick("nashst01", 2005), pick("bogutan01", 2015)].filter(Boolean);

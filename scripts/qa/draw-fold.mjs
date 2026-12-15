@@ -8,6 +8,7 @@ for (const [w, h, tag] of [[390, 844, "mobile"], [1280, 800, "desktop"]]) {
   await page.evaluate(() => localStorage.clear()); await page.reload({ waitUntil: "domcontentloaded" }); await home();
   await page.evaluate(async () => {
     const acc = await import("/js/data/account.js"); const pl = await import("/js/data/players.js"); const co = await import("/js/data/coaches.js");
+    await pl.playersReady(); // perf-r3: home-active no longer implies the pool is built — wait before reading PLAYERS (B162)
     const a = acc.createAccount("fold QA"); a.playerIds = pl.PLAYERS.filter((p) => pl.overall(p) < 70).slice(0, 12).map((p) => p.id);
     a.onboardingDone = true; a.welcomeGranted = true; a.coachId = co.COACHES[0].id; a.coachIds = [a.coachId]; acc.saveAccount(a); acc.setActiveAccountId(a.id);
   });

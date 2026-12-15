@@ -35,6 +35,7 @@ for (const [w, h, tag] of [[1280, 800, "desktop"], [390, 844, "mobile"]]) {
     await fresh();
     await page.evaluate(async () => {
       const acc = await import("/js/data/account.js"); const pl = await import("/js/data/players.js"); const co = await import("/js/data/coaches.js");
+      await pl.playersReady(); // perf-r3: home-active no longer implies the pool is built — wait before reading PLAYERS (B162)
       const a = acc.createAccount("长度QA"); const seen = new Set(); a.playerIds = [...pl.PLAYERS].filter((p) => pl.overall(p) >= 55 && pl.overall(p) <= 72).filter((p) => !seen.has(p.bref) && seen.add(p.bref)).slice(0, 15).map((p) => p.id); // one card per person (the builder dedupes); mid OVR so the salary cap fits
       a.onboardingDone = true; a.welcomeGranted = true; a.coachId = co.COACHES[0].id; a.coachIds = [a.coachId]; acc.saveAccount(a);
     });

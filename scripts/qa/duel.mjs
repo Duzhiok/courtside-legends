@@ -20,6 +20,7 @@ const reload = async (page) => { await page.reload({ waitUntil: "domcontentloade
 const seedAccount = (page) => page.evaluate(async () => {
   const acc = await import("/js/data/account.js");
   const pl = await import("/js/data/players.js");
+  await pl.playersReady(); // perf-r3: home-active no longer implies the pool is built — wait before reading PLAYERS (B162)
   const seen = new Set();
   const cards = [...pl.PLAYERS].filter((p) => pl.overall(p) >= 78).filter((p) => !seen.has(p.bref) && seen.add(p.bref)).slice(0, 12);
   const a = acc.createAccount("duel QA");

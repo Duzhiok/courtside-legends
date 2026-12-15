@@ -35,6 +35,7 @@ async function run(width, height, tag) {
   const seeded = await page.evaluate(async () => {
     const acc = await import("/js/data/account.js");
     const players = await import("/js/data/players.js");
+    await players.playersReady(); // perf-r3: home-active no longer implies the pool is built — wait before reading PLAYERS (B162)
     const a = acc.createAccount("QA 技能");
     const pick = (bref, season) => players.PLAYERS.filter((p) => p.bref === bref && p.season === season).sort((x, y) => players.overall(y) - players.overall(x))[0]?.id;
     const jordan = pick("jordami01", 1991);

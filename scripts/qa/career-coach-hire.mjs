@@ -26,6 +26,7 @@ for (const [w, h, tag] of [[1280, 900, "desktop"], [390, 844, "mobile"]]) {
   await page.evaluate(async () => {
     const acc = await import("/js/data/account.js");
     const players = await import("/js/data/players.js");
+    await players.playersReady(); // perf-r3: home-active no longer implies the pool is built — wait before reading PLAYERS (B162)
     const a = acc.createAccount("QA 教练");
     a.playerIds = players.PLAYERS.slice(0, 2).map((p) => p.id);
     a.onboardingDone = true;

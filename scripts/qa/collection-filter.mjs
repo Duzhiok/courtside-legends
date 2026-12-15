@@ -14,6 +14,7 @@ for (const [w, h, tag] of [[1280, 800, "desktop"], [390, 844, "mobile"]]) {
   await page.reload({ waitUntil: "domcontentloaded" }); await home();
   await page.evaluate(async () => {
     const acc = await import("/js/data/account.js"); const roll = await import("/js/data/cardRoll.js"); const pl = await import("/js/data/players.js"); const co = await import("/js/data/coaches.js");
+    await pl.playersReady(); // perf-r3: home-active no longer implies the pool is built — wait before reading PLAYERS (B162)
     const a = acc.createAccount("filter QA");
     const pick = (b, s) => pl.PLAYERS.filter((p) => p.bref === b && p.season === s).sort((x, y) => pl.overall(y) - pl.overall(x))[0]?.id;
     const list = [["jordami01",1991],["jordami01",1996],["bryanko01",2006],["jamesle01",2013],["curryst01",2016],["jokicni01",2023],["antetgi01",2020],["duranke01",2014],["hardeja01",2018],["leonaka01",2019],["nashst01",2005],["duncati01",2003],["livinsh01",2015],["farieke01",2012],["bogutan01",2015]];

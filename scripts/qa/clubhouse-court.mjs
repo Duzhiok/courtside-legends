@@ -20,7 +20,9 @@ const BREFS = ["antetgi01", "gilgesh01", "jokicni01", "jordami01", "jamesle01", 
 /** Account with ten real cards (long names + a diacritic on purpose), a saved lineup and three real-shaped season records:
  *  a champion that saved its starting five (taken through the real startingFiveSnapshot), an older champion without one, and a miss. */
 const seed = (page) => page.evaluate(async (brefs) => {
-  const { PLAYERS, overall } = await import("/js/data/players.js");
+  const players = await import("/js/data/players.js");
+  await players.playersReady(); // perf-r3: home-active no longer implies the pool is built — wait before reading PLAYERS (B162); destructure after — PLAYERS is reassigned when the pool lands
+  const { PLAYERS, overall } = players;
   const { createAccount, getAccount, saveAccount, setActiveAccountId, resolvePlayers } = await import("/js/data/account.js");
   const { autoLineup } = await import("/js/myteam/lineup.js");
   const { saveMyTeamLineup } = await import("/js/myteam/lineupStore.js");

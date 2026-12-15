@@ -23,7 +23,9 @@ const counts = (page) => page.$eval(".mtl-counts", (el) => el.textContent.replac
 
 /** Seed an account with 10 distinct strong players plus a second card of the best one (a "twin"). */
 const seed = (page) => page.evaluate(async () => {
-  const { PLAYERS, overall } = await import("/js/data/players.js");
+  const players = await import("/js/data/players.js");
+  await players.playersReady(); // perf-r3: home-active no longer implies the pool is built — wait before reading PLAYERS (B162); destructure after — PLAYERS is reassigned when the pool lands
+  const { PLAYERS, overall } = players;
   const { createAccount, getAccount, saveAccount } = await import("/js/data/account.js");
   const sorted = [...PLAYERS].sort((a, b) => overall(b) - overall(a));
   const seen = new Set();

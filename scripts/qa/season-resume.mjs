@@ -50,6 +50,7 @@ async function run(width, height, tag) {
   await page.evaluate(async () => {
     const acc = await import("/js/data/account.js");
     const players = await import("/js/data/players.js");
+    await players.playersReady(); // perf-r3: home-active no longer implies the pool is built — wait before reading PLAYERS (B162)
     const coaches = await import("/js/data/coaches.js");
     const a = acc.createAccount("QA");
     a.playerIds = players.PLAYERS.filter((p) => players.overall(p) >= 55 && players.overall(p) <= 72).slice(0, 15).map((p) => p.id);

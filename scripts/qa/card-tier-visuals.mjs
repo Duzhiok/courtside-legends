@@ -42,6 +42,7 @@ for (const [width, height, tag] of [[1280, 800, "desktop"], [390, 844, "mobile"]
   const seeded = await page.evaluate(async (wanted) => {
     const acc = await import("/js/data/account.js");
     const pl = await import("/js/data/players.js");
+    await pl.playersReady(); // perf-r3: home-active no longer implies the pool is built — wait before reading PLAYERS (B162)
     const co = await import("/js/data/coaches.js");
     const cards = wanted.map(({ bref, season }) => pl.PLAYERS.find((p) => p.bref === bref && p.season === season));
     const missing = wanted.filter((w, i) => !cards[i]).map((w) => `${w.bref}:${w.season}`);

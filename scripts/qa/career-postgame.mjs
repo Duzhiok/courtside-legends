@@ -74,6 +74,7 @@ for (const [width, height, tag] of [[1280, 800, "desktop"], [390, 844, "mobile"]
   await page.evaluate(async () => {
     const acc = await import("/js/data/account.js");
     const players = await import("/js/data/players.js");
+    await players.playersReady(); // perf-r3: home-active no longer implies the pool is built — wait before reading PLAYERS (B162)
     const coaches = await import("/js/data/coaches.js");
     const market = await import("/js/engine/seasonMarket.js");
     const a = acc.createAccount("QA 教练");
