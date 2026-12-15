@@ -147,6 +147,13 @@
             <button type="button" class="btn ghost" id="btn-clear-save">丢弃存档</button>
           </div>
         </div>
+        <!-- B230 A4: parked saves of other modes, pick one to continue (rows built by refreshSaveHomeBar). -->
+        <div class="account-home-bar save-home-bar" id="save-home-parked" hidden>
+          <div class="account-home-text">
+            <strong>其他模式的未完成进度</strong>
+            <div id="save-home-parked-list"></div>
+          </div>
+        </div>
         <!-- B50 leftovers: one "latest finished" line (the bar above is a single-slot Continue strip and cannot
              hold a list). Shown whenever any finished record exists, even with no save in progress. -->
         <div class="account-home-bar save-home-bar" id="save-home-latest" hidden>

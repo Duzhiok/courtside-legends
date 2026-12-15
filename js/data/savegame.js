@@ -3,8 +3,8 @@
  * Covers live game, draft, setup, career market, legend, tournament.
  */
 
-import { clearSaveOwner, keyHasData, moveSaveOwner, recordSaveWrite, sessionSig, slotLockReason, slotLocked } from "./saveOwnership.js";
-import { listParkedRaw, modeOfPayload, parkRaw, promoteParked, slotKey } from "./saveSlots.js";
+import { clearSaveOwner, hiddenFromMe, keyHasData, moveSaveOwner, recordSaveWrite, saveVisibility, sessionSig, slotLockReason, slotLocked } from "./saveOwnership.js";
+import { listParkedRaw, modeOfPayload, parkRaw, promoteParked, slotKey, swapParked } from "./saveSlots.js";
 
 const SAVE_KEY = "cls_savegame_v1";
 const SAVE_VERSION = 1;
@@ -62,13 +62,61 @@ export function clearSave({ release = false } = {}) {
 /** The ownership slot name of a parked save (the primary keeps "session"). */
 const parkedSlot = (mode) => `session:${mode}`;
 
-/** B230 A3: unfinished saves of other modes waiting behind the primary, newest first: [{ mode, savedAt, label }]. */
+/** B230 A3/A4: unfinished saves of other modes waiting behind the primary, newest first: [{ mode, savedAt, label }].
+ *  Another player's (or the guest's, seen signed-in) parked save is never listed: hiding it is the ownership rule. */
 export function listParkedSaves() {
   try {
-    return listParkedRaw(localStorage).map(({ mode, raw, savedAt }) => ({ mode, savedAt, label: JSON.parse(raw).label || "" }));
+    return listParkedRaw(localStorage)
+      .filter(({ mode }) => !hiddenFromMe(saveVisibility(parkedSlot(mode), "session")))
+      .map(({ mode, raw, savedAt }) => ({ mode, savedAt, label: JSON.parse(raw).label || "" }));
   } catch {
     return [];
   }
+}
+
+/**
+ * B230 A4: make a chosen parked save the Continue save, parking the current primary (another mode) in its
+ * place. Refuses another player's save on either side; an unassociated save may be chosen explicitly, the
+ * same as pressing Continue on it. Never loses a save: see swapParked. Returns { ok, reason? }.
+ */
+export function chooseParkedSave(mode) {
+  try {
+    if (hiddenFromMe(saveVisibility(parkedSlot(mode), "session"))) return { ok: false, reason: "foreign" };
+    const primary = peekSave();
+    if (primary && hiddenFromMe(saveVisibility("session", sessionSig(primary)))) return { ok: false, reason: "foreign" };
+    const r = swapParked(localStorage, mode, SAVE_KEY);
+    if (!r.ok) return r;
+    if (r.parkedMode) moveSaveOwner("session", parkedSlot(r.parkedMode), "session");
+    moveSaveOwner(parkedSlot(mode), "session", "session");
+    lastWritten = null; // the primary key no longer holds what this page last wrote
+    return { ok: true };
+  } catch (err) {
+    return { ok: false, reason: String(err?.message || err) };
+  }
+}
+
+/**
+ * B230 A4 pure gate decision: which existing unfinished saves would a NEW run of these slot modes replace?
+ * [{ mode, where: "primary"|"parked", label, savedAt }] — empty means start without asking (a different
+ * mode's save parks safely under A3, and another player's save is refused by the writers, never replaced).
+ * `currentFlowId` exempts the save this very flow wrote (evolution, not a new run).
+ */
+export function sameModeReplaceRisks(slotModes, currentFlowId = null) {
+  const risks = [];
+  try {
+    const primary = peekSave();
+    const parked = listParkedSaves();
+    for (const mode of slotModes) {
+      if (primary && modeOfPayload(primary) === mode
+        && !(currentFlowId && primary.flowId === currentFlowId)
+        && !hiddenFromMe(saveVisibility("session", sessionSig(primary)))) {
+        risks.push({ mode, where: "primary", label: primary.label || "", savedAt: Number(primary.savedAt) || 0 });
+      }
+      const p = parked.find((x) => x.mode === mode);
+      if (p) risks.push({ mode, where: "parked", label: p.label, savedAt: p.savedAt });
+    }
+  } catch { /* unreadable storage: the writers fail loudly on their own */ }
+  return risks;
 }
 
 /** The primary was finished or discarded: the newest parked save becomes "Continue progress" (verified before the parked copy goes). */

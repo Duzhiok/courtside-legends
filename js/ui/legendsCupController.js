@@ -19,7 +19,7 @@ import { isPlayersReady, playersReady } from "../data/players.js";
  * @param {() => void} deps.save         persist the cup (silent)
  * @param {() => void} deps.clearSave    drop the cup's save (the cup is over)
  */
-export function createLegendsCupController({ $, state, getLang, openSetup, show, save, clearSave }) {
+export function createLegendsCupController({ $, state, getLang, openSetup, show, save, clearSave, confirmStart }) {
   const pick = { teamId: DEFAULT_TEAM_ID, size: DEFAULT_SIZE, mode: DEFAULT_MODE, rivals: [] };
   /** After any change: keep the pick inside what the mode can really field (a champions cup only has champions and 4 teams). */
   function settle() {
@@ -51,9 +51,10 @@ export function createLegendsCupController({ $, state, getLang, openSetup, show,
       : pickerHtml(pick, lang);
   }
 
-  function start() {
+  async function start() {
     const setup = { userId: pick.teamId, size: pick.size, mode: pick.mode, rivals: pick.rivals };
     if (setupError(setup)) return; // the button is disabled then; this is the same rule for anything else that calls it
+    if (confirmStart && !(await confirmStart())) return; // B230 A4: a new cup replaces the unfinished cup save
     state.tournament = newLegendsCup({ ...setup, seed: `${Date.now().toString(36)}-${Math.floor(Math.random() * 1e9).toString(36)}` });
     save();
     paint();

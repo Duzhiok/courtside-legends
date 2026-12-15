@@ -154,3 +154,45 @@ export function promoteParked(storage, mode, primaryKey = LEGACY_SLOT_KEY) {
   remove(storage, key);
   return { ok: true };
 }
+
+/**
+ * B230 A4 — promote a CHOSEN parked save to primary, parking the current primary first when it is an
+ * unfinished save of another mode. Same safety dance as A3: the primary is copied to its mode slot and
+ * read back before the primary key is touched; the chosen save is written to primary and read back
+ * before its parked copy is removed. Any failure rolls back to the exact starting state; a taken slot
+ * (incl. the same-mode case, where primary and parked share a mode) or an unreadable save is refused,
+ * never overwritten. Returns { ok, parkedMode? , reason? }.
+ */
+export function swapParked(storage, mode, primaryKey = LEGACY_SLOT_KEY) {
+  const chosenKey = slotKey(mode);
+  const chosenRaw = storage.getItem(chosenKey);
+  if (chosenRaw == null) return { ok: false, reason: "nothing parked" };
+  let chosen;
+  try { chosen = JSON.parse(chosenRaw); } catch { return { ok: false, reason: "parked save is unreadable" }; }
+  if (!chosen || chosen.v !== 1 || modeOfPayload(chosen) !== mode) return { ok: false, reason: "parked save is unreadable" };
+
+  const primaryRaw = storage.getItem(primaryKey);
+  if (primaryRaw == null) {
+    const r = promoteParked(storage, mode, primaryKey);
+    return r.ok ? { ok: true, parkedMode: null } : r;
+  }
+  let primary;
+  try { primary = JSON.parse(primaryRaw); } catch { return { ok: false, reason: "primary save is unreadable" }; }
+  if (!primary || primary.v !== 1) return { ok: false, reason: "primary save is unreadable" };
+  const primaryMode = modeOfPayload(primary);
+  if (primaryMode === mode) return { ok: false, reason: "same mode already in primary" };
+
+  const parked = parkRaw(storage, primaryRaw, primaryMode);
+  if (!parked.ok) return { ok: false, reason: parked.reason === "taken" ? "no room: that mode already has a parked save" : parked.reason };
+  try {
+    storage.setItem(primaryKey, chosenRaw);
+    if (storage.getItem(primaryKey) !== chosenRaw) throw new Error("the primary slot did not read back");
+  } catch (err) {
+    // restore the primary exactly as it was, then undo the parked copy
+    try { storage.setItem(primaryKey, primaryRaw); } catch { /* the parked copy below is then the surviving one: keep it */ return { ok: false, reason: String(err?.message || err) }; }
+    if (storage.getItem(primaryKey) === primaryRaw) remove(storage, slotKey(primaryMode));
+    return { ok: false, reason: String(err?.message || err) };
+  }
+  remove(storage, chosenKey);
+  return { ok: true, parkedMode: primaryMode };
+}

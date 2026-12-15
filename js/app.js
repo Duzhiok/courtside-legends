@@ -181,8 +181,11 @@ import { audio } from "./audio/index.js";
 import { clearRosterCache } from "./data/rosterCache.js";
 import { createFlowGuard } from "./data/flowGuard.js";
 import {
+  chooseParkedSave,
   clearSave as clearSessionSlot,
   formatSaveLabel,
+  listParkedSaves,
+  sameModeReplaceRisks,
   hasSave,
   peekSave,
   readSave,
@@ -1539,6 +1542,40 @@ function refreshLatestArchiveLine() {
   meta.textContent = archiveSummaryLine(latest, getLang());
 }
 
+const SLOT_MODE_NAME = { gold: ["金币晋级赛", "Gold ladder"], cup: ["传奇杯", "Legends Cup"], knockout: ["多人淘汰赛", "Knockout cup"], other: ["其他模式", "Other mode"] };
+/** B230 A4: parked saves of other modes, each with its own Continue. Text via textContent only (labels are stored strings). */
+function refreshParkedSaveBar() {
+  const bar = $("#save-home-parked");
+  const list = $("#save-home-parked-list");
+  if (!bar || !list) return;
+  const parked = listParkedSaves();
+  bar.hidden = !parked.length;
+  list.replaceChildren(...parked.map((p) => {
+    const row = document.createElement("div");
+    row.className = "btn-row";
+    const meta = document.createElement("span");
+    meta.className = "tiny";
+    const [zh, en] = SLOT_MODE_NAME[p.mode] || SLOT_MODE_NAME.other;
+    meta.textContent = `${L(zh, en)} · ${formatSaveLabel(p, getLang())}`;
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "btn ghost";
+    btn.textContent = L("继续这个", "Continue this");
+    btn.onclick = () => {
+      const r = chooseParkedSave(p.mode);
+      if (!r.ok) {
+        alert(L("没能切换到这份存档（存储空间不足或存档被占用），原来的进度都还在。", "Couldn't switch to that save (storage full or the slot is taken). All your progress is still here."));
+        refreshSaveHomeBar();
+        return;
+      }
+      refreshSaveHomeBar();
+      continueFromSave();
+    };
+    row.append(meta, btn);
+    return row;
+  }));
+}
+
 function refreshSaveHomeBar() {
   refreshLatestArchiveLine();
   const bar = $("#save-home-bar");
@@ -1546,6 +1583,7 @@ function refreshSaveHomeBar() {
   const btnCont = $("#btn-continue-save");
   const btnClear = $("#btn-clear-save");
   if (!bar) return;
+  refreshParkedSaveBar(); // parked saves show even when the primary bar itself stays hidden
   const peek = peekSave();
   if (!peek || sessionHidden(peek)) {
     bar.hidden = true;
@@ -1898,6 +1936,7 @@ document.querySelectorAll(".mode-card[data-mode]:not([data-career-identity])").f
  * positions, default orders/packs, and a neutral gameplan.
  */
 async function startPlayNow() {
+  if (!(await confirmSameModeReplace("other"))) return; // B230 A4
   beginFlow(); // a fresh run: its saves belong to it, an older unfinished one is left alone
   await playersReady(); // perf-r3: exhibitionTeams() reads PLAYERS synchronously
   const { home, away } = exhibitionTeams(10);
@@ -1964,6 +2003,22 @@ function beginFlow() {
   flowSeq += 1;
   state.flowId = `f${Date.now().toString(36)}${flowSeq.toString(36)}`;
 }
+/**
+ * B230 A4: a NEW run of a mode replaces that mode's unfinished save (primary or parked) — ask first.
+ * A different mode's save parks safely (A3), so it never asks. true = go ahead (nothing at risk, or confirmed).
+ */
+async function confirmSameModeReplace(...slotModes) {
+  const risks = sameModeReplaceRisks(slotModes);
+  if (!risks.length) return true;
+  const lines = risks.map((r) => {
+    const [zh, en] = SLOT_MODE_NAME[r.mode] || SLOT_MODE_NAME.other;
+    return L(`${zh}：${formatSaveLabel(r, "zh")}`, `${en}: ${formatSaveLabel(r, "en")}`);
+  });
+  return confirmAction(
+    L(`开始新的一局会替换下面未完成的进度，此操作无法撤销。\n${lines.join("\n")}`, `Starting a new run replaces the unfinished progress below. This can't be undone.\n${lines.join("\n")}`),
+    { title: L("替换未完成的进度？", "Replace unfinished progress?"), acceptLabel: L("开始新局", "Start new run") },
+  );
+}
 /** Which flows are over for persistence (their save was cleared on purpose): the unload hook must not write them back. */
 const flowGuard = createFlowGuard();
 /** Clear the unfinished-game slot. When it is really gone, the current flow is over: see flowGuard / the beforeunload hook. */
@@ -2011,6 +2066,9 @@ async function startMode(mode) {
     openHalfCourt();
     return;
   }
+  // B230 A4: same-mode new run replaces that mode's unfinished save — ask first (ranked/legend gate in their starters).
+  const slotModes = { career: ["gold"], quick: ["other"], sandbox: ["other"], draft: ["other"], duel: ["other", "gold"] }[mode];
+  if (slotModes && !(await confirmSameModeReplace(...slotModes))) return;
   beginFlow();
   state.mode = mode;
   state.lastMode = mode;
@@ -2147,6 +2205,7 @@ function hometownChallengeFor(account) {
   return built.available ? { place, built } : null;
 }
 async function startHometownChallenge() {
+  if (!(await confirmSameModeReplace("other"))) return; // B230 A4
   beginFlow(); // a fresh run: its saves belong to it, an older unfinished one is left alone
   const found = hometownChallengeFor(activeAccount());
   if (!found) return;
@@ -2512,12 +2571,14 @@ $("#btn-clutch-result-back")?.addEventListener("click", () => { cancelClutchChal
 
 $("#btn-custom-hub-back")?.addEventListener("click", () => goBack());
 $("#btn-custom-budget")?.addEventListener("click", async () => {
+  if (!(await confirmSameModeReplace("other", "gold"))) return; // B230 A4: the draft becomes a gold run
   state.mode = "custom";
   state.lastMode = "custom";
   await initDraft("custom");
   show("draft");
 });
 $("#btn-custom-duel")?.addEventListener("click", async () => {
+  if (!(await confirmSameModeReplace("other", "gold"))) return; // B230 A4: the draft becomes a gold run
   state.mode = "duel";
   state.lastMode = "duel";
   await initDraft("duel");
@@ -2566,9 +2627,10 @@ $("#btn-custom-brothers")?.addEventListener("click", () => startFamilyDuel("brot
  * 思路），选完点「开打」直接 openSetup(teamA, teamB, "home")——跟 quick/sandbox 模式一样的最简
  * 入口，不进任何 bracket/duel 进程机制。
  */
-function startFamilyDuel(theme) {
+async function startFamilyDuel(theme) {
   const meta = FAMILY_DUEL_THEMES[theme];
   if (!meta) return;
+  if (!(await confirmSameModeReplace("other"))) return; // B230 A4
   beginFlow(); // a fresh run: its saves belong to it, an older unfinished one is left alone
   const poolA = familyDuelPool(theme, "A");
   const poolB = familyDuelPool(theme, "B");
@@ -3768,6 +3830,7 @@ $("#btn-draw-pull")?.addEventListener("click", () => {
 });
 
 async function startRankedMatch() {
+  if (!(await confirmSameModeReplace("gold"))) return; // B230 A4: ranked saves as a career (gold slot)
   beginFlow(); // a fresh run: its saves belong to it, an older unfinished one is left alone
   const acc = requireAccountReady({ zh: "排位赛", en: "Ranked" });
   if (!acc) return;
@@ -4567,6 +4630,7 @@ function legendPlayerKey(p) {
 }
 
 async function startLegendMode() {
+  if (!(await confirmSameModeReplace("other"))) return; // B230 A4
   beginFlow(); // a fresh run: its saves belong to it, an older unfinished one is left alone
   await playersReady(); // perf-r3: rollLegendTeam() below reads PLAYERS synchronously
   const eight = shuffle(FRANCHISES).slice(0, 8);
@@ -11942,6 +12006,7 @@ const legendsCup = createLegendsCupController({
   openSetup,
   show,
   save: () => autosaveSafe(),
+  confirmStart: () => confirmSameModeReplace("cup"), // B230 A4
   clearSave: () => {
     if (sessionSaveIsCurrentFlow()) clearSave();
     refreshSaveHomeBar();
@@ -11950,7 +12015,8 @@ const legendsCup = createLegendsCupController({
 legendsCup.bind();
 
 // —— Knockout cup (tournamentCore/Sim/Flow: the bracket, the engine's CPU games and the save are all theirs) ——
-$("#btn-tour-setup").onclick = () => {
+$("#btn-tour-setup").onclick = async () => {
+  if (!(await confirmSameModeReplace("knockout"))) return; // B230 A4
   const n = clamp(Number($("#player-count").value) || 4, 2, 8);
   state.tournament = newCup(n, `${Date.now().toString(36)}-${Math.floor(Math.random() * 1e9).toString(36)}`);
   paintTournament();

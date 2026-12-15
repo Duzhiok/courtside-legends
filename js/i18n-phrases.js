@@ -55,6 +55,7 @@ export const PHRASES = [
   ["每日任务", "Daily Tasks"],
   ["切换账号", "Switch Account"],
   ["有未完成的进度", "Unfinished progress found"],
+  ["其他模式的未完成进度", "Unfinished progress in other modes"],
   ["继续进度", "Resume"],
   ["丢弃存档", "Discard Save"],
   ["查看记录", "View Records"],
