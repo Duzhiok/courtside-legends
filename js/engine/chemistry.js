@@ -8,7 +8,6 @@ import {
   systemFitScore,
 } from "../data/intangibles.js";
 import { overall } from "../data/players.js";
-import { activeDuoIds } from "../data/skills.js";
 import { clamp } from "../core/seededRandom.js";
 
 function effPos(p) {
@@ -74,9 +73,8 @@ export function teamChemistry(players, { primaryId = null } = {}) {
     else if (passAvg < 55) chem -= 3;
   }
 
-  // Famous duo / trio chemistry
-  const duos = activeDuoIds(players);
-  if (duos.length) chem += Math.min(14, 5 + duos.length * 3);
+  // Famous duo / trio combos (DUO_COMBOS) are NOT paid here: skills.js already pays each active combo directly
+  // (openness, shot and pass bonuses), and the chemistry copy was mostly eaten by the 95 cap (B174 V1).
 
   // 家族羘绊（父子同心 / 兄弟同心）——隐藏加成，不在 UI 上做成可见徽章，与上面的
   // 明牌组合技 DUO_COMBOS 不同。

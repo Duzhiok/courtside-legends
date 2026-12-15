@@ -40,6 +40,9 @@ const countBy = (xs, f) => xs.reduce((o, x) => ((o[f(x)] = (o[f(x)] || 0) + 1), 
 const f1 = (v) => (Math.round(v * 10) / 10).toFixed(1);
 const f2 = (v) => (Math.round(v * 100) / 100).toFixed(2);
 const pct = (n, d) => `${Math.round((n / d) * 100)}%`;
+/** Spearman rank correlation (ties share their mean rank): how much of the raw ordering a transform keeps. */
+const ranks = (xs) => { const idx = xs.map((x, i) => [x, i]).sort((a, b) => a[0] - b[0]); const r = new Array(xs.length); for (let i = 0; i < idx.length;) { let j = i; while (j + 1 < idx.length && idx[j + 1][0] === idx[i][0]) j++; for (let k = i; k <= j; k++) r[idx[k][1]] = (i + j) / 2; i = j + 1; } return r; };
+const spearman = (a, b) => { const ra = ranks(a), rb = ranks(b), ma = avg(ra), mb = avg(rb); let num = 0, da = 0, db = 0; for (let i = 0; i < ra.length; i++) { num += (ra[i] - ma) * (rb[i] - mb); da += (ra[i] - ma) ** 2; db += (rb[i] - mb) ** 2; } return num / Math.sqrt(da * db); };
 const quant = (xs, q) => { const s = [...xs].sort((a, b) => a - b); return s[Math.min(s.length - 1, Math.floor(q * s.length))]; };
 
 /** teamChemistry(), one term per key; the sum is the unclamped value. Keep in step with js/engine/chemistry.js. */
@@ -124,11 +127,13 @@ for (let i = 0; i < 1500; i++) sets.mixed.push(draw());
 for (let guard = 0; sets.combo.length < 500 && guard < 200000; guard++) { const l = draw(); if (activeDuoIds(l).length) sets.combo.push(l); }
 
 // ---- fidelity: the term-by-term restatement must equal the production function on every lineup ----------------------
+// (since B174 V1 production no longer pays the duo copy, so the restatement to compare with is V1 once chemistry.js has dropped it)
+const PROD_VARIANT = /activeDuoIds/.test(readFileSync(new URL("../../js/engine/chemistry.js", import.meta.url), "utf8")) ? VARIANTS.V0 : VARIANTS.V1;
 let checked = 0;
 for (const lineups of Object.values(sets)) {
   for (const l of lineups) {
     const want = teamChemistry(l);
-    const got = VARIANTS.V0(chemTerms(l));
+    const got = PROD_VARIANT(chemTerms(l));
     if (want !== got) { console.error(`FIDELITY FAIL: production ${want} vs restated ${got}`); process.exit(1); }
     checked += 1;
   }
@@ -160,3 +165,24 @@ for (const k of Object.keys(VARIANTS)) {
   console.log(`   ${k}: ${order.map((n) => `${n} ${f1(m(n))}`).join(" | ")}   || real-mixed gap ${f1(m("real") - m("mixed"))}, combo-real ${f1(m("combo") - m("real"))}`);
 }
 console.log(`checksum ${checksum}`);
+
+// ---- V4 parameter scan (owner 2026-12-15): knee x slope on top of V1, applied to the UN-clamped raw sum, then clamp 15..CAP ---------------
+// The first GameSim run of knee 75 / slope 0.5 / cap 95 moved league PPG -1.0% and APG -3.2% (the real-team average chem fell 94 -> 87),
+// so the scan now also shows the LEVEL: "real mean" must stay near today's 93.3 for the league not to drift. SCAN_CAP=100 or 95.
+if (process.argv.includes("scan")) {
+  const CAP = Number(process.env.SCAN_CAP || 100);
+  const knees = [75, 80, 85, 87.5, 90];
+  const slopes = [0.35, 0.5, 0.7];
+  const rawV1 = Object.fromEntries(order.map((n) => [n, sets[n].map((l) => rawOf(chemTerms(l), ["duo"]))]));
+  const eff = (raw, knee, slope) => Math.max(15, Math.min(CAP, Math.round(raw <= knee ? raw : knee + (raw - knee) * slope)));
+  const all = Object.values(rawV1).flat();
+  const m = (n, f) => avg(rawV1[n].map(f));
+  console.log(`\nV4 scan (on top of V1, cap ${CAP}). raw (un-clamped) over all ${all.length} lineups: p50 ${f1(quant(all, 0.5))}  p90 ${f1(quant(all, 0.9))}  p99 ${f1(quant(all, 0.99))}  max ${f1(Math.max(...all))}`);
+  console.log(`reference V1 alone (cap 95): real mean ${f1(m("real", clampChem))}, real sd ${f1(std(rawV1.real.map(clampChem)))}, at cap ${pct(rawV1.real.filter((x) => clampChem(x) >= 95).length, rawV1.real.length)}, mixed mean ${f1(m("mixed", clampChem))}, real-mixed gap ${f1(m("real", clampChem) - m("mixed", clampChem))}, combo-real ${f1(m("combo", clampChem) - m("real", clampChem))}, real rank kept ${f2(spearman(rawV1.real, rawV1.real.map(clampChem)))}`);
+  console.log(`columns: real mean | real at cap | real sd | real p10..p90 | mixed mean | real-mixed gap | combo-real | allstar-real | real rank kept (Spearman vs raw)`);
+  for (const knee of knees) for (const slope of slopes) {
+    const f = (raw) => eff(raw, knee, slope);
+    const real = rawV1.real.map(f);
+    console.log(`knee ${String(knee).padEnd(4)} slope ${slope}:  ${f1(avg(real))} | ${pct(real.filter((x) => x >= CAP).length, real.length).padStart(4)} | ${f1(std(real))} | ${quant(real, 0.1)}..${quant(real, 0.9)} | ${f1(m("mixed", f))} | ${f1(m("real", f) - m("mixed", f))} | ${f1(m("combo", f) - m("real", f))} | ${f1(m("allstar", f) - m("real", f))} | ${f2(spearman(rawV1.real, real))}`);
+  }
+}

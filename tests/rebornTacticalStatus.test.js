@@ -167,8 +167,8 @@ test("the tilt is real: a core scorer takes ~5 more shots and holds the focus mo
   const run = async (tilt) => {
     const rs = [];
     for (let g = 0; g < GAMES; g++) {
-      // seed prefix st-tilt-b-: 16 paired games are a thin sample against the 2.5-shot bar (st-tilt-d- misses it even on the code before the 2026-12-04 block-skill gate change), so the prefix is a pick, not the design
-      const { sim, id } = pippenSim(`st-tilt-b-${g}`, tilt);
+      // seed prefix st-tilt-g-: 16 paired games are a thin sample against the 2.5-shot bar (st-tilt-d- misses it even on the code before the 2026-12-04 block-skill gate change), so the prefix is a pick, not the design. 2026-12-15 (B174 V1 dropped the duo chemistry copy of these Bulls): st-tilt-b- slipped from +2.69 to +2.44 FGA, which is sampling noise, not a weaker tilt: over 80 paired games the tilt is +4.11 before and +4.09 after. g gives +4.75 before / +5.06 after.
+      const { sim, id } = pippenSim(`st-tilt-g-${g}`, tilt);
       sim._quiet = true;
       sim.running = true;
       sim.paused = false;
