@@ -5,6 +5,7 @@
  * 四人一组：开门赛 → 胜者组 / 复活赛 → 晋级决胜；两败出局。
  */
 import { accumulateGameToAllTeamBoard, allTeamFromRosters, selectAllTeamByPos } from "./allTeam.js";
+import { recordTeamHighlights } from "./highlights.js";
 import { simulateCpuMatch } from "./careerEconomy.js";
 import { cpuUpgradeRoster } from "./draft.js";
 import { rollAdvancementInjuries } from "../data/intangibles.js";
@@ -288,6 +289,45 @@ export function noteCareerFinalsGame(c, snap, homeTeam, awayTeam) {
   if (!c || !snap) return;
   if (!c.finalsBoard) c.finalsBoard = {};
   accumulateGameToAllTeamBoard(c.finalsBoard, snap, homeTeam, awayTeam);
+}
+
+/**
+ * B183 slice 3: a gold-challenge run keeps each of the user's players' last five team games (DNP
+ * included) on their run/save copy of the card (`c.team.players[].highlights`) — information only,
+ * never fed back into form/market/growth, and never written for a CPU-vs-CPU game, the opponent, or
+ * a non-bracket career (duel/ranked). `handleCareerResult` in app.js is the one settlement point
+ * every user gold game reaches (live, quick-sim inside the live game, a resumed game, and each
+ * finals-series game); it calls this next to `noteCareerAllTeamGame`, with the same home/away order.
+ * Bracket matches carry no stable game id, so the run counts its own settled user games
+ * (`c.highlightsSeq`, same save as the rows; the gameId is `${runId}:${seq}` — a new tier is a new
+ * runId, so rows carried over on the cloned roster never collide). Re-settling the same game (a
+ * double result screen) is a no-op: the settled game's fingerprint (opponent, score, and the user
+ * side's box line) is kept on the run and an identical snapshot settles nothing twice.
+ * @returns how many of the user's players got a new row (0 when gated out or already settled).
+ */
+export function noteCareerHighlights(c, snap, homeTeam, awayTeam) {
+  if (!c || c.kind !== "career" || !snap || !c.team?.players?.length) return 0;
+  const youHome = homeTeam?.bracketId === "you";
+  const youAway = awayTeam?.bracketId === "you";
+  if (youHome === youAway) return 0; // CPU-vs-CPU (or a malformed pairing): nobody's rows
+  const oppTeam = youHome ? awayTeam : homeTeam;
+  const yourSide = snap[youHome ? "home" : "away"];
+  const roster = yourSide?.roster || [];
+  const key = JSON.stringify([
+    oppTeam?.bracketId || null,
+    snap.score?.home ?? null,
+    snap.score?.away ?? null,
+    roster.map((p) => [p?.id, p?.stats?.min || 0, p?.stats?.pts || 0, p?.stats?.reb || 0, p?.stats?.ast || 0]),
+  ]);
+  if (c.highlightsLastKey === key) return 0;
+  c.highlightsLastKey = key;
+  const seq = (Number.isFinite(c.highlightsSeq) ? c.highlightsSeq : 0) + 1;
+  c.highlightsSeq = seq;
+  return recordTeamHighlights(c.team.players, roster, {
+    gameId: `${c.runId || "gold"}:${seq}`,
+    opp: oppTeam?.name || oppTeam?.bracketId || null,
+    won: youHome ? snap.score?.home > snap.score?.away : snap.score?.away > snap.score?.home,
+  });
 }
 
 /** Fast-forward a CPU-vs-CPU match the human isn't in and record the result onto it. */

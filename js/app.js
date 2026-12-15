@@ -273,6 +273,7 @@ import {
   nextStageSize,
   noteCareerAllTeamGame,
   noteCareerFinalsGame,
+  noteCareerHighlights,
   noteCareerLoss,
   recordFinalsGame,
   runCpuMatchInto,
@@ -11845,12 +11846,14 @@ function handleCareerResult(youWin, snap) {
       match.startersB = snap.away?.onCourt?.slice(0, 5) || match.startersB;
       noteCareerAllTeamGame(c, snap, match.a, match.b);
       if (matchIsFinals) noteCareerFinalsGame(c, snap, match.a, match.b);
+      noteCareerHighlights(c, snap, match.a, match.b); // B183 slice 3: last five on the run's own cards
     } else {
       match.score = { home: snap.score.away, away: snap.score.home };
       match.startersA = snap.away?.onCourt?.slice(0, 5) || match.startersA;
       match.startersB = snap.home?.onCourt?.slice(0, 5) || match.startersB;
       noteCareerAllTeamGame(c, snap, match.b, match.a);
       if (matchIsFinals) noteCareerFinalsGame(c, snap, match.b, match.a);
+      noteCareerHighlights(c, snap, match.b, match.a);
     }
   }
 
@@ -12313,12 +12316,23 @@ async function boot() {
     // honors / card). Screen Shell: mount once at boot (museum pattern); open() only renders.
     playerDetailView = createPlayerDetailView({
       getLang, getAccount: activeAccount, show, goBack,
-      // B183 slice 2: last-five rows live on the My Team season's copy of the card (never the collection
-      // card / base library) — hand the detail page that copy's rows, only for the season's own account.
+      // B183 slices 2–3: last-five rows live on each mode's own copy of the card (never the collection
+      // card / base library) — hand the detail page those copies' rows, one section per mode, each
+      // scoped to its owning account: the My Team season by its ownerAccountId, the gold run by the
+      // session save's visibility (another account's / the guest's run is never read here).
       getHighlights: (card) => {
+        const sections = [];
         const st = state.season?.myTeam ? state.season : readMyTeamSeason();
-        if (!st?.myTeam || st.myTeam.ownerAccountId !== activeAccount()?.id) return null;
-        return st.teams[st.userTeamId]?.players?.find((p) => p.id === card.id)?.highlights || null;
+        if (st?.myTeam && st.myTeam.ownerAccountId === activeAccount()?.id) {
+          sections.push({ source: "myteam", rows: st.teams[st.userTeamId]?.players?.find((p) => p.id === card.id)?.highlights || null });
+        }
+        if (!sessionHidden()) {
+          const gold = state.career?.kind === "career" ? state.career : reviveCareer(readSave()?.app?.career);
+          if (gold?.kind === "career") {
+            sections.push({ source: "gold", rows: gold.team?.players?.find((p) => p.id === card.id)?.highlights || null });
+          }
+        }
+        return sections;
       },
     });
     screens.playerDetail = playerDetailView.mount();

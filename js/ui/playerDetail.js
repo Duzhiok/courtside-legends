@@ -93,11 +93,20 @@ export function buildPlayerDetailModel({ bref, card = null, ovr = null, account 
     ? Math.min(MAX_STARS, Math.max(0, Math.floor(card.mergeLevel ?? account.cardMods?.[card.id]?.merges ?? 0) || 0))
     : 0;
   const souls = owned ? (account.gacha?.souls?.[key] || 0) : 0;
-  // B183 slice 2: the last five My Team season games live on that season's copy of the card, not on the
-  // collection card — the caller hands those rows in (`highlights`); a card that carries its own rows
-  // (opened from a season roster) is read directly. Corrupt/foreign rows are dropped, never shown.
-  const recent = cleanHighlights(highlights ?? card?.highlights);
-  return { bref: key, bio, lines, card: card || null, ovr: ovr ?? null, owned, stars, souls, highlights: recent };
+  // B183 slices 2–3: the last five games live on each mode's own copy of the card (the My Team season
+  // copy, the gold-challenge run copy), not on the collection card — the caller hands those rows in
+  // (`highlights`: one section per mode, `{ source: "myteam" | "gold", rows }`; a bare row array is the
+  // slice-2 My Team shape). A card that carries its own rows (opened from a mode roster) is read
+  // directly. Corrupt/foreign rows are dropped, never shown; a mode with no rows gets no section.
+  const sections = (Array.isArray(highlights) && highlights.some((s) => s && typeof s === "object" && "source" in s)
+    ? highlights
+    : [{ source: "myteam", rows: highlights ?? card?.highlights }])
+    .map((s) => ({ source: s?.source === "gold" ? "gold" : "myteam", rows: cleanHighlights(s?.rows) }))
+    .filter((s) => s.rows.length);
+  return {
+    bref: key, bio, lines, card: card || null, ovr: ovr ?? null, owned, stars, souls,
+    highlights: sections[0]?.rows || [], highlightSections: sections,
+  };
 }
 
 /** Tab 1 — 生涯简介: BIO-1 biography (span / teams / phase / nickname / birth year / gp-weighted totals & averages / unknown list). No prose (BIO-2). */
@@ -212,21 +221,30 @@ export function cardTabHtml(model, lang = "zh") {
   const stars = "★".repeat(model.stars) + "☆".repeat(Math.max(0, MAX_STARS - model.stars));
   const chips = skillChipsHtml(card, lang);
   const identity = [card.season, card.teamLabel || card.team, card.pos].filter(Boolean).join(" · ");
-  // B183 slice 2 reader: facts first, the type's name second, never a grade — the Reborn panel's own line
-  // renderer, fed the stored rows. Steady and DNP rows are shown as they are; no games yet says so.
-  const recent = model.highlights || [];
-  const recentHtml = recent.length
-    ? `<ul class="pd-highlights">${recent.map((h) => highlightLineHtml(h, lang)).join("")}</ul>`
-    : `<p class="mw-empty">${TL(lang, "还没有最近五场记录——在「我的赛季」里打完比赛后会出现在这里。", "No last-five record yet — it appears here once this card plays My Team season games.")}</p>`;
+  // B183 slices 2–3 reader: facts first, the type's name second, never a grade — the Reborn panel's own
+  // line renderer, fed the stored rows, one section per mode that has any (My Team season, gold
+  // challenge). Steady and DNP rows are shown as they are; no games yet in either says so.
+  const sections = model.highlightSections?.length
+    ? model.highlightSections
+    : model.highlights?.length ? [{ source: "myteam", rows: model.highlights }] : [];
+  const recentHtml = sections.length
+    ? sections.map((s) => `
+    <section class="pd-section" data-testid="pd-highlights" data-source="${s.source}">
+      <h3>${s.source === "gold"
+        ? TL(lang, "最近五场（金币晋级赛）", "Last five games (Gold Ladder)")
+        : TL(lang, "最近五场（我的赛季）", "Last five games (My Team season)")}</h3>
+      <ul class="pd-highlights">${s.rows.map((h) => highlightLineHtml(h, lang)).join("")}</ul>
+    </section>`).join("")
+    : `
+    <section class="pd-section" data-testid="pd-highlights">
+      <h3>${TL(lang, "最近五场", "Last five games")}</h3>
+      <p class="mw-empty">${TL(lang, "还没有最近五场记录——在「我的赛季」或金币晋级赛里打完比赛后会出现在这里。", "No last-five record yet — it appears here once this card plays My Team season or Gold Ladder games.")}</p>
+    </section>`;
   return `<div class="pd-card">
     <p class="pd-line"><strong>${esc(card.name)}</strong>${identity ? ` · ${esc(identity)}` : ""}${model.ovr != null ? ` · OVR ${esc(String(model.ovr))}` : ""}</p>
     <p class="pd-line">${TL(lang, "星级", "Stars")}：<span class="pd-stars" aria-label="${model.stars}/${MAX_STARS}">${stars}</span> ${model.stars}/${MAX_STARS}</p>
     <p class="pd-line">${TL(lang, "球魂", "Souls")}：${esc(String(model.souls))}</p>
-    <div class="pd-skills">${chips || `<span class="pd-unknown-val">${TL(lang, "暂无技能", "No skills yet")}</span>`}</div>
-    <section class="pd-section" data-testid="pd-highlights">
-      <h3>${TL(lang, "最近五场（我的赛季）", "Last five games (My Team season)")}</h3>
-      ${recentHtml}
-    </section>
+    <div class="pd-skills">${chips || `<span class="pd-unknown-val">${TL(lang, "暂无技能", "No skills yet")}</span>`}</div>${recentHtml}
   </div>`;
 }
 
