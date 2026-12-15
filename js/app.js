@@ -50,6 +50,7 @@ import { createHostedPanel } from "./ui/hostedView.js";
 import { resultStyleLine, styleOfSide } from "./ui/resultStyle.js";
 import { ensureDuelScreen, handleDuelBack, initDuelView, openDuelAvatarChallenge, openDuelChallenge, openDuelSelect, paintDuelRecordsIntoMyWorld } from "./ui/duelView.js";
 import { buySkillOffer } from "./engine/skillShopPurchase.js";
+import { newGameMemory } from "./engine/highlights.js";
 import { createRebornView } from "./ui/reborn/rebornView.js";
 import { createRelationshipsView } from "./ui/relationshipsView.js";
 import { createLegacyMuseumView } from "./ui/legacyMuseumView.js";
@@ -11725,6 +11726,7 @@ $("#btn-season-start")?.addEventListener("click", async () => {
         // never rewrite this career's snapshot.
         identityPlaces: readIdentity(activeAccount()).identityPlaces,
       });
+      state.season.gameMemory = newGameMemory(); // B183 slice 4: the GM career's settled games keep each player's last five
       state.mode = "franchise";
     } else {
       state.leagueCareer = null;

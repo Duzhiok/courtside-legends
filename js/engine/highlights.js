@@ -143,3 +143,15 @@ export function recordTeamHighlights(players, roster, { gameId, opp = null, won 
   }
   return added;
 }
+
+/**
+ * The counter block a managed Career GM season carries so its settled games get stable ids (B183 slice 4). Same shape as the
+ * My Team block (`seasonId` + `highlightsSeq`) on purpose: one settlement point reads either. A season WITHOUT this block
+ * (a plain season, an old save) records nothing, exactly as before.
+ */
+export function newGameMemory() {
+  return { seasonId: `gm-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`, highlightsSeq: 0 };
+}
+
+/** The block that keeps this season's highlight counter: My Team's own, else a Career GM's `gameMemory`, else none. */
+export const gameMemoryOf = (st) => st?.myTeam || (typeof st?.gameMemory?.seasonId === "string" && st.gameMemory.seasonId ? st.gameMemory : null);
