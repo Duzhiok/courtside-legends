@@ -365,6 +365,8 @@ export const PHRASES = [
   ["战术接管", "Tactical Takeover"],
   ["隐藏", "Hide"],
   ["显示战术接管", "Show Tactical Takeover"],
+  ["招牌绝技", "Signature moves"],
+  ["自动代点（明显有利时）", "Autopilot (when there is a clear edge)"],
   ["活球中也能改：回合重点与节奏立即生效，下一回合就能看到。不改模拟规则，只是把暂停里的操作搬到活球。", "Live-ball friendly: focus and pace take effect at once, visible from the next possession. Same sim rules — just the timeout controls, available live."],
   ["比赛节奏", "Game Pace"],
   ["当前：—", "Now: —"],

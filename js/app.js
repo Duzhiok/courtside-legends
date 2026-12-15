@@ -45,6 +45,7 @@ import { createHalfCourtScreen } from "./ui/halfCourtView.js";
 import { createTrainingScreen } from "./ui/trainingView.js";
 import { createAcademy } from "./ui/academyView.js";
 import { experimentOn } from "./core/experiments.js";
+import { mountLiveSkills } from "./ui/liveSkillsPanel.js";
 import { createHostedPanel } from "./ui/hostedView.js";
 import { resultStyleLine, styleOfSide } from "./ui/resultStyle.js";
 import { ensureDuelScreen, handleDuelBack, initDuelView, openDuelAvatarChallenge, openDuelChallenge, openDuelSelect, paintDuelRecordsIntoMyWorld } from "./ui/duelView.js";
@@ -7727,6 +7728,9 @@ function beginGame(homeTeam, awayTeam, youSide) {
   syncManagedUI();
   syncTimeoutTierUI();
   syncPauseUI(sim.snapshot());
+  // Task E (?exp=teamskills): the signature moves of the players on the floor, in the takeover panel. Off (the default) the row stays hidden and nothing changes.
+  state.liveSkills = state.mode !== "duel" && experimentOn("teamskills") ? mountLiveSkills({ sim, getLang, pushFeed }) : null;
+  if (!state.liveSkills) $("#takeover-skills")?.setAttribute("hidden", "");
   sim.start();
 
   try {
