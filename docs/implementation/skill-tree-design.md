@@ -593,3 +593,52 @@ Keep R1. Scorer +5 → +4.8, shooter +3.5 → +3; no other bar, reward, spending
 Reproduce with `node scripts/measure/fragment-final-replay.mjs /tmp/fcorp /tmp/fcorp2`. This is a replay of 77,001 recorded player-games, not a new simulation or a lifetime income forecast. No game lost a paid reason. Accept the organizer low/high quartile plateau (~21 / 21 in corpus 1). R3e: **MEASURED — DEFERRED** pending human playtest; §19 is the historical comparison, not an open call for more R3f/C iterations.
 
 The requested attribute-training item (called B231 in the decision, actually B234 in this backlog) is **closed as covered**: weekly focus and aimed specialization redirect existing earned levels; the free summer skill plan directs 60% of the budget at 1–3 attributes; B234 can increase that budget by 0.10 once per season within the existing multiplier and attribute ceilings. Freeze the ≤23 / 24–27 / ≥28 prices at 16 / 8 / 3. No extra button, currency or unrestricted attribute purchase. Human playtest, not further offline optimization, is the next economic acceptance gate.
+
+## 21. B219 A — fragment-sink audit: what the existing sinks actually absorb (measured 2026-12-15; no rule changed)
+
+**Scope note.** The original B219 A order (2026-12-06) was "audit what the specialised training / proficiency / prep / mentor already absorb before designing an attribute sink". Since then B234 shipped the attribute sinks (aim §18.x, summer boost §18.z, upkeep §18.u) and §20 froze the economy pending playtest. This is therefore the closing audit of that order, run on the current sink set: it sizes the remaining surplus, it does not design or price anything new. Measured on `ec341aa4` (the claim commit); no production code changed.
+
+**Every fragment sink in the code** (Reborn career fragments only; account fragments are a separate, non-convertible currency, `fragments.js` header):
+
+| sink | price | cadence / cap | where |
+|---|---|---|---|
+| skill-tree unlock | T1 2 / T2 4 / T3 8 (39 nodes, 164 for the whole tree) | once per node; 7-slot card, gates, prerequisite | `js/data/skillTree.js`, `js/reborn/skillTree.js` |
+| skill preparation | 1 at a time up to the node's price | per node; counts toward unlock, **refunded** if the skill arrives another way | `js/reborn/skillPrep.js` |
+| intensive training | 3 | 1/week, needs that week's focus | `js/reborn/fragments.js` |
+| specialisation (owned skill) / aim (future skill) | 2 | 1/week, **one shared slot**, needs focus | `fragments.js`, `js/reborn/aim.js` |
+| study (practice = proficiency XP ×1.5, learn = fewer qualifying games) | 2 | 1/week | `js/reborn/study.js` |
+| mentor study | 2 | **same slot and price as study** — adds zero capacity | `js/reborn/mentorship.js` |
+| summer boost (+0.10 budget) | 16 (≤23) / 8 (≤27) / 3 | 1/season | `js/reborn/summerBoost.js` |
+| veteran upkeep (relief 0.3→0.5) | 8 (≤29) / 15 (≤32) / 25 | 1/season, maintain plan only (age 27+) | `js/reborn/upkeep.js` |
+| legacy jersey | 10 | 1/season, identity revealed | `fragments.js` |
+| career honours (4 titles + frame) | 4+5+5+6+8 = 28 | once per run each, evidence-gated | `js/collectibles/legacyCosmetics.js` |
+
+Proficiency itself spends nothing (XP from real use, Lv5 cap, `proficiency.js`); study is its only fragment lever. Rule-derived weekly capacity: a season is 82 games = 21 weeks (4 games/week), so intensive+specialise+study can take at most 21×7 = **147/season** — several times any build's income. The question is never raw capacity; it is whether the targets still exist.
+
+**Measured** (`scripts/measure/fragment-sink-audit.mjs`, raw output `scripts/measure/fragment-sink-audit-2026-12-15.txt`): season-growth's flow and arms — 6 builds × 8 rookies (age 20) × 5 seasons, Automatic, nothing pinned — under two policies. `tree` = §18.z's policy (summer boost first when affordable, then every fragment into the build's next node: unlock, else prepare). `max` = a diligent maximal spender (weekly focus; tree unlocks first; intensive/specialise-or-aim/study every week a legal target exists, priority rotating by week; legacy/honours from leftover; prep only from surplus ≥20). Mentor study and upkeep are not exercised (mentor shares the study slot; upkeep needs age 27+, these heroes end at 24 — §18.w measured the late career); their capacities above are rule-derived, not measured.
+
+`tree` policy, mean per hero (income/season averaged over 5; balance = end of season 5):
+
+| build | income/season | spend/season | of which prep (5 seasons) | summer (5 seasons) | balance s1→s5 |
+|---|---|---|---|---|---|
+| scorer | 38.8 | 23.1 | 74.8 | 36 | 0 → **79** |
+| playmaker | 47.5 | 16.4 | 13.0 | 68 | 9 → **156** |
+| defender | 32.6 | 14.8 | 14.0 | 60 | 6 → **89** |
+| rebounder | 35.2 | 13.2 | 3.9 | 52 | 10 → **110** |
+| mixed | 45.8 | 32.7 | 133.9 | 24 | 0 → **66** |
+| none (no branches) | 36.0 | 14.4 | 0 | 72 | 9 → **108** |
+
+`max` policy: **every build ends season 5 at balance 0–1**, spending 32.0–47.2/season, almost all of it weekly (specialise/aim ≈ 21–30/season in seasons 3–5, study ≈ 13–22 where a signature target exists, intensive only ≈ 0–6 — income trickles in 0–2 a game, so the 3-fragment sink is the one most often crowded out). Legacy jersey, honours and summer boost got **0 in every max arm**: weekly spending starves saving for anything priced ≥10. That is a policy artefact, but a real one — a player who buys weekly never accumulates the 16 for a young summer boost.
+
+**Reading it.**
+1. **The surplus is real but policy-shaped.** A tree-focused player (the §16/§18.z spender) finishes season 5 holding 66–156 fragments and still gaining roughly income − 8 (the ≤27 summer price) ≈ **+24 to +40/season** with nothing left in his branches to buy: single-branch builds (playmaker/defender/rebounder) exhaust prep after season 1, scorer after season 3, mixed (all six branches) after season 4. This matches §18.w's 12-season structural finding at the 5-season mark.
+2. **Prep is parking, not absorption.** Mixed "spends" 133.9 on prep over 5 seasons, but prepared fragments are refundable and most prepared nodes can never be unlocked into a full 7-slot card (card is 7/7 from season 1–2 in scorer/mixed). Counting prep as a sink overstates absorption by exactly that amount.
+3. **Weekly sinks can absorb everything — after their targets saturate.** `max` proves capacity is not the constraint: balance ≈ 0 for all builds. But by season 3–5 the card is full (6.4–7.0 skills; playmaker/defender/rebounder 4.5–6.6, still buying specialisation weekly), top proficiency is Lv5 for scorer/mixed/rebounder, and in-season levels are capped (4/season young, fewer later) — specialise/study keep taking 2/week long after they steer or accelerate anything measurable. Absorption ≠ usefulness; the audit cannot say players *will* spend this way, only that the exits exist.
+4. **What saturates, in order:** tree unlocks (season 1–2, slot-bound) → prep (season 1 single-branch, 3–4 multi-branch) → proficiency/study targets (Lv5 by season 5 for offensive builds; defender/playmaker top level only 1.0–3.4, their study spend already collapses to 0–1.3/season by season 3–5 because they have no signature practice target) → honours (28, once) → legacy (10/season, cosmetic). Never saturating: weekly specialise/intensive (target = any owned family skill / any focus), summer (price falls to 3), upkeep (price rises to 25, §18.u).
+
+**Size of the unabsorbed surplus, and what would absorb it (options with sizes, not decided — §20's freeze and playtest gate stand):**
+- Under tree-focused play: **~25–40 fragments/season** from season ~3 onward, balance 66–156 by season 5. A recurring sink would need to take roughly that much per season to hold the balance flat; a one-off sink would need to be ~100+ to clear a season-5 balance and would refill in 3–4 seasons.
+- Under maximal weekly play: **~0** — no additional sink is needed for absorption; the open question is whether weekly purchases still *feel* worth 2–3 fragments once levels/proficiency cap, which is a playtest question, not a measurement one.
+- The gap between the two policies is the finding: the economy already contains enough exits; the surplus belongs to players who only value the tree/summer exits. Any future decision (taper income once the build is done, cosmetic/honour exits at ~25–40/season, or accept the pile) should be sized against ~25–40/season, per §18.w/§18.x's earlier conclusion.
+
+**Limits:** custom rookies only (no historical heroes, whose income differs, §19); age 20–24 only (upkeep and the 25-fragment price are rule-derived here, measured in §18.u/§18.w); Automatic mode with a weekly focus in `max` (the focus itself is free and may lift growth/income slightly vs §16's no-focus auto — `max` incomes run 32–47/season vs `tree` 33–48, so the effect is inside the build spread); 8 heroes/build, means only in the table (raw per-hero rows in the .txt's source JSONs were per-arm files; the .txt keeps the full per-season report). Refunds measured 0.0/season in all arms (no prepared skill arrived by evidence during the run).
