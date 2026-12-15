@@ -21,6 +21,8 @@ import { recordLineup } from "../myteam/seasonRecord.js";
 import { reportHtml } from "./myTeamReportView.js";
 import { issueText } from "./myTeamLineupView.js";
 import { esc, displayName } from "./myTeamViewKit.js";
+import { cleanHighlights } from "../engine/highlights.js";
+import { highlightLineHtml } from "./reborn/highlightView.js";
 import { courtHtml } from "./myTeamCourtView.js";
 import { honoursHtml } from "./myTeamHonoursView.js";
 import { leagueTierPickerHtml } from "./leagueTierPicker.js";
@@ -48,8 +50,40 @@ export function clubhouseSummary(account, { season = null, report = null } = {})
     champions: seasons.filter((r) => r.champion),
     finals: seasons.filter((r) => ["finals", "champion"].includes(r.finish)).length, // a champion has played the Finals too
     playoffs: seasons.filter((r) => ["playoffs", "finals", "champion"].includes(r.finish)).length,
-    season: season ? { finished: !!season.myTeam?.result, report, gold: { total: season.myTeam?.goldEarned || 0, parts: season.myTeam?.goldParts || null } } : null,
+    season: season ? { finished: !!season.myTeam?.result, report, gold: { total: season.myTeam?.goldEarned || 0, parts: season.myTeam?.goldParts || null }, rosterHighlights: rosterHighlightsOf(account, season) } : null,
   };
+}
+
+/**
+ * B183 slice 7: the season roster's last-five highlights, read off the season-copy cards
+ * (`season.teams[userTeamId].players[].highlights`, slice 2) — the lineup editor and the
+ * collection wall render collection cards, which never carry rows, so the clubhouse season
+ * center is the roster surface that actually has them. Read-only; another account's season
+ * (or a guest's) yields null and shows nothing. Corrupt/missing rows read empty.
+ */
+export function rosterHighlightsOf(account, season) {
+  if (!account?.id || !season?.myTeam || season.myTeam.ownerAccountId !== account.id) return null;
+  const players = season.teams?.[season.userTeamId]?.players;
+  if (!Array.isArray(players)) return null;
+  return players.filter((p) => p && typeof p === "object").map((p) => ({
+    id: p.id, name: p.name, nameEn: p.nameEn,
+    pos: (() => { try { return playerSlotPos(p); } catch { return ""; } })(),
+    rows: cleanHighlights(p.highlights),
+  }));
+}
+
+/** One expandable entry per roster player: facts first, type name second (shared row renderer), honest empty state. */
+function rosterHighlightsHtml(s, lang) {
+  const roster = s.season?.rosterHighlights;
+  if (!roster?.length) return "";
+  const men = roster.map((p) => {
+    const name = esc(displayName(p, lang));
+    const body = p.rows.length
+      ? `<ul class="mtc-highlights">${p.rows.map((h) => highlightLineHtml(h, lang)).join("")}</ul>`
+      : `<p class="mtc-empty">${TL(lang, "还没有记录——打完第一场后开始记。", "No games recorded yet — recording starts after the first game.")}</p>`;
+    return `<details data-testid="mtc-roster-highlight" data-card="${esc(p.id)}"><summary>${name}${p.pos ? ` · ${esc(p.pos)}` : ""}</summary>${body}</details>`;
+  }).join("");
+  return `<details class="mtc-roster-highlights" data-testid="mtc-roster-highlights"><summary>${TL(lang, "阵容最近五场", "Roster's last five games")}</summary>${men}</details>`;
 }
 
 /** Up to two skill names from the card's real skill ids (Chinese names resolve via the i18n table). */
@@ -191,6 +225,7 @@ function seasonCenterHtml(s, resume, lang) {
   if (season.finished) {
     return `<section class="mtc-card"><h3>${TL(lang, "赛季中心", "Season Center")}</h3>
       ${report}
+      ${rosterHighlightsHtml(s, lang)}
       <p class="mtc-note">${TL(lang, "上个赛季已结束，战绩已记入荣誉室。再来一季？", "The last season is over and recorded in the Honours Room. Play another?")}</p>
       ${startBtns(!s.validation.eligible)}
     </section>`;
@@ -198,6 +233,7 @@ function seasonCenterHtml(s, resume, lang) {
   return `<section class="mtc-card"><h3>${TL(lang, "赛季中心", "Season Center")}</h3>
     ${resume ? `<p class="mtc-note"><strong>${esc(resume)}</strong></p>` : ""}
     ${report}
+    ${rosterHighlightsHtml(s, lang)}
   </section>`;
 }
 

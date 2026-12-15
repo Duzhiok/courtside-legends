@@ -189,3 +189,10 @@
 .mt-tier-opt:focus-visible { outline: 2px solid var(--gold, #f5b942); outline-offset: 2px; }
 .mt-tier-note { margin: 6px 0 0; }
 @media (max-width: 560px) { .mt-tier-opts { grid-template-columns: 1fr; } }
+
+/* B183 slice 7: roster last-five highlights in the season center (shared row renderer, highlightView.js). */
+.mtc-roster-highlights { margin-top: 10px; }
+.mtc-roster-highlights summary { cursor: pointer; font-weight: 700; min-height: 36px; display: flex; align-items: center; gap: 8px; }
+.mtc-roster-highlights details { margin-left: 14px; }
+.mtc-highlights { list-style: none; padding-left: 0; margin: 6px 0 10px; display: grid; gap: 4px; }
+.mtc-highlights small { color: #4a5a50; }
