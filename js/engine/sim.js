@@ -344,6 +344,12 @@ export class GameSim {
     // on-court one, and the box score reads the roster. Link them back.
     sim.home = data.home;
     sim.away = data.away;
+    // B183 slice 10: a save written before the signature-moment counter existed has none, and there is no
+    // sum-check to catch a short count the way qpts has — so a missing/corrupt count becomes the unknown
+    // sentinel (null) and stays unknown for the rest of the game, never a fabricated zero or a partial count.
+    for (const side of [sim.home, sim.away]) for (const p of side.roster || []) {
+      if (!Number.isInteger(p.sigMoments) || p.sigMoments < 0) p.sigMoments = null;
+    }
     relinkCourtToRoster(sim.home);
     relinkCourtToRoster(sim.away);
     assignFeedDisplayNames(sim.home, sim.away, sim.lang);
@@ -1213,10 +1219,12 @@ export class GameSim {
     const sigStl = trySignatureSteal(defender);
     const pressing = this.requestedDefense?.id === "press" && this.requestedDefense.playerId === defender.id && this.requestedDefense.stealBoost ? this.requestedDefense : null;
     if (pressing) this.defenseUsed = { id: pressing.id, playerId: defender.id };
-    if (sigStl)
+    if (sigStl) {
+      noteSignatureMoment(defender); // B183 slice 10: a real firing, counted (recording only)
       this.emit("coach", `${defender.name} 「${sigStl.name}」！`, {
         skill: { id: sigStl.id, playerId: defender.id, isOffense: false },
       });
+    }
     const ballerGas = 1 - fatiguePerfMult(baller);
     const defGas = 1 - fatiguePerfMult(defender);
     const stlChance =
@@ -1414,6 +1422,7 @@ export class GameSim {
         })
       : null);
     if (sigOff) {
+      noteSignatureMoment(baller); // B183 slice 10: random proc and player-fired move share this path; both are real firings
       tallySignature(baller, sigOff.id);
       shot = sigOff.shot;
       open = clamp(open + (sigOff.openBoost || 0), 0.08, 0.95);
@@ -1437,6 +1446,7 @@ export class GameSim {
     if (rimming) this.defenseUsed = { id: rimming.id, playerId: blocker.id };
     const sigBlk = trySignatureBlock(blocker, shot);
     if (sigBlk) {
+      noteSignatureMoment(blocker); // B183 slice 10: a real firing, counted (recording only)
       this.emit("coach", this.S(`${blocker.name} 「${sigBlk.name}」！`, `${blocker.name} — "${this.nL(sigBlk.name)}"!`), {
         skill: { id: sigBlk.id, playerId: blocker.id, isOffense: false },
       });
@@ -2999,7 +3009,8 @@ export class GameSim {
 
   /**
    * `final` (the runFast return and the onEnd payload, the two snapshots settlement reads) also carries
-   * each man's per-quarter points (B183 slice 9). Mid-game snapshots — every event and tick — do not:
+   * each man's per-quarter points (B183 slice 9) and signature-moment count (slice 10). Mid-game snapshots
+   * — every event and tick — do not:
    * they are byte-for-byte what they were, golden event hashes included.
    */
   snapshot(final = false) {
@@ -3165,6 +3176,19 @@ function noteQuarterPoints(p, quarter, pts) {
   p.qpts[q - 1] += pts;
 }
 
+/**
+ * B183 slice 10: signature-skill firings on the sim player (NOT in `stats`, same golden-checksum reason as
+ * qpts above). Pure recording — no RNG, no decision reads it. Counted at the engine's three real firing
+ * points, the same three that emit a `skill` feed event: an offensive move (the random proc and a
+ * player-fired active signature share that path, so both count), a signature block, and a signature steal.
+ * A count that is not a non-negative integer is unknown (a save from before this counter, normalized to
+ * null in fromSave) and stays unknown: firings after a resume are not tallied into a partial count that
+ * would read as the whole game.
+ */
+function noteSignatureMoment(p) {
+  if (Number.isInteger(p.sigMoments) && p.sigMoments >= 0) p.sigMoments += 1;
+}
+
 function emptyStats() {
   return {
     min: 0,
@@ -3254,6 +3278,7 @@ function wrapTeam(team, side) {
       mood: clamp(baseMood + (conf - 50) * 0.28, 30, 88),
       stats: emptyStats(),
       qpts: [0, 0, 0, 0, 0], // B183 slice 9: per-quarter points, recording only (see noteQuarterPoints)
+      sigMoments: 0, // B183 slice 10: signature-skill firings, recording only (see noteSignatureMoment)
       gradeScore: 78,
       grade: "C+",
       gradeLast: null,
@@ -3496,8 +3521,9 @@ function slim(p, slimLang = "zh", final = false) {
     gradeLast: p.gradeLast || null,
     fgPct,
     stats: { ...s, min: Math.round(s.min) },
-    // B183 slice 9: the quarter split rides only the final snapshot settlement reads (see snapshot()).
-    ...(final ? { qpts: Array.isArray(p.qpts) ? [...p.qpts] : null } : {}),
+    // B183 slices 9-10: the quarter split and signature count ride only the final snapshot settlement
+    // reads (see snapshot()); an unknown count rides as null, never as a fabricated zero.
+    ...(final ? { qpts: Array.isArray(p.qpts) ? [...p.qpts] : null, sigMoments: Number.isInteger(p.sigMoments) && p.sigMoments >= 0 ? p.sigMoments : null } : {}),
     overall: overall(p),
     injuredGames: p.injuredGames || 0,
     injuryStatus: p.injuryStatus || null,

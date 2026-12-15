@@ -712,6 +712,10 @@ export async function playGame(
     // a game resumed from a save that predates it — unknown, not a fabricated no-burst).
     qpts: Array.isArray(youSide.roster.find((p) => p.id === playerCard.id)?.qpts)
       ? [...youSide.roster.find((p) => p.id === playerCard.id).qpts] : null,
+    // B183 slice 10: signature-skill firings off the sim player (null when unknown: a game resumed
+    // from a save that predates the counter — unknown, not a fabricated no-signature-night).
+    sigMoments: Number.isInteger(youSide.roster.find((p) => p.id === playerCard.id)?.sigMoments)
+      ? youSide.roster.find((p) => p.id === playerCard.id).sigMoments : null,
     // Skills M1a: the engine's own shot-zone log (null when he never took a shot: nothing to count, not a fabricated zero).
     zones: shotLogOf(youSide.roster.find((p) => p.id === playerCard.id)),
     created: createdOf(youSide.roster.find((p) => p.id === playerCard.id)), // AS9: the chances his passes made for teammates (null: none)
@@ -879,6 +883,9 @@ export async function playGame(
     // B183 slice 9: the quarter split (~19 bytes a row), so the hero's derived highlight can prove a
     // fourth-quarter burst; a log from before has none of it: unknown, not zero.
     ...(Array.isArray(line.qpts) ? { qpts: line.qpts } : {}),
+    // B183 slice 10: the signature count (~15 bytes a row), so the hero's derived highlight can prove
+    // a signature night; a log from before has none of it: unknown, not zero.
+    ...(Number.isInteger(line.sigMoments) ? { sigMoments: line.sigMoments } : {}),
     ...(trainingThisWeek ? { trained: true } : {}),
     // C3: what the coach saw (the line he judged, the trust it left, the minutes he was aiming for). A log from before has none of them.
     gs,

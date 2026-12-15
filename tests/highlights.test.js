@@ -7,7 +7,8 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { seasonToCard } from "../js/data/players.js";
 import { gameNote, gameType, rateGame } from "../js/engine/formRating.js";
-import { HIGHLIGHT_GAMES, Q4_BURST_PTS, appendHighlight, cleanHighlights, hasFullLine, highlightOf, quarterSplitOf, recentHighlights, recordTeamHighlights } from "../js/engine/highlights.js";
+import { HIGHLIGHT_GAMES, Q4_BURST_PTS, SIG_MOMENT_COUNT, appendHighlight, cleanHighlights, hasFullLine, highlightOf, quarterSplitOf, recentHighlights, recordTeamHighlights, signatureCountOf } from "../js/engine/highlights.js";
+import { SKILL_PACKS } from "../js/data/skills.js";
 import { GameSim } from "../js/engine/sim.js";
 import { seededStream } from "../js/core/seededRandom.js";
 import { realTeam } from "./helpers/realGame.js";
@@ -332,4 +333,152 @@ test("20. the burst renders facts-first in both languages from the same row", ()
   assert.doesNotMatch(en, /[\u3000-\u303f\u3400-\u9fff\uff00-\uffef]/, "no Chinese in English");
   const hot = highlightLineHtml(highlightOf(CURRY, row({ min: 36, pts: 46, reb: 4, ast: 4, fgm: 17, fga: 26, qpts: [10, 10, 11, 15, 0] })), "en");
   assert.match(hot, /15 Q4 pts <small>.*also: fourth-quarter burst/);
+});
+
+// ---------------------------------------------------------------- slice 10: signature moments (second engine counter)
+
+test("21. the counter: real seeded games' counts match the signature skill events, man for man; only the final snapshot carries them", () => {
+  // CHI/SEA fires offensive moves and a signature steal (glove); DEN/SEA fires signature blocks
+  // (not_in_my_house) and steals — together all three real firing points. The dime_dropper /
+  // pnr_master presentation pulses on a make are not signature packs and must not be counted.
+  const kinds = new Set();
+  for (const [home, away, seed] of [["CHI", "SEA", 4242], ["DEN", "SEA", 1]]) {
+    const events = [];
+    let ended = null;
+    const sim = new GameSim({ home: realTeam(home, 1996), away: realTeam(away, 1996), youSide: "home", injuries: false, speed: 3, rng: seededStream(seed),
+      onEvent: (e) => { if (e.meta?.skill) events.push(e.meta.skill); }, onTick: () => {}, onEnd: (snap) => { ended = snap; } });
+    const mid = sim.snapshot();
+    assert.equal("sigMoments" in mid.home.roster[0], false, "mid-game snapshots (every event/tick) are byte-for-byte what they were");
+    sim.autoOffense = sim.autoDefense = sim.autoRotation = true;
+    sim.running = true;
+    for (let i = 0; i < 6000 && !ended; i++) { if (sim.paused) sim.setPaused(false); sim.step(); }
+    assert.ok(ended, "the game finished");
+    const perMan = {};
+    for (const e of events) {
+      const pack = SKILL_PACKS[e.id];
+      if (!pack?.signature) continue; // a presentation pulse, not a signature firing
+      kinds.add(pack.kind === "offense" ? "offense" : pack.blockBoost ? "block" : "steal");
+      perMan[e.playerId] = (perMan[e.playerId] || 0) + 1;
+    }
+    let total = 0;
+    for (const side of ["home", "away"]) for (const p of sim[side].roster) {
+      assert.ok(Number.isInteger(p.sigMoments) && p.sigMoments >= 0, `${p.id}: a real count`);
+      assert.equal(p.sigMoments, perMan[p.id] || 0, `${p.id}: counter == signature firings the feed announced`);
+      total += p.sigMoments;
+      const entry = ended[side].roster.find((x) => x.id === p.id);
+      assert.equal(entry.sigMoments, p.sigMoments, "the final snapshot settlement reads carries the count");
+      assert.equal("sigMoments" in entry.stats, false, "never inside stats: the box-line golden checksums hash every stats value");
+    }
+    assert.ok(total >= 3, "the game really had signature firings to count");
+  }
+  assert.deepEqual([...kinds].sort(), ["block", "offense", "steal"], "all three firing points were exercised");
+});
+
+test("22. a player-fired active signature counts too: it shares the random proc's path", () => {
+  const sim = new GameSim({ home: realTeam("CHI", 1996), away: realTeam("SEA", 1996), youSide: "home", injuries: false, speed: 3, rng: seededStream(11), onEvent: () => {}, onTick: () => {}, onEnd: () => {} });
+  Object.assign(sim, { autoOffense: true, autoDefense: true, autoRotation: true, _quiet: true, running: true, clock: 700 });
+  const me = sim.home.onCourt[1];
+  me.skills = ["dream_shake"];
+  me.activeSignatures = ["dream_shake"]; // manual moves no longer proc at random, so only the fired one can count
+  for (let i = 0; i < 80 && sim.possession !== "home"; i++) sim.step();
+  assert.equal(me.sigMoments, 0);
+  sim.requestedBallHandlerId = me.id;
+  sim.requestedSignature = { playerId: me.id, id: "dream_shake", fired: false };
+  for (let i = 0; i < 20 && !sim.requestedSignature.fired; i++) sim.step();
+  assert.equal(sim.requestedSignature.fired, true, "the move really fired");
+  assert.equal(me.sigMoments, 1, "and the counter counted the real firing");
+});
+
+test("23. a game resumed from a save written before the counter existed: unknown for the rest of the game, never a partial count", () => {
+  const sim = new GameSim({ home: realTeam("CHI", 1996), away: realTeam("SEA", 1996), youSide: "home", injuries: false, speed: 3, rng: seededStream(4242), onEvent: () => {}, onTick: () => {}, onEnd: () => {} });
+  sim.running = true;
+  for (let i = 0; i < 200 && sim.score.home + sim.score.away === 0; i++) sim.step();
+  const saved = sim.exportState();
+  for (const side of [saved.home, saved.away]) for (const p of side.roster) delete p.sigMoments; // the old save's shape
+  let ended = null;
+  const resumed = GameSim.fromSave(saved, { onEvent: () => {}, onTick: () => {}, onEnd: (snap) => { ended = snap; } });
+  resumed.runFast();
+  assert.ok(ended, "the resumed game finished without crashing");
+  for (const side of ["home", "away"]) for (const p of resumed[side].roster) {
+    assert.equal(p.sigMoments, null, `${p.id}: no sum-check exists, so a pre-counter save stays unknown — firings after the resume are not tallied into a partial count`);
+    assert.equal(ended[side].roster.find((x) => x.id === p.id).sigMoments, null, "the final snapshot carries the unknown as null");
+    assert.equal(signatureCountOf({ sigMoments: p.sigMoments }), null);
+  }
+  // a save written WITH the counter resumes counting from where it left off
+  const sim2 = new GameSim({ home: realTeam("CHI", 1996), away: realTeam("SEA", 1996), youSide: "home", injuries: false, speed: 3, rng: seededStream(4242), onEvent: () => {}, onTick: () => {}, onEnd: () => {} });
+  sim2.home.roster[0].sigMoments = 2;
+  const resumed2 = GameSim.fromSave(sim2.exportState(), { onEvent: () => {}, onTick: () => {}, onEnd: () => {} });
+  assert.equal(resumed2.home.roster[0].sigMoments, 2, "a real count survives the save");
+  assert.equal(resumed2.home.roster[1].sigMoments, 0, "and a real zero stays zero");
+});
+
+test("24. signature classification: 3 firings take a quiet night's headline; 2 do not; next to a real story it is a secondary; the burst outranks it", () => {
+  assert.equal(SIG_MOMENT_COUNT, 3, "the measured threshold (scripts/measure/highlight-signature.mjs)");
+  const quiet = row({ sigMoments: 3 }); // the default row is a quiet line without the counter
+  assert.notEqual(highlightOf(CURRY, row()).type, "sig_moment");
+  const sig = highlightOf(CURRY, quiet);
+  assert.equal(sig.type, "sig_moment", "on a quiet night the signature night is the story");
+  assert.deepEqual(sig.facts, [{ k: "sig", v: 3 }, { k: "pts", v: 18 }], "facts first: the firings, then the night");
+  const two = highlightOf(CURRY, row({ sigMoments: 2 }));
+  assert.notEqual(two.type, "sig_moment", "2 firings — one active-signature budget — is below the threshold");
+  assert.ok(!two.secondary.includes("sigmoment"));
+  // a cameo that keeps firing is a signature night, not \"limited minutes\"
+  const cameo = highlightOf(CURRY, row({ min: 4, pts: 6, reb: 0, ast: 0, stl: 0, tov: 0, fgm: 3, fga: 4, sigMoments: 4 }));
+  assert.equal(cameo.type, "sig_moment");
+  // next to a real main story: first secondary, its figure appended to the facts, cap still two
+  const hot = highlightOf(CURRY, row({ min: 36, pts: 46, reb: 4, ast: 4, fgm: 17, fga: 26, sigMoments: 5 }));
+  assert.notEqual(hot.type, "sig_moment");
+  assert.equal(hot.secondary[0], "sigmoment");
+  assert.ok(hot.secondary.length <= 2);
+  assert.deepEqual(hot.facts.at(-1), { k: "sig", v: 5 }, "the second story carries its number");
+  // both stories on a quiet night: the rarer fourth-quarter burst headlines, signature is first secondary
+  const bothQuiet = highlightOf(CURRY, row({ qpts: [2, 3, 3, 10, 0], sigMoments: 4 }));
+  assert.equal(bothQuiet.type, "q4_burst", "the burst outranks the signature night");
+  assert.equal(bothQuiet.secondary[0], "sigmoment");
+  assert.deepEqual(bothQuiet.facts, [{ k: "q4pts", v: 10 }, { k: "pts", v: 18 }, { k: "sig", v: 4 }]);
+  // both beside a main story: burst first secondary, signature second, both figures in the facts
+  const bothHot = highlightOf(CURRY, row({ min: 36, pts: 46, reb: 4, ast: 4, fgm: 17, fga: 26, qpts: [10, 10, 11, 15, 0], sigMoments: 5 }));
+  assert.deepEqual(bothHot.secondary, ["q4burst", "sigmoment"], "cap still two, burst first");
+  assert.deepEqual(bothHot.facts.slice(-2), [{ k: "q4pts", v: 15 }, { k: "sig", v: 5 }]);
+});
+
+test("25. unknown or corrupt count: exactly the highlight the box line alone gives", () => {
+  const plain = highlightOf(CURRY, row());
+  for (const sigMoments of [undefined, null, "3", 3.5, -1, NaN, Infinity, 101, {}, [3]]) {
+    assert.deepEqual(highlightOf(CURRY, row({ sigMoments })), plain, `sigMoments=${JSON.stringify(sigMoments)} is unknown, not zero and not a signature night`);
+  }
+  assert.equal(signatureCountOf(row({ sigMoments: 0 })), 0, "a real zero is known");
+  assert.equal(signatureCountOf(row({ sigMoments: 3 })), 3);
+  assert.equal(signatureCountOf(null), null);
+  // an old log row (no full line) stays unclassified even if a count somehow rides along
+  const old = highlightOf(CURRY, { year: 2016, game: 2, opp: "BOS", won: false, min: 30, pts: 18, reb: 4, ast: 2, sigMoments: 5 });
+  assert.equal(old.type, null);
+});
+
+test("26. stored signature rows round-trip; the shared recorder picks the count up, and a box without it records as before; bilingual render", () => {
+  const main = appendHighlight([], highlightOf(CURRY, row({ gameId: "s1", sigMoments: 3 })));
+  assert.deepEqual(cleanHighlights(main), main, "a sig_moment row survives cleaning verbatim");
+  assert.equal(main[0].type, "sig_moment");
+  const second = appendHighlight([], highlightOf(CURRY, row({ gameId: "s2", min: 36, pts: 46, reb: 4, ast: 4, fgm: 17, fga: 26, qpts: [10, 10, 11, 15, 0], sigMoments: 5 })));
+  assert.deepEqual(cleanHighlights(second), second, "both second stories and their figures survive cleaning");
+  assert.equal(second[0].facts.length, 4);
+  // settlement shape: count beside the stats (final snapshot / live roster / hosted box)
+  const copy = structuredClone(CURRY);
+  const stats = { min: 34, pts: 18, reb: 5, ast: 5, stl: 1, blk: 0, tov: 2, fgm: 7, fga: 15 };
+  recordTeamHighlights([copy], [{ id: copy.id, stats, sigMoments: 3 }], { gameId: "s:1", opp: "LAL", won: true });
+  assert.equal(copy.highlights[0].type, "sig_moment");
+  const plainCopy = structuredClone(CURRY);
+  recordTeamHighlights([plainCopy], [{ id: plainCopy.id, stats }], { gameId: "s:1", opp: "LAL", won: true });
+  assert.notEqual(plainCopy.highlights[0].type, "sig_moment", "a mode whose box lacks the counter is unbroken and claims nothing");
+  const boxOnly = highlightOf(CURRY, { ...stats, gameId: "s:1", opp: "LAL", won: true });
+  assert.deepEqual([plainCopy.highlights[0].type, plainCopy.highlights[0].facts, plainCopy.highlights[0].secondary],
+    [boxOnly.type, boxOnly.facts, boxOnly.secondary], "and records exactly as before");
+  // facts first in both languages from the same row
+  const h = highlightOf(CURRY, row({ sigMoments: 3 }));
+  assert.match(highlightLineHtml(h, "zh"), /3 招牌发动 · 18 分 <small>招牌时刻<\/small>/);
+  const en = highlightLineHtml(h, "en");
+  assert.match(en, /3 signature moves · 18 pts <small>Signature moments<\/small>/);
+  assert.doesNotMatch(en, /[　-〿一-鿿＀-￯]/, "no Chinese in English");
+  const hot = highlightLineHtml(highlightOf(CURRY, row({ min: 36, pts: 46, reb: 4, ast: 4, fgm: 17, fga: 26, sigMoments: 5 })), "en");
+  assert.match(hot, /5 signature moves <small>.*also: signature moments/);
 });
