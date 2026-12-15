@@ -68,6 +68,7 @@ import { jerseyState, offersForGame } from "../collectibles/jerseyExchange.js";
 import { createEggWatcher } from "./enforcerEgg.js";
 import { advanceLeague, leagueSchedule } from "./league.js";
 import { bestFive, rosterCards, rosterRows, withoutPlayer } from "./rosters.js";
+import { recordTeammateHighlights } from "./teammateHighlights.js";
 import {
   buildPlayerCard,
   applyIdentityToRoster,
@@ -884,6 +885,25 @@ export async function playGame(
     // The final score (league standings and tie-breaks read it); a log from before this was kept still counts W-L.
     ptsFor: isHome ? sim.score.home : sim.score.away,
     ptsAgainst: isHome ? sim.score.away : sim.score.home,
+  });
+  // B183 slice 6: teammates' last five games (DNP/absent included), recorded at this same settlement point —
+  // the one every Reborn path reaches (live, instant/bulk via playSeason, playoffs via playPlayoffGame's
+  // gameOverride, whose pseudo-season index continues the year's count, so gameId stays unique and a
+  // re-settled game dedupes). Teammates have no persistent card (rebuilt per game), so rows live keyed by
+  // person in the run's own state; the hero is not recorded here (slice 1 derives his from seasonLog).
+  // The full roster, not just tonight's dressed men: a teammate out tonight was absent from the box and
+  // still gets his DNP row. Information only — nothing here feeds trust, growth, form or the market.
+  const dressedById = new Map(myCards.map((c) => [c.id, c]));
+  const fullRoster = rosterCards(players, teamId, year)
+    .filter((c) => c.bref !== reborn.identity.bref)
+    .map((c) => dressedById.get(c.id) || c);
+  next.teammateHighlights = recordTeammateHighlights(next.teammateHighlights, {
+    cards: fullRoster,
+    roster: youSide.roster,
+    gameId,
+    opp: oppId,
+    won,
+    heroId: playerCard.id,
   });
   // Milestones (#13, ?exp=milestones): settle right after the game, from the log — the report carries what fired tonight, never a
   // season review. Off, this block does not exist: the state and the report are bit-for-bit what they were.

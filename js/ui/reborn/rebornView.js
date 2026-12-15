@@ -13,7 +13,7 @@
 import { mountScreen } from "../screenShell.js";
 import { esc } from "../../core/html.js";
 import { competitionHtml } from "./competitionView.js";
-import { highlightsHtml } from "./highlightView.js";
+import { highlightsHtml, teammateHighlightsHtml } from "./highlightView.js";
 import { recoveryHtml } from "./recoveryView.js";
 import { askHtml } from "./askView.js";
 import { tradeClick, tradeHtml } from "./tradeView.js";
@@ -681,6 +681,7 @@ export function createRebornView({ getLang, readRootSave, writeRootSave, show, g
       awakeningProgressHtml({ awakening: reborn.player.awakening, card, lang: lang(), study: ["learn", "mentor"].includes(activeStudy(reborn, week)?.kind) ? activeStudy(reborn, week).skillId : null }),
       done ? "" : fragmentsPanelHtml({ reborn, week, card, year: season.year, lang: lang(), summerApplies: seasonDevelopment(reborn, { year: season.year, players: rows }) !== null, mentor: experimentOn("mentor") ? mentorStudyProps({ reborn, rows, year: season.year, card }) : null }),
       highlightsHtml({ reborn, card, lang: lang() }),
+      teammateHighlightsHtml({ reborn, lang: lang() }),
       labHtml({ reborn, lang: lang(), on: activeExperiments(), open: labOpen }),
       standingsHtml({ reborn, year: season.year, lang: lang() }),
       jerseyOffersHtml({ reborn, lang: lang() }),

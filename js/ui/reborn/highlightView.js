@@ -1,7 +1,8 @@
 // B183 / B3: the hero's last five games, one line each, on the Reborn home: the numbers first, the type's name second, never a grade. A closed <details>
 // like the rotation panel. Everything comes from engine/highlights.js (derived from his own log, nothing stored); this file only renders it, per language.
 import { esc } from "../../core/html.js";
-import { recentHighlights } from "../../engine/highlights.js";
+import { cleanHighlights, recentHighlights } from "../../engine/highlights.js";
+import { teammateHighlightsOf } from "../../reborn/teammateHighlights.js";
 
 const L = (zh, en, lang) => (lang === "en" ? en : zh);
 
@@ -28,6 +29,40 @@ export function highlightLineHtml(h, lang = "zh") {
   const also = h.secondary.length ? ` · ${L("另外：", "also: ", lang)}${h.secondary.map((id) => word(TYPE, id, lang)).join(L("、", ", ", lang))}` : "";
   return `<li data-testid="highlight" data-type="${esc(h.type || "legacy")}" data-played="${h.played ? 1 : 0}"><b>${result}</b> ${where}`
     + ` — ${facts ? `${facts} ` : ""}<small>${esc(name)}${also}</small></li>`;
+}
+
+/** Sort key of a stored row's game (`game:<seed>:<year>:<n>`): [year, n], so the latest settled game is findable. */
+const gameOrder = (gameId) => {
+  const parts = String(gameId || "").split(":");
+  const year = Number(parts.at(-2)), n = Number(parts.at(-1));
+  return Number.isFinite(year) && Number.isFinite(n) ? year * 1000 + n : -1;
+};
+
+/**
+ * B183 slice 6: the current teammates' last five games, next to the hero's panel (there is no other general
+ * teammate surface — the locker-room panel is ?exp=glue only). Only men from the latest settled game are
+ * shown (that is tonight's roster, absent men included); departed teammates' rows stay stored, unshown.
+ * Same row rendering as every other slice: facts first, type name second, never a grade.
+ */
+export function teammateHighlightsHtml({ reborn, lang = "zh" } = {}) {
+  const entries = Object.values(teammateHighlightsOf(reborn));
+  const played = (reborn?.player?.seasonLog || []).length > 0;
+  if (!entries.length) {
+    if (!played) return "";
+    return `<details class="reborn-highlights" data-testid="teammate-highlights"><summary>${L("队友最近五场", "Teammates' last five games", lang)}</summary>`
+      + `<p>${L("还没有队友记录——从下一场比赛开始记。", "No teammate games recorded yet — recording starts with the next game.", lang)}</p></details>`;
+  }
+  const latest = Math.max(...entries.map((e) => gameOrder(e.rows.at(-1)?.gameId)));
+  const current = entries
+    .filter((e) => gameOrder(e.rows.at(-1)?.gameId) === latest)
+    .sort((a, b) => (b.rows.at(-1).min - a.rows.at(-1).min) || String(a.name).localeCompare(String(b.name)));
+  const men = current.map((e) => {
+    const name = esc(lang === "en" ? e.nameEn || e.name : e.name);
+    const rows = cleanHighlights(e.rows);
+    return `<details data-testid="teammate-highlight"><summary>${name}${e.pos ? ` · ${esc(e.pos)}` : ""}</summary>`
+      + `<ul>${rows.map((h) => highlightLineHtml(h, lang)).join("")}</ul></details>`;
+  }).join("");
+  return `<details class="reborn-highlights" data-testid="teammate-highlights"><summary>${L("队友最近五场", "Teammates' last five games", lang)}</summary>${men}</details>`;
 }
 
 export function highlightsHtml({ reborn, card, lang = "zh" } = {}) {
