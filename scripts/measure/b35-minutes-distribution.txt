@@ -1,0 +1,143 @@
+
+===== Part 1 · 1995 whole season, seed 1 · matched pool 307 players · 27 teams =====
+team minutes/game level (matched pool): sim 227.8 vs real 228.8 (240 = regulation; excess = OT + pool coverage)
+team minute share, per-game mpg basis (matched pool): top1 sim 13.7% vs real 13.8% · top5 sim 58.7% vs real 59.9% · bench (outside top5) sim 41.3% vs real 40.1% · real full-roster top1 13.1% top5 56.9%
+team minute share, season-total basis (matched pool): top1 sim 13.7% vs real 15.9% · top5 sim 58.7% vs real 65.3%
+rotation depth per team (matched pool): >=10mpg sim 11.1 vs real 10.9 (full 11.6) · >=20mpg sim 5.7 vs real 7.2 (full 7.3) · >=30mpg sim 1.3 vs real 3.7
+Gini of MPG (per team, matched pool): sim 0.19 vs real 0.21 · rotation-only (mpg>=10 both) sim 0.18 vs real 0.19
+MPG distribution (matched pool n=307): mean sim 20.0 (sd 6.9) vs real 24.2 (sd 9.1)
+  p10: MPG sim 12.2 vs real 12.0 · ratio p10 0.63
+  p25: MPG sim 13.9 vs real 16.2 · ratio p25 0.72
+  p50: MPG sim 20.5 vs real 23.8 · ratio p50 0.83
+  p75: MPG sim 24.9 vs real 32.5 · ratio p75 0.97
+  p90: MPG sim 30.3 vs real 36.5 · ratio p90 1.14
+  p95: MPG sim 31.4 vs real 37.9 · ratio p95 1.40
+  p99: MPG sim 32.7 vs real 39.9 · ratio p99 2.18
+  max: MPG sim 39.1 vs real 41.0 · sim gp mean 82.0 vs real gp mean 64.7
+  Spearman sim vs real MPG 0.80 · Pearson 0.84 · mean |sim-real| 5.4 min · mean signed -4.2 min
+by real-mpg tier (matched pool): stars >=32 n=82 real 35.6 sim 27.9 ratio 0.78 · starters 24-32 n=71 real 28.1 sim 22.9 ratio 0.82 · rotation 12-24 n=123 real 18.0 sim 14.7 ratio 0.82 · deep bench <12 n=31 real 9.6 sim 13.7 ratio 1.42
+by card pos (matched pool): PG n=45 real 27.1 sim 22.1 ratio 0.81 · SG n=88 real 22.0 sim 19.0 ratio 0.86 · SF n=83 real 23.1 sim 19.4 ratio 0.84 · PF n=39 real 30.3 sim 23.3 ratio 0.77 · C n=52 real 22.7 sim 18.6 ratio 0.82
+Spearman vs MPG (sim | real): OVR 0.79|0.90 · stamina 0.77|0.95 · age 0.02|-0.00 · rawPpg 0.81|0.92 · scoring 0.74|0.76 · wantMin 0.78|0.76 · ensureTarget 0.78|0.76
+by inferred role (matched pool): alpha n=5 wantMin 36 ensureTarget 36.0 suggest 36.0 realized sim 33.9 real 38.3 realized-target -2.1 · starter n=50 wantMin 30 ensureTarget 30.0 suggest 30.0 realized sim 29.9 real 35.9 realized-target -0.1 · sixth n=86 wantMin 24 ensureTarget 24.0 suggest 24.0 realized sim 23.9 real 29.5 realized-target -0.1 · role n=0 · bench n=166 wantMin 12 ensureTarget 12.0 suggest 12.0 realized sim 14.6 real 17.5 realized-target 2.6
+stamina clamp binds (ensureTarget < wantMin): 0/307 players
+booked ensureTargets per 12-man roster: mean 222.0 min 198.0 max 270.0 (budget 240, fitMinuteBudget trigger >264: 1/27 teams)
+season coach profiles: null 0/27 · dial means coreLoad 45.6 (sd 11.7) · depth 45.8 (sd 17.3) · fatigueTolerance 53.1 (sd 12.0) · foulCaution 47.4 (sd 8.1) · rookieTrust 53.1 (sd 19.2)
+named: name · sim mpg vs real mpg
+  John Stockton (UTA, pos PG, role starter OVR 82 stam 93 target 30): sim 27.6 vs real 35.0 (ratio 0.79)
+  Dennis Rodman (SAS, pos PF, role bench OVR 58 stam 94 target 12): sim 23.5 vs real 32.0 (ratio 0.73)
+  Gary Payton (SEA, pos PG, role starter OVR 78 stam 98 target 30): sim 28.6 vs real 36.8 (ratio 0.78)
+  Karl Malone (UTA, pos PF, role alpha OVR 85 stam 98 target 36): sim 32.7 vs real 38.1 (ratio 0.86)
+  Dikembe Mutombo (DEN, pos C, role sixth OVR 72 stam 99 target 24): sim 22.5 vs real 37.8 (ratio 0.59)
+  Reggie Miller (IND, pos SG, role starter OVR 72 stam 97 target 30): sim 29.1 vs real 32.9 (ratio 0.88)
+  Michael Jordan: not in matched pool (gp<20 one side or not rostered)
+  Scottie Pippen (CHI, pos SF, role starter OVR 78 stam 98 target 30): sim 27.0 vs real 38.2 (ratio 0.71)
+  Shaquille O'Neal (ORL, pos C, role alpha OVR 90 stam 98 target 36): sim 33.7 vs real 37.0 (ratio 0.91)
+  Hakeem Olajuwon (HOU, pos C, role alpha OVR 85 stam 94 target 36): sim 33.4 vs real 39.6 (ratio 0.84)
+most under-played (real mpg>=28, by sim-real): Donyell Marshall 12.7 vs 32.8 (0.39x, pos PF, role sixth OVR 56 stam 95 target 24) · Dan Majerle 21.9 vs 37.7 (0.58x, pos SG, role sixth OVR 72 stam 98 target 24) · Dikembe Mutombo 22.5 vs 37.8 (0.59x, pos C, role sixth OVR 72 stam 99 target 24) · P.J. Brown 16.0 vs 30.8 (0.52x, pos C, role bench OVR 58 stam 99 target 12) · Hot Rod Williams 22.1 vs 35.7 (0.62x, pos C, role sixth OVR 62 stam 97 target 24) · Juwan Howard 22.9 vs 36.1 (0.64x, pos PF, role starter OVR 57 stam 100 target 30) · Avery Johnson 24.1 vs 36.7 (0.66x, pos PG, role sixth OVR 72 stam 97 target 24) · Tom Gugliotta 20.5 vs 33.1 (0.62x, pos PF, role sixth OVR 57 stam 97 target 24)
+most over-played (real mpg<=15, by sim-real): Zan Tabak 17.2 vs 4.9 (3.50x, pos C, role bench OVR 40 stam 58 target 12) · Vern Fleming 24.3 vs 12.5 (1.95x, pos PG, role sixth OVR 53 stam 65 target 24) · Doug Lee 14.4 vs 3.4 (4.25x, pos SG, role bench OVR 49 stam 51 target 12) · Brooks Thompson 14.9 vs 6.5 (2.29x, pos SG, role bench OVR 43 stam 60 target 12) · Chris Whitney 15.6 vs 7.2 (2.16x, pos SG, role bench OVR 40 stam 59 target 12) · Byron Houston 14.4 vs 6.6 (2.18x, pos SF, role bench OVR 44 stam 61 target 12) · Darrin Hancock 15.8 vs 9.2 (1.72x, pos SG, role bench OVR 46 stam 66 target 12) · Trevor Ruffin 12.3 vs 6.5 (1.89x, pos SG, role bench OVR 46 stam 63 target 12)
+top sim MPG: Jim Jackson 39.1 (real 38.9) · Shaquille O'Neal 33.7 (real 37.0) · Hakeem Olajuwon 33.4 (real 39.6) · Mitch Richmond 32.7 (real 38.7) · Karl Malone 32.7 (real 38.1) · Walt Williams 32.5 (real 35.6)
+cross-reference named cases [counterfactual rule-derived: sim per36 x real mpg/36]:
+  John Stockton APG (§34): sim 9.18/g (27.6 mpg, 11.99/36) vs real 12.30/g (35.0 mpg) · at real minutes 11.66/g · gap -3.12 = minutes -2.48 + per-minute -0.64
+  Dennis Rodman RPG (§33): sim 9.79/g (23.5 mpg, 14.99/36) vs real 16.80/g (32.0 mpg) · at real minutes 13.33/g · gap -7.01 = minutes -3.54 + per-minute -3.47
+  Gary Payton SPG (§35): sim 3.17/g (28.6 mpg, 3.99/36) vs real 2.50/g (36.8 mpg) · at real minutes 4.08/g · gap 0.67 = minutes -0.91 + per-minute 1.58
+  Karl Malone RPG (§33): sim 12.49/g (32.7 mpg, 13.76/36) vs real 10.60/g (38.1 mpg) · at real minutes 14.56/g · gap 1.89 = minutes -2.08 + per-minute 3.96
+  Dikembe Mutombo BPG (§35): sim 3.26/g (22.5 mpg, 5.21/36) vs real 3.90/g (37.8 mpg) · at real minutes 5.47/g · gap -0.64 = minutes -2.22 + per-minute 1.57
+  Reggie Miller FGA/g (§32): sim 16.88/g (29.1 mpg, 20.90/36) vs real 13.50/g (32.9 mpg) · at real minutes 19.10/g · gap 3.38 = minutes -2.22 + per-minute 5.60
+  Scott Skiles RPG (§33): sim 1.68/g (24.5 mpg, 2.47/36) vs real 2.60/g (33.5 mpg) · at real minutes 2.30/g · gap -0.92 = minutes -0.62 + per-minute -0.30
+
+===== Part 1 · 1996 whole season, seed 1 · matched pool 325 players · 29 teams =====
+team minutes/game level (matched pool): sim 224.8 vs real 225.2 (240 = regulation; excess = OT + pool coverage)
+team minute share, per-game mpg basis (matched pool): top1 sim 13.9% vs real 14.0% · top5 sim 59.5% vs real 60.8% · bench (outside top5) sim 40.5% vs real 39.2% · real full-roster top1 13.4% top5 58.3%
+team minute share, season-total basis (matched pool): top1 sim 13.9% vs real 16.4% · top5 sim 59.5% vs real 66.7%
+rotation depth per team (matched pool): >=10mpg sim 11.0 vs real 10.6 (full 11.1) · >=20mpg sim 5.8 vs real 7.3 (full 7.3) · >=30mpg sim 1.2 vs real 3.9
+Gini of MPG (per team, matched pool): sim 0.18 vs real 0.21 · rotation-only (mpg>=10 both) sim 0.17 vs real 0.19
+MPG distribution (matched pool n=325): mean sim 20.1 (sd 6.8) vs real 24.4 (sd 9.4)
+  p10: MPG sim 12.2 vs real 11.1 · ratio p10 0.61
+  p25: MPG sim 13.7 vs real 16.0 · ratio p25 0.72
+  p50: MPG sim 22.0 vs real 24.0 · ratio p50 0.81
+  p75: MPG sim 25.1 vs real 32.9 · ratio p75 0.96
+  p90: MPG sim 30.1 vs real 36.7 · ratio p90 1.28
+  p95: MPG sim 31.0 vs real 38.2 · ratio p95 1.48
+  p99: MPG sim 33.0 vs real 40.7 · ratio p99 1.92
+  max: MPG sim 34.5 vs real 42.2 · sim gp mean 82.0 vs real gp mean 64.0
+  Spearman sim vs real MPG 0.78 · Pearson 0.82 · mean |sim-real| 5.9 min · mean signed -4.4 min
+by real-mpg tier (matched pool): stars >=32 n=93 real 35.9 sim 27.4 ratio 0.76 · starters 24-32 n=71 real 28.0 sim 22.8 ratio 0.82 · rotation 12-24 n=121 real 18.4 sim 14.8 ratio 0.81 · deep bench <12 n=40 real 9.8 sim 14.0 ratio 1.43
+by card pos (matched pool): PG n=47 real 26.4 sim 21.3 ratio 0.81 · SG n=92 real 24.4 sim 20.5 ratio 0.84 · SF n=89 real 21.8 sim 18.5 ratio 0.85 · PF n=44 real 29.9 sim 22.6 ratio 0.75 · C n=53 real 22.7 sim 18.8 ratio 0.83
+Spearman vs MPG (sim | real): OVR 0.76|0.90 · stamina 0.74|0.94 · age 0.09|0.13 · rawPpg 0.82|0.93 · scoring 0.70|0.81 · wantMin 0.83|0.75 · ensureTarget 0.83|0.75
+by inferred role (matched pool): alpha n=5 wantMin 36 ensureTarget 36.0 suggest 36.0 realized sim 32.6 real 37.5 realized-target -3.4 · starter n=44 wantMin 30 ensureTarget 30.0 suggest 30.0 realized sim 30.5 real 36.7 realized-target 0.5 · sixth n=109 wantMin 24 ensureTarget 24.0 suggest 24.0 realized sim 24.4 real 30.0 realized-target 0.4 · role n=0 · bench n=167 wantMin 12 ensureTarget 12.0 suggest 12.0 realized sim 14.1 real 17.2 realized-target 2.1
+stamina clamp binds (ensureTarget < wantMin): 0/325 players
+booked ensureTargets per 12-man roster: mean 223.0 min 192.0 max 246.0 (budget 240, fitMinuteBudget trigger >264: 0/29 teams)
+season coach profiles: null 0/29 · dial means coreLoad 45.9 (sd 13.4) · depth 46.6 (sd 14.4) · fatigueTolerance 50.2 (sd 9.1) · foulCaution 49.8 (sd 6.6) · rookieTrust 53.3 (sd 20.4)
+named: name · sim mpg vs real mpg
+  John Stockton (UTA, pos PG, role sixth OVR 78 stam 93 target 24): sim 24.0 vs real 35.5 (ratio 0.68)
+  Dennis Rodman (CHI, pos PF, role bench OVR 53 stam 96 target 12): sim 11.9 vs real 32.6 (ratio 0.36)
+  Gary Payton (SEA, pos PG, role starter OVR 78 stam 99 target 30): sim 28.1 vs real 39.0 (ratio 0.72)
+  Karl Malone (UTA, pos PF, role alpha OVR 85 stam 94 target 36): sim 34.4 vs real 38.0 (ratio 0.90)
+  Dikembe Mutombo (DEN, pos C, role sixth OVR 72 stam 98 target 24): sim 22.0 vs real 36.7 (ratio 0.60)
+  Reggie Miller (IND, pos SG, role starter OVR 72 stam 97 target 30): sim 30.9 vs real 34.5 (ratio 0.90)
+  Michael Jordan (CHI, pos SG, role alpha OVR 100 stam 95 target 36): sim 28.0 vs real 37.7 (ratio 0.74)
+  Scottie Pippen (CHI, pos SF, role starter OVR 78 stam 97 target 30): sim 31.7 vs real 36.7 (ratio 0.86)
+  Shaquille O'Neal (ORL, pos C, role alpha OVR 85 stam 97 target 36): sim 33.0 vs real 36.0 (ratio 0.92)
+  Hakeem Olajuwon (HOU, pos C, role alpha OVR 85 stam 94 target 36): sim 33.0 vs real 38.8 (ratio 0.85)
+most under-played (real mpg>=28, by sim-real): Dennis Rodman 11.9 vs 32.6 (0.36x, pos PF, role bench OVR 53 stam 96 target 12) · Anthony Mason 25.8 vs 42.2 (0.61x, pos PF, role sixth OVR 72 stam 98 target 24) · Michael Finley 23.2 vs 39.2 (0.59x, pos SF, role sixth OVR 61 stam 100 target 24) · Dikembe Mutombo 22.0 vs 36.7 (0.60x, pos C, role sixth OVR 72 stam 98 target 24) · Kendall Gill 21.3 vs 35.1 (0.61x, pos SG, role sixth OVR 72 stam 96 target 24) · Grant Long 23.3 vs 36.7 (0.64x, pos PF, role sixth OVR 62 stam 97 target 24) · Andrew Lang 22.3 vs 35.6 (0.63x, pos C, role sixth OVR 59 stam 96 target 24) · Chris Mills 25.5 vs 38.2 (0.67x, pos SF, role sixth OVR 62 stam 100 target 24)
+most over-played (real mpg<=15, by sim-real): James Edwards 23.6 vs 9.8 (2.41x, pos C, role sixth OVR 40 stam 49 target 24) · Adrian Caldwell 13.6 vs 6.4 (2.13x, pos SF, role bench OVR 46 stam 60 target 12) · Bryon Russell 17.0 vs 9.8 (1.74x, pos SF, role bench OVR 44 stam 69 target 12) · Greg Anderson 14.4 vs 7.5 (1.92x, pos PF, role bench OVR 45 stam 60 target 12) · Brooks Thompson 14.4 vs 7.5 (1.92x, pos SG, role bench OVR 49 stam 61 target 12) · Steve Scheffler 11.7 vs 5.2 (2.26x, pos C, role bench OVR 43 stam 56 target 12) · Tim Perry 14.0 vs 7.6 (1.84x, pos SF, role bench OVR 46 stam 56 target 12) · Andrew DeClercq 15.5 vs 9.2 (1.68x, pos SF, role bench OVR 42 stam 61 target 12)
+top sim MPG: David Robinson 34.5 (real 36.8) · Karl Malone 34.4 (real 38.0) · Shaquille O'Neal 33.0 (real 36.0) · Hakeem Olajuwon 33.0 (real 38.8) · Allan Houston 32.8 (real 37.5) · Rod Strickland 32.5 (real 37.7)
+cross-reference named cases [counterfactual rule-derived: sim per36 x real mpg/36]:
+  John Stockton APG (§34): sim 7.85/g (24.0 mpg, 11.77/36) vs real 11.20/g (35.5 mpg) · at real minutes 11.61/g · gap -3.35 = minutes -3.75 + per-minute 0.41
+  Dennis Rodman RPG (§33): sim 6.22/g (11.9 mpg, 18.87/36) vs real 14.90/g (32.6 mpg) · at real minutes 17.09/g · gap -8.68 = minutes -10.87 + per-minute 2.19
+  Gary Payton SPG (§35): sim 2.88/g (28.1 mpg, 3.68/36) vs real 2.90/g (39.0 mpg) · at real minutes 3.99/g · gap -0.02 = minutes -1.11 + per-minute 1.09
+  Karl Malone RPG (§33): sim 13.59/g (34.4 mpg, 14.23/36) vs real 9.80/g (38.0 mpg) · at real minutes 15.02/g · gap 3.79 = minutes -1.43 + per-minute 5.22
+  Dikembe Mutombo BPG (§35): sim 3.85/g (22.0 mpg, 6.29/36) vs real 4.50/g (36.7 mpg) · at real minutes 6.41/g · gap -0.65 = minutes -2.56 + per-minute 1.91
+  Reggie Miller FGA/g (§32): sim 23.60/g (30.9 mpg, 27.46/36) vs real 14.00/g (34.5 mpg) · at real minutes 26.31/g · gap 9.60 = minutes -2.72 + per-minute 12.31
+  Scott Skiles RPG (§33): not in matched pool
+
+===== Part 2 · 1996 ablation, 150 paired games per variant =====
+base: team min/g 238.6 · top1 13.0% top5 55.8% bench 44.2% · Gini(MPG) 0.18 · depth >=10 11.9 >=20 5.9 · Spearman vs real mpg 0.79 · mean |sim-real| 5.9
+  tiers: stars >=32 sim 27.3 (real 35.9) · starters 24-32 sim 22.7 (real 27.9) · rotation 12-24 sim 15.0 (real 18.4) · deep bench <12 sim 14.0 (real 8.9)
+  named mpg: John Stockton 25.8 · Dennis Rodman 13.4 · Gary Payton 28.8 · Karl Malone 35.3 · Dikembe Mutombo 21.4 · Reggie Miller 29.9 · Michael Jordan 28.2 · Scottie Pippen 32.3 · Shaquille O'Neal 36.4 · Hakeem Olajuwon 32.0
+coach-neutral: team min/g 237.3 · top1 13.2% top5 56.1% bench 43.9% · Gini(MPG) 0.19 · depth >=10 11.9 >=20 5.9 · Spearman vs real mpg 0.79 · mean |sim-real| 5.8
+  tiers: stars >=32 sim 27.4 (real 35.9) · starters 24-32 sim 22.6 (real 27.9) · rotation 12-24 sim 15.0 (real 18.4) · deep bench <12 sim 13.5 (real 8.9)
+  named mpg: John Stockton 25.8 · Dennis Rodman 14.7 · Gary Payton 28.6 · Karl Malone 35.9 · Dikembe Mutombo 21.5 · Reggie Miller 30.3 · Michael Jordan 27.0 · Scottie Pippen 31.8 · Shaquille O'Neal 36.1 · Hakeem Olajuwon 33.1
+coredepth-neutral: team min/g 238.1 · top1 13.1% top5 56.0% bench 44.0% · Gini(MPG) 0.18 · depth >=10 11.9 >=20 5.9 · Spearman vs real mpg 0.78 · mean |sim-real| 5.9
+  tiers: stars >=32 sim 27.3 (real 35.9) · starters 24-32 sim 22.6 (real 27.9) · rotation 12-24 sim 15.1 (real 18.4) · deep bench <12 sim 13.7 (real 8.9)
+  named mpg: John Stockton 24.9 · Dennis Rodman 14.8 · Gary Payton 29.6 · Karl Malone 36.5 · Dikembe Mutombo 21.1 · Reggie Miller 30.1 · Michael Jordan 27.7 · Scottie Pippen 31.8 · Shaquille O'Neal 35.8 · Hakeem Olajuwon 34.4
+fatiguefoul-neutral: team min/g 238.7 · top1 13.1% top5 55.9% bench 44.1% · Gini(MPG) 0.18 · depth >=10 12.0 >=20 5.9 · Spearman vs real mpg 0.78 · mean |sim-real| 5.9
+  tiers: stars >=32 sim 27.4 (real 35.9) · starters 24-32 sim 22.6 (real 27.9) · rotation 12-24 sim 15.1 (real 18.4) · deep bench <12 sim 13.9 (real 8.9)
+  named mpg: John Stockton 24.8 · Dennis Rodman 13.3 · Gary Payton 27.0 · Karl Malone 35.9 · Dikembe Mutombo 22.7 · Reggie Miller 31.2 · Michael Jordan 27.9 · Scottie Pippen 31.9 · Shaquille O'Neal 35.4 · Hakeem Olajuwon 33.8
+target-real: team min/g 238.5 · top1 14.2% top5 63.4% bench 36.6% · Gini(MPG) 0.29 · depth >=10 8.9 >=20 6.1 · Spearman vs real mpg 0.90 · mean |sim-real| 4.3
+  tiers: stars >=32 sim 31.9 (real 35.9) · starters 24-32 sim 23.9 (real 27.9) · rotation 12-24 sim 13.6 (real 18.4) · deep bench <12 sim 7.2 (real 8.9)
+  named mpg: John Stockton 33.0 · Dennis Rodman 22.5 · Gary Payton 33.0 · Karl Malone 33.8 · Dikembe Mutombo 26.0 · Reggie Miller 31.9 · Michael Jordan 27.6 · Scottie Pippen 36.4 · Shaquille O'Neal 34.7 · Hakeem Olajuwon 32.5
+target-equal: team min/g 238.5 · top1 9.1% top5 44.2% bench 55.8% · Gini(MPG) 0.04 · depth >=10 12.0 >=20 7.7 · Spearman vs real mpg 0.48 · mean |sim-real| 8.2
+  tiers: stars >=32 sim 20.7 (real 35.9) · starters 24-32 sim 20.6 (real 27.9) · rotation 12-24 sim 19.4 (real 18.4) · deep bench <12 sim 18.4 (real 8.9)
+  named mpg: John Stockton 20.7 · Dennis Rodman 20.6 · Gary Payton 21.2 · Karl Malone 20.0 · Dikembe Mutombo 19.3 · Reggie Miller 20.1 · Michael Jordan 20.7 · Scottie Pippen 21.8 · Shaquille O'Neal 20.3 · Hakeem Olajuwon 21.7
+stamina-neutral: team min/g 237.8 · top1 13.0% top5 55.9% bench 44.1% · Gini(MPG) 0.18 · depth >=10 11.9 >=20 6.0 · Spearman vs real mpg 0.78 · mean |sim-real| 6.0
+  tiers: stars >=32 sim 27.2 (real 35.9) · starters 24-32 sim 22.5 (real 27.9) · rotation 12-24 sim 15.1 (real 18.4) · deep bench <12 sim 14.0 (real 8.9)
+  named mpg: John Stockton 25.0 · Dennis Rodman 13.5 · Gary Payton 28.8 · Karl Malone 36.1 · Dikembe Mutombo 20.0 · Reggie Miller 30.6 · Michael Jordan 28.1 · Scottie Pippen 32.0 · Shaquille O'Neal 35.4 · Hakeem Olajuwon 32.6
+
+===== Part 3 · formula shapes [rule-derived, formulas from playerMinutes.js/gameplan.js/coachBehavior.js/sim.js/ratings2k.js] =====
+PLAYER_ROLES wantMin: alpha 36 · starter 30 · sixth 24 · role 18 · bench 12 · inferPlayerRole: alpha ppg>=25|OVR>=90, starter ppg>=16|OVR>=82, sixth ppg>=10|OVR>=74, role OVR>=65, else bench (bargain & OVR<86 -> sixth)
+stamina 45: staminaMinuteCap 20
+stamina 55: staminaMinuteCap 24
+stamina 65: staminaMinuteCap 28
+stamina 75: staminaMinuteCap 32
+stamina 85: staminaMinuteCap 36
+stamina 92: staminaMinuteCap 42
+stamina 96: staminaMinuteCap 48
+stamina anchor at real mpg 8 (gp>=78): raw 66.4 pre-softCap (softCap 94-98, clamp 35-98)
+stamina anchor at real mpg 12 (gp>=78): raw 71.8 pre-softCap (softCap 94-98, clamp 35-98)
+stamina anchor at real mpg 20 (gp>=78): raw 82.6 pre-softCap (softCap 94-98, clamp 35-98)
+stamina anchor at real mpg 28 (gp>=78): raw 93.4 pre-softCap (softCap 94-98, clamp 35-98)
+stamina anchor at real mpg 35 (gp>=78): raw 102.8 pre-softCap (softCap 94-98, clamp 35-98)
+stamina anchor at real mpg 40 (gp>=78): raw 113.6 pre-softCap (softCap 94-98, clamp 35-98)
+shapeMinutes full-dial swings: core1 +-4 (clamp 14-40), core2 +-2.5 (12-38), starters 3-5 -+2.5 depth (14-38), bench absorbs the moved total (clamp 4-26), rookie age<=22 +-3 (0-24); neutral dial = no move
+autoRotateByMinutes: sits the man furthest over pace when overPace>=4 (aggressive 2.5) or min>=target+3 (aggressive +2, OT +10); paced target = target*min(1.05, qFrac+0.14); fatigue gate 72+fatigueShift (aggressive 58) unless mustSit; fresh = most target-minutes left; late put-back needs bench man >3 under target and >4 min budget gap vs expendable
+cpuAutoSub: most-fatigued man sits at fatigue>=62+fatigueShift (aggressive 52, protectLead 78) or perfMult<=0.90+perfFloorShift; fresh = least fatigued (same-pos preferred); skipped if fresh is <12 fatigue fresher and >10 OVR worse
+protectFouls: only foulCaution>50; classic limits Q1 2 / Q2 3 / Q3 4 / Q4 5 at full caution (+1 below dial 0.75); sits until next quarter; off in last 2:00 of Q4 and in OT; 6 fouls always force a sub
+garbage time: isGarbageTime is false in quiet sims (season/ablation) unless garbageTimeQuiet (Reborn only) -- no blowout benching in this protocol; live margin 20-+6 by garbageMargin dial
+fitMinuteBudget: triggers only when booked targets >264; tier caps [34,34,34,34,34,24,22,18,14] then 6; bench trimmed first
+booked wantMin mix alpha/starter/sixth/role/bench 1/4/2/3/2 = 282 (budget 240)
+booked wantMin mix alpha/starter/sixth/role/bench 2/3/2/3/2 = 288 (budget 240)
+booked wantMin mix alpha/starter/sixth/role/bench 0/5/3/2/2 = 282 (budget 240)
+booked wantMin mix alpha/starter/sixth/role/bench 1/3/3/3/2 = 276 (budget 240)
+
+notes: counterfactuals + Part 3 are rule-derived (labelled); everything else measured on the current engine. Real = roster.json same player-season (mpg is a rounded per-game rate). Matched pool = sim 12-man rosters vs real rows, gp>=20 both; per-game mpg shares remove the gp-structure difference, season-total shares keep it. target-real still passes through fitMinuteBudget + stamina clamp inside wrapTeam; stamina-neutral moves cap and fatigue recovery together; coach dial variants pin tempoLean and the unreset dials. autoRotateByMinutes/cpuAutoSub constants, fitMinuteBudget caps and the quiet-sim garbage-time absence have no read-only input switch and were not ablated.
