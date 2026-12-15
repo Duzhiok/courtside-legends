@@ -18,7 +18,7 @@ const { autoLineup } = await import("../js/myteam/lineup.js");
 const { buildMyTeamSeason } = await import("../js/myteam/mySeason.js");
 const store = await import("../js/myteam/seasonStore.js");
 const own = await import("../js/data/saveOwnership.js");
-const { computeAwards, simUserNextGame, seasonGames } = await import("../js/engine/season.js");
+const { computeAwards, nextUserGame, recordUserLiveResult, simUserNextGame, seasonGames } = await import("../js/engine/season.js");
 
 const STARS = ["curryst01", "jordami01", "jamesle01", "duncati01", "onealsh01", "bryanko01", "johnsma02", "birdla01", "olajuha01", "garneke01"];
 const peak = (b) => PLAYERS.filter((p) => p.bref === b).sort((x, y) => overall(y) - overall(x))[0];
@@ -131,4 +131,64 @@ test("saving after play stays small: played games don't drag their live snapshot
   assert.ok(inner.getItem(store.MYTEAM_SEASON_KEY).length < 1.5 * 1024 * 1024, "compacted size");
   const hopeless = { getItem: () => null, removeItem() {}, setItem() { throw new DOMException("quota", "QuotaExceededError"); } };
   assert.equal(store.saveMyTeamSeason(quick(), hopeless).reason, "storage", "a real failure reports storage and writes nothing");
+});
+
+test("B183 slice 2: instant-simmed My Team games record each player's last five on the season copy only", () => {
+  const st = quick();
+  const team = st.teams[st.userTeamId];
+  assert.ok(team.players.every((p) => !("highlights" in p)), "a fresh season carries no rows yet");
+  for (let i = 0; i < 6; i++) assert.ok(simUserNextGame(st));
+  assert.equal(st.myTeam.highlightsSeq, 6, "one sequence number per settled user game (CPU games don't count)");
+  for (const p of team.players) {
+    assert.equal(p.highlights.length, 5, `${p.name} keeps the last five of six`);
+    assert.deepEqual(p.highlights.map((h) => h.gameId), [2, 3, 4, 5, 6].map((n) => `${st.myTeam.seasonId}:${n}`));
+    assert.equal("recentGames" in p, false, "instant sim writes no form input, and highlights don't either");
+  }
+  const cpu = Object.values(st.teams).filter((t) => t !== team);
+  assert.ok(cpu.every((t) => t.players.every((p) => !("highlights" in p))), "CPU rosters get nothing");
+  const base = PLAYERS.filter((p) => team.players.some((x) => x.id === p.id));
+  assert.ok(base.length > 0 && base.every((p) => !("highlights" in p)), "the shared base player library is never written");
+  // the rows ride the season save
+  const { storage } = device("acc-a");
+  assert.deepEqual(store.saveMyTeamSeason(st, storage), { ok: true });
+  const back = store.loadMyTeamSeason(storage);
+  assert.deepEqual(back.teams[back.userTeamId].players[0].highlights, team.players[0].highlights);
+  assert.equal(back.myTeam.highlightsSeq, 6);
+});
+
+test("B183 slice 2: a live-played My Team game records through the same settlement point, DNP included", () => {
+  const st = quick();
+  const info = nextUserGame(st);
+  assert.ok(info);
+  const { game } = info;
+  const youHome = game.homeId === st.userTeamId;
+  const team = st.teams[st.userTeamId];
+  const opp = st.teams[youHome ? game.awayId : game.homeId];
+  const line = (min) => ({ min, pts: min ? 20 : 0, reb: 5, ast: 5, stl: 1, blk: 0, tov: 2, oreb: 1, dreb: 4, fgm: 8, fga: 15, tpm: 2, tpa: 5, ftm: 2, fta: 2, pf: 2, pm: 6 });
+  const youRoster = team.players.slice(0, -1).map((p, i) => ({ id: p.id, stats: line(i === 0 ? 0 : 30) })); // first man DNP, last man absent from the box
+  const oppRoster = opp.players.map((p) => ({ id: p.id, stats: line(24) }));
+  const snap = {
+    score: youHome ? { home: 110, away: 100 } : { home: 100, away: 110 },
+    home: { roster: youHome ? youRoster : oppRoster },
+    away: { roster: youHome ? oppRoster : youRoster },
+    youSide: youHome ? "home" : "away",
+  };
+  recordUserLiveResult(st, game, snap);
+  assert.equal(st.myTeam.highlightsSeq, 1);
+  for (const p of team.players) assert.equal(p.highlights.length, 1, p.name);
+  assert.equal(team.players[0].highlights[0].type, "dnp");
+  assert.equal(team.players[team.players.length - 1].highlights[0].type, "dnp", "absent from the box still counts as a team game");
+  assert.equal(team.players[1].highlights[0].won, true);
+  assert.equal(team.players[1].highlights[0].opp, opp.name);
+  assert.ok(opp.players.every((p) => !("highlights" in p)), "the opponent's roster gets nothing");
+  recordUserLiveResult(st, game, snap); // already played: no second settlement, no duplicate row
+  assert.equal(st.myTeam.highlightsSeq, 1);
+  assert.equal(team.players[1].highlights.length, 1);
+});
+
+test("B183 slice 2: a plain season (no myTeam block) records nothing", () => {
+  const st = quick();
+  delete st.myTeam; // a quick/Career season object: same engine, no My Team block
+  assert.ok(simUserNextGame(st));
+  assert.ok(st.teams[st.userTeamId].players.every((p) => !("highlights" in p)));
 });

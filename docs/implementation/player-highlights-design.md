@@ -74,3 +74,17 @@ The owner had not answered the four questions; the slice took a conservative def
 
 **Not done**: teammates and the league (needs a stored copy and a settlement point per mode: Career `app.js`, hosted, tournament), the player card / My Team / Academy readers, and the richer types that need an engine counter first (fourth-quarter bursts, go-ahead plays, signature and takeover moments, 3PM/3PA - `seasonLog` does not keep threes).
 
+
+## Second slice shipped (B183 / P1-2, 2026-12-15): My Team season, stored on the season copy
+
+The owner approved the storage scope (PRODUCT-REVIEW-2026-12-04 P1-2): per player the last five team games, DNP included, **not in the player base library**. This slice is My Team only; gold / hosted / teammate-league / Academy remain later slices.
+
+**Where it lives.** `player.highlights` on the My Team season/save copy of the card (`season.teams[userTeamId].players`, cloned from the collection at season build and saved whole in `cls_myteam_season_v1`) — never on the shared base-library objects, never on the collection card, and never in `recentGames` (the form system's input; nothing here feeds form, market, trust or growth). A row is exactly `highlightOf`'s output rebuilt from known fields: `{ gameId, opp, won, played, min, type, facts, secondary }`, type + facts, no prose. Measured 178 bytes/row with a Chinese opponent name; five rows for a 15-man roster ≈ 13.4 KB of the season save.
+
+**One settlement point.** `applyGameResult` in `engine/season.js`, gated on `st.myTeam` and the game involving the user's team, writing only the user's roster. That is the point every My Team path already reaches — live (`recordUserLiveResult`), instant-sim / bulk sim (`simScheduledGame`), and playoffs (live and simmed, including bulk series) — so no per-mode wiring was needed and `app.js`'s form write points (`syncFormToTeams`, which also serves gold/quick/sandbox games on cloned teams) were deliberately not used. A plain season / Career object has no `myTeam` block and records nothing; CPU-vs-CPU games record nothing. Schedule and playoff game objects carry no stable id, so the season counts its own settled user games (`myTeam.highlightsSeq`, same save as the rows) and the gameId is `${seasonId}:${seq}`; the existing `played`/`_statsApplied` guard plus per-gameId dedupe in `appendHighlight` make re-settling a no-op. A player absent from the box, or with `min 0`, gets a DNP row.
+
+**Old and foreign saves.** No `highlights` field reads as empty; corrupt or foreign rows (unknown type, prose facts, negative minutes, a DNP row with minutes, duplicate gameIds) are dropped by `cleanHighlights`, never thrown on, and extra fields are stripped.
+
+**Reader.** The player detail page's My Card tab (BIO-3) shows "最近五场（我的赛季） / Last five games (My Team season)", reusing the Reborn panel's `highlightLineHtml` (facts first, type name second, never a grade; steady and DNP rows as they are). `app.js` hands the view the season copy's rows for that card id, only when the season belongs to the active account; no rows yet is an honest empty state. No browser QA on the VM that shipped this (no Chromium) — Mac QA owed, as with slice 1's follow-ups.
+
+**Not done**: gold challenge, hosted league, Reborn teammates / teammate-league, the Academy reader, a My Team roster-card reader, and the richer types that still need an engine counter (fourth-quarter bursts, go-ahead plays, signature/takeover moments).

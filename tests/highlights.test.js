@@ -7,8 +7,9 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { seasonToCard } from "../js/data/players.js";
 import { gameNote, gameType, rateGame } from "../js/engine/formRating.js";
-import { HIGHLIGHT_GAMES, hasFullLine, highlightOf, recentHighlights } from "../js/engine/highlights.js";
+import { HIGHLIGHT_GAMES, appendHighlight, cleanHighlights, hasFullLine, highlightOf, recentHighlights, recordTeamHighlights } from "../js/engine/highlights.js";
 import { highlightLineHtml, highlightsHtml } from "../js/ui/reborn/highlightView.js";
+import { buildPlayerDetailModel, cardTabHtml } from "../js/ui/playerDetail.js";
 
 const ROWS = JSON.parse(readFileSync(new URL("../js/data/roster.json", import.meta.url), "utf8")).players;
 const cardFor = (bref, season) => seasonToCard(ROWS.find((r) => r.bref === bref && r.season === season));
@@ -130,4 +131,91 @@ test("9. a hostile opponent id is escaped", () => {
   const html = highlightLineHtml(highlightOf(CURRY, row({ opp: "<img src=x onerror=alert(1)>" })), "en");
   assert.doesNotMatch(html, /<img/);
   assert.match(html, /&lt;img/);
+});
+
+// ---------------------------------------------------------------- slice 2: stored rows (My Team first)
+
+const storedRow = (gameId, over = {}) => highlightOf(CURRY, row({ gameId, ...over }));
+
+test("10. stored rows: append keeps the last five, oldest dropped, and never mutates the input array", () => {
+  let rows = [];
+  for (let i = 1; i <= 7; i++) rows = appendHighlight(rows, storedRow(`g${i}`));
+  assert.deepEqual(rows.map((r) => r.gameId), ["g3", "g4", "g5", "g6", "g7"]);
+  const before = JSON.stringify(rows);
+  const next = appendHighlight(rows, storedRow("g8"));
+  assert.equal(JSON.stringify(rows), before, "append is pure");
+  assert.deepEqual(next.map((r) => r.gameId), ["g4", "g5", "g6", "g7", "g8"]);
+  // stored as type + facts only: no prose sentence rides along
+  assert.deepEqual(Object.keys(rows[0]).sort(), ["facts", "gameId", "min", "opp", "played", "secondary", "type", "won"]);
+});
+
+test("11. stored rows: re-settling the same gameId neither duplicates nor replaces the row", () => {
+  const rows = appendHighlight([], storedRow("g1", { pts: 18 }));
+  const again = appendHighlight(rows, storedRow("g1", { pts: 50, fgm: 20, fga: 25 }));
+  assert.equal(again.length, 1);
+  assert.deepEqual(again, rows, "the first settlement stands");
+});
+
+test("12. stored rows: DNP is a row; an old save without the field reads empty; corrupt/foreign rows are dropped, not thrown on", () => {
+  const dnp = appendHighlight([], storedRow("g1", { min: 0, pts: 0, reb: 0, ast: 0, stl: 0, blk: 0, tov: 0, fgm: 0, fga: 0 }));
+  assert.deepEqual(dnp.map((r) => [r.type, r.played, r.facts]), [["dnp", false, []]]);
+  assert.deepEqual(cleanHighlights(undefined), [], "no field (old save)");
+  assert.deepEqual(cleanHighlights({}), [], "card without the field");
+  assert.deepEqual(cleanHighlights("garbage"), []);
+  const mixed = cleanHighlights([
+    storedRow("ok"),
+    null, 42, "x", [], { gameId: "no-type" },
+    { gameId: "bad-type", type: "mvp_forever", min: 30, facts: [] },
+    { gameId: "prose", type: "steady", min: 30, facts: [{ k: "note", v: "he was great" }] },
+    { gameId: "neg", type: "steady", min: -5, facts: [] },
+    { gameId: "dnp-with-min", type: "dnp", min: 12, facts: [] },
+    { ...storedRow("ok"), facts: [{ k: "pts", v: 99 }] }, // duplicate gameId: first wins
+    { ...storedRow("extra"), sentence: "a whole story", rating: 99 }, // foreign fields are stripped, row kept
+  ]);
+  assert.deepEqual(mixed.map((r) => r.gameId), ["ok", "extra"]);
+  assert.equal(mixed[0].facts.find((f) => f.k === "pts").v, 18);
+  assert.equal("sentence" in mixed[1], false);
+  assert.equal("rating" in mixed[1], false);
+});
+
+test("13. recordTeamHighlights: writes only each season copy's highlights (DNP + missing-from-box included); base card and form state untouched", () => {
+  const seasonCopy = structuredClone(CURRY);
+  const bench = structuredClone(DUNCAN);
+  const absent = { ...structuredClone(CURRY), id: "absent-1" };
+  const baseBefore = JSON.stringify(CURRY);
+  const stats = { min: 36, pts: 46, reb: 4, ast: 4, stl: 1, blk: 0, tov: 2, fgm: 17, fga: 26 };
+  const roster = [{ id: seasonCopy.id, stats }, { id: bench.id, stats: { ...stats, min: 0, pts: 0, reb: 0, ast: 0, fgm: 0, fga: 0 } }];
+  assert.equal(recordTeamHighlights([seasonCopy, bench, absent], roster, { gameId: "s:1", opp: "LAL", won: true }), 3);
+  assert.equal(seasonCopy.highlights.length, 1);
+  assert.equal(seasonCopy.highlights[0].opp, "LAL");
+  assert.equal(bench.highlights[0].type, "dnp", "min 0 is a DNP row");
+  assert.equal(absent.highlights[0].type, "dnp", "not in the box at all is still a team game sat out");
+  assert.equal(recordTeamHighlights([seasonCopy, bench, absent], roster, { gameId: "s:1", opp: "LAL", won: true }), 0, "same game again: nobody gets a second row");
+  assert.equal(seasonCopy.highlights.length, 1);
+  assert.equal(JSON.stringify(CURRY), baseBefore, "the shared base-library card is never written");
+  assert.equal("highlights" in CURRY, false);
+  for (const p of [seasonCopy, bench, absent]) {
+    assert.equal("recentGames" in p, false, "form's input is not touched");
+    assert.equal("confidence" in p && p.confidence !== CURRY.confidence && p.id === seasonCopy.id, false);
+  }
+});
+
+test("14. reader: the detail page's My Card tab shows the stored last five facts-first in both languages, and an honest empty state", () => {
+  const account = { playerIds: [CURRY.id], cardMods: {}, gacha: { souls: {} } };
+  const rows = [storedRow("s:1", { pts: 46, fgm: 17, fga: 26 }), storedRow("s:2", { min: 0, pts: 0, reb: 0, ast: 0, stl: 0, blk: 0, tov: 0, fgm: 0, fga: 0, won: false })];
+  const model = buildPlayerDetailModel({ card: CURRY, ovr: 95, account, highlights: rows });
+  const zh = cardTabHtml(model, "zh");
+  const en = cardTabHtml(model, "en");
+  assert.match(zh, /最近五场（我的赛季）/);
+  assert.match(en, /Last five games \(My Team season\)/);
+  assert.match(en, /46 pts · 17\/26 FG <small>(Scoring burst|All-around night|Offence only)/, "facts before the type name");
+  assert.match(zh, /没上场/, "the DNP row is shown as it is");
+  assert.match(en, /Did not play/);
+  assert.doesNotMatch(en.split('data-testid="pd-highlights"')[1], /[\u3000-\u303f\u3400-\u9fff\uff00-\uffef]/, "no Chinese in the English highlights section (the card identity line above it is pre-existing)");
+  const empty = cardTabHtml(buildPlayerDetailModel({ card: CURRY, ovr: 95, account }), "en");
+  assert.match(empty, /No last-five record yet/);
+  assert.equal((empty.match(/data-testid="highlight"/g) || []).length, 0);
+  // a season copy opened directly carries its own rows
+  const direct = buildPlayerDetailModel({ card: { ...CURRY, highlights: rows }, ovr: 95, account });
+  assert.equal(direct.highlights.length, 2);
 });

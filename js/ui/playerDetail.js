@@ -30,6 +30,8 @@ import {
   seasonLinesFor,
 } from "../data/playerBiography.js";
 import { skillChipsHtml } from "../data/skills.js";
+import { cleanHighlights } from "../engine/highlights.js";
+import { highlightLineHtml } from "./reborn/highlightView.js";
 import { esc } from "../core/html.js";
 import { TL } from "../i18n.js";
 import { careerPhaseLabelL, playerCardFaceHtml } from "./playerCard.js";
@@ -82,7 +84,7 @@ const statCell = (value, lang, fmt = (v) => String(v)) =>
  * is the already-computed OVR to display for that card. History fields come
  * from BIO-1 only; owned/stars/souls come from the account only.
  */
-export function buildPlayerDetailModel({ bref, card = null, ovr = null, account = null } = {}) {
+export function buildPlayerDetailModel({ bref, card = null, ovr = null, account = null, highlights = null } = {}) {
   const key = String(card?.bref || bref || "").toLowerCase();
   const bio = key ? biographyFor(key) : null;
   const lines = key ? seasonLinesFor(key) : null;
@@ -91,7 +93,11 @@ export function buildPlayerDetailModel({ bref, card = null, ovr = null, account 
     ? Math.min(MAX_STARS, Math.max(0, Math.floor(card.mergeLevel ?? account.cardMods?.[card.id]?.merges ?? 0) || 0))
     : 0;
   const souls = owned ? (account.gacha?.souls?.[key] || 0) : 0;
-  return { bref: key, bio, lines, card: card || null, ovr: ovr ?? null, owned, stars, souls };
+  // B183 slice 2: the last five My Team season games live on that season's copy of the card, not on the
+  // collection card — the caller hands those rows in (`highlights`); a card that carries its own rows
+  // (opened from a season roster) is read directly. Corrupt/foreign rows are dropped, never shown.
+  const recent = cleanHighlights(highlights ?? card?.highlights);
+  return { bref: key, bio, lines, card: card || null, ovr: ovr ?? null, owned, stars, souls, highlights: recent };
 }
 
 /** Tab 1 — 生涯简介: BIO-1 biography (span / teams / phase / nickname / birth year / gp-weighted totals & averages / unknown list). No prose (BIO-2). */
@@ -206,11 +212,21 @@ export function cardTabHtml(model, lang = "zh") {
   const stars = "★".repeat(model.stars) + "☆".repeat(Math.max(0, MAX_STARS - model.stars));
   const chips = skillChipsHtml(card, lang);
   const identity = [card.season, card.teamLabel || card.team, card.pos].filter(Boolean).join(" · ");
+  // B183 slice 2 reader: facts first, the type's name second, never a grade — the Reborn panel's own line
+  // renderer, fed the stored rows. Steady and DNP rows are shown as they are; no games yet says so.
+  const recent = model.highlights || [];
+  const recentHtml = recent.length
+    ? `<ul class="pd-highlights">${recent.map((h) => highlightLineHtml(h, lang)).join("")}</ul>`
+    : `<p class="mw-empty">${TL(lang, "还没有最近五场记录——在「我的赛季」里打完比赛后会出现在这里。", "No last-five record yet — it appears here once this card plays My Team season games.")}</p>`;
   return `<div class="pd-card">
     <p class="pd-line"><strong>${esc(card.name)}</strong>${identity ? ` · ${esc(identity)}` : ""}${model.ovr != null ? ` · OVR ${esc(String(model.ovr))}` : ""}</p>
     <p class="pd-line">${TL(lang, "星级", "Stars")}：<span class="pd-stars" aria-label="${model.stars}/${MAX_STARS}">${stars}</span> ${model.stars}/${MAX_STARS}</p>
     <p class="pd-line">${TL(lang, "球魂", "Souls")}：${esc(String(model.souls))}</p>
     <div class="pd-skills">${chips || `<span class="pd-unknown-val">${TL(lang, "暂无技能", "No skills yet")}</span>`}</div>
+    <section class="pd-section" data-testid="pd-highlights">
+      <h3>${TL(lang, "最近五场（我的赛季）", "Last five games (My Team season)")}</h3>
+      ${recentHtml}
+    </section>
   </div>`;
 }
 
@@ -229,7 +245,7 @@ export function playerDetailHtml(model, lang = "zh", activeTab = "bio") {
   return `<div class="pd-detail"><div class="pd-tabs" role="tablist">${tabs}</div><div class="pd-panel" role="tabpanel">${body}</div></div>`;
 }
 
-export function createPlayerDetailView({ getLang, getAccount, show, goBack, ensureBiographyIndex } = {}) {
+export function createPlayerDetailView({ getLang, getAccount, getHighlights, show, goBack, ensureBiographyIndex } = {}) {
   const lang = () => (typeof getLang === "function" ? getLang() : "zh");
   let shell = null;
   let tabListenerBound = false;
@@ -288,7 +304,7 @@ export function createPlayerDetailView({ getLang, getAccount, show, goBack, ensu
     const account = typeof getAccount === "function" ? getAccount() : null;
     const key = String(card?.bref || bref || "").toLowerCase();
     if (!current || current.bref !== key) activeTab = "bio";
-    current = { bref: key, card: card || null, ovr: ovr ?? null, account };
+    current = { bref: key, card: card || null, ovr: ovr ?? null, account, highlights: card && typeof getHighlights === "function" ? getHighlights(card) : null };
     await ensureIndexReady();
     model = buildPlayerDetailModel(current);
     render();

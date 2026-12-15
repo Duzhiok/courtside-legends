@@ -33,6 +33,7 @@ import { GameSim, fatigueResist } from "./sim.js";
 import { styleOfSide } from "./tally.js";
 import { hashSeed, seededStream, shuffle } from "../core/seededRandom.js";
 import { absenceGames, injuryHazard, settleLoad, startFatigue } from "./workload.js";
+import { recordTeamHighlights } from "./highlights.js";
 import { prunePickLedger } from "./pickLedger.js";
 import { clearSaveOwner, keyHasData, recordMirrorWrite, recordSaveWrite, seasonSig, slotLocked } from "../data/saveOwnership.js";
 import { validateSeasonNames } from "../data/saveNames.js";
@@ -760,6 +761,25 @@ function applyGameResult(st, game, snap, { recordStandings = true, recordLog = t
   }
 
   if (seasonHasWorkload(st)) settleWorkload(st, game, snap);
+
+  // B183 slice 2: a My Team season keeps each of the user's players' last five team games (DNP included) on
+  // their season/save copy of the card — information only, never fed back into form/market/growth, and never
+  // written for a plain season, a Career, or a CPU-vs-CPU game. applyGameResult is the one settlement point
+  // every My Team path reaches (live, instant-sim, bulk sim, playoffs), and its played/_statsApplied guard
+  // above plus the per-gameId dedupe in recordTeamHighlights make re-settling the same game a no-op.
+  if (st.myTeam && (game.homeId === st.userTeamId || game.awayId === st.userTeamId)) {
+    const youHome = game.homeId === st.userTeamId;
+    const oppId = youHome ? game.awayId : game.homeId;
+    // Schedule/playoff game objects carry no stable id, so the season counts its own settled user games;
+    // the counter lives in the same save as the rows it names. An old save has neither field and starts at 1.
+    const seq = (Number.isFinite(st.myTeam.highlightsSeq) ? st.myTeam.highlightsSeq : 0) + 1;
+    st.myTeam.highlightsSeq = seq;
+    recordTeamHighlights(st.teams[st.userTeamId]?.players, snap[youHome ? "home" : "away"]?.roster, {
+      gameId: `${st.myTeam.seasonId}:${seq}`,
+      opp: st.teams[oppId]?.name || oppId,
+      won: youHome ? homeWin : !homeWin,
+    });
+  }
 
   const entry = {
     day: st.dayIndex,

@@ -6,8 +6,10 @@
  * same classifier the form system already uses (formRating.js `gameType`, the one with the thresholds), so there is one opinion of a night's play, not two.
  * Only what a box score can prove has a type; "scored 14 in the fourth" and "the go-ahead three" need a counter the engine does not keep yet (second slice).
  *
- * Pure, and DERIVED: for a Reborn hero the per-game rows already exist (`seasonLog`), so a highlight is computed when it is read and nothing new is saved
- * (no save growth, idempotent by construction, and a log row from before the line was complete is shown as the line it has, never as a made-up zero).
+ * Pure, and DERIVED where the rows already exist: for a Reborn hero the per-game rows are in `seasonLog`, so a highlight is computed when it is read and
+ * nothing new is saved (idempotent by construction, and a log row from before the line was complete is shown as the line it has, never as a made-up zero).
+ * Where no per-game row is kept (slice 2: a My Team season roster), the same `type + facts` row is stored on the player's season/save copy instead —
+ * see `appendHighlight` / `recordTeamHighlights` below. Either way the classifier and the row shape are the one above.
  */
 import { gameType, rateGame } from "./formRating.js";
 
@@ -51,3 +53,93 @@ export function highlightOf(card, row) {
 
 /** The last `n` team games of a log, oldest first (DNP rows included: sitting is a game too). */
 export const recentHighlights = (card, log, n = HIGHLIGHT_GAMES) => (log || []).slice(-n).map((row) => highlightOf(card, row));
+
+/**
+ * Stored highlights (B183 slice 2, My Team first): players whose per-game rows are NOT kept anywhere (a My Team
+ * season roster) carry their last five rows on their season/save copy of the card — never on the shared base
+ * player library, and never in `recentGames` (that is the form system's input; this is information only).
+ * A stored row is exactly what `highlightOf` returns: `type + facts`, no prose, so a language switch re-renders it.
+ */
+const STORED_TYPES = new Set(Object.keys(FACTS));
+const SECONDARY_IDS = new Set(SECONDARY.map(([, , id]) => id));
+const FACT_KEYS = new Set(["pts", "reb", "ast", "stl", "blk", "tov", "fg", "min"]);
+
+/** One stored row, rebuilt from known fields only — or null when it is corrupt/foreign (dropped, never thrown on). */
+function cleanHighlightRow(row) {
+  if (!row || typeof row !== "object" || Array.isArray(row)) return null;
+  const gameId = typeof row.gameId === "string" && row.gameId ? row.gameId.slice(0, 80)
+    : Number.isFinite(row.gameId) ? String(row.gameId) : null;
+  if (!gameId || !STORED_TYPES.has(row.type)) return null;
+  const min = Number(row.min);
+  if (!Number.isFinite(min) || min < 0) return null;
+  const played = min > 0;
+  if (played === (row.type === "dnp")) return null; // a DNP row has no minutes; a played row is never "dnp"
+  if (!Array.isArray(row.facts) || row.facts.length > 3) return null;
+  const facts = [];
+  for (const f of row.facts) {
+    if (!f || !FACT_KEYS.has(f.k)) return null;
+    if (f.k === "fg") {
+      if (typeof f.v !== "string" || !/^\d{1,3}\/\d{1,3}$/.test(f.v)) return null;
+    } else if (!Number.isFinite(f.v) || f.v < 0 || f.v > 200) return null;
+    facts.push({ k: f.k, v: f.v });
+  }
+  const secondary = Array.isArray(row.secondary)
+    ? [...new Set(row.secondary.filter((id) => SECONDARY_IDS.has(id)))].slice(0, 2)
+    : [];
+  return {
+    gameId,
+    opp: typeof row.opp === "string" && row.opp ? row.opp.slice(0, 40) : null,
+    won: !!row.won,
+    played,
+    min,
+    type: row.type,
+    facts: played ? facts : [],
+    secondary: played ? secondary : [],
+  };
+}
+
+/** The stored last-five of a card (or a raw value): old saves without the field read as empty; corrupt rows are dropped. */
+export function cleanHighlights(value) {
+  const rows = Array.isArray(value) ? value : value?.highlights;
+  if (!Array.isArray(rows)) return [];
+  const seen = new Set();
+  const out = [];
+  for (const row of rows) {
+    const clean = cleanHighlightRow(row);
+    if (!clean || seen.has(clean.gameId)) continue;
+    seen.add(clean.gameId);
+    out.push(clean);
+  }
+  return out.slice(-HIGHLIGHT_GAMES);
+}
+
+/**
+ * Append one game's highlight row, keeping the last five. Pure: returns a new array, mutates nothing.
+ * Idempotent per gameId — re-settling the same game (reload, double click) does not duplicate or replace the row.
+ */
+export function appendHighlight(existing, row) {
+  const rows = cleanHighlights(existing);
+  const clean = cleanHighlightRow(row);
+  if (!clean || rows.some((r) => r.gameId === clean.gameId)) return rows;
+  return [...rows, clean].slice(-HIGHLIGHT_GAMES);
+}
+
+/**
+ * Record one settled team game onto the season/save copies in `players` (the ONLY mutation here: each player's
+ * own `highlights`). `roster` is the sim snapshot side (id + stats); a player missing from it, or with min 0,
+ * gets a DNP row — sitting is a team game too. Touches nothing else: not `recentGames`, form, market or growth.
+ * @returns how many players got a new row (0 when this gameId was already recorded for everyone).
+ */
+export function recordTeamHighlights(players, roster, { gameId, opp = null, won = false } = {}) {
+  if (!Array.isArray(players) || !gameId) return 0;
+  const byId = new Map((roster || []).map((p) => [p?.id, p]));
+  let added = 0;
+  for (const player of players) {
+    if (!player?.id) continue;
+    const stats = byId.get(player.id)?.stats || {};
+    const had = cleanHighlights(player).some((r) => r.gameId === String(gameId));
+    player.highlights = appendHighlight(player.highlights, highlightOf(player, { ...stats, gameId, opp, won }));
+    if (!had && player.highlights.some((r) => r.gameId === String(gameId))) added += 1;
+  }
+  return added;
+}

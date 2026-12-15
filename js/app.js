@@ -12309,7 +12309,16 @@ async function boot() {
     screens.legacyMuseum = legacyMuseumView.mount();
     // Player Encyclopedia detail page (B198 BIO-3): four tabs (bio / seasons /
     // honors / card). Screen Shell: mount once at boot (museum pattern); open() only renders.
-    playerDetailView = createPlayerDetailView({ getLang, getAccount: activeAccount, show, goBack });
+    playerDetailView = createPlayerDetailView({
+      getLang, getAccount: activeAccount, show, goBack,
+      // B183 slice 2: last-five rows live on the My Team season's copy of the card (never the collection
+      // card / base library) — hand the detail page that copy's rows, only for the season's own account.
+      getHighlights: (card) => {
+        const st = state.season?.myTeam ? state.season : readMyTeamSeason();
+        if (!st?.myTeam || st.myTeam.ownerAccountId !== activeAccount()?.id) return null;
+        return st.teams[st.userTeamId]?.players?.find((p) => p.id === card.id)?.highlights || null;
+      },
+    });
     screens.playerDetail = playerDetailView.mount();
     myWorld = createMyWorld({
       el: $("#my-world-root"),
