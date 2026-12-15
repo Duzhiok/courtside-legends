@@ -1,0 +1,75 @@
+
+===== Part 1 · 1995 whole season, seed 1 · matched pool 307 players, 27 teams =====
+team FGA share (matched pool, season totals): top1 sim 18.8% vs real 20.2% · top2 sim 34.5% vs real 36.0% · real full-roster top1 19.6% top2 34.9%
+Gini (rotation mpg>=10 both): FGA/game sim 0.30 vs real 0.27 · FGA/36 sim 0.18 vs real 0.13
+team FGA/game level (matched pool): sim 80.3 vs real 77.6
+counterfactual top1 share [rule-derived]: sim36xsimMin 18.8% · sim36xrealMin 19.0% · real36xsimMin 18.5% · real36xrealMin 18.3%
+  gap sim-real 0.6pt = per-minute usage 0.6pt + minutes 0.0pt (Shapley over both paths)
+minutes: Spearman sim mpg vs real mpg 0.80 · mean |sim-real| mpg (rotation) 5.3 · rotation mean mpg sim 20.6 vs real 25.1
+FGA/36 distribution (n=175, gp>=40 & mpg>=15 both):
+  p10: sim 7.1 vs real 8.5 · sim/real ratio p10 0.69
+  p25: sim 9.7 vs real 10.2 · sim/real ratio p25 0.82
+  p50: sim 12.8 vs real 12.7 · sim/real ratio p50 1.04
+  p75: sim 16.5 vs real 14.4 · sim/real ratio p75 1.22
+  p90: sim 19.1 vs real 16.4 · sim/real ratio p90 1.40
+  p95: sim 20.2 vs real 17.4 · sim/real ratio p95 1.58
+  p99: sim 22.3 vs real 19.1 · sim/real ratio p99 1.99
+  max: sim 24.4 vs real 19.7 · Spearman sim36 vs real36 0.60
+Spearman vs FGA/36 (sim | real): OVR 0.33|0.47 · scoring 0.38|0.49 · three 0.69|0.32 · shotTend 0.55|0.84 · appetiteRatio 0.60|1.00 · pass 0.30|0.05
+by appetiteRatio: [0,0.6) n=6 real36 6.2 sim36 5.5 ratio 0.88 · [0.6,0.8) n=36 real36 8.9 sim36 9.8 ratio 1.10 · [0.8,1) n=50 real36 11.5 sim36 12.3 ratio 1.07 · [1,1.2) n=59 real36 14.2 sim36 15.2 ratio 1.08 · [1.2,99) n=24 real36 17.3 sim36 15.9 ratio 0.92
+by scoring: [0,70) n=126 real36 11.7 sim36 12.3 ratio 1.05 · [70,80) n=34 real36 14.0 sim36 14.5 ratio 1.03 · [80,88) n=12 real36 14.8 sim36 16.2 ratio 1.10 · [88,99) n=3 real36 18.3 sim36 15.2 ratio 0.83
+named (§30/§31): name · sim FGA/g (min/g, FGA/36, pts) vs real FGA/g (mpg, FGA/36, ppg)
+  Reggie Miller (IND): sim 16.9 (29.1, 20.9, 24.2) vs real 13.5 (32.9, 14.8, 19.6)
+  Dale Ellis (DEN): sim 16.1 (23.8, 24.4, 17.8) vs real 9.6 (24.6, 14.0, 11.3)
+  Byron Scott (IND): sim 15.6 (24.5, 22.9, 19.7) vs real 7.3 (19.1, 13.8, 10.0)
+  Tracy Murray: not in matched pool
+  Wesley Person (PHO): sim 11.4 (23.6, 17.4, 12.2) vs real 8.2 (23.1, 12.8, 10.4)
+  Dennis Scott (ORL): sim 11.3 (24.6, 16.5, 13.4) vs real 10.4 (24.2, 15.5, 12.9)
+  Lamond Murray (LAC): sim 11.6 (25.0, 16.7, 12.4) vs real 13.5 (31.6, 15.4, 14.1)
+top sim FGA/g: Nick Van Exel 17.4 (real 13.8) · Dominique Wilkins 17.2 (real 15.2) · Isaiah Rider 16.9 (real 16.7) · Steve Smith 16.9 (real 12.5) · Reggie Miller 16.9 (real 13.5) · Jamal Mashburn 16.9 (real 19.6)
+top sim/real FGA/g ratio (real>=8): Dale Ellis 1.68x (16.1 vs 9.6) · John Stockton 1.56x (15.0 vs 9.6) · Sam Perkins 1.47x (13.3 vs 9.0) · Wesley Person 1.39x (11.4 vs 8.2) · Chris Mills 1.37x (14.6 vs 10.7) · Steve Smith 1.35x (16.9 vs 12.5)
+lowest sim/real FGA/g ratio (real>=12): Donyell Marshall 0.26x (3.7 vs 14.2) · Vlade Divac 0.53x (6.3 vs 12.0) · Alonzo Mourning 0.56x (8.0 vs 14.3) · David Robinson 0.62x (11.4 vs 18.4) · Latrell Sprewell 0.63x (10.6 vs 17.0) · Juwan Howard 0.64x (9.1 vs 14.3)
+
+===== Part 1 · 1996 whole season, seed 1 · matched pool 325 players, 29 teams =====
+team FGA share (matched pool, season totals): top1 sim 19.2% vs real 20.4% · top2 sim 34.4% vs real 36.7% · real full-roster top1 19.9% top2 35.7%
+Gini (rotation mpg>=10 both): FGA/game sim 0.29 vs real 0.27 · FGA/36 sim 0.16 vs real 0.13
+team FGA/game level (matched pool): sim 78.1 vs real 75.2
+counterfactual top1 share [rule-derived]: sim36xsimMin 19.2% · sim36xrealMin 19.3% · real36xsimMin 18.5% · real36xrealMin 18.2%
+  gap sim-real 0.9pt = per-minute usage 0.9pt + minutes 0.0pt (Shapley over both paths)
+minutes: Spearman sim mpg vs real mpg 0.78 · mean |sim-real| mpg (rotation) 5.8 · rotation mean mpg sim 20.6 vs real 25.5
+FGA/36 distribution (n=172, gp>=40 & mpg>=15 both):
+  p10: sim 9.0 vs real 9.6 · sim/real ratio p10 0.74
+  p25: sim 10.5 vs real 11.0 · sim/real ratio p25 0.87
+  p50: sim 12.7 vs real 12.4 · sim/real ratio p50 0.98
+  p75: sim 15.1 vs real 14.5 · sim/real ratio p75 1.19
+  p90: sim 17.6 vs real 16.2 · sim/real ratio p90 1.39
+  p95: sim 19.5 vs real 17.0 · sim/real ratio p95 1.52
+  p99: sim 28.0 vs real 19.2 · sim/real ratio p99 1.91
+  max: sim 31.4 vs real 21.6 · Spearman sim36 vs real36 0.51
+Spearman vs FGA/36 (sim | real): OVR 0.35|0.38 · scoring 0.40|0.38 · three 0.62|0.18 · shotTend 0.46|0.71 · appetiteRatio 0.51|1.00 · pass 0.34|-0.06
+by appetiteRatio: [0,0.6) n=3 real36 5.5 sim36 4.9 ratio 0.89 · [0.6,0.8) n=19 real36 8.9 sim36 10.2 ratio 1.15 · [0.8,1) n=78 real36 11.6 sim36 12.1 ratio 1.05 · [1,1.2) n=53 real36 14.4 sim36 14.9 ratio 1.03 · [1.2,99) n=19 real36 17.5 sim36 16.4 ratio 0.94
+by scoring: [0,70) n=118 real36 12.0 sim36 12.2 ratio 1.02 · [70,80) n=40 real36 13.5 sim36 14.4 ratio 1.06 · [80,88) n=10 real36 14.7 sim36 16.1 ratio 1.10 · [88,99) n=3 real36 17.7 sim36 15.7 ratio 0.89
+named (§30/§31): name · sim FGA/g (min/g, FGA/36, pts) vs real FGA/g (mpg, FGA/36, ppg)
+  Reggie Miller (IND): sim 23.6 (30.9, 27.5, 33.1) vs real 14.0 (34.5, 14.6, 21.1)
+  Dale Ellis (DEN): sim 13.0 (24.5, 19.2, 17.0) vs real 11.8 (32.4, 13.1, 14.9)
+  Byron Scott (VAN): sim 9.0 (26.9, 12.1, 10.8) vs real 8.4 (23.7, 12.8, 10.2)
+  Tracy Murray (TOR): sim 15.4 (32.0, 17.3, 19.6) vs real 13.3 (30.0, 16.0, 16.2)
+  Wesley Person (PHO): sim 16.0 (23.6, 24.4, 18.1) vs real 10.7 (31.8, 12.1, 12.7)
+  Dennis Scott (ORL): sim 13.4 (30.7, 15.7, 16.5) vs real 13.6 (37.1, 13.2, 17.5)
+  Lamond Murray (LAC): sim 4.5 (11.3, 14.2, 4.5) vs real 7.5 (23.6, 11.4, 8.4)
+top sim FGA/g: Michael Jordan 24.4 (real 22.6) · Mitch Richmond 24.2 (real 16.9) · Reggie Miller 23.6 (real 14.0) · Mahmoud Abdul-Rauf 20.0 (real 16.8) · Clifford Robinson 17.8 (real 16.7) · Grant Hill 16.7 (real 15.3)
+top sim/real FGA/g ratio (real>=8): Reggie Miller 1.69x (23.6 vs 14.0) · Wesley Person 1.49x (16.0 vs 10.7) · Eddie Jones 1.47x (14.4 vs 9.8) · Sam Perkins 1.46x (14.1 vs 9.7) · Mitch Richmond 1.43x (24.2 vs 16.9) · Eric Williams 1.41x (12.0 vs 8.5)
+lowest sim/real FGA/g ratio (real>=12): Larry Johnson 0.43x (6.5 vs 15.1) · Robert Pack 0.55x (7.9 vs 14.3) · Charles Barkley 0.56x (9.1 vs 16.3) · Andrew Lang 0.56x (6.7 vs 12.1) · Alonzo Mourning 0.56x (8.6 vs 15.4) · Patrick Ewing 0.58x (11.2 vs 19.2)
+
+===== Part 2 · 1996 ablation, 150 paired games per variant =====
+base: team FGA/g 81.5 · top1 17.7% · top2 31.8% · Gini(FGA/g) 0.29 · Miller FGA/36 27.9 share 25.7% mpg 26.3
+  events (base): event FGA 22987 · received (kick/repass/handoff) 41.9% · self-created 58.1% · kick passes 12425 · repass (gate) passes 35 (0.2% of FGA)
+  events (base): Miller received 50.0% of his 196 event FGA · top-quartile-scoring shooters received 46.0%
+orders-neutral: team FGA/g 83.7 · top1 17.7% · top2 31.6% · Gini(FGA/g) 0.28 · Miller FGA/36 15.8 share 16.8% mpg 31.8
+appetite-neutral: team FGA/g 88.0 · top1 16.8% · top2 30.2% · Gini(FGA/g) 0.27 · Miller FGA/36 28.5 share 26.3% mpg 29.6
+appetite-proportional: team FGA/g 70.0 · top1 17.3% · top2 30.3% · Gini(FGA/g) 0.25 · Miller FGA/36 28.2 share 25.2% mpg 21.2
+scoring-neutral: team FGA/g 81.4 · top1 17.3% · top2 32.1% · Gini(FGA/g) 0.30 · Miller FGA/36 20.4 share 22.6% mpg 32.0
+threeTend-neutral: team FGA/g 81.0 · top1 17.1% · top2 30.5% · Gini(FGA/g) 0.27 · Miller FGA/36 26.2 share 27.9% mpg 30.4
+gate-forced: team FGA/g 83.2 · top1 26.1% · top2 45.9% · Gini(FGA/g) 0.50 · Miller FGA/36 28.7 share 29.1% mpg 29.4
+
+notes: counterfactuals and appetite-proportional are rule-derived proxies (labelled); everything else is measured on the current engine. Real = roster.json same player-season.
