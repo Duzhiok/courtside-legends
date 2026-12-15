@@ -1,0 +1,53 @@
+E2/B218 premium coach/skill fee calibration — measurement only, no fee/price changed
+player cards built from roster.json: 23448; coaches: 20; buyable skill packs: 77
+
+== 1. Band pool, band price distribution, fee vs median band price (player tiers = owner-calibrated reference)
+kind            fee count  pool people  price min/med/max      fee%med  fee/item
+player_allstar   100     1   640    191  111/449/732           22.3%  100.0
+player_legend    300     1   131     39  279/623/732           48.2%  300.0
+coach_famous      30     1     8      8  380/400/420            7.5%  30.0
+coach_legend      60     1     3      2  460/460/460           13.0%  60.0
+skill_premium     25     2    15     15  220/220/220           11.4%  12.5
+skill_legend      50     2    49     49  360/360/520           13.9%  25.0
+
+== 2. Affordability: minimum gold not `short`-blocked (fee + cheapest band item; verified via premiumBlocker),
+   and share of the band affordable after the fee at each gold level
+kind            minGold  cheapest      @600  @1000  @2000  @3000
+player_allstar      211       111       66%   100%   100%   100%
+player_legend       579       279        2%    96%   100%   100%
+coach_famous        410       380      100%   100%   100%   100%
+coach_legend        520       460      100%   100%   100%   100%
+skill_premium       245       220      100%   100%   100%   100%
+skill_legend        410       360      100%   100%   100%   100%
+
+== 3. Ordinary-shelf natural hit rate (does an ordinary refresh already show a band item?)
+coach ordinary shelf: size 1, refresh ¤30, pool 20 (no exclusions; current/hired coaches are excluded in play, shifting p slightly)
+  coach_famous: analytic p=8/20=40.0%; sampled real builder 8021/20000=40.1%; expected ordinary refreshes to see one 2.50 (¤75 at ¤30) vs premium fee ¤30 once
+  coach_legend: analytic p=3/20=15.0%; sampled real builder 2928/20000=14.6%; expected ordinary refreshes to see one 6.67 (¤200 at ¤30) vs premium fee ¤60 once
+skill ordinary shelf: size 1, refresh ¤25, sequential sample of real builder n=20000 (recent-18 soft exclusion as in app.js)
+  rarity mix: epic 29.8%, legendary 42.0%, mythic 28.2%
+  skill_premium: sampled p=29.8%; expected ordinary refreshes to see one 3.35 (¤84 at ¤25) vs premium fee ¤25 once for 2 guaranteed
+  skill_legend: sampled p=70.2%; expected ordinary refreshes to see one 1.43 (¤36 at ¤25) vs premium fee ¤50 once for 2 guaranteed
+
+== 4. What the fee buys per kind (count asymmetry)
+player kinds: fee includes an ordinary shelf re-roll (worth ¤50 when roster >= 8, free under 8) + 1 featured card; net over an ordinary refresh ¤50/¤250.
+coach kinds: fee buys 1 guaranteed coach, ordinary coach shelf untouched (no re-roll included).
+skill kinds: fee buys 2 guaranteed packs, ordinary skill shelf untouched (no re-roll included).
+  player_allstar: ¤100 / 1 guaranteed = ¤100.0 per guaranteed item
+  player_legend: ¤300 / 1 guaranteed = ¤300.0 per guaranteed item
+  coach_famous: ¤30 / 1 guaranteed = ¤30.0 per guaranteed item
+  coach_legend: ¤60 / 1 guaranteed = ¤60.0 per guaranteed item
+  skill_premium: ¤25 / 2 guaranteed = ¤12.5 per guaranteed item
+  skill_legend: ¤50 / 2 guaranteed = ¤25.0 per guaranteed item
+
+== 5. Band exhaustion: how many premium payouts can ever happen in one run (pool minus owned exclusions)
+Exclusions (premiumMarket.bandPool): coaches hired this run / current staff / on ordinary shelf leave the band;
+skills on any roster player or in the skill library leave the band; players bought/used/on roster leave it.
+  player_allstar: pool 640 (191 distinct people); at most 640 items can ever be taken from the band = 640 fully-paying premium refreshes if every shown item is bought/hired (each also costs its band price).
+  player_legend: pool 131 (39 distinct people); at most 131 items can ever be taken from the band = 131 fully-paying premium refreshes if every shown item is bought/hired (each also costs its band price).
+  coach_famous: pool 8 (8 distinct people); at most 8 items can ever be taken from the band = 8 fully-paying premium refreshes if every shown item is bought/hired (each also costs its band price).
+  coach_legend: pool 3 (2 distinct people); at most 3 items can ever be taken from the band = 3 fully-paying premium refreshes if every shown item is bought/hired (each also costs its band price).
+  skill_premium: pool 15 (15 distinct packs); at most 15 items can ever be taken from the band = 8 fully-paying premium refreshes if every shown item is bought/hired (each also costs its band price).
+  skill_legend: pool 49 (49 distinct packs); at most 49 items can ever be taken from the band = 25 fully-paying premium refreshes if every shown item is bought/hired (each also costs its band price).
+Note: coach bands have no per-person dedupe — coach_legend's 3 cards are 2 people (Phil Jackson x2 + Popovich),
+so both Jackson cards can be offered/hired in one run; player bands dedupe by bref.
