@@ -143,7 +143,7 @@ const recordHostedHighlights = (highlights, result, gameId) => {
   if (!Array.isArray(result?.box)) return;
   const entries = result.box.filter((b) => b?.id);
   const players = entries.map((b) => ({ ...b.card, id: b.id, highlights: highlights[b.id] }));
-  const roster = entries.filter((b) => b.stats).map((b) => ({ id: b.id, stats: b.stats, qpts: b.qpts ?? null, sigMoments: b.sigMoments ?? null }));
+  const roster = entries.filter((b) => b.stats).map((b) => ({ id: b.id, stats: b.stats, qpts: b.qpts ?? null, sigMoments: b.sigMoments ?? null, goAhead: b.goAhead ?? null }));
   recordTeamHighlights(players, roster, { gameId, opp: result.opponent || null, won: !!result.won });
   for (const p of players) {
     if (p.highlights?.length) highlights[p.id] = p.highlights;

@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { seasonToCard } from "../js/data/players.js";
 import { gameNote, gameType, rateGame } from "../js/engine/formRating.js";
-import { HIGHLIGHT_GAMES, Q4_BURST_PTS, SIG_MOMENT_COUNT, appendHighlight, cleanHighlights, hasFullLine, highlightOf, quarterSplitOf, recentHighlights, recordTeamHighlights, signatureCountOf } from "../js/engine/highlights.js";
+import { GO_AHEAD_COUNT, HIGHLIGHT_GAMES, Q4_BURST_PTS, SIG_MOMENT_COUNT, appendHighlight, cleanHighlights, goAheadCountOf, hasFullLine, highlightOf, quarterSplitOf, recentHighlights, recordTeamHighlights, signatureCountOf } from "../js/engine/highlights.js";
 import { SKILL_PACKS } from "../js/data/skills.js";
 import { GameSim } from "../js/engine/sim.js";
 import { seededStream } from "../js/core/seededRandom.js";
@@ -481,4 +481,152 @@ test("26. stored signature rows round-trip; the shared recorder picks the count 
   assert.doesNotMatch(en, /[　-〿一-鿿＀-￯]/, "no Chinese in English");
   const hot = highlightLineHtml(highlightOf(CURRY, row({ min: 36, pts: 46, reb: 4, ast: 4, fgm: 17, fga: 26, sigMoments: 5 })), "en");
   assert.match(hot, /5 signature moves <small>.*also: signature moments/);
+});
+
+// ---------------------------------------------------------------- slice 11: go-ahead baskets (third engine counter)
+
+test("27. the counter: real seeded games' counts match a possession-by-possession reconstruction, man for man; only the final snapshot carries them", () => {
+  // Seed 11 crosses on field goals; seed 12 crosses on free throws alone (down 1, first FT ties,
+  // second leads) and on an and-one free throw (down 2, the field goal only ties) — both scoring
+  // points, and only the crossing basket of a sequence counts.
+  const kinds = new Set();
+  for (const seed of [11, 12]) {
+    const sim = new GameSim({ home: realTeam("CHI", 1996), away: realTeam("SEA", 1996), youSide: "home", injuries: false, speed: 3, rng: seededStream(seed), onEvent: () => {}, onTick: () => {}, onEnd: () => {} });
+    const mid = sim.snapshot();
+    assert.equal("goAhead" in mid.home.roster[0], false, "mid-game snapshots (every event/tick) are byte-for-byte what they were");
+    sim.autoOffense = sim.autoDefense = sim.autoRotation = true;
+    sim._quiet = true; sim.running = true; sim.paused = false;
+    const perMan = {};
+    let guard = 0;
+    while (sim.running && guard++ < 8000) {
+      const before = {
+        q: sim.quarter, home: sim.score.home, away: sim.score.away,
+        line: new Map([["h", sim.home], ["a", sim.away]].flatMap(([k, side]) => side.roster.map((p) => [`${p.id}|${k}`, { pts: p.stats.pts, fgm: p.stats.fgm, ftm: p.stats.ftm }]))),
+      };
+      sim.step();
+      for (const [k, side, dScore, diffBefore] of [
+        ["h", sim.home, sim.score.home - before.home, before.home - before.away],
+        ["a", sim.away, sim.score.away - before.away, before.away - before.home],
+      ]) {
+        if (!(before.q >= 4 && dScore > 0 && diffBefore <= 0 && diffBefore + dScore > 0)) continue;
+        const scorers = side.roster
+          .map((p) => { const b = before.line.get(`${p.id}|${k}`); return { id: p.id, dpts: p.stats.pts - b.pts, dfg: p.stats.fgm - b.fgm, dft: p.stats.ftm - b.ftm }; })
+          .filter((x) => x.dpts > 0).sort((x, y) => y.dpts - x.dpts);
+        assert.equal(scorers.length, 1, "one scorer crosses per possession in these games");
+        kinds.add(scorers[0].dfg > 0 && scorers[0].dft === 0 ? "fg" : "ft");
+        perMan[scorers[0].id] = (perMan[scorers[0].id] || 0) + 1;
+      }
+    }
+    const snap = sim.snapshot(true);
+    let total = 0;
+    for (const side of ["home", "away"]) for (const p of sim[side].roster) {
+      assert.ok(Number.isInteger(p.goAhead) && p.goAhead >= 0, `${p.id}: a real count`);
+      assert.equal(p.goAhead, perMan[p.id] || 0, `${p.id}: counter == Q4/OT go-ahead baskets the score sequence shows`);
+      total += p.goAhead;
+      const entry = snap[side].roster.find((x) => x.id === p.id);
+      assert.equal(entry.goAhead, p.goAhead, "the final snapshot settlement reads carries the count");
+      assert.equal("goAhead" in entry.stats, false, "never inside stats: the box-line golden checksums hash every stats value");
+    }
+    assert.ok(total >= 2, "the game really had late go-ahead baskets to count");
+  }
+  assert.deepEqual([...kinds].sort(), ["fg", "ft"], "both scoring points were exercised");
+});
+
+test("28. a game resumed from a save written before the counter existed: unknown for the rest of the game, never a partial count", () => {
+  const sim = new GameSim({ home: realTeam("CHI", 1996), away: realTeam("SEA", 1996), youSide: "home", injuries: false, speed: 3, rng: seededStream(11), onEvent: () => {}, onTick: () => {}, onEnd: () => {} });
+  sim.running = true;
+  for (let i = 0; i < 200 && sim.score.home + sim.score.away === 0; i++) sim.step();
+  const saved = sim.exportState();
+  for (const side of [saved.home, saved.away]) for (const p of side.roster) delete p.goAhead; // the old save's shape
+  let ended = null;
+  const resumed = GameSim.fromSave(saved, { onEvent: () => {}, onTick: () => {}, onEnd: (snap) => { ended = snap; } });
+  resumed.runFast();
+  assert.ok(ended, "the resumed game finished without crashing");
+  for (const side of ["home", "away"]) for (const p of resumed[side].roster) {
+    assert.equal(p.goAhead, null, `${p.id}: no sum-check exists, so a pre-counter save stays unknown — go-aheads after the resume are not tallied into a partial count`);
+    assert.equal(ended[side].roster.find((x) => x.id === p.id).goAhead, null, "the final snapshot carries the unknown as null");
+    assert.equal(goAheadCountOf({ goAhead: p.goAhead }), null);
+  }
+  // a save written WITH the counter resumes counting from where it left off
+  const sim2 = new GameSim({ home: realTeam("CHI", 1996), away: realTeam("SEA", 1996), youSide: "home", injuries: false, speed: 3, rng: seededStream(11), onEvent: () => {}, onTick: () => {}, onEnd: () => {} });
+  sim2.home.roster[0].goAhead = 1;
+  const resumed2 = GameSim.fromSave(sim2.exportState(), { onEvent: () => {}, onTick: () => {}, onEnd: () => {} });
+  assert.equal(resumed2.home.roster[0].goAhead, 1, "a real count survives the save");
+  assert.equal(resumed2.home.roster[1].goAhead, 0, "and a real zero stays zero");
+});
+
+test("29. go-ahead classification: one late go-ahead takes a quiet night's headline; zero does not; next to a real story it is a secondary; it outranks burst and signature", () => {
+  assert.equal(GO_AHEAD_COUNT, 1, "the measured threshold (scripts/measure/highlight-goahead.mjs): one Q4/OT go-ahead is already 1.46% of played player-games");
+  const go = highlightOf(CURRY, row({ goAhead: 1 })); // the default row is a quiet line without the counter
+  assert.notEqual(highlightOf(CURRY, row()).type, "go_ahead");
+  assert.equal(go.type, "go_ahead", "on a quiet night the go-ahead basket is the story");
+  assert.deepEqual(go.facts, [{ k: "goahead", v: 1 }, { k: "pts", v: 18 }], "facts first: the go-ahead count, then the night");
+  const zero = highlightOf(CURRY, row({ goAhead: 0 }));
+  assert.notEqual(zero.type, "go_ahead", "a known zero is no go-ahead basket");
+  assert.ok(!zero.secondary.includes("goahead"));
+  assert.deepEqual(zero, highlightOf(CURRY, row()), "and reads exactly as the box line alone");
+  // a cameo that hits the late go-ahead is that story, not "limited minutes"
+  const cameo = highlightOf(CURRY, row({ min: 4, pts: 5, reb: 0, ast: 0, stl: 0, tov: 0, fgm: 2, fga: 3, goAhead: 1 }));
+  assert.equal(cameo.type, "go_ahead");
+  // next to a real main story: first secondary, its figure appended to the facts, cap still two
+  const hot = highlightOf(CURRY, row({ min: 36, pts: 46, reb: 4, ast: 4, fgm: 17, fga: 26, goAhead: 2 }));
+  assert.notEqual(hot.type, "go_ahead");
+  assert.equal(hot.secondary[0], "goahead");
+  assert.ok(hot.secondary.length <= 2);
+  assert.deepEqual(hot.facts.at(-1), { k: "goahead", v: 2 }, "the second story carries its number");
+  // all three richer stories on a quiet night: the rarest (go-ahead) headlines, burst then signature
+  // take the secondary slots, every figure in the facts
+  const allQuiet = highlightOf(CURRY, row({ goAhead: 1, qpts: [2, 3, 3, 10, 0], sigMoments: 4 }));
+  assert.equal(allQuiet.type, "go_ahead", "the go-ahead outranks the burst and the signature night");
+  assert.deepEqual(allQuiet.secondary, ["q4burst", "sigmoment"]);
+  assert.deepEqual(allQuiet.facts, [{ k: "goahead", v: 1 }, { k: "pts", v: 18 }, { k: "q4pts", v: 10 }, { k: "sig", v: 4 }]);
+  // all three beside a main story: go-ahead and burst take the two slots; the signature story is
+  // capped out and its figure does not ride along unexplained
+  const allHot = highlightOf(CURRY, row({ min: 36, pts: 46, reb: 4, ast: 4, fgm: 17, fga: 26, goAhead: 1, qpts: [10, 10, 11, 15, 0], sigMoments: 5 }));
+  assert.deepEqual(allHot.secondary, ["goahead", "q4burst"], "cap still two, rarest first");
+  assert.deepEqual(allHot.facts.slice(-2), [{ k: "goahead", v: 1 }, { k: "q4pts", v: 15 }]);
+  assert.ok(!allHot.facts.some((f) => f.k === "sig"), "the capped-out story's figure is not shown");
+});
+
+test("30. unknown or corrupt count: exactly the highlight the box line alone gives", () => {
+  const plain = highlightOf(CURRY, row());
+  for (const goAhead of [undefined, null, "1", 1.5, -1, NaN, Infinity, 101, {}, [1]]) {
+    assert.deepEqual(highlightOf(CURRY, row({ goAhead })), plain, `goAhead=${JSON.stringify(goAhead)} is unknown, not zero and not a go-ahead basket`);
+  }
+  assert.equal(goAheadCountOf(row({ goAhead: 0 })), 0, "a real zero is known");
+  assert.equal(goAheadCountOf(row({ goAhead: 2 })), 2);
+  assert.equal(goAheadCountOf(null), null);
+  // an old log row (no full line) stays unclassified even if a count somehow rides along
+  const old = highlightOf(CURRY, { year: 2016, game: 2, opp: "BOS", won: false, min: 30, pts: 18, reb: 4, ast: 2, goAhead: 1 });
+  assert.equal(old.type, null);
+});
+
+test("31. stored go-ahead rows round-trip; the shared recorder picks the count up, and a box without it records as before", () => {
+  const main = appendHighlight([], highlightOf(CURRY, row({ gameId: "ga1", goAhead: 1 })));
+  assert.deepEqual(cleanHighlights(main), main, "a go_ahead row survives cleaning verbatim");
+  assert.equal(main[0].type, "go_ahead");
+  const second = appendHighlight([], highlightOf(CURRY, row({ gameId: "ga2", min: 36, pts: 46, reb: 4, ast: 4, fgm: 17, fga: 26, goAhead: 1, qpts: [10, 10, 11, 15, 0], sigMoments: 5 })));
+  assert.deepEqual(cleanHighlights(second), second, "both second stories and their figures survive cleaning");
+  assert.equal(second[0].facts.length, 4);
+  // settlement shape: count beside the stats (final snapshot / live roster / hosted box)
+  const copy = structuredClone(CURRY);
+  const stats = { min: 34, pts: 18, reb: 5, ast: 5, stl: 1, blk: 0, tov: 2, fgm: 7, fga: 15 };
+  recordTeamHighlights([copy], [{ id: copy.id, stats, goAhead: 1 }], { gameId: "s:1", opp: "LAL", won: true });
+  assert.equal(copy.highlights[0].type, "go_ahead");
+  const plainCopy = structuredClone(CURRY);
+  recordTeamHighlights([plainCopy], [{ id: plainCopy.id, stats }], { gameId: "s:1", opp: "LAL", won: true });
+  assert.notEqual(plainCopy.highlights[0].type, "go_ahead", "a mode whose box lacks the counter is unbroken and claims nothing");
+  const boxOnly = highlightOf(CURRY, { ...stats, gameId: "s:1", opp: "LAL", won: true });
+  assert.deepEqual([plainCopy.highlights[0].type, plainCopy.highlights[0].facts, plainCopy.highlights[0].secondary],
+    [boxOnly.type, boxOnly.facts, boxOnly.secondary], "and records exactly as before");
+});
+
+test("32. the go-ahead renders facts-first in both languages from the same row", () => {
+  const h = highlightOf(CURRY, row({ goAhead: 1 }));
+  assert.match(highlightLineHtml(h, "zh"), /1 次末节\/加时反超 · 18 分 <small>反超球<\/small>/);
+  const en = highlightLineHtml(h, "en");
+  assert.match(en, /1 Q4\/OT go-ahead baskets · 18 pts <small>Go-ahead basket<\/small>/);
+  assert.doesNotMatch(en, /[　-〿一-鿿＀-￯]/, "no Chinese in English");
+  const hot = highlightLineHtml(highlightOf(CURRY, row({ min: 36, pts: 46, reb: 4, ast: 4, fgm: 17, fga: 26, goAhead: 1 })), "en");
+  assert.match(hot, /1 Q4\/OT go-ahead baskets <small>.*also: go-ahead basket/);
 });

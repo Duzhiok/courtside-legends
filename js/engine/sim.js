@@ -344,11 +344,13 @@ export class GameSim {
     // on-court one, and the box score reads the roster. Link them back.
     sim.home = data.home;
     sim.away = data.away;
-    // B183 slice 10: a save written before the signature-moment counter existed has none, and there is no
-    // sum-check to catch a short count the way qpts has — so a missing/corrupt count becomes the unknown
-    // sentinel (null) and stays unknown for the rest of the game, never a fabricated zero or a partial count.
+    // B183 slices 10-11: a save written before the signature-moment / go-ahead counters existed has
+    // none, and there is no sum-check to catch a short count the way qpts has — so a missing/corrupt
+    // count becomes the unknown sentinel (null) and stays unknown for the rest of the game, never a
+    // fabricated zero or a partial count.
     for (const side of [sim.home, sim.away]) for (const p of side.roster || []) {
       if (!Number.isInteger(p.sigMoments) || p.sigMoments < 0) p.sigMoments = null;
+      if (!Number.isInteger(p.goAhead) || p.goAhead < 0) p.goAhead = null;
     }
     relinkCourtToRoster(sim.home);
     relinkCourtToRoster(sim.away);
@@ -1544,9 +1546,11 @@ export class GameSim {
 
     if (made) {
       const pts = shot.pts;
+      const diffBefore = this.score[off.side] - this.score[def.side];
       this.score[off.side] += pts;
       baller.stats.pts += pts;
       noteQuarterPoints(baller, this.quarter, pts);
+      noteGoAhead(baller, this.quarter, diffBefore, pts); // B183 slice 11: recording only
       baller.stats.fgm += 1;
       baller.stats.fga += 1;
       tallyShot(baller, shot.zone, { made: true, selfCreated: !sideCtx.kickedOut, sigId: sigOff?.id || null, creator });
@@ -3009,7 +3013,8 @@ export class GameSim {
 
   /**
    * `final` (the runFast return and the onEnd payload, the two snapshots settlement reads) also carries
-   * each man's per-quarter points (B183 slice 9) and signature-moment count (slice 10). Mid-game snapshots
+   * each man's per-quarter points (B183 slice 9), signature-moment count (slice 10) and go-ahead count
+   * (slice 11). Mid-game snapshots
    * — every event and tick — do not:
    * they are byte-for-byte what they were, golden event hashes included.
    */
@@ -3189,6 +3194,21 @@ function noteSignatureMoment(p) {
   if (Number.isInteger(p.sigMoments) && p.sigMoments >= 0) p.sigMoments += 1;
 }
 
+/**
+ * B183 slice 11: late go-ahead baskets on the sim player (NOT in `stats`, same golden-checksum reason
+ * as qpts above). Pure recording — no RNG, no decision reads it. A go-ahead basket is a made field goal
+ * or free throw in Q4 or overtime that takes his team from tied-or-trailing to leading: each basket is
+ * judged on its own, so in a free-throw sequence (or an and-one) only the one that crosses into the
+ * lead counts, a basket that only ties does not, and extending an existing lead does not. A count that
+ * is not a non-negative integer is unknown (a save from before this counter, normalized to null in
+ * fromSave) and stays unknown: go-aheads after a resume are not tallied into a partial count that
+ * would read as the whole game.
+ */
+function noteGoAhead(p, quarter, diffBefore, pts) {
+  if (quarter >= 4 && diffBefore <= 0 && diffBefore + pts > 0
+    && Number.isInteger(p.goAhead) && p.goAhead >= 0) p.goAhead += 1;
+}
+
 function emptyStats() {
   return {
     min: 0,
@@ -3279,6 +3299,7 @@ function wrapTeam(team, side) {
       stats: emptyStats(),
       qpts: [0, 0, 0, 0, 0], // B183 slice 9: per-quarter points, recording only (see noteQuarterPoints)
       sigMoments: 0, // B183 slice 10: signature-skill firings, recording only (see noteSignatureMoment)
+      goAhead: 0, // B183 slice 11: Q4/OT go-ahead baskets, recording only (see noteGoAhead)
       gradeScore: 78,
       grade: "C+",
       gradeLast: null,
@@ -3521,9 +3542,9 @@ function slim(p, slimLang = "zh", final = false) {
     gradeLast: p.gradeLast || null,
     fgPct,
     stats: { ...s, min: Math.round(s.min) },
-    // B183 slices 9-10: the quarter split and signature count ride only the final snapshot settlement
-    // reads (see snapshot()); an unknown count rides as null, never as a fabricated zero.
-    ...(final ? { qpts: Array.isArray(p.qpts) ? [...p.qpts] : null, sigMoments: Number.isInteger(p.sigMoments) && p.sigMoments >= 0 ? p.sigMoments : null } : {}),
+    // B183 slices 9-11: the quarter split and the signature / go-ahead counts ride only the final
+    // snapshot settlement reads (see snapshot()); an unknown count rides as null, never a fabricated zero.
+    ...(final ? { qpts: Array.isArray(p.qpts) ? [...p.qpts] : null, sigMoments: Number.isInteger(p.sigMoments) && p.sigMoments >= 0 ? p.sigMoments : null, goAhead: Number.isInteger(p.goAhead) && p.goAhead >= 0 ? p.goAhead : null } : {}),
     overall: overall(p),
     injuredGames: p.injuredGames || 0,
     injuryStatus: p.injuryStatus || null,
@@ -3912,6 +3933,7 @@ function shootFts(baller, off, sim, n, { dead = false } = {}) {
       baller.stats.ftm += 1;
       baller.stats.pts += 1;
       noteQuarterPoints(baller, sim.quarter, 1);
+      noteGoAhead(baller, sim.quarter, sim.score[off.side] - sim.score[def.side], 1); // B183 slice 11: recording only
       sim.score[off.side] += 1;
       applyPlusMinus(off, def, 1);
       gradeFtMake(baller);

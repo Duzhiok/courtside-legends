@@ -716,6 +716,9 @@ export async function playGame(
     // from a save that predates the counter — unknown, not a fabricated no-signature-night).
     sigMoments: Number.isInteger(youSide.roster.find((p) => p.id === playerCard.id)?.sigMoments)
       ? youSide.roster.find((p) => p.id === playerCard.id).sigMoments : null,
+    // B183 slice 11: Q4/OT go-ahead baskets off the sim player (null when unknown, same rule).
+    goAhead: Number.isInteger(youSide.roster.find((p) => p.id === playerCard.id)?.goAhead)
+      ? youSide.roster.find((p) => p.id === playerCard.id).goAhead : null,
     // Skills M1a: the engine's own shot-zone log (null when he never took a shot: nothing to count, not a fabricated zero).
     zones: shotLogOf(youSide.roster.find((p) => p.id === playerCard.id)),
     created: createdOf(youSide.roster.find((p) => p.id === playerCard.id)), // AS9: the chances his passes made for teammates (null: none)
@@ -886,6 +889,9 @@ export async function playGame(
     // B183 slice 10: the signature count (~15 bytes a row), so the hero's derived highlight can prove
     // a signature night; a log from before has none of it: unknown, not zero.
     ...(Number.isInteger(line.sigMoments) ? { sigMoments: line.sigMoments } : {}),
+    // B183 slice 11: the go-ahead count (~13 bytes a row), so the hero's derived highlight can prove
+    // a late go-ahead basket; a log from before has none of it: unknown, not zero.
+    ...(Number.isInteger(line.goAhead) ? { goAhead: line.goAhead } : {}),
     ...(trainingThisWeek ? { trained: true } : {}),
     // C3: what the coach saw (the line he judged, the trust it left, the minutes he was aiming for). A log from before has none of them.
     gs,
