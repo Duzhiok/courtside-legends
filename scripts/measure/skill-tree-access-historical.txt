@@ -1,0 +1,237 @@
+B215-2 historical skill-tree eligibility: 577 bench-pool heroes, 7 eras, 12 seasons, 39 nodes
+
+== H0) frame (exact census of the game's historical entry pool)
+era       n  age med (range)     OVR med/p10/p90     real seasons in data (of 12, med)
+1986   60  22 (20-32)       42/40/47            3
+1995   88  22 (20-38)       43/40/48            2
+1996   80  21 (20-40)       42/40/49            2
+2001   87  22 (20-34)       41/40/47            3
+2008   79  22 (20-37)       43/40/46            2
+2016   74  21 (20-38)       70/46/73            2
+2023  109  22 (20-35)       72/42/76            2
+
+== H1) season-1 states per hero (census): nodes by state, distribution over heroes
+1986 (n=60): owned med 0 · now med 6 · future med 9 · prerequisite med 20 · potential med 4 · body med 0 · exclusive med 0
+1995 (n=88): owned med 0 · now med 7 · future med 8 · prerequisite med 20 · potential med 4 · body med 0 · exclusive med 0
+1996 (n=80): owned med 0 · now med 7 · future med 8 · prerequisite med 20 · potential med 4 · body med 0 · exclusive med 0
+2001 (n=87): owned med 0 · now med 6 · future med 8 · prerequisite med 20 · potential med 4 · body med 0 · exclusive med 0
+2008 (n=79): owned med 0 · now med 7 · future med 7 · prerequisite med 20 · potential med 4 · body med 0 · exclusive med 0
+2016 (n=74): owned med 0 · now med 8 · future med 7 · prerequisite med 22 · potential med 2 · body med 0 · exclusive med 0
+2023 (n=109): owned med 0 · now med 8 · future med 7 · prerequisite med 22 · potential med 2 · body med 0 · exclusive med 0
+
+season-1 state of each node, pooled census (percent of 577 heroes)
+node                    owned    now future prereq potent   body exclus
+T1 bully_step              0%     0%    83%     0%    17%     0%     0%
+T2 mountain_slam           0%     0%     0%    77%    22%     1%     0%
+T3 poster_slam             0%     0%     0%    61%    35%     4%     0%
+T1 rim_rush                0%    13%    62%     0%    24%     1%     0%
+T2 giant_stride            0%     0%     0%    72%    27%     1%     0%
+T3 coast_to_coast          0%     0%     0%    58%    41%     1%     0%
+T1 teardrop                0%    99%     1%     0%     0%     0%     0%
+T2 euro_step               0%     0%     0%    77%    21%     1%     0%
+T3 dream_shake             0%     0%     0%    78%    22%     0%     0%
+T1 high_floater            0%    99%     1%     0%     0%     0%     0%
+T2 lob_finisher            0%     0%     0%    71%    26%     3%     0%
+T3 rim_wrecker             0%     0%     0%    69%    29%     1%     0%
+T1 uncle_drew              0%     1%    68%     0%    30%     1%     0%
+T2 big_dipper              0%     0%     0%    68%    31%     1%     0%
+T1 lean_in_jumper          0%    95%     4%     0%     0%     0%     0%
+T2 crossover               0%     0%     0%    68%    31%     1%     0%
+T3 midrange_assassin       0%     0%     0%    68%    32%     0%     0%
+T1 bank_45                 0%    95%     4%     0%     0%     0%     0%
+T2 skyhook                 0%     0%     0%    99%     1%     0%     0%
+T3 dirk_fade               0%     0%     0%    95%     5%     0%     0%
+T1 slowmo                  0%    95%     4%     0%     0%     0%     0%
+T2 fadeaway                0%     0%     0%    98%     2%     0%     0%
+T3 one_leg_fade            0%     0%     0%    95%     5%     0%     0%
+T1 soft_touch              0%    95%     4%     0%     0%     0%     0%
+T1 splash_spot             0%    41%    51%     0%     8%     0%     0%
+T2 stepback                0%     0%     0%    54%    45%     0%     0%
+T3 logo_range              0%     0%     0%    53%    47%     0%     0%
+T1 big_shot                0%    41%    51%     0%     8%     0%     0%
+T2 dame_time               0%     0%     0%    89%    11%     0%     0%
+T1 clean_dime              0%     4%    87%     0%     9%     0%     0%
+T2 blind_pass              0%     0%     0%    86%    14%     0%     0%
+T3 pnr_master              0%     0%     0%    83%    17%     0%     0%
+T1 screen_master           0%    22%    73%     0%     5%     0%     0%
+T1 glove                   0%     1%    68%     0%    29%     1%     0%
+T2 death_wrap              0%     0%     0%    69%    31%     0%     0%
+T3 chase_down_block        0%     0%     0%    19%    81%     1%     0%
+T1 not_in_my_house         0%     0%    30%     0%    69%     1%     0%
+T1 board_man               0%     0%    80%     0%    19%     0%     0%
+T2 rebound_maniac          0%     0%     0%    77%    23%     0%     0%
+
+== H2) real-card arc only (no growth), 12 seasons, greedy buyer, census
+1986 (n=60): nodes bought per hero med 9 p10 7 p90 22 min 7 max 27 · nodes reached by anyone 33/39
+1995 (n=88): nodes bought per hero med 9 p10 7 p90 18 min 2 max 30 · nodes reached by anyone 34/39
+1996 (n=80): nodes bought per hero med 9 p10 7 p90 17 min 2 max 29 · nodes reached by anyone 34/39
+2001 (n=87): nodes bought per hero med 9 p10 7 p90 19 min 4 max 32 · nodes reached by anyone 35/39
+2008 (n=79): nodes bought per hero med 9 p10 7 p90 18 min 0 max 20 · nodes reached by anyone 28/39
+2016 (n=74): nodes bought per hero med 15 p10 8 p90 23 min 1 max 32 · nodes reached by anyone 33/39
+2023 (n=109): nodes bought per hero med 15 p10 7 p90 21 min 2 max 27 · nodes reached by anyone 33/39
+pooled (n=577): nodes bought per hero med 10 p10 7 p90 20 min 0 max 32
+  age <=22   n=342 bought med 11 p10 7 p90 23 min 0 max 32
+  age 23-26  n=124 bought med 8 p10 7 p90 19 min 1 max 27
+  age 27-30  n= 57 bought med 9 p10 7 p90 14 min 4 max 22
+  age 31+    n= 54 bought med 10 p10 8 p90 16 min 3 max 18
+  2016 OVR<55   n= 11 bought med 8 p10 4 p90 11 min 2 max 12
+  2016 OVR>=55  n= 63 bought med 16 p10 11 p90 25 min 1 max 32
+  2023 OVR<55   n= 27 bought med 7 p10 6 p90 11 min 2 max 14
+  2023 OVR>=55  n= 82 bought med 16 p10 15 p90 23 min 3 max 27
+
+per node: bought by % of heroes (pooled census; era range), median first season among buyers
+T1 bully_step            0%  eras 0-0%  first-season med -
+T2 mountain_slam         0%  eras 0-0%  first-season med -
+T3 poster_slam           0%  eras 0-0%  first-season med -
+T1 rim_rush             24%  eras 11-41%  first-season med 1
+T2 giant_stride         14%  eras 3-19%  first-season med 2
+T3 coast_to_coast        3%  eras 0-7%  first-season med 2
+T1 teardrop             99%  eras 97-100%  first-season med 1
+T2 euro_step            28%  eras 15-42%  first-season med 2
+T3 dream_shake          19%  eras 6-32%  first-season med 2
+T1 high_floater         99%  eras 97-100%  first-season med 1
+T2 lob_finisher         11%  eras 3-18%  first-season med 2
+T3 rim_wrecker           0%  eras 0-0%  first-season med -
+T1 uncle_drew            6%  eras 0-12%  first-season med 2
+T2 big_dipper            6%  eras 0-12%  first-season med 2
+T1 lean_in_jumper       96%  eras 92-100%  first-season med 1
+T2 crossover             7%  eras 0-15%  first-season med 2
+T3 midrange_assassin     7%  eras 0-13%  first-season med 2
+T1 bank_45              96%  eras 92-100%  first-season med 1
+T2 skyhook              89%  eras 84-100%  first-season med 1
+T3 dirk_fade            35%  eras 15-74%  first-season med 1
+T1 slowmo               96%  eras 92-100%  first-season med 1
+T2 fadeaway             45%  eras 25-74%  first-season med 1
+T3 one_leg_fade         35%  eras 15-74%  first-season med 1
+T1 soft_touch           96%  eras 92-100%  first-season med 1
+T1 splash_spot          52%  eras 25-81%  first-season med 1
+T2 stepback             41%  eras 18-78%  first-season med 1
+T3 logo_range           32%  eras 7-72%  first-season med 1
+T1 big_shot             52%  eras 25-81%  first-season med 1
+T2 dame_time            44%  eras 18-79%  first-season med 1
+T1 clean_dime           11%  eras 5-14%  first-season med 2
+T2 blind_pass            6%  eras 3-9%  first-season med 3
+T3 pnr_master            4%  eras 1-6%  first-season med 4
+T1 screen_master        27%  eras 20-37%  first-season med 1
+T1 glove                12%  eras 4-23%  first-season med 2
+T2 death_wrap            6%  eras 0-13%  first-season med 3
+T3 chase_down_block      0%  eras 0-1%  first-season med 5
+T1 not_in_my_house       1%  eras 0-3%  first-season med 5
+T1 board_man             7%  eras 2-13%  first-season med 3
+T2 rebound_maniac        5%  eras 1-9%  first-season med 3
+never bought on real cards by any of 577 heroes: bully_step, mountain_slam, poster_slam, rim_wrecker
+
+calibration (H2 real-card census): season-1 own state (chain owned) vs ever bought
+  now          6237 hero-nodes, later bought: 90% (5631)
+  future      12164 hero-nodes, later bought: 11% (1309)
+  potential    3988 hero-nodes, later bought: 1% (41)
+  body          111 hero-nodes, later bought: 0% (0)
+  called permanent at season 1 but bought later, by node: stepback x23, dame_time x3, glove x2, board_man x2, not_in_my_house x2, rim_rush x2, splash_spot x1, big_shot x1, skyhook x1, fadeaway x1, chase_down_block x1, euro_step x1, clean_dime x1
+eligibility windows over 22503 hero-nodes: now in season 1 but permanent by season 12: 1880 (8%); permanent in season 1 but now in some later season: 43 (0%)
+
+== H3) grown historical careers: 24 per era (OVR-quantile sample, extremes included), full growth machinery, greedy buyer
+1986 (n=24): nodes bought per hero med 12 p10 10 p90 25 min 9 max 27 · nodes reached by anyone 33/39 · same heroes on real cards only: med 9
+1995 (n=24): nodes bought per hero med 14 p10 10 p90 21 min 9 max 22 · nodes reached by anyone 33/39 · same heroes on real cards only: med 10
+1996 (n=24): nodes bought per hero med 15 p10 10 p90 19 min 8 max 27 · nodes reached by anyone 34/39 · same heroes on real cards only: med 9
+2001 (n=24): nodes bought per hero med 12 p10 10 p90 18 min 7 max 29 · nodes reached by anyone 33/39 · same heroes on real cards only: med 9
+2008 (n=24): nodes bought per hero med 14 p10 8 p90 20 min 7 max 21 · nodes reached by anyone 27/39 · same heroes on real cards only: med 9
+2016 (n=24): nodes bought per hero med 16 p10 11 p90 23 min 4 max 30 · nodes reached by anyone 33/39 · same heroes on real cards only: med 15
+2023 (n=24): nodes bought per hero med 18 p10 10 p90 21 min 9 max 27 · nodes reached by anyone 32/39 · same heroes on real cards only: med 15
+pooled sample (n=168): nodes bought per hero med 14 p10 10 p90 21 min 4 max 30
+
+per node: bought by x/168 sampled grown careers (era range of %)
+T1 bully_step            0/168   0%  eras 0-0%
+T2 mountain_slam         0/168   0%  eras 0-0%
+T3 poster_slam           0/168   0%  eras 0-0%
+T1 rim_rush             57/168  34%  eras 25-46%
+T2 giant_stride         36/168  21%  eras 8-38%
+T3 coast_to_coast        5/168   3%  eras 0-8%
+T1 teardrop            168/168 100%  eras 100-100%
+T2 euro_step            65/168  39%  eras 29-50%
+T3 dream_shake          50/168  30%  eras 17-50%
+T1 high_floater        168/168 100%  eras 100-100%
+T2 lob_finisher         26/168  15%  eras 4-21%
+T3 rim_wrecker           0/168   0%  eras 0-0%
+T1 uncle_drew           12/168   7%  eras 0-17%
+T2 big_dipper           12/168   7%  eras 0-17%
+T1 lean_in_jumper      167/168  99%  eras 96-100%
+T2 crossover            13/168   8%  eras 0-21%
+T3 midrange_assassin    13/168   8%  eras 0-21%
+T1 bank_45             167/168  99%  eras 96-100%
+T2 skyhook             164/168  98%  eras 92-100%
+T3 dirk_fade           138/168  82%  eras 71-92%
+T1 slowmo              167/168  99%  eras 96-100%
+T2 fadeaway            151/168  90%  eras 75-100%
+T3 one_leg_fade        138/168  82%  eras 71-92%
+T1 soft_touch          167/168  99%  eras 96-100%
+T1 splash_spot         105/168  63%  eras 38-92%
+T2 stepback             86/168  51%  eras 17-79%
+T3 logo_range           71/168  42%  eras 17-75%
+T1 big_shot            105/168  63%  eras 38-92%
+T2 dame_time            87/168  52%  eras 17-83%
+T1 clean_dime           19/168  11%  eras 4-21%
+T2 blind_pass           13/168   8%  eras 4-13%
+T3 pnr_master            7/168   4%  eras 0-8%
+T1 screen_master        48/168  29%  eras 21-42%
+T1 glove                30/168  18%  eras 8-25%
+T2 death_wrap           11/168   7%  eras 0-17%
+T3 chase_down_block      0/168   0%  eras 0-0%
+T1 not_in_my_house       3/168   2%  eras 0-4%
+T1 board_man            19/168  11%  eras 4-21%
+T2 rebound_maniac       10/168   6%  eras 4-8%
+never bought by any sampled grown career: bully_step, mountain_slam, poster_slam, rim_wrecker, chase_down_block
+
+calibration (H3 grown sample): season-1 own state (chain owned) vs ever bought
+  now          1743 hero-nodes, later bought: 90% (1577)
+  future       3542 hero-nodes, later bought: 25% (903)
+  potential    1227 hero-nodes, later bought: 1% (18)
+  body           40 hero-nodes, later bought: 0% (0)
+  called permanent at season 1 but bought later, by node: stepback x12, board_man x1, not_in_my_house x1, dame_time x1, rim_rush x1, euro_step x1, clean_dime x1
+
+== C) custom reference: 24 stock careers (8 archetypes x 3 origins), same loop
+nodes bought per hero med 27 p10 19 p90 34 min 18 max 36 · total buys 653
+T1 bully_step            16/24
+T2 mountain_slam          6/24
+T3 poster_slam            0/24
+T1 rim_rush              13/24
+T2 giant_stride          12/24
+T3 coast_to_coast         3/24
+T1 teardrop              24/24
+T2 euro_step             16/24
+T3 dream_shake           11/24
+T1 high_floater          24/24
+T2 lob_finisher          16/24
+T3 rim_wrecker            9/24
+T1 uncle_drew            11/24
+T2 big_dipper            10/24
+T1 lean_in_jumper        24/24
+T2 crossover             13/24
+T3 midrange_assassin     11/24
+T1 bank_45               24/24
+T2 skyhook               24/24
+T3 dirk_fade             19/24
+T1 slowmo                24/24
+T2 fadeaway              19/24
+T3 one_leg_fade          19/24
+T1 soft_touch            24/24
+T1 splash_spot           24/24
+T2 stepback              24/24
+T3 logo_range            20/24
+T1 big_shot              24/24
+T2 dame_time             24/24
+T1 clean_dime            24/24
+T2 blind_pass            23/24
+T3 pnr_master            16/24
+T1 screen_master         24/24
+T1 glove                 14/24
+T2 death_wrap            13/24
+T3 chase_down_block       1/24
+T1 not_in_my_house        8/24
+T1 board_man             22/24
+T2 rebound_maniac        20/24
+
+calibration (C custom stock): season-1 own state (chain owned) vs ever bought
+  now           399 hero-nodes, later bought: 95% (379)
+  future        407 hero-nodes, later bought: 67% (274)
+  potential     130 hero-nodes, later bought: 0% (0)
+  called permanent at season 1 but bought later, by node: none
