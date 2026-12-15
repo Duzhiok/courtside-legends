@@ -74,6 +74,8 @@ test("tree panel: retention requirements show before any fragment goes in, and a
   const html = skillTreeHtml({ reborn: reborn(2), card: card() });
   const glove = html.match(/<li data-skill="glove"[^]*?<\/li>/)?.[0] || "";
   assert.match(glove, /data-testid="skill-retention"/, "glove carries its retention line");
+  // B215 item 3: the Keep line is its own block row, not inline after the gate text (mobile squeeze).
+  assert.match(glove, /<div class="skill-reason"><small data-testid="skill-retention">/, "retention sits on its own line");
   assert.match(glove, /留住：年龄 22 \/ ≤35，速度 80 \/ 68，运动能力 78 \/ 60/, "have / need for every glove gate");
   assert.equal(stateOf(html, "glove"), "available", "the line shows while the node is still buyable");
   const tear = html.match(/<li data-skill="teardrop"[^]*?<\/li>/)?.[0] || "";

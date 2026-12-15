@@ -143,7 +143,9 @@ export function skillTreeHtml({ reborn, card, lang = "zh" } = {}) {
       const prep = prepBody ? `<div class="skill-prep-row">${prepBody}</div>` : "";
       return `<li data-skill="${esc(node.id)}" data-state="${state}" data-access="${access ? access.state : ACCESS.OWNED}" data-tier="${node.tier}"><strong>${esc(skillName(node.id, lang))}</strong> `
         + `<small>${L(TIER[node.tier][0], TIER[node.tier][1], lang)}${node.requires ? ` · ${L("前置", "Needs", lang)} ${esc(skillName(node.requires, lang))}` : ""} · ${esc(gateLabel(node, card, lang))}${gate}${iface}</small> `
-        + `${retain ? `<small data-testid="skill-retention">${esc(retain)}</small> ` : ""}`
+        // its own line too (B215 item 3): inline after the gate text, the "Keep:" numbers squeezed
+        // against the gate on mobile and wrapped mid-phrase
+        + `${retain ? `<div class="skill-reason"><small data-testid="skill-retention">${esc(retain)}</small></div>` : ""}`
         // its own line (the row's existing skill-reason shape): inline it ran into the "Keep:" numbers and pushed the unlock button into the sentence
         + `${accessText ? `<div class="skill-reason"><small data-testid="skill-access" data-access="${access.state}">${esc(accessText)}</small></div>` : ""}`
         + `${button}${prep}${state === "locked" && reason && prepBlock !== "full" && !permanent ? `<div class="skill-reason"><small>${esc(reason)}</small></div>` : ""}</li>`;
