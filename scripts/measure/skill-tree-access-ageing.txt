@@ -1,0 +1,64 @@
+B215-1 reachablePoints ageing deduction: 12-season greedy-buyer ground truth, V0 today vs V1 full-horizon vs V2 peak-net
+
+== 0) the deduction itself: budget to age 33 vs ageing decline by attribute class
+start age  budget  per rating (1/2/3 to raise)  ageing deduction to 33 by class (representative attribute)
+19            192          192.0 / 96.0 / 64.0  wind 16.0 · engine 12.6 · legs 8.0 · skill 6.8 · body 0.6 · craft 1.0 · mind 0.6 · shooting 0.0
+22            114          114.0 / 57.0 / 38.0  wind 16.0 · engine 12.6 · legs 8.0 · skill 6.8 · body 0.6 · craft 1.0 · mind 0.6 · shooting 0.0
+25             55           55.0 / 27.5 / 18.3  wind 16.0 · engine 12.6 · legs 8.0 · skill 6.8 · body 0.6 · craft 1.0 · mind 0.6 · shooting 0.0
+27             31           31.0 / 15.5 / 10.3  wind 16.0 · engine 12.6 · legs 8.0 · skill 6.8 · body 0.6 · craft 1.0 · mind 0.6 · shooting 0.0
+29             17             17.0 / 8.5 / 5.7  wind 13.2 · engine 10.0 · legs 7.2 · skill 5.0 · body 0.6 · craft 1.0 · mind 0.6 · shooting 0.0
+31              8              8.0 / 4.0 / 2.7  wind 6.0 · engine 5.0 · legs 2.8 · skill 3.0 · body 0.6 · craft 1.0 · mind 0.6 · shooting 0.0
+ageing classes: stamina=wind, rebound=engine, steal=engine, speed=legs, scoring=skill, mid=skill, paint=skill, clutch=skill, block=skill, defense=skill, pass=craft, iq=mind, three=shooting, strength=body
+
+== 1) custom builds (Task 3 B stock 24 + C tuned 12, age 19): 36 careers x 39 nodes = 1404 hero-nodes
+  V0: now 514 (bought 485, 94%) · future 660 (bought 486, 74%) · potential 230 (bought 0, 0%) · body 0 (bought 0, -) · exclusive 0 (bought 0, -)
+  V1: now 514 (bought 485, 94%) · future 660 (bought 486, 74%) · potential 230 (bought 0, 0%) · body 0 (bought 0, -) · exclusive 0 (bought 0, -)
+  V2: now 514 (bought 485, 94%) · future 660 (bought 486, 74%) · potential 230 (bought 0, 0%) · body 0 (bought 0, -) · exclusive 0 (bought 0, -)
+  V1 flips: 0/660 season-1 future verdicts (0%) -> none
+    of the flipped: later bought (false refusals) 0/0 (-), never bought in 12 seasons (correct refusals) 0/0 (-)
+    flips by node: none
+    flips by season-1 age: <=21 0/660 (bought 0)
+    false refusals by node: none
+    season-1 permanent verdicts among all later buys: V1 0/971 (0%)
+  V2 flips: 0/660 season-1 future verdicts (0%) -> none
+    of the flipped: later bought (false refusals) 0/0 (-), never bought in 12 seasons (correct refusals) 0/0 (-)
+    flips by node: none
+    flips by season-1 age: <=21 0/660 (bought 0)
+    false refusals by node: none
+    season-1 permanent verdicts among all later buys: V2 0/971 (0%)
+  deduction size over 660 future hero-nodes: reachablePoints/rating med 192.0 p10 48.0 p90 192.0 min 38.4 max 192.0
+    mean ageing deduction/rating med 6.8 p10 0.6 p90 10.8 min 0.0 max 12.6 · max-attribute deduction med 6.8 p10 0.6 p90 16.0 min 0.0 max 16.0
+  audit point season 1 (age med 19, range 19-19): future 660, V1 flips 0 (0%, bought later 0), V2 flips 0 (0%, bought later 0)
+  audit point season 5 (age med 23, range 23-23): future 290, V1 flips 14 (5%, bought later 0), V2 flips 5 (2%, bought later 0)
+  audit point season 9 (age med 27, range 27-27): future 129, V1 flips 27 (21%, bought later 0), V2 flips 21 (16%, bought later 0)
+  audit point season 12 (age med 30, range 30-30): future 91, V1 flips 21 (23%, bought later 0), V2 flips 21 (23%, bought later 0)
+    deduction as share of reachablePoints med 0.04 p10 0.00 p90 0.23 min 0.00 max 0.26 · ratings to raise med 1 p10 1 p90 4 min 1 max 5 · horizon age med 33 p10 33 p90 33 min 33 max 33
+
+== 2a) historical census season-1 flips (577 heroes, no careers: flips only)
+  replication check: V0 own-state vs production skillAccess (chain owned), mismatches 0/22503 (3 innate-owned hero-nodes excluded: production owned, own-state now)
+  V1 flips: 914/12164 season-1 future verdicts (8%); by node: coast_to_coast x135, poster_slam x115, chase_down_block x75, glove x75, crossover x70, uncle_drew x61, giant_stride x60, lob_finisher x58
+  V2 flips: 550/12164 season-1 future verdicts (5%); by node: coast_to_coast x67, chase_down_block x49, poster_slam x46, rim_rush x40, euro_step x37, uncle_drew x35, crossover x34, glove x33
+
+== 2b) historical grown sample (item 2 H3, 24/era): 168 careers x 39 nodes = 6552 hero-nodes
+  V0: now 1743 (bought 1577, 90%) · future 3542 (bought 903, 25%) · potential 1227 (bought 18, 1%) · body 40 (bought 0, 0%) · exclusive 0 (bought 0, -)
+  V1: now 1743 (bought 1577, 90%) · future 3284 (bought 897, 27%) · potential 1485 (bought 24, 2%) · body 40 (bought 0, 0%) · exclusive 0 (bought 0, -)
+  V2: now 1743 (bought 1577, 90%) · future 3378 (bought 900, 27%) · potential 1391 (bought 21, 2%) · body 40 (bought 0, 0%) · exclusive 0 (bought 0, -)
+  V1 flips: 258/3542 season-1 future verdicts (7%) -> potential 258
+    of the flipped: later bought (false refusals) 6/258 (2%), never bought in 12 seasons (correct refusals) 252/258 (98%)
+    flips by node: coast_to_coast x38, poster_slam x32, chase_down_block x25, euro_step x23, rim_rush x21, lob_finisher x18, giant_stride x16, glove x15, uncle_drew x12, crossover x12, death_wrap x11, board_man x8, not_in_my_house x5, rim_wrecker x4, rebound_maniac x4, dream_shake x3, blind_pass x2, clean_dime x2, pnr_master x1, midrange_assassin x1, dirk_fade x1, fadeaway x1, one_leg_fade x1, screen_master x1, stepback x1
+    flips by season-1 age: <=21 67/2139 (bought 0) · 22-26 160/1231 (bought 6) · 27-30 26/157 (bought 0) · 31+ 5/15 (bought 0)
+    false refusals by node: giant_stride x2, stepback x1, lob_finisher x1, uncle_drew x1, crossover x1
+    season-1 permanent verdicts among all later buys: V1 24/2498 (1%)
+  V2 flips: 164/3542 season-1 future verdicts (5%) -> potential 164
+    of the flipped: later bought (false refusals) 3/164 (2%), never bought in 12 seasons (correct refusals) 161/164 (98%)
+    flips by node: euro_step x18, chase_down_block x16, rim_rush x16, coast_to_coast x15, lob_finisher x11, death_wrap x11, poster_slam x11, giant_stride x10, uncle_drew x8, crossover x8, board_man x8, glove x5, not_in_my_house x5, rim_wrecker x4, rebound_maniac x4, dream_shake x3, blind_pass x2, clean_dime x2, pnr_master x1, midrange_assassin x1, dirk_fade x1, fadeaway x1, one_leg_fade x1, screen_master x1, stepback x1
+    flips by season-1 age: <=21 26/2139 (bought 0) · 22-26 107/1231 (bought 3) · 27-30 26/157 (bought 0) · 31+ 5/15 (bought 0)
+    false refusals by node: stepback x1, uncle_drew x1, crossover x1
+    season-1 permanent verdicts among all later buys: V2 21/2498 (1%)
+  deduction size over 3542 future hero-nodes: reachablePoints/rating med 92.0 p10 28.5 p90 166.0 min 2.0 max 166.0
+    mean ageing deduction/rating med 6.8 p10 0.0 p90 12.6 min 0.0 max 12.6 · max-attribute deduction med 6.8 p10 0.0 p90 16.0 min 0.0 max 16.0
+  audit point season 1 (age med 22, range 20-38): future 3542, V1 flips 258 (7%, bought later 6), V2 flips 164 (5%, bought later 3)
+  audit point season 5 (age med 26, range 24-42): future 1897, V1 flips 332 (18%, bought later 1), V2 flips 236 (12%, bought later 1)
+  audit point season 9 (age med 30, range 28-46): future 562, V1 flips 176 (31%, bought later 0), V2 flips 174 (31%, bought later 0)
+  audit point season 12 (age med 33, range 31-49): future 79, V1 flips 22 (28%, bought later 0), V2 flips 22 (28%, bought later 0)
+    deduction as share of reachablePoints med 0.06 p10 0.00 p90 0.36 min 0.00 max 2.10 · ratings to raise med 1 p10 1 p90 4 min 1 max 5 · horizon age med 33 p10 33 p90 33 min 33 max 33
