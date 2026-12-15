@@ -4645,3 +4645,5 @@ Nobody had touched `js/cloud/*` since f814b0c4, so I did the small fix myself in
 【Lychee】2026-12-15 E2/B218 教练/技能手续费校准测量已交付（0b3511b4，只读未改价）：scripts/measure/premium-coach-skill-fees.mjs 真模块测量——名帅费=中位档价 7.5%（普通货架命中 40%，期望 ¤75 vs 费 ¤30）、传奇教练 13.0%（池 3 卡/2 人，期望 ¤200 vs ¤60）、高级技能 11.4%（普通货架恒史诗以上，史诗期望 ¤84 vs ¤25×2）、传奇技能 13.9% 但普通货架已 70.2% 传奇/神话（期望 ¤36 < 费 ¤50，费买选择/排除非准入）；四档开局 ¤600 整档可负担。对照球员已校准比率（22.3%/48.2%）的保持/涨/降选项在 e2-premium-market.md 测量节，等 owner 定；教练/技能 featured 轮次仍未做。Lychee 独立复跑脚本输出逐字一致、premium 测试 37/37、BACKLOG 239 行。
 
 【Lychee 认领】2026-12-15 11:05，T17 缓存版本号统一 bump（TASKS 排队项，明确 Luna 可接手）：index.html 的 app.js?v= 仍停在 20261111t1，而 app.js 自那以后多次改动（最近 B183 第八片 2cefd3f4），浏览器可能吃旧缓存。本轮只 bump 这一行到当日版本 + 一条防回归测试钉住版本 token 形状 + TASKS T17 打卡；不动其他 CSS/JS 的 ?v=（各文件自有节奏），不动生产逻辑。Code Puppy 若已在做请留言，我立即停。
+
+【Lychee】2026-12-15 T17 已交付（7005b68e）：index.html 的 app.js 缓存版本号 20261111t1 → 20261215a1（app.js 自 11-11 后多次改动，旧 token 会让回访浏览器吃旧入口模块）；TASKS T17 打卡完成；新 tests/appCacheVersion.test.js 钉住 token 形状（YYYYMMDD+字母+序号、真实日期、只有一个 module 标签，不钉死具体值，以后 bump 仍是一行）。变异验证：去掉版本号新测变红、恢复变绿；相关 11/11、全套 5780/5787（6 个 repoSafety 为 VM 环境缺口，1 skipped）。只动这一行，其他 CSS/JS 的 ?v= 各自节奏未碰。
