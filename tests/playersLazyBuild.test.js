@@ -71,3 +71,18 @@ test("getSeasonCards: B102 — on a warm boot (_rawRows never set, PLAYERS alrea
     PLAYERS.pop();
   }
 });
+
+test("getSeasonCards: B102 corner — a pre-load call does not memoize the empty result forever", () => {
+  // Before loadPlayers() runs, neither _rawRows nor PLAYERS is authoritative. The empty answer
+  // must not stick in _seasonCache: once cards exist, the same season must return them.
+  assert.deepEqual(getSeasonCards(1872), []);
+  const marker = { ...cardForRow({ season: 1872, team: "CHI", name: "Late Load Marker", ppg: 1, mpg: 1, gp: 1 }) };
+  PLAYERS.push(marker);
+  try {
+    const found = getSeasonCards(1872);
+    assert.equal(found.length, 1);
+    assert.equal(found[0].name, "Late Load Marker");
+  } finally {
+    PLAYERS.pop();
+  }
+});

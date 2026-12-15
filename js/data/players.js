@@ -85,12 +85,15 @@ export function cardForRow(row) {
 
 /** All cards for one season, memoized. Cheap (~0.1ms/card) even when PLAYERS itself isn't fully built yet.
  * B102: on a warm boot (IDB cache hit / already fully built) _rawRows is never set -- fall back to the
- * already-built PLAYERS pool instead of silently handing back an empty season. */
+ * already-built PLAYERS pool instead of silently handing back an empty season.
+ * B102 corner: before loadPlayers() has run at all, neither source is authoritative yet, so the
+ * (empty) result must not be memoized -- caching it would hand back [] for that season forever,
+ * even after the roster loads. Only memoize once raw rows exist or loading has finished. */
 export function getSeasonCards(season) {
   if (_seasonCache.has(season)) return _seasonCache.get(season);
   const cards = _rawRows ? _rawRows.filter((r) => r.season === season).map(cardForRow)
     : PLAYERS.filter((p) => p.season === season);
-  _seasonCache.set(season, cards);
+  if (_rawRows || _loaded) _seasonCache.set(season, cards);
   return cards;
 }
 
