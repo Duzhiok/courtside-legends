@@ -1,0 +1,69 @@
+BEFORE slice C (HEAD 57048059, slice B arithmetic)
+2400 generated prospects (draft years 2026, 2031, generator v2, ceilings on 2400), 15 summers through advancePlayerOneYear. OVR = formula.
+draft age mean 20.5
+
+year of career:     y1    y3    y5    y8   y11   y15
+  mean OVR                            62.0  63.7  64.7  64.9  64.4  62.0
+  OVR sd (the cohort)                  6.1   6.2   6.4   6.6   6.7   6.9
+  share OVR >= 75 (stars)               1%    3%    5%    6%    6%    4%
+  share OVR < 45                        1%    0%    0%    0%    1%    1%
+  within-player range                 54.2  55.7  57.1  57.7  57.2  60.0
+  own-attribute rank kept             1.00  0.99  0.99  0.98  0.96  0.86
+  athletic attrs (spd/stm/stl/reb)    59.3  60.0  60.5  60.7  57.4  48.0
+  skill attrs (3pt/iq/pass/mid)       61.1  63.5  64.7  64.9  65.2  65.6
+  speed / stamina                    72/78 73/79 74/80 75/80 70/76 57/63
+  three / iq / pass                 69/57/4872/59/5073/60/5174/61/5074/61/5174/61/51
+  peak cohort mean OVR 64.9 at y7 (slice B: 64.9; real rotation 2015-2024: mean 64.3, sd 6.4, 7% >= 75)
+  growth y1->y5, own top-3 attrs 3.4 vs own bottom-3 0.5
+  ceiling violations over 15 summers: 0 (worst +0)
+
+skill-leaning (bottom tercile) n=800, draft lean -12.7
+  year:            y1    y3    y5    y8   y11   y15
+  mean OVR       61.4  63.2  64.3  64.5  64.0  61.6
+  athletic       53.2  53.9  54.4  54.6  51.3  41.9
+  skill          65.9  68.4  69.8  70.0  70.3  70.8
+  peak mean OVR 64.5 at y7; drop peak -> y15: 2.9; OVR kept y15/peak 95%
+  individual peak age mean 23.3; share OVR >= 60 at y11 76%, y15 60%; share >= 55 at y15 86%
+
+athletic-leaning (top tercile) n=800, draft lean 10.2
+  year:            y1    y3    y5    y8   y11   y15
+  mean OVR       63.4  65.0  66.0  66.2  65.7  63.2
+  athletic       66.8  67.4  67.9  68.1  64.8  55.2
+  skill          56.6  58.7  59.8  59.9  60.1  60.5
+  peak mean OVR 66.2 at y7; drop peak -> y15: 3.0; OVR kept y15/peak 95%
+  individual peak age mean 23.3; share OVR >= 60 at y11 83%, y15 72%; share >= 55 at y15 89%
+
+AFTER slice C (type-aware ageing for ceilinged cards)
+2400 generated prospects (draft years 2026, 2031, generator v2, ceilings on 2400), 15 summers through advancePlayerOneYear. OVR = formula.
+draft age mean 20.5
+
+year of career:     y1    y3    y5    y8   y11   y15
+  mean OVR                            62.0  63.5  64.4  64.3  62.6  59.1
+  OVR sd (the cohort)                  6.1   6.2   6.4   6.4   6.2   5.6
+  share OVR >= 75 (stars)               1%    3%    5%    5%    2%    0%
+  share OVR < 45                        1%    0%    0%    0%    1%    1%
+  within-player range                 54.2  57.3  58.9  58.8  56.9  55.3
+  own-attribute rank kept             1.00  1.00  0.99  0.99  0.97  0.93
+  athletic attrs (spd/stm/stl/reb)    59.3  60.3  60.8  60.5  57.3  51.5
+  skill attrs (3pt/iq/pass/mid)       61.1  62.8  63.7  63.9  63.3  61.8
+  speed / stamina                    72/78 73/79 74/80 74/80 71/73 67/64
+  three / iq / pass                 69/57/4872/58/4873/58/4974/58/4974/58/4974/58/48
+  peak cohort mean OVR 64.5 at y6 (slice B: 64.9; real rotation 2015-2024: mean 64.3, sd 6.4, 7% >= 75)
+  growth y1->y5, own top-3 attrs 4.5 vs own bottom-3 0.0
+  ceiling violations over 15 summers: 0 (worst +0)
+
+skill-leaning (bottom tercile) n=800, draft lean -12.7
+  year:            y1    y3    y5    y8   y11   y15
+  mean OVR       61.4  63.2  64.1  64.0  62.5  59.1
+  athletic       53.2  54.1  54.5  54.4  51.5  46.1
+  skill          65.9  68.3  69.5  69.8  69.2  67.4
+  peak mean OVR 64.3 at y6; drop peak -> y15: 5.1; OVR kept y15/peak 92%
+  individual peak age mean 22.8; share OVR >= 60 at y11 66%, y15 49%; share >= 55 at y15 80%
+
+athletic-leaning (top tercile) n=800, draft lean 10.2
+  year:            y1    y3    y5    y8   y11   y15
+  mean OVR       63.4  64.8  65.5  65.4  63.5  59.9
+  athletic       66.8  67.8  68.3  67.9  64.2  57.7
+  skill          56.6  57.5  58.1  58.1  57.6  56.4
+  peak mean OVR 65.6 at y6; drop peak -> y15: 5.8; OVR kept y15/peak 91%
+  individual peak age mean 22.8; share OVR >= 60 at y11 76%, y15 55%; share >= 55 at y15 84%

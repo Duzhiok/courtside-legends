@@ -1,10 +1,10 @@
 # Generated Prospect Diversity (B236)
 
-Status: **Slice A (the prospect generator, v2) and slice B (potential carried into Career) are implemented**; slice C (type-aware career lifecycle) is approved and not started.
+Status: **Slices A (the prospect generator, v2), B (potential carried into Career) and C (type-aware career lifecycle) are implemented**; the combined B+C long-run league acceptance (seasons 1/5/10/20) is not yet run.
 Owner decisions (2026-12-11): option A, era-faithful (the class is *not* pinned to OVR 65); attribute specialisation approved; historical cards and saved players untouched; custom-player budgets frozen; the Career potential ceiling and the Career type-aware ageing are separate slices.
 
-Raw output: `prospect-diversity-s0.txt` (legacy v1 vs real rookies), `prospect-diversity-v2.txt` (the same report on the production v2), `prospect-candidate-s1.txt` (held-out evaluation), `prospect-growth-s2.txt`, `prospect-league-s3.txt`, `custom-vs-candidate-s4.txt`, `prospect-potential-b.txt` (slice B before/after).
-Scripts: `scripts/measure/` `prospect-diversity-s0.mjs` (`GEN=1|2`), `fit-prospect-model.mjs` (writes `js/data/prospectModel.js`), `prospect-candidate-s1.mjs`, `prospect-growth-s2.mjs`, `prospect-league-s3.mjs`, `custom-vs-candidate-s4.mjs`, `prospect-potential-b.mjs`; libraries in `scripts/measure/lib/`.
+Raw output: `prospect-diversity-s0.txt` (legacy v1 vs real rookies), `prospect-diversity-v2.txt` (the same report on the production v2), `prospect-candidate-s1.txt` (held-out evaluation), `prospect-growth-s2.txt`, `prospect-league-s3.txt`, `custom-vs-candidate-s4.txt`, `prospect-potential-b.txt` (slice B before/after), `prospect-ageing-c.txt` (slice C before/after).
+Scripts: `scripts/measure/` `prospect-diversity-s0.mjs` (`GEN=1|2`), `fit-prospect-model.mjs` (writes `js/data/prospectModel.js`), `prospect-candidate-s1.mjs`, `prospect-growth-s2.mjs`, `prospect-league-s3.mjs`, `custom-vs-candidate-s4.mjs`, `prospect-potential-b.mjs`, `prospect-ageing-c.mjs`; libraries in `scripts/measure/lib/`.
 
 ## 1. The yardstick, and two corrections to earlier versions of this document
 
@@ -143,6 +143,26 @@ Same cohort, seeds and yardstick as the league path above (2400 prospects, draft
 
 Slice B alone moves both acceptance numbers materially to the target's neighbourhood (peak mean 68.5 → 64.9 against 64.3; stars 17% → 6% against 7%) — but this cohort is every drafted man with no attrition or selection, not a rotation, so the combined B+C acceptance (seasons 1/5/10/20 of a Career league: distribution, position talent, rotation entry, specialisation, ageing by type) is **not** claimed; slice C (type-aware ageing) is still what fixes the type-blind growth shape. Known follow-ups not in slice B: `js/engine/draftPickValue.js` still prices picks off the old potential scale (its own expected-prospect model, current + ~12); the user-team training-plan modifier (`developmentModifier`) does not check ceilings (in-season XP via `attributeCeiling` does).
 
+### Slice C: type-aware Career ageing (`prospect-ageing-c.txt`; `prospect-ageing-c.mjs`)
+
+What shipped: `declineWithoutHistory` (`js/engine/develop.js`) now ages a **ceilinged** card by type; a card without ceilings (historical players past their real cards, old saves, already-drawn classes) keeps the old arithmetic bit-for-bit (the slice-B golden still passes). Growth to 24 concentrates in the man's own specialisation (an attribute far above his own mean grows fast, a hole barely moves; athletic classes grow slower and taper from 23), the late classes (body/craft/mind/shooting) keep filling their ceilings to 29, and from 25 decline follows the measured Reborn per-attribute curves (`js/reborn/aging.js`: wind/engine/legs first and furthest, shooting/craft/mind holding into the thirties), level-scaled — the curves were measured on rotation players, so applied flat a 45 speed would crater like a 90; scaled, what a man built his game on is what he loses and a hole floors out. Ceilings cap growth exactly as in slice B and never touch decline. A custom-player card also carries ceilings, so a custom hero on a Career roster ages the same way; that is intended, not a seam.
+
+Same cohort, seeds and yardstick as slice B (2400 prospects, 15 summers), before = slice B arithmetic:
+
+| | before C (= after B) | **after C** | real rotation 2015–2024 |
+|---|---|---|---|
+| Peak cohort mean OVR | 64.9 (y7) | **64.5 (y6)** | 64.3 |
+| Stars (>= 75), years 5 / 8 / 11 | 5 / 6 / 6% | **5 / 5 / 2%** | 7% |
+| Cohort sd, year 8 | 6.6 | **6.4** | 6.4 |
+| Cohort mean OVR, years 11 / 15 | 64.4 / 62.0 | **62.6 / 59.1** | |
+| Own-attribute rank kept, years 8 / 15 | 0.98 / 0.86 | **0.99 / 0.93** | |
+| Growth y1→y5, own top-3 vs bottom-3 attributes | +3.4 / +0.5 | **+4.5 / +0.0** | |
+| Athletic attributes (spd/stm/stl/reb), y5 → y15 | 60.5 → 48.0 | **60.8 → 51.5** | |
+| Skill attributes (3pt/iq/pass/mid), y5 → y15 | 64.7 → 65.6 | **63.7 → 61.8** | |
+| Drop peak → y15, athletic- vs skill-leaning tercile | 3.0 / 2.9 (both 95% kept) | **5.8 / 5.1 (91% / 92% kept)** | |
+
+Honest trade-offs: decline is now real from 27, so late-career level and late stars fall (y11 stars 6% → 2%, y15 mean 62.0 → 59.1) — the old rule grew a veteran's iq/pass/mid every summer and never declined rebound/block/defense/scoring at all. Against the real 7% (a selected rotation; this cohort has no attrition) the star share at peak years holds (5% at y5/y8) and the peak mean moves toward the real 64.3, but a generated league's prime-age star density is thinner than slice B's. The type differentiation is large at attribute level (athletic family −9.3 from y5 to y15 against skill family −1.9; a synthetic athletic vs skill man at 32 loses 11.5 vs 4.8 family points in four summers) and modest at OVR level (drop 5.8 vs 5.1), because OVR averages the families and the shared skill-class attributes dominate its decline; before C the two terciles were indistinguishable (95% kept each). Flat (unscaled) curves were measured first and rejected: both terciles kept 86% and the y15 mean fell to 55.5. Still not claimed: the combined B+C long-run league acceptance (seasons 1/5/10/20 with attrition, rotation entry, position talent) — the cohort has no selection, so career-length differentiation in a real league (athletic men cut earlier) is not measured here.
+
 ### Custom-player budget fairness (`custom-vs-candidate-s4.txt`) — measured, **no budget changed**
 
 Percentile of the custom player's OVR (1996 start, the eight archetypes) among real 1994-98 debut rookies (median 50, p90 60) / v1 / v2:
@@ -182,7 +202,7 @@ The first 8 games of a 1996 start through the real Reborn pipeline (real GameSim
 |---|---|---|
 | **A** | v2 generator in production (Reborn creation, Career/My Team draft; scouting intel is the 1996 board of real prospects and is unaffected), version flag, tests, 7 mutations caught | **implemented** |
 | **B** | Potential into Career: calibrate the potential draw (today's rule gives every prospect >= 8 of room; real rookies gain +5.6 in four years), carry it to the card as `ceilings`, honour it in `attributeCeiling` and the CPU league's yearly development | **implemented** (peak mean 68.5 → 64.9, stars 17% → 6% on the §5 cohort; see "Slice B" above) |
-| **C** | Career lifecycle: a type-aware `declineWithoutHistory` reusing the Reborn per-attribute ageing curves (`js/reborn/aging.js`), long-run league validation | approved, not started |
+| **C** | Career lifecycle: a type-aware `declineWithoutHistory` reusing the Reborn per-attribute ageing curves (`js/reborn/aging.js`), long-run league validation | **implemented** (peak mean 64.9 → 64.5, rank kept y15 0.86 → 0.93, type split separates; long-run league validation still owed; see "Slice C" above) |
 
 Acceptance of B and C: seasons 1, 5, 10 and 20 of a Career league (several seeds): league OVR distribution, talent by position, number of stars (**target: close to the real 7% of rotation players, not 17%**), rookies entering the rotation and the starting lineup, potential realised, specialisation (rank kept, archetype mix; no convergence to all-rounders), age and career length, awakening-skill eligibility and rarity; no decline of league talent once the historical players retire, no inflation of generated careers, no position permanently short of good players, and athletic vs skill players ageing differently.
 

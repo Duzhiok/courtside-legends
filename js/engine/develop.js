@@ -7,6 +7,7 @@ import { clonePlayer, overall, PLAYERS } from "../data/players.js";
 import { playerPrice } from "../data/intangibles.js";
 import { MAX_SKILL_SLOTS, pruneAgedSkills } from "../data/skills.js";
 import { followRatings } from "../data/prospectCard.js";
+import { AGING_CLASS, agingStep } from "../reborn/aging.js";
 import { carriedDeltas, developmentModifier } from "./developmentRules.js";
 
 const ATTR_KEYS = [
@@ -221,6 +222,43 @@ function preserveSeasonFlags(target, source) {
   }
 }
 
+/**
+ * B236-C: how a ceilinged card (a generated prospect; his ceilings are his potential, slice B) ages one summer.
+ * The old arithmetic below grew every young man on the same fixed attribute set and declined every veteran the
+ * same way, so an athletic guard and a skill big had identical trajectories and holes filled like strengths
+ * (scripts/measure/prospect-ageing-c.mjs, before: athletic- vs skill-leaning terciles both kept 95% of peak OVR
+ * by year 15). Here growth concentrates in the man's own specialisation (an attribute far above his own mean
+ * grows fast, a hole barely moves — ceilings still cap it), athletic classes grow slower and peak earlier, and
+ * from 25 the measured Reborn per-attribute ageing curves take over (js/reborn/aging.js: wind/engine/legs go
+ * first and furthest, shooting/craft/mind hold into the thirties), with the late classes still filling their
+ * ceilings until 29. Cards WITHOUT ceilings (historical players
+ * past their real cards, old saves, already-drawn classes) never enter here and keep the old arithmetic
+ * bit-for-bit (the golden test in tests/prospectPotential.test.js).
+ */
+const GROWTH_CLASS_FACTOR = { wind: 0.55, legs: 0.55, engine: 0.8, body: 1.0, skill: 1.0, craft: 1.05, mind: 1.05, shooting: 1.05 };
+const LATE_CLASSES = new Set(["body", "craft", "mind", "shooting"]);
+
+function typeAwareDelta(player, key, age0, ownMean, rng) {
+  const klass = AGING_CLASS[key];
+  if (age0 <= 24) {
+    let taper = age0 <= 20 ? 1 : age0 === 21 ? 0.95 : age0 === 22 ? 0.9 : age0 === 23 ? 0.8 : 0.7;
+    if (age0 >= 23 && (klass === "wind" || klass === "legs")) taper *= 0.5; // explosion peaks first
+    const specialisation = Math.max(0.08, Math.min(1.7, 0.3 + (Number(player[key]) - ownMean) / 22));
+    return (1.1 + rng() * 3.0) * specialisation * (GROWTH_CLASS_FACTOR[klass] ?? 1) * taper;
+  }
+  // The curves were measured on rotation players (ratings mostly 65-80); applied flat, a 45 speed would crater
+  // like a 90. Scale by level instead: what a man built his game on is what he loses, and a hole floors out —
+  // that is what makes an athletic man's late career fall faster than a skill man's, rather than both sliding
+  // in parallel (flat curves measured 86% of peak kept for both terciles; level-scaled, they separate).
+  const level = Math.max(0.3, Math.min(1.35, (Math.max(0, Number(player[key]) - 35) / 45) ** 1.3));
+  const decline = agingStep(key, age0) * level * (0.75 + rng() * 0.5);
+  // The late classes keep filling their ceilings to 29, weighted by the same specialisation: a skill man's
+  // peak comes years after an athletic man's, whose classes stopped growing at 24 and start declining at 27.
+  const specialisation = Math.max(0.08, Math.min(1.7, 0.3 + (Number(player[key]) - ownMean) / 22));
+  const lateGrowth = age0 <= 29 && LATE_CLASSES.has(klass) ? (0.3 + rng() * 0.9) * specialisation : 0;
+  return decline + lateGrowth;
+}
+
 function declineWithoutHistory(player, rng) {
   const p = clonePlayer(player);
   const asDrawn = { ...p };
@@ -231,10 +269,16 @@ function declineWithoutHistory(player, rng) {
   p.careerPhase = careerPhase(age);
   p.careerPhaseLabel = PHASE_LABEL[p.careerPhase] || p.careerPhase;
   const phase = p.careerPhase;
+  // B236-C: a card carrying ceilings ages by type (above); any other card keeps the arithmetic below exactly.
+  const typeAware = ATTR_KEYS.some((k) => Number.isFinite(Number(p.ceilings?.[k])));
+  const present = ATTR_KEYS.filter((k) => p[k] != null);
+  const ownMean = present.length ? present.reduce((s, k) => s + Number(p[k]), 0) / present.length : 0;
   for (const k of ATTR_KEYS) {
     if (p[k] == null) continue;
     let d = 0;
-    if (phase === "prospect" || phase === "ascending") {
+    if (typeAware) {
+      d = typeAwareDelta(p, k, age0, ownMean, rng);
+    } else if (phase === "prospect" || phase === "ascending") {
       if (["scoring", "three", "mid", "paint", "defense", "iq", "pass"].includes(k)) d = 1 + rng() * 2;
       if (k === "speed" || k === "stamina") d = 0.5;
     } else if (phase === "prime") {
