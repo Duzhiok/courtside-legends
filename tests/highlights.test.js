@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { seasonToCard } from "../js/data/players.js";
 import { gameNote, gameType, rateGame } from "../js/engine/formRating.js";
-import { GO_AHEAD_COUNT, HIGHLIGHT_GAMES, Q4_BURST_PTS, SIG_MOMENT_COUNT, appendHighlight, cleanHighlights, goAheadCountOf, hasFullLine, highlightOf, quarterSplitOf, recentHighlights, recordTeamHighlights, signatureCountOf } from "../js/engine/highlights.js";
+import { GO_AHEAD_COUNT, HIGHLIGHT_GAMES, Q4_BURST_PTS, SIG_MOMENT_COUNT, TAKEOVER_STREAK, appendHighlight, cleanHighlights, goAheadCountOf, hasFullLine, highlightOf, makeStreakOf, quarterSplitOf, recentHighlights, recordTeamHighlights, signatureCountOf } from "../js/engine/highlights.js";
 import { SKILL_PACKS } from "../js/data/skills.js";
 import { GameSim } from "../js/engine/sim.js";
 import { seededStream } from "../js/core/seededRandom.js";
@@ -629,4 +629,157 @@ test("32. the go-ahead renders facts-first in both languages from the same row",
   assert.doesNotMatch(en, /[　-〿一-鿿＀-￯]/, "no Chinese in English");
   const hot = highlightLineHtml(highlightOf(CURRY, row({ min: 36, pts: 46, reb: 4, ast: 4, fgm: 17, fga: 26, goAhead: 1 })), "en");
   assert.match(hot, /1 Q4\/OT go-ahead baskets <small>.*also: go-ahead basket/);
+});
+
+test("33. the counter: real seeded games' longest streaks match a possession-by-possession reconstruction, man for man; only the final snapshot carries them", () => {
+  // Reconstruction from fgm/fga deltas alone: a made attempt extends the run, a missed attempt
+  // (blocked included — it is an attempt in the box line) ends it, a fouled miss is no attempt and
+  // free throws move neither counter, so neither shows up here.
+  let best = 0;
+  for (const seed of [11, 12]) {
+    const sim = new GameSim({ home: realTeam("CHI", 1996), away: realTeam("SEA", 1996), youSide: "home", injuries: false, speed: 3, rng: seededStream(seed), onEvent: () => {}, onTick: () => {}, onEnd: () => {} });
+    const mid = sim.snapshot();
+    assert.equal("makeStreak" in mid.home.roster[0], false, "mid-game snapshots (every event/tick) are byte-for-byte what they were");
+    sim.autoOffense = sim.autoDefense = sim.autoRotation = true;
+    sim._quiet = true; sim.running = true; sim.paused = false;
+    const perMan = {};
+    let guard = 0;
+    while (sim.running && guard++ < 8000) {
+      const before = new Map([["h", sim.home], ["a", sim.away]].flatMap(([k, side]) => side.roster.map((p) => [`${p.id}|${k}`, { fgm: p.stats.fgm, fga: p.stats.fga }])));
+      sim.step();
+      for (const [k, side] of [["h", sim.home], ["a", sim.away]]) for (const p of side.roster) {
+        const key = `${p.id}|${k}`;
+        const t = perMan[key] || (perMan[key] = { now: 0, longest: 0 });
+        const b = before.get(key);
+        const dFgm = p.stats.fgm - b.fgm, dFga = p.stats.fga - b.fga;
+        if (dFga > 0) {
+          t.now = dFgm >= dFga ? t.now + dFgm : dFgm;
+          t.longest = Math.max(t.longest, t.now);
+        }
+      }
+    }
+    const snap = sim.snapshot(true);
+    for (const side of ["home", "away"]) for (const p of sim[side].roster) {
+      assert.ok(Number.isInteger(p.makeStreak) && p.makeStreak >= 0, `${p.id}: a real count`);
+      assert.equal(p.makeStreak, perMan[`${p.id}|${side === "home" ? "h" : "a"}`].longest, `${p.id}: counter == longest made-shot run the box deltas show`);
+      assert.ok(p.makeStreak <= p.stats.fgm, `${p.id}: a streak cannot outrun his made field goals`);
+      best = Math.max(best, p.makeStreak);
+      const entry = snap[side].roster.find((x) => x.id === p.id);
+      assert.equal(entry.makeStreak, p.makeStreak, "the final snapshot settlement reads carries the count");
+      assert.equal("makeStreak" in entry.stats, false, "never inside stats: the box-line golden checksums hash every stats value");
+    }
+  }
+  assert.ok(best >= 4, "the games really had made-shot runs to count");
+});
+
+test("34. a game resumed from a save written before the counter existed: unknown for the rest of the game, never a partial streak", () => {
+  const sim = new GameSim({ home: realTeam("CHI", 1996), away: realTeam("SEA", 1996), youSide: "home", injuries: false, speed: 3, rng: seededStream(11), onEvent: () => {}, onTick: () => {}, onEnd: () => {} });
+  sim.running = true;
+  for (let i = 0; i < 200 && sim.score.home + sim.score.away === 0; i++) sim.step();
+  const saved = sim.exportState();
+  for (const side of [saved.home, saved.away]) for (const p of side.roster) { delete p.makeStreak; delete p._makeStreakNow; } // the old save's shape
+  let ended = null;
+  const resumed = GameSim.fromSave(saved, { onEvent: () => {}, onTick: () => {}, onEnd: (snap) => { ended = snap; } });
+  resumed.runFast();
+  assert.ok(ended, "the resumed game finished without crashing");
+  for (const side of ["home", "away"]) for (const p of resumed[side].roster) {
+    assert.equal(p.makeStreak, null, `${p.id}: no sum-check exists, so a pre-counter save stays unknown — makes after the resume are not tallied into a partial streak`);
+    assert.equal(ended[side].roster.find((x) => x.id === p.id).makeStreak, null, "the final snapshot carries the unknown as null");
+    assert.equal(makeStreakOf({ makeStreak: p.makeStreak, fgm: p.stats.fgm }), null);
+  }
+  // a save written WITH the counter resumes the streak from where it left off, running length included
+  const sim2 = new GameSim({ home: realTeam("CHI", 1996), away: realTeam("SEA", 1996), youSide: "home", injuries: false, speed: 3, rng: seededStream(11), onEvent: () => {}, onTick: () => {}, onEnd: () => {} });
+  sim2.home.roster[0].makeStreak = 5;
+  sim2.home.roster[0]._makeStreakNow = 5;
+  const resumed2 = GameSim.fromSave(sim2.exportState(), { onEvent: () => {}, onTick: () => {}, onEnd: () => {} });
+  assert.equal(resumed2.home.roster[0].makeStreak, 5, "a real streak survives the save");
+  assert.equal(resumed2.home.roster[0]._makeStreakNow, 5, "and its running length with it, so the run can continue");
+  assert.equal(resumed2.home.roster[1].makeStreak, 0, "and a real zero stays zero");
+  // longest without its running length is corrupt, not a streak to resume from zero
+  const sim3 = new GameSim({ home: realTeam("CHI", 1996), away: realTeam("SEA", 1996), youSide: "home", injuries: false, speed: 3, rng: seededStream(11), onEvent: () => {}, onTick: () => {}, onEnd: () => {} });
+  const saved3 = sim3.exportState();
+  delete saved3.home.roster[0]._makeStreakNow;
+  const resumed3 = GameSim.fromSave(saved3, { onEvent: () => {}, onTick: () => {}, onEnd: () => {} });
+  assert.equal(resumed3.home.roster[0].makeStreak, null, "a longest whose running length is gone reads unknown, never understated");
+});
+
+test("35. takeover classification: six straight makes take a quiet night's headline; five do not; next to a real story it is a secondary; it outranks the other three", () => {
+  assert.equal(TAKEOVER_STREAK, 6, "the measured threshold (scripts/measure/highlight-takeover.mjs): 6+ straight makes is 1.30% of played player-games, 5+ is 3.49%");
+  const tk = highlightOf(CURRY, row({ makeStreak: 6 })); // the default row is a quiet line without the counter
+  assert.notEqual(highlightOf(CURRY, row()).type, "takeover");
+  assert.equal(tk.type, "takeover", "on a quiet night the takeover stretch is the story");
+  assert.deepEqual(tk.facts, [{ k: "streak", v: 6 }, { k: "pts", v: 18 }], "facts first: the straight makes, then the night");
+  const five = highlightOf(CURRY, row({ makeStreak: 5 }));
+  assert.notEqual(five.type, "takeover", "five straight is a good stretch, not this story");
+  assert.ok(!five.secondary.includes("streak"));
+  assert.deepEqual(five, highlightOf(CURRY, row()), "and reads exactly as the box line alone");
+  const zero = highlightOf(CURRY, row({ makeStreak: 0 }));
+  assert.deepEqual(zero, highlightOf(CURRY, row()), "a known zero is no takeover, byte-identical to box-only");
+  // a cameo who makes six straight is that story, not "limited minutes"
+  const cameo = highlightOf(CURRY, row({ min: 5, pts: 13, reb: 0, ast: 0, stl: 0, tov: 0, fgm: 6, fga: 6, makeStreak: 6 }));
+  assert.equal(cameo.type, "takeover");
+  // next to a real main story: first secondary, its figure appended to the facts, cap still two
+  const hot = highlightOf(CURRY, row({ min: 36, pts: 46, reb: 4, ast: 4, fgm: 17, fga: 26, makeStreak: 7 }));
+  assert.notEqual(hot.type, "takeover");
+  assert.equal(hot.secondary[0], "streak");
+  assert.ok(hot.secondary.length <= 2);
+  assert.deepEqual(hot.facts.at(-1), { k: "streak", v: 7 }, "the second story carries its number");
+  // all four richer stories on a quiet night: the rarest (takeover) headlines, go-ahead then burst
+  // take the secondary slots, the signature story is capped out and its figure does not ride along
+  const allQuiet = highlightOf(CURRY, row({ makeStreak: 6, goAhead: 1, qpts: [2, 3, 3, 10, 0], sigMoments: 4 }));
+  assert.equal(allQuiet.type, "takeover", "the takeover outranks go-ahead, burst and signature");
+  assert.deepEqual(allQuiet.secondary, ["goahead", "q4burst"]);
+  assert.deepEqual(allQuiet.facts, [{ k: "streak", v: 6 }, { k: "pts", v: 18 }, { k: "goahead", v: 1 }, { k: "q4pts", v: 10 }]);
+  assert.ok(!allQuiet.facts.some((f) => f.k === "sig"), "the capped-out story's figure is not shown");
+  // all four beside a main story: takeover and go-ahead take the two slots; burst and signature
+  // are capped out, figures included
+  const allHot = highlightOf(CURRY, row({ min: 36, pts: 46, reb: 4, ast: 4, fgm: 17, fga: 26, makeStreak: 6, goAhead: 1, qpts: [10, 10, 11, 15, 0], sigMoments: 5 }));
+  assert.deepEqual(allHot.secondary, ["streak", "goahead"], "cap still two, rarest first");
+  assert.deepEqual(allHot.facts.slice(-2), [{ k: "streak", v: 6 }, { k: "goahead", v: 1 }]);
+  assert.ok(!allHot.facts.some((f) => f.k === "q4pts" || f.k === "sig"), "the capped-out stories' figures are not shown");
+});
+
+test("36. unknown or corrupt streak: exactly the highlight the box line alone gives", () => {
+  const plain = highlightOf(CURRY, row());
+  for (const makeStreak of [undefined, null, "6", 6.5, -1, NaN, Infinity, 101, {}, [6]]) {
+    assert.deepEqual(highlightOf(CURRY, row({ makeStreak })), plain, `makeStreak=${JSON.stringify(makeStreak)} is unknown, not zero and not a takeover`);
+  }
+  // a streak longer than his made field goals cannot be real: corrupt, unknown
+  assert.deepEqual(highlightOf(CURRY, row({ makeStreak: 8 })), plain, "8 straight on 7 made field goals is not a fact");
+  assert.equal(makeStreakOf(row({ makeStreak: 0 })), 0, "a real zero is known");
+  assert.equal(makeStreakOf(row({ makeStreak: 6 })), 6);
+  assert.equal(makeStreakOf(null), null);
+  // an old log row (no full line) stays unclassified even if a streak somehow rides along
+  const old = highlightOf(CURRY, { year: 2016, game: 2, opp: "BOS", won: false, min: 30, pts: 18, reb: 4, ast: 2, makeStreak: 6 });
+  assert.equal(old.type, null);
+});
+
+test("37. stored takeover rows round-trip; the shared recorder picks the streak up, and a box without it records as before", () => {
+  const main = appendHighlight([], highlightOf(CURRY, row({ gameId: "tk1", makeStreak: 6 })));
+  assert.deepEqual(cleanHighlights(main), main, "a takeover row survives cleaning verbatim");
+  assert.equal(main[0].type, "takeover");
+  const second = appendHighlight([], highlightOf(CURRY, row({ gameId: "tk2", min: 36, pts: 46, reb: 4, ast: 4, fgm: 17, fga: 26, makeStreak: 6, goAhead: 1, qpts: [10, 10, 11, 15, 0], sigMoments: 5 })));
+  assert.deepEqual(cleanHighlights(second), second, "both second stories and their figures survive cleaning");
+  assert.equal(second[0].facts.length, 4);
+  // settlement shape: streak beside the stats (final snapshot / live roster / hosted box)
+  const copy = structuredClone(CURRY);
+  const stats = { min: 34, pts: 18, reb: 5, ast: 5, stl: 1, blk: 0, tov: 2, fgm: 7, fga: 15 };
+  recordTeamHighlights([copy], [{ id: copy.id, stats, makeStreak: 6 }], { gameId: "s:1", opp: "LAL", won: true });
+  assert.equal(copy.highlights[0].type, "takeover");
+  const plainCopy = structuredClone(CURRY);
+  recordTeamHighlights([plainCopy], [{ id: plainCopy.id, stats }], { gameId: "s:1", opp: "LAL", won: true });
+  assert.notEqual(plainCopy.highlights[0].type, "takeover", "a mode whose box lacks the counter is unbroken and claims nothing");
+  const boxOnly = highlightOf(CURRY, { ...stats, gameId: "s:1", opp: "LAL", won: true });
+  assert.deepEqual([plainCopy.highlights[0].type, plainCopy.highlights[0].facts, plainCopy.highlights[0].secondary],
+    [boxOnly.type, boxOnly.facts, boxOnly.secondary], "and records exactly as before");
+});
+
+test("38. the takeover renders facts-first in both languages from the same row", () => {
+  const h = highlightOf(CURRY, row({ makeStreak: 6 }));
+  assert.match(highlightLineHtml(h, "zh"), /6 连中 · 18 分 <small>接管时刻<\/small>/);
+  const en = highlightLineHtml(h, "en");
+  assert.match(en, /6 straight makes · 18 pts <small>Takeover<\/small>/);
+  assert.doesNotMatch(en, /[　-〿一-鿿＀-￯]/, "no Chinese in English");
+  const hot = highlightLineHtml(highlightOf(CURRY, row({ min: 36, pts: 46, reb: 4, ast: 4, fgm: 17, fga: 26, makeStreak: 6 })), "en");
+  assert.match(hot, /6 straight makes <small>.*also: takeover/);
 });

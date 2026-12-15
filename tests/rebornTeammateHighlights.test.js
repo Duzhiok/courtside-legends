@@ -116,6 +116,8 @@ test("4. a real playGame settles teammates at the seasonLog point; a second game
   assert.ok(Number.isInteger(heroRow.sigMoments) && heroRow.sigMoments >= 0);
   // B183 slice 11: the hero's log row carries the late go-ahead count (a real count, zero included).
   assert.ok(Number.isInteger(heroRow.goAhead) && heroRow.goAhead >= 0);
+  // B183 slice 12: the hero's log row carries the takeover streak (a real count, zero included).
+  assert.ok(Number.isInteger(heroRow.makeStreak) && heroRow.makeStreak >= 0 && heroRow.makeStreak <= heroRow.fgm);
   const out2 = await playGame(out1.reborn, season, ROWS);
   for (const entry of Object.values(out2.reborn.teammateHighlights)) {
     assert.deepEqual(entry.rows.map((r) => r.gameId), [out1.report.gameId, out2.report.gameId]);

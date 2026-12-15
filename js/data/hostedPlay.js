@@ -88,11 +88,12 @@ const BOX_KEYS = ["min", "pts", "reb", "ast", "stl", "blk", "tov", "fgm", "fga",
 const boxOf = (squad, side) => squad.players.map((card) => {
   const line = side.roster.find((p) => p.id === card.id);
   const stats = line?.stats ? Object.fromEntries(BOX_KEYS.map((k) => [k, line.stats[k] ?? 0])) : null;
-  // B183 slices 9-11: the quarter split and the signature / go-ahead counts beside the line, so a
-  // fourth-quarter burst / signature night / go-ahead basket can be recorded (null = unknown).
+  // B183 slices 9-12: the quarter split and the signature / go-ahead / takeover-streak counts beside
+  // the line, so those stories can be recorded (null = unknown, never a fabricated zero).
   return { id: card.id, card, stats, qpts: Array.isArray(line?.qpts) ? [...line.qpts] : null,
     sigMoments: Number.isInteger(line?.sigMoments) && line.sigMoments >= 0 ? line.sigMoments : null,
-    goAhead: Number.isInteger(line?.goAhead) && line.goAhead >= 0 ? line.goAhead : null };
+    goAhead: Number.isInteger(line?.goAhead) && line.goAhead >= 0 ? line.goAhead : null,
+    makeStreak: Number.isInteger(line?.makeStreak) && line.makeStreak >= 0 ? line.makeStreak : null };
 });
 
 /** `playGame({ seed, gameDay, workload }) -> { won, score, opponent, usage, style, box }` for settleHosted. Same inputs, same game, always. */

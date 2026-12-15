@@ -204,7 +204,9 @@ test("7. end to end with the real game: a settled day leaves every squad member 
     assert.equal(hl[id].length, 5);
     assert.deepEqual(hl[id].map((h) => h.gameId), [16, 17, 18, 19, 20].map((i) => `hosted:${day}:${i}`));
     assert.deepEqual(cleanHighlights(hl[id]), hl[id], "stored rows are already clean");
-    for (const row of hl[id]) assert.ok(JSON.stringify(row).length <= 220, `row stays small (${JSON.stringify(row).length} bytes)`);
+    // 240 since slice 12: a main story carrying two richer figures (here scoring_hot + a 9-streak
+    // + signature) measures 226 bytes with hosted ids; the fact cap itself is still five.
+    for (const row of hl[id]) assert.ok(JSON.stringify(row).length <= 240, `row stays small (${JSON.stringify(row).length} bytes)`);
   }
   assert.ok(POOL.every((c) => !("highlights" in c)), "no pool/base card was written");
 });

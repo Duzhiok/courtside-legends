@@ -344,13 +344,20 @@ export class GameSim {
     // on-court one, and the box score reads the roster. Link them back.
     sim.home = data.home;
     sim.away = data.away;
-    // B183 slices 10-11: a save written before the signature-moment / go-ahead counters existed has
-    // none, and there is no sum-check to catch a short count the way qpts has — so a missing/corrupt
-    // count becomes the unknown sentinel (null) and stays unknown for the rest of the game, never a
-    // fabricated zero or a partial count.
+    // B183 slices 10-12: a save written before the signature-moment / go-ahead / takeover-streak
+    // counters existed has none, and there is no sum-check to catch a short count the way qpts has —
+    // so a missing/corrupt count becomes the unknown sentinel (null) and stays unknown for the rest
+    // of the game, never a fabricated zero or a partial count. The streak's running length rides
+    // with its longest: either one missing/corrupt makes the whole streak unknown (a resumed run
+    // counted from zero would understate the longest).
     for (const side of [sim.home, sim.away]) for (const p of side.roster || []) {
       if (!Number.isInteger(p.sigMoments) || p.sigMoments < 0) p.sigMoments = null;
       if (!Number.isInteger(p.goAhead) || p.goAhead < 0) p.goAhead = null;
+      if (!Number.isInteger(p.makeStreak) || p.makeStreak < 0
+        || !Number.isInteger(p._makeStreakNow) || p._makeStreakNow < 0) {
+        p.makeStreak = null;
+        p._makeStreakNow = 0;
+      }
     }
     relinkCourtToRoster(sim.home);
     relinkCourtToRoster(sim.away);
@@ -1464,6 +1471,7 @@ export class GameSim {
           coverageMult: blockMult(coverageOf(def.tactic), coverageCtx(sideCtx), shot.zone),
         }) * skillBlockResist(baller);
     if (rnd() < blkChance) {
+      noteMakeStreak(baller, false); // B183 slice 12: a blocked shot is a missed attempt; the streak ends
       baller.stats.fga += 1;
       if (shot.pts === 3) baller.stats.tpa += 1;
       tallyShot(baller, shot.zone, { made: false, selfCreated: !sideCtx.kickedOut, creator });
@@ -1551,6 +1559,7 @@ export class GameSim {
       baller.stats.pts += pts;
       noteQuarterPoints(baller, this.quarter, pts);
       noteGoAhead(baller, this.quarter, diffBefore, pts); // B183 slice 11: recording only
+      noteMakeStreak(baller, true); // B183 slice 12: recording only
       baller.stats.fgm += 1;
       baller.stats.fga += 1;
       tallyShot(baller, shot.zone, { made: true, selfCreated: !sideCtx.kickedOut, sigId: sigOff?.id || null, creator });
@@ -1683,6 +1692,7 @@ export class GameSim {
       // A missed shot that draws a shooting foul is not a field-goal attempt (rulebook, and the real data this is compared with): the shooter goes to the
       // line. It used to be counted, which put about 8 phantom attempts per team-game into FGA and 3PA and dragged FG% / 3P% down by the same amount.
       if (!fouled) {
+        noteMakeStreak(baller, false); // B183 slice 12: a missed attempt ends the streak (a fouled miss is no attempt)
         baller.stats.fga += 1;
         if (shot.pts === 3) baller.stats.tpa += 1;
         tallyShot(baller, shot.zone, { made: false, selfCreated: !sideCtx.kickedOut, creator });
@@ -3209,6 +3219,31 @@ function noteGoAhead(p, quarter, diffBefore, pts) {
     && Number.isInteger(p.goAhead) && p.goAhead >= 0) p.goAhead += 1;
 }
 
+/**
+ * B183 slice 12: the takeover streak on the sim player (NOT in `stats`, same golden-checksum reason
+ * as qpts above) — the longest run of consecutive made field goals, the sim-native takeover moment:
+ * he keeps scoring and the defence cannot stop him. The game's named takeover surfaces cannot be
+ * this counter: the match-event card asks only your top-2 hot stars in a live game, and the Star
+ * Surge / takeover-kind stretch is an experimental meter for the Reborn hero alone, so in most
+ * settlement modes (fast sim, hosted, CPU games) those mechanisms never run and a count of them
+ * would read unknown almost everywhere — the type would never fire. A made-shot streak is a real
+ * event for every man on both teams in every mode. Pure recording — no RNG, no decision/probability/
+ * rotation reads it. Judged on field-goal attempts, as the box line counts them: a made field goal
+ * extends the run, a missed attempt (blocked included) ends it; a fouled miss is no attempt and
+ * free throws neither extend nor end it. The running length (`_makeStreakNow`, saved with the live
+ * game, never in a snapshot) rides beside the longest; a longest that is not a non-negative integer
+ * is unknown (a save from before this counter, normalized to null in fromSave) and stays unknown.
+ */
+function noteMakeStreak(p, made) {
+  if (!Number.isInteger(p.makeStreak) || p.makeStreak < 0) return;
+  if (made) {
+    p._makeStreakNow = (Number.isInteger(p._makeStreakNow) && p._makeStreakNow >= 0 ? p._makeStreakNow : 0) + 1;
+    if (p._makeStreakNow > p.makeStreak) p.makeStreak = p._makeStreakNow;
+  } else {
+    p._makeStreakNow = 0;
+  }
+}
+
 function emptyStats() {
   return {
     min: 0,
@@ -3300,6 +3335,8 @@ function wrapTeam(team, side) {
       qpts: [0, 0, 0, 0, 0], // B183 slice 9: per-quarter points, recording only (see noteQuarterPoints)
       sigMoments: 0, // B183 slice 10: signature-skill firings, recording only (see noteSignatureMoment)
       goAhead: 0, // B183 slice 11: Q4/OT go-ahead baskets, recording only (see noteGoAhead)
+      makeStreak: 0, // B183 slice 12: longest consecutive made FGs, recording only (see noteMakeStreak)
+      _makeStreakNow: 0, // B183 slice 12: the running streak; saved with the live game, never in a snapshot
       gradeScore: 78,
       grade: "C+",
       gradeLast: null,
@@ -3542,9 +3579,9 @@ function slim(p, slimLang = "zh", final = false) {
     gradeLast: p.gradeLast || null,
     fgPct,
     stats: { ...s, min: Math.round(s.min) },
-    // B183 slices 9-11: the quarter split and the signature / go-ahead counts ride only the final
-    // snapshot settlement reads (see snapshot()); an unknown count rides as null, never a fabricated zero.
-    ...(final ? { qpts: Array.isArray(p.qpts) ? [...p.qpts] : null, sigMoments: Number.isInteger(p.sigMoments) && p.sigMoments >= 0 ? p.sigMoments : null, goAhead: Number.isInteger(p.goAhead) && p.goAhead >= 0 ? p.goAhead : null } : {}),
+    // B183 slices 9-12: the quarter split and the signature / go-ahead / takeover-streak counts ride
+    // only the final snapshot settlement reads (see snapshot()); an unknown count rides as null.
+    ...(final ? { qpts: Array.isArray(p.qpts) ? [...p.qpts] : null, sigMoments: Number.isInteger(p.sigMoments) && p.sigMoments >= 0 ? p.sigMoments : null, goAhead: Number.isInteger(p.goAhead) && p.goAhead >= 0 ? p.goAhead : null, makeStreak: Number.isInteger(p.makeStreak) && p.makeStreak >= 0 ? p.makeStreak : null } : {}),
     overall: overall(p),
     injuredGames: p.injuredGames || 0,
     injuryStatus: p.injuryStatus || null,
