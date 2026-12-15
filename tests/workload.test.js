@@ -77,6 +77,11 @@ const TEAMS = historicalSeason(YEAR).teams;
 
 test("the engine starts a man with the legs the schedule gave him, and runs his injury chance through the hazard", () => {
   const sims = (patch, seed) => {
+    // buildCpuTeamForYear draws its coach from Math.random (autoFillTeam), so without
+    // reseeding here the base and loaded arms get different coaches and the injury
+    // counts drift from process to process (B215 item 4's parallel-load flake).
+    // Same seed, same teams and coach in both arms; only the patch differs.
+    Math.random = seededStream(hashSeed(`build|${seed}`));
     const home = buildCpuTeamForYear(YEAR, TEAMS[0], new Set());
     const away = buildCpuTeamForYear(YEAR, TEAMS[1], new Set());
     for (const p of home.players) Object.assign(p, patch);
