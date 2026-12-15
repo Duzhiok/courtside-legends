@@ -1660,6 +1660,12 @@ select, input[type="number"] {
   margin: 8px 0 4px;
   font-size: .95rem;
 }
+/* B183 slice 8: gold roster last-five highlights, after the position rows (shared row renderer, highlightView.js). */
+.gold-roster-highlights { margin-top: 10px; }
+.gold-roster-highlights summary { cursor: pointer; font-weight: 700; min-height: 36px; display: flex; align-items: center; gap: 8px; }
+.gold-roster-highlights details { margin-left: 14px; }
+.gold-highlights { list-style: none; padding-left: 0; margin: 6px 0 10px; display: grid; gap: 4px; }
+.gold-highlights small { color: #4a5a50; }
 .market-right-head {
   display: flex;
   align-items: center;

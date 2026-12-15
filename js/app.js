@@ -549,6 +549,7 @@ import {
   syncFormToTeams,
 } from "./engine/form.js";
 import { marketOwnedCard, playerMarketCardHtml } from "./ui/marketCards.js";
+import { goldRosterHighlightsHtml } from "./ui/goldRosterHighlightsView.js";
 
 /** @deprecated prefer careerStageLabel(stageSize) */
 const CAREER_ROUND_LABELS = {
@@ -6004,7 +6005,7 @@ async function openMarket({ career = false, duel = false, afterWin = false, refi
     }
     paintScoutPackOffer(c);
     ensurePlayerDefaults(c.team?.players || []);
-    renderMarketRoster([c.team], true);
+    renderMarketRoster([c.team], true, goldRosterHighlightsHtml(c, { visible: !sessionHidden(), lang: getLang() })); // B183 slice 8: read-only, after the position rows
     paintCareerMarketList(c);
     if (afterWin || refillShop) autosaveCareer();
   } else {
@@ -6049,12 +6050,16 @@ function refreshMarketRosterView() {
       true
     );
   } else {
-    renderMarketRoster([c.team], true);
+    renderMarketRoster([c.team], true, goldRosterHighlightsHtml(c, { visible: !sessionHidden(), lang: getLang() })); // B183 slice 8: read-only, after the position rows
   }
 }
 
-/** @param {Array} teams - one or more team objects; optional _side/_label for duel */
-function renderMarketRoster(teams, canSell) {
+/**
+ * @param {Array} teams - one or more team objects; optional _side/_label for duel
+ * @param {string} [extraHtml] - read-only panel appended after the position rows (B183 slice 8:
+ *   outside every draggable owned card, so it cannot disturb drag / sell / position editors)
+ */
+function renderMarketRoster(teams, canSell, extraHtml = "") {
   const box = $("#my-market-roster");
   const summary = $("#my-roster-summary");
   const list = Array.isArray(teams) ? teams : [teams];
@@ -6105,6 +6110,8 @@ function renderMarketRoster(teams, canSell) {
       </div>`);
     }
   }
+
+  if (extraHtml) parts.push(extraHtml);
 
   if (summary) {
     const n = list.reduce((a, t) => a + (t.players?.length || 0), 0);
