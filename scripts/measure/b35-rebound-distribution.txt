@@ -1,0 +1,93 @@
+
+===== Part 1 · 1995 whole season, seed 1 · matched pool 307 players, 27 teams =====
+team reb/game level (matched pool): sim 47.4 vs real 39.1 (ratio 1.21)
+miss volume (matched pool): team FGA/game sim 80.3 vs real 77.6 · FG% sim 46.4% vs real 46.8% · missed FGA/game sim 43.1 vs real 41.3
+team reb share (matched pool, season totals): top1 sim 23.0% vs real 23.2% · top2 sim 40.9% vs real 40.0% · real full-roster top1 22.2% top2 38.5%
+Gini (rotation mpg>=10 both): RPG sim 0.37 vs real 0.32 · reb/36 sim 0.31 vs real 0.26
+counterfactual top1 share [rule-derived]: sim36xsimMin 23.0% · sim36xrealMin 23.9% · real36xsimMin 20.7% · real36xrealMin 21.4%
+  gap sim-real 1.5pt = per-minute rate 2.4pt + minutes -0.8pt (Shapley over both paths)
+reb/36 distribution (n=175, gp>=40 & mpg>=15 both): mean sim 7.9 (sd 4.7) vs real 6.2 (sd 3.1)
+  p10: reb/36 sim 2.8 vs real 2.8 · ratio p10 0.83 · RPG sim 1.8 vs real 2.2
+  p25: reb/36 sim 3.5 vs real 3.5 · ratio p25 1.00 · RPG sim 2.5 vs real 2.8
+  p50: reb/36 sim 6.5 vs real 5.3 · ratio p50 1.24 · RPG sim 4.3 vs real 4.5
+  p75: reb/36 sim 12.4 vs real 9.0 · ratio p75 1.43 · RPG sim 8.0 vs real 7.2
+  p90: reb/36 sim 14.7 vs real 10.3 · ratio p90 1.62 · RPG sim 10.8 vs real 9.7
+  p95: reb/36 sim 15.7 vs real 11.2 · ratio p95 1.75 · RPG sim 11.7 vs real 10.7
+  p99: reb/36 sim 17.6 vs real 12.4 · ratio p99 2.06 · RPG sim 12.5 vs real 11.7
+  max: reb/36 sim 19.3 vs real 18.9 · RPG sim 14.3 vs real 16.8
+  Spearman sim vs real: reb/36 0.92 · RPG 0.93 · Pearson reb/36 0.91
+Spearman vs reb/36 (sim | real): rebound 0.93|0.94 · offReb 0.94|0.91 · defReb 0.94|0.93 · strength 0.73|0.74 · heightCm 0.89|0.83 · defense 0.37|0.37 · OVR -0.02|-0.05
+by card pos (dist pool): PG n=31 sim36 3.2 real36 3.4 ratio 0.95 · SG n=44 sim36 3.7 real36 3.6 ratio 1.03 · SF n=42 sim36 7.6 real36 6.0 ratio 1.26 · PF n=30 sim36 13.4 real36 9.6 ratio 1.39 · C n=28 sim36 14.3 real36 9.8 ratio 1.46
+by rebound rating: [0,40) n=75 real36 3.4 sim36 3.5 ratio 1.05 · [40,55) n=30 real36 5.8 sim36 6.7 ratio 1.16 · [55,70) n=14 real36 7.2 sim36 10.3 ratio 1.43 · [70,85) n=22 real36 8.6 sim36 13.0 ratio 1.51 · [85,101) n=34 real36 10.6 sim36 14.2 ratio 1.35
+by real reb/36: [0,4) n=60 real36 3.1 sim36 3.3 ratio 1.06 · [4,6) n=36 real36 4.8 sim36 5.6 ratio 1.16 · [6,8) n=25 real36 6.9 sim36 10.1 ratio 1.47 · [8,10) n=29 real36 9.1 sim36 12.8 ratio 1.41 · [10,99) n=25 real36 11.3 sim36 14.4 ratio 1.27
+sim-only split (NO real ORB/DRB in roster.json): league oreb/(oreb+dreb) 20.8% · team oreb/game 9.8 dreb/game 37.5
+  oreb share of own reb by pos (sim only): PG 14.5% · SG 14.9% · SF 20.0% · PF 23.0% · C 24.2%
+named (B35 screenshot): name · sim RPG (min/g, reb/36, oreb/g) vs real RPG (mpg, reb/36)
+  Karl Malone (UTA, pos PF, rebound 99 offReb 99 defReb 99): sim 12.5 (32.7, 13.8, oreb 2.7) vs real 10.6 (38.1, 10.0)
+  Scott Skiles (WSB, pos PG, rebound 22 offReb 10 defReb 16): sim 1.7 (24.5, 2.5, oreb 0.1) vs real 2.6 (33.5, 2.8)
+  Dennis Rodman (SAS, pos PF, rebound 100 offReb 99 defReb 99): sim 9.8 (23.5, 15.0, oreb 2.2) vs real 16.8 (32.0, 18.9)
+top sim RPG: Shaquille O'Neal 14.3 (real 11.4) · Dino Radja 12.7 (real 8.7) · Karl Malone 12.5 (real 10.6) · Vin Baker 12.3 (real 10.3) · Dikembe Mutombo 12.1 (real 12.5) · Kevin Willis 12.0 (real 10.7)
+top sim/real reb/36 ratio (real RPG>=4, mpg>=20): P.J. Brown 2.25x (16.1 vs 7.1/36, pos C, rebound 73) · Hot Rod Williams 2.19x (15.3 vs 7.0/36, pos C, rebound 80) · Elden Campbell 2.02x (15.6 vs 7.7/36, pos C, rebound 73) · Grant Hill 1.97x (11.8 vs 6.0/36, pos SF, rebound 64) · Clarence Weatherspoon 1.85x (11.7 vs 6.3/36, pos PF, rebound 76) · Sean Rooks 1.85x (13.5 vs 7.3/36, pos C, rebound 73)
+lowest sim/real reb/36 ratio (real RPG>=6, mpg>=20): Dennis Rodman 0.79x (15.0 vs 18.9/36, pos PF, rebound 100) · Chris Gatling 0.84x (9.1 vs 10.8/36, pos SF, rebound 75) · Tyrone Hill 1.04x (11.9 vs 11.5/36, pos C, rebound 99) · Roy Tarpley 1.07x (12.8 vs 12.0/36, pos C, rebound 93) · Shawn Kemp 1.13x (13.5 vs 12.0/36, pos PF, rebound 99) · Cedric Ceballos 1.14x (9.4 vs 8.2/36, pos SF, rebound 79)
+lowest sim/real reb/36 ratio (real mpg>=25, RPG>=2, all roles): Mark Jackson 0.69x (2.0 vs 3.7 RPG, pos PG) · Nate McMillan 0.72x (2.4 vs 3.8 RPG, pos PG) · Muggsy Bogues 0.75x (1.7 vs 3.3 RPG, pos PG) · Scott Burrell 0.76x (3.3 vs 5.7 RPG, pos SG) · Vinny Del Negro 0.76x (1.5 vs 2.6 RPG, pos SG) · Robert Pack 0.77x (1.8 vs 2.7 RPG, pos PG)
+
+===== Part 1 · 1996 whole season, seed 1 · matched pool 325 players, 29 teams =====
+team reb/game level (matched pool): sim 46.1 vs real 38.4 (ratio 1.20)
+miss volume (matched pool): team FGA/game sim 78.1 vs real 75.2 · FG% sim 46.1% vs real 46.5% · missed FGA/game sim 42.1 vs real 40.3
+team reb share (matched pool, season totals): top1 sim 24.3% vs real 24.1% · top2 sim 41.2% vs real 40.6% · real full-roster top1 23.3% top2 39.3%
+Gini (rotation mpg>=10 both): RPG sim 0.36 vs real 0.31 · reb/36 sim 0.31 vs real 0.24
+counterfactual top1 share [rule-derived]: sim36xsimMin 24.3% · sim36xrealMin 25.0% · real36xsimMin 20.5% · real36xrealMin 21.6%
+  gap sim-real 2.7pt = per-minute rate 3.6pt + minutes -0.9pt (Shapley over both paths)
+reb/36 distribution (n=172, gp>=40 & mpg>=15 both): mean sim 7.8 (sd 4.5) vs real 6.0 (sd 2.8)
+  p10: reb/36 sim 2.9 vs real 2.9 · ratio p10 0.85 · RPG sim 1.9 vs real 2.4
+  p25: reb/36 sim 3.8 vs real 3.7 · ratio p25 0.98 · RPG sim 2.6 vs real 3.2
+  p50: reb/36 sim 6.4 vs real 5.3 · ratio p50 1.21 · RPG sim 4.4 vs real 4.3
+  p75: reb/36 sim 12.2 vs real 8.4 · ratio p75 1.49 · RPG sim 8.3 vs real 7.2
+  p90: reb/36 sim 14.3 vs real 9.9 · ratio p90 1.65 · RPG sim 10.9 vs real 9.6
+  p95: reb/36 sim 15.4 vs real 11.2 · ratio p95 1.75 · RPG sim 11.9 vs real 10.2
+  p99: reb/36 sim 16.7 vs real 12.3 · ratio p99 1.95 · RPG sim 13.9 vs real 11.7
+  max: reb/36 sim 17.1 vs real 15.5 · RPG sim 14.6 vs real 12.2
+  Spearman sim vs real: reb/36 0.91 · RPG 0.93 · Pearson reb/36 0.91
+Spearman vs reb/36 (sim | real): rebound 0.94|0.94 · offReb 0.95|0.91 · defReb 0.95|0.93 · strength 0.72|0.71 · heightCm 0.87|0.82 · defense 0.41|0.35 · OVR 0.08|0.01
+by card pos (dist pool): PG n=31 sim36 3.3 real36 3.5 ratio 0.95 · SG n=47 sim36 4.2 real36 3.9 ratio 1.05 · SF n=38 sim36 7.4 real36 5.8 ratio 1.27 · PF n=32 sim36 13.5 real36 9.3 ratio 1.45 · C n=24 sim36 13.7 real36 9.5 ratio 1.44
+by rebound rating: [0,40) n=79 real36 3.7 sim36 3.8 ratio 1.03 · [40,55) n=24 real36 5.6 sim36 7.0 ratio 1.26 · [55,70) n=18 real36 7.1 sim36 9.6 ratio 1.35 · [70,85) n=11 real36 8.1 sim36 12.1 ratio 1.49 · [85,101) n=40 real36 9.9 sim36 14.1 ratio 1.42
+by real reb/36: [0,4) n=52 real36 3.2 sim36 3.5 ratio 1.11 · [4,6) n=48 real36 4.8 sim36 5.6 ratio 1.16 · [6,8) n=22 real36 6.9 sim36 9.1 ratio 1.31 · [8,10) n=35 real36 9.1 sim36 13.5 ratio 1.49 · [10,99) n=15 real36 11.5 sim36 14.3 ratio 1.24
+sim-only split (NO real ORB/DRB in roster.json): league oreb/(oreb+dreb) 20.8% · team oreb/game 9.6 dreb/game 36.5
+  oreb share of own reb by pos (sim only): PG 14.4% · SG 15.5% · SF 20.1% · PF 24.0% · C 23.9%
+named (B35 screenshot): name · sim RPG (min/g, reb/36, oreb/g) vs real RPG (mpg, reb/36)
+  Karl Malone (UTA, pos PF, rebound 100 offReb 99 defReb 99): sim 13.6 (34.4, 14.2, oreb 3.0) vs real 9.8 (38.0, 9.3)
+  Scott Skiles: not in matched pool (gp<20 one side or not rostered)
+  Dennis Rodman (CHI, pos PF, rebound 100 offReb 99 defReb 99): sim 6.2 (11.9, 18.9, oreb 1.8) vs real 14.9 (32.6, 16.5)
+top sim RPG: Hakeem Olajuwon 14.6 (real 10.9) · David Robinson 14.6 (real 12.2) · Karl Malone 13.6 (real 9.8) · Dino Radja 13.6 (real 9.8) · Clarence Weatherspoon 13.1 (real 9.7) · Shaquille O'Neal 12.4 (real 11.0)
+top sim/real reb/36 ratio (real RPG>=4, mpg>=20): Oliver Miller 2.08x (16.7 vs 8.0/36, pos C, rebound 85) · Hot Rod Williams 1.90x (15.5 vs 8.1/36, pos C, rebound 72) · Rasheed Wallace 1.89x (11.6 vs 6.2/36, pos C, rebound 61) · Bryant Reeves 1.88x (15.7 vs 8.4/36, pos C, rebound 85) · Larry Johnson 1.85x (13.8 vs 7.5/36, pos PF, rebound 90) · Andrew Lang 1.84x (12.1 vs 6.6/36, pos C, rebound 77)
+lowest sim/real reb/36 ratio (real RPG>=6, mpg>=20): Ed Pinckney 0.80x (7.9 vs 9.9/36, pos SF, rebound 60) · Jason Kidd 0.87x (5.7 vs 6.5/36, pos PG, rebound 58) · Sharone Wright 0.96x (9.1 vs 9.5/36, pos SF, rebound 65) · Tony Massenburg 0.96x (8.0 vs 8.3/36, pos SF, rebound 62) · Jayson Williams 1.08x (16.7 vs 15.5/36, pos PF, rebound 98) · Benoit Benjamin 1.08x (11.3 vs 10.5/36, pos C, rebound 76)
+lowest sim/real reb/36 ratio (real mpg>=25, RPG>=2, all roles): Terry Porter 0.60x (1.5 vs 2.6 RPG, pos PG) · Earvin Johnson 0.62x (2.7 vs 5.7 RPG, pos PG) · Chris Childs 0.64x (1.6 vs 3.1 RPG, pos PG) · Brent Price 0.67x (1.8 vs 2.8 RPG, pos PG) · Wesley Person 0.73x (2.1 vs 3.9 RPG, pos SG) · Doug Christie 0.73x (2.8 vs 3.8 RPG, pos SG)
+
+===== Part 2 · 1996 ablation, 150 paired games per variant =====
+base: team reb/g 48.1 · oreb share 21.2% · top1 23.3% · top2 39.9% · Gini(RPG) 0.38 · hustle-order slots 0.9% taking 3.4% of OREB
+  reb/36 by pos: PG 3.3 (n=52) · SG 4.0 (n=98) · SF 7.0 (n=93) · PF 13.0 (n=46) · C 12.2 (n=59) · named: Karl Malone 15.2 RPG (15.0/36, 36.4 mpg) · Scott Skiles 1.1 RPG (2.0/36, 19.4 mpg) · Dennis Rodman 6.6 RPG (16.3/36, 14.6 mpg)
+rating-neutral: team reb/g 48.8 · oreb share 20.4% · top1 14.4% · top2 26.7% · Gini(RPG) 0.21 · hustle-order slots 0.3% taking 0.3% of OREB
+  reb/36 by pos: PG 6.8 (n=52) · SG 7.0 (n=98) · SF 7.2 (n=93) · PF 8.2 (n=46) · C 8.2 (n=59) · named: Karl Malone 9.3 RPG (9.1/36, 36.6 mpg) · Scott Skiles 2.9 RPG (5.6/36, 18.6 mpg) · Dennis Rodman 4.5 RPG (11.2/36, 14.3 mpg)
+split-neutral: team reb/g 48.1 · oreb share 21.2% · top1 22.2% · top2 37.9% · Gini(RPG) 0.36 · hustle-order slots 0.9% taking 2.8% of OREB
+  reb/36 by pos: PG 4.0 (n=52) · SG 4.4 (n=98) · SF 7.0 (n=93) · PF 12.5 (n=46) · C 11.3 (n=59) · named: Karl Malone 15.1 RPG (14.7/36, 36.9 mpg) · Scott Skiles 1.1 RPG (2.0/36, 19.4 mpg) · Dennis Rodman 7.0 RPG (17.2/36, 14.6 mpg)
+orders-neutral: team reb/g 51.5 · oreb share 20.5% · top1 23.0% · top2 39.4% · Gini(RPG) 0.38 · hustle-order slots 0.0% taking 0.0% of OREB
+  reb/36 by pos: PG 3.5 (n=52) · SG 4.3 (n=98) · SF 7.7 (n=93) · PF 13.5 (n=46) · C 13.0 (n=59) · named: Karl Malone 13.5 RPG (13.4/36, 36.4 mpg) · Scott Skiles 1.7 RPG (2.6/36, 23.1 mpg) · Dennis Rodman 5.8 RPG (17.2/36, 12.2 mpg)
+physique-neutral: team reb/g 49.2 · oreb share 20.5% · top1 22.1% · top2 38.3% · Gini(RPG) 0.36 · hustle-order slots 0.9% taking 3.3% of OREB
+  reb/36 by pos: PG 3.8 (n=52) · SG 4.4 (n=98) · SF 7.1 (n=93) · PF 13.0 (n=46) · C 11.9 (n=59) · named: Karl Malone 12.8 RPG (12.8/36, 35.9 mpg) · Scott Skiles 1.4 RPG (2.6/36, 19.3 mpg) · Dennis Rodman 7.2 RPG (17.6/36, 14.7 mpg)
+
+===== Part 3 · reboundContestWeight shape [rule-derived, synthetic players, no skills/orders/fatigue] =====
+rating 20: OREB weight 16.2 · DREB weight 19.8
+rating 35: OREB weight 26.8 · DREB weight 30.1
+rating 50: OREB weight 36.9 · DREB weight 40.0
+rating 65: OREB weight 46.7 · DREB weight 49.6
+rating 80: OREB weight 56.3 · DREB weight 59.0
+rating 95: OREB weight 65.8 · DREB weight 68.1
+archetype ratio C(80,213cm,str80) / PG(35,188cm): OREB 2.60x · DREB 2.39x
+deriveSubAttributes rebound=60 pos PG: offReb 24 defReb 48
+deriveSubAttributes rebound=60 pos SG: offReb 33 defReb 51
+deriveSubAttributes rebound=60 pos SF: offReb 51 defReb 57
+deriveSubAttributes rebound=60 pos PF: offReb 65 defReb 62
+deriveSubAttributes rebound=60 pos C: offReb 69 defReb 65
+diminishing returns (rating 80): already=0 DREB w 59.0 · already=8 DREB w 52.6 · already=12 DREB w 36.8 · already=16 DREB w 28.3 · already=20 DREB w 23.0
+
+notes: counterfactuals + Part 3 are rule-derived (labelled); everything else measured on the current engine. Real = roster.json same player-season; roster.json has no ORB/DRB split, so no real split is reported.
