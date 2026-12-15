@@ -1,0 +1,20 @@
+
+== regime auto (year 2016, n=240 paired seeds/arm, home coach only differs) ==
+arm       starMin  top5Min  courtFat  q4Fat  awayCourtFat  courtPerf  q4Perf  pts  oppPts  wins  eFG  endStam
+thibs     35.6  32.7  13.5  4.6  16.7  0.995  0.988  85.4  78.6  151/240  0.477  -6/-2/0/2/3/4
+thibs0    35.6  32.8  13.2  4.5  16.2  0.995  0.988  86.1  76.5  170/240  0.484  -2/0/2/3/4
+rookie    32.5  30.1  11.4  5.1  17.2  0.998  0.994  96.7  94.9  134/240  0.495  -2/0/2/3/4
+dantoni   34.6  32.0  13.1  5.2  17.7  0.996  0.990  99.3  98.7  118/240  0.491  -2/0/2/3/4
+targetMinutes identical thibs vs thibs0 in all 240 games: true
+paired thibs-thibs0 (mean±95%CI): starMin -0.08±0.17  top5Min -0.11±0.17  courtFat +0.29±0.15  q4Fat +0.08±0.28  awayCourtFat +0.49±0.21  courtPerf +0.000±0.000  q4Perf +0.000±0.001  pts -0.75±1.47  oppPts +2.13±1.74  won -0.079±0.057
+paired thibs-rookie (mean±95%CI): starMin +3.10±0.21  top5Min +2.61±0.20  courtFat +2.08±0.29  q4Fat -0.57±0.42  awayCourtFat -0.49±0.36  courtPerf -0.002±0.000  q4Perf -0.005±0.001  pts -11.35±1.98  oppPts -16.33±3.18  won +0.071±0.080
+
+== regime manual (year 2016, n=240 paired seeds/arm, home coach only differs) ==
+arm       starMin  top5Min  courtFat  q4Fat  awayCourtFat  courtPerf  q4Perf  pts  oppPts  wins  eFG  endStam
+thibs     35.5  32.7  13.8  6.2  17.9  0.995  0.988  90.7  80.5  166/240  0.470  -6
+thibs0    35.5  32.6  13.2  5.7  17.2  0.995  0.988  91.4  80.7  171/240  0.473  0
+rookie    32.4  30.0  11.3  5.6  18.2  0.998  0.994  102.7  101.1  128/240  0.486  4
+dantoni   34.6  31.8  12.9  6.0  18.8  0.996  0.990  105.6  106.6  111/240  0.487  2
+targetMinutes identical thibs vs thibs0 in all 240 games: true
+paired thibs-thibs0 (mean±95%CI): starMin +0.07±0.21  top5Min +0.06±0.18  courtFat +0.58±0.20  q4Fat +0.47±0.38  awayCourtFat +0.77±0.22  courtPerf -0.000±0.000  q4Perf -0.001±0.001  pts -0.71±1.80  oppPts -0.19±1.65  won -0.021±0.068
+paired thibs-rookie (mean±95%CI): starMin +3.11±0.20  top5Min +2.73±0.19  courtFat +2.47±0.29  q4Fat +0.63±0.40  awayCourtFat -0.24±0.29  courtPerf -0.003±0.000  q4Perf -0.006±0.000  pts -11.96±2.17  oppPts -20.61±2.24  won +0.158±0.076

@@ -465,3 +465,56 @@ The same engine counts (`GameSim.tally`) now reach the mode where the player see
 - **Tests:** `tests/rebornTeamStyle.test.js` (5), driven by real Reborn games with the `GameSim` each one used captured so the report is compared with the engine's own tally of the hero's side, and the other side's tally differs in most games so the check can tell the sides apart. 9 mutations, all caught (always-home side, no field, per-game wording, hook removed, aliasing the live counter, wrong sort, one-off tactic as a habit, empty team, doubles always mentioned). Real browser (`scripts/qa/custom-player.mjs`, a real game, desktop and mobile): the line shows with real numbers, fits the page, no page errors.
 
 **Not done:** My Team and Gold Challenge reports (they can read the same counts; their report screens are separate), per-quarter pace, end-of-game core fatigue, the non-double defensive schemes.
+
+## B188 leftover measured (2026-12-15): Thibodeau's stamina -6 — a penalty, mostly erased, and not his alone
+
+The open B188 question was whether Thibodeau's `buffs.stamina = -6` (on his card since the initial
+commit, long before Personality 2.0) double-counts the heavy-starter-minutes trait the profile now
+models directly (coreLoad/depth reshape target minutes; `fatigueTolerance` 85 lets his men stay on
+tired). Read the code first: -6 is a **penalty**, not a bonus. Its only engine consumer is
+`applyPossessionFatigue` in `js/engine/sim.js`:
+`load = off.coach.buffs.stamina < 0 ? 1.12 : > 4 ? 0.92 : 1`, multiplying the fatigue burn of
+**both** teams' on-court men on that possession, keyed to the *offensive* team's coach. Thibodeau is
+the only coach with stamina < 0, so he alone trips the 1.12 branch — and on his offensive
+possessions the opponent burns 12% faster too. (The > 4 branch is the common one: most named
+coaches sit at 5-8 and give both teams 0.92 on their possessions.)
+
+Where it can act at all: wherever a coach object reaches `GameSim`. Two erasers matter. On the
+managed ("you") side with auto-offense on (hosted/quick-sim), `managedOffensePlan` rewrites the
+buffs through `applyPhilosophy` (stam -2..4 by game state) at breaks, so the -6 survives only
+until the first rewrite. `applyPhilosophy` only touches the managed side, so a CPU Thibodeau keeps
+-6 all game; a human-coached game starts at the coach's own buffs (app.js seeds the philosophy
+sliders from them), so -6 lives until the player moves a slider.
+
+Measurement (`scripts/measure/b188-thibs-stamina.mjs`, raw output beside it; 2016 rosters, n=240
+paired seeds per arm, only the home coach differs; arms: thibs as-is, thibs0 = identical clone with
+stamina 0, rookie baseline, D'Antoni for short-rotation scale; fatigue sampled after every step
+because end-of-game fatigue is ~0 after break recovery):
+
+- Neutralization is clean: `targetMinutes` identical thibs vs thibs0 in all 240 games both regimes
+  (same profile id), and star/top-5 minutes move by <= 0.11 min (CI includes 0). The -6 is
+  fatigue-only; it does not touch the rotation Personality 2.0 shapes.
+- Isolated -6 effect (paired thibs - thibs0): on-court fatigue +0.29±0.15 (auto) / +0.58±0.20
+  (manual) on a ~13.5 base; Q4 fatigue +0.08±0.28 / +0.47±0.38; performance multiplier unchanged
+  (courtPerf +0.000±0.000, q4Perf -0.001±0.001 manual). Points/win deltas are inside their CIs in
+  the manual regime and noisy in auto (paired seeds diverge once outcomes differ) — no measurable
+  efficiency or win cost at this n.
+- The spillover is larger than the own-team effect: opponent on-court fatigue +0.49±0.21 (auto) /
+  +0.77±0.22 (manual). As implemented, -6 is closer to a game-wide fatigue-rate knob that happens
+  to be attached to Thibodeau's card than to "his starters pay a toll".
+- Scale against the trait itself (thibs - rookie): star minutes +3.10±0.21, top-5 +2.61±0.20,
+  on-court fatigue +2.08±0.29, courtPerf -0.002, q4Perf -0.005. Personality 2.0's minutes already
+  produce ~4-7x the fatigue exposure the -6 adds, and the wear term in `fatiguePerfMult` prices
+  the extra minutes directly. That is the double-count, and it is small: the -6 adds roughly a
+  seventh to a quarter on top of the fatigue the profile itself creates, with no measurable
+  performance effect because fatigue levels sit far below the soft threshold (~60) on average.
+
+Options for the owner (nothing changed): (1) keep -6 as flavour — measured cost is negligible and
+it is the card's identity ("starters pay a heavy toll"); (2) remove it (stamina 0-2 like other
+defensive coaches) since Personality 2.0 + wear already charge for the minutes — cleanest
+single-source-of-truth, tiny balance delta; (3) fold it into Personality 2.0 properly, i.e. make
+the load multiplier own-team-only and key it to a profile dial instead of a buff threshold — the
+only option that makes the toll actually fall on his starters, but it is a behaviour change
+needing its own measurement. Recommendation: (2) or (1); (3) only if the toll is wanted as a real
+mechanic rather than card flavour. Note the > 4 -> 0.92 branch for other coaches was out of
+scope and is untouched by all three options as stated.
