@@ -126,6 +126,47 @@
 - 已有：`sim.surge`（`playerId`、`left`、`fatigue`、`makeBoost`）、回合开始替换持球人、两处"先传球"反射在他持球时不抢球、爆发中不被换下、`exportState` 存档、`surgeBoost` 走独立参数（受正常上限约束）、`?exp=surge` 开关。
 - 缺口：**只有一种形态——把球权集中给英雄**（`surgeHold`）。对 Rodman/Wallace/Payton/Mutombo 这类球员这就是错的。分类型爆发要把 `sim.surge` 扩成带 `type` 的结构（得分/组织/外线防守/护框/篮板/低位），每种只改自己的杠杆：得分=现状；防守=抢断/封盖 proc 与压迫（**不强制增加他自己的出手**）；篮板=该球员的篮板权重；组织=队友的空位质量（`openBoost` 量级）。这是 AS7，放在 AS3–5 之后，因为它要复用这些杠杆。
 
+## 10a. 状态（2026-12-15 重新核对代码，取代下面 11-30 的表；依据是读代码，不是读看板）
+
+| 阶段 | 状态 | 代码 / 位置 |
+|---|---|---|
+| AS1 审计 98 个技能 | 完成 | 本文第 9 节 |
+| AS2 冷却 + 体力 | 完成，**实验开关 `?exp=askills`** | `js/reborn/activeSkills.js`（`MOVES` 价格：体力 5、冷却 8 个对手回合；引擎没接这次请求则退还） |
+| AS3 主动防守 | 完成，同上 | `press`（持球压迫）/ `rim`（补防篮下）：`sim.requestedDefense` |
+| AS4 篮板 | **重做后完成**（原结论"不上线"被 `c54f1222`/`a9213079` 取代） | 球队层的篮板：`box`（防守卡位）/ `crash`（冲前场板）：`sim.requestedBoard`；测量 79.5%→84.0%、22.2%→28.4% |
+| AS5 进攻与组织 | 完成，同上 | `organize`（`requestedOrganize`，B170 起组织质量计入）、`setscreen`、`cut`、`space`；所有人有基础版，技能是升级版 |
+| AS6/AS8/AS9 技能的获取路径 | 完成 | 掩护大师、水花接投、`dime_dropper` 的觉醒证据（B168/B180/B181） |
+| AS7 Takeover（热度来自真实比赛数据） | 完成，**实验开关 `?exp=surge`** | `js/reborn/surge.js` + `takeoverKind.js`：`scoring` / `playmaking` / `perimeter` / `glass` 已上线；**`rim` 测过未上线**（`SHIPPED` 里没有它） |
+| Task C Skill Opportunities | **部分**：招式只出现在已有的 PA 决策窗口里（关键回合 `takeoverEligible` + 防守问题 + 参与度闸门） | 没有独立于教练/关键回合问题的、按比赛状态出现的窗口 |
+| Task E My Team / 金币挑战 | **空白** | `app.js` 的 `wireTakeoverPanel` 只有战术（回合重点 + 节奏，`engine/tacticalTakeover.js`），没有技能 |
+| 自创球员与技能的联动 | **没有 Archetype 专属接入** | 所有人有基础招式；技能来自技能树/觉醒；位置、Archetype、属性没有额外的可用性规则 |
+
+**两个事实**：① 所有主动技能（`askills`）和 Takeover（`surge`）都在实验开关后面，默认关；转正是 owner 在人工试玩后的决定（`GAMEPLAY-EXPLORATION-PLAN.md` §6）。② 招牌的发动语义（见下）是 Reborn 专有的，直接搬到 My Team 会改变所有球星的基线。
+
+## 11. Task E 方案：My Team / 金币挑战的主动招牌（设计，未实现）
+
+**复用，不新造**：引擎入口 `sim.requestedBallHandlerId` + `sim.requestedSignature`（`engine/sim.js`，已通用，不是 Reborn 专用）；预算 `SIGNATURE_BUDGET = 2`/场（`sim.activeSignatureUses`，已存档）；`signaturesOf(card)`。比赛入口只有一个（`app.js` 创建 `GameSim` 处，各模式共用，`state.mode` 区分），面板放进现有的 `#takeover-panel`。
+
+**规则（建议值，待你确认语义那一条）**
+
+| 项 | 规则 |
+|---|---|
+| 谁能发动 | 我方当前在场、拥有进攻招牌（`signaturesOf`）的球员；一次只挂一个请求 |
+| 预算 | 每队每场共 2 次（与 Reborn 同一个常量与存档字段），加时不重置 |
+| 冷却 | 一次发动结算（成功或被引擎拒绝）后，到我方下一次进攻之前不能再挂 |
+| 发动条件 | 点击后"挂起"：引擎在**我方下一个进攻回合**让他持球并走与随机触发同一条 `signatureEffect`；引擎自己清空 `requestedBallHandlerId` 即表示那个回合打完了 |
+| 失败 | 球被传走/先失误 → `fired=false` → **不扣预算**（与 Reborn 相同），面板与战报写明原因；他被换下场、节间、比赛结束 → 取消，不扣 |
+| 反馈 | 按钮三态：可用 / 已挂起（等待我方进攻）/ 本场已用完；结果进战报一行 |
+| 结算位置 | 适配器包一层 `sim.onTick`（`engine/liveSkills.js`，仿照 `tacticalTakeover.js`），不改 `sim.js` |
+| AI | 第一刀 CPU 不发动（其随机触发不变）；第二刀让 CPU 星用 `autoFires` 同一规则，对称后再测 |
+
+**必须你定的一条语义**：Reborn 里，有招牌的球员 `card.activeSignatures` 把**随机触发关掉**，改成"点击或自动驾驶在明显有利时代点"，所以没人因为不点而吃亏。My Team 要不要照搬？
+- **A（建议）**：实验开关 `?exp=teamskills` 下，我方在场招牌球员关掉随机触发，由玩家点击；玩家不点时用同一个 `autoFires` 代点。上线前先在固定种子上做配对测量，要求球队效果在不点击时≈基线（±噪声），点击是"决策"而不是白送的增益。
+- B：保留随机触发，再叠加主动发动（简单，但每个 My Team 球星凭空多一份收益，会打破对 CPU 的平衡，需要整体调难度）。
+- C：只做"挂起不关随机"的纯反馈版（等于不上线）。
+
+**验证计划**：纯函数适配器测试（挂起/取消/被拒/预算/换人/加时）+ 变异；固定种子配对测量（开关开关各 N≥1500 场，报告标准误）；真实浏览器：My Team 与金币挑战各跑一场，桌面/移动，确认按钮三态、预算、战报。
+
 ## 10. 状态（2026-11-30 晚更新，取代原"下一步"）
 
 | 阶段 | 状态 | 提交 / 结论 |
