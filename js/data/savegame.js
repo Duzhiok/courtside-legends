@@ -331,9 +331,32 @@ function stubTeam(t) {
   return { [TEAM_REF_TAG]: t.bracketId };
 }
 
+// B237 slice 3: a match's startersA/B are a snapshot of the on-court five, but nothing reads them back except the scout
+// panel's starter line (app.js formatStarterLine: pos/playPos, name, season) -- slimMatchForLog already keeps exactly that
+// much for bracketLog. Writing ten full player records per in-progress pod match cost ~0.5 MB of the gold slot, so the
+// serialized copy keeps only the display fields. The live match is never touched, and reviveCareer needs no change:
+// old saves holding full records load as they always did, and re-saving one writes the slim form (no re-inflation).
+function slimStarters(list) {
+  if (!Array.isArray(list)) return list; // null stays null; shape and order are preserved
+  return list.map((p) => {
+    if (!p || typeof p !== "object") return p;
+    const out = {};
+    for (const k of ["name", "pos", "playPos", "season"]) if (p[k] !== undefined) out[k] = p[k];
+    return out;
+  });
+}
+
+function slimMatchStarters(m) {
+  if (!m || typeof m !== "object") return m;
+  const out = { ...m };
+  if ("startersA" in m) out.startersA = slimStarters(m.startersA);
+  if ("startersB" in m) out.startersB = slimStarters(m.startersB);
+  return out;
+}
+
 function stubMatch(m) {
   if (!m) return m;
-  return { ...m, a: stubTeam(m.a), b: stubTeam(m.b), winner: stubTeam(m.winner), loser: stubTeam(m.loser) };
+  return { ...slimMatchStarters(m), a: stubTeam(m.a), b: stubTeam(m.b), winner: stubTeam(m.winner), loser: stubTeam(m.loser) };
 }
 
 function stubPod(pod) {
@@ -398,6 +421,12 @@ export function serializeCareer(career) {
   // array shape kept on purpose: an older build reading this save sees odd entries, not a crash, and re-derives them on the next stage sync
   const refs = roundMatchRefs(career);
   skeleton.roundMatches = refs ? refs.map((r) => ({ [POD_REF_TAG]: r })) : (career.roundMatches || []).map(stubMatch);
+  // bracketLog matches are written slim already (slimMatchForLog); slim again so an imported/legacy log cannot re-inflate the slot
+  if (Array.isArray(career.bracketLog)) {
+    skeleton.bracketLog = career.bracketLog.map((stage) =>
+      stage && Array.isArray(stage.matches) ? { ...stage, matches: stage.matches.map(slimMatchStarters) } : stage
+    );
+  }
   if (career.series?.opp) skeleton.series = { ...career.series, opp: stubTeam(career.series.opp) };
 
   const c = jsonClone(skeleton);

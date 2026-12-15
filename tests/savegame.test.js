@@ -239,3 +239,70 @@ test("reviveCareer: a save written before this change (full matches, even a null
   dead.roundMatches.push({ __podRef: [999, "openerA"] });
   assert.equal(reviveCareer(dead).roundMatches.length, career.roundMatches.length, "a pointer to nothing is dropped, no crash");
 });
+
+// B237 slice 3: startersA/B are display-only (scout panel reads name/pos/playPos/season), so the
+// serialized copy keeps only those fields instead of ten full player records per pod match.
+function richStarter(name, pos, season) {
+  return { id: `id-${name}`, name, pos, playPos: pos, season, ovr: 91, ratings: { scoring: 90 }, skills: ["rainmaker"], note: "x".repeat(200) };
+}
+function withRichStarters() {
+  const career = withRoundMatches(8);
+  const m = career.pods[0].openerA;
+  m.startersA = [richStarter("Alpha", "PG", 1996), richStarter("Beta", "C", 2001)];
+  m.startersB = [richStarter("Gamma", "SF", 2016)];
+  career.bracketLog = [{ label: "stage", matches: [{ kind: "opener", done: true, startersA: [richStarter("Delta", "SG", 1988)], startersB: null }] }];
+  return career;
+}
+
+test("serializeCareer: pod starters are slimmed to the display fields (name/pos/playPos/season), order kept", () => {
+  const career = withRichStarters();
+  const saved = JSON.parse(JSON.stringify(serializeCareer(career)));
+  assert.deepEqual(saved.pods[0].openerA.startersA, [
+    { name: "Alpha", pos: "PG", playPos: "PG", season: 1996 },
+    { name: "Beta", pos: "C", playPos: "C", season: 2001 },
+  ]);
+  assert.deepEqual(saved.pods[0].openerA.startersB, [{ name: "Gamma", pos: "SF", playPos: "SF", season: 2016 }]);
+  assert.deepEqual(saved.bracketLog[0].matches[0].startersA, [{ name: "Delta", pos: "SG", playPos: "SG", season: 1988 }]);
+  assert.equal(saved.bracketLog[0].matches[0].startersB, null);
+  // the flat roundMatches fallback (copies, not pod identity) is slimmed too
+  const flat = JSON.parse(JSON.stringify(serializeCareer({ ...career, roundMatches: career.roundMatches.map((x) => ({ ...x })) })));
+  assert.ok(flat.roundMatches.every((x) => [...(x.startersA || []), ...(x.startersB || [])].every((p) => !("ratings" in p) && !("note" in p) && !("id" in p))));
+});
+
+test("serializeCareer: slimming starters does not mutate the live career", () => {
+  const career = withRichStarters();
+  const liveA = career.pods[0].openerA.startersA;
+  serializeCareer(career);
+  assert.equal(career.pods[0].openerA.startersA, liveA, "same array object");
+  assert.equal(liveA[0].ratings.scoring, 90, "full record still on the live match");
+  assert.equal(career.bracketLog[0].matches[0].startersA[0].ovr, 91);
+});
+
+test("reviveCareer: an old save with full starter records loads unchanged; re-saving slims instead of re-inflating", () => {
+  const career = withRichStarters();
+  const old = JSON.parse(JSON.stringify(serializeCareer(career)));
+  old.pods[0].openerA.startersA = JSON.parse(JSON.stringify(career.pods[0].openerA.startersA)); // pre-slice-3 payload
+  const back = reviveCareer(old);
+  assert.equal(back.pods[0].openerA.startersA[0].ratings.scoring, 90, "full records pass through untouched");
+  const resaved = JSON.parse(JSON.stringify(serializeCareer(back)));
+  assert.deepEqual(resaved.pods[0].openerA.startersA, [
+    { name: "Alpha", pos: "PG", playPos: "PG", season: 1996 },
+    { name: "Beta", pos: "C", playPos: "C", season: 2001 },
+  ]);
+  // save -> load -> save is stable: the second save is byte-identical in the starters, no creep back up
+  const again = JSON.parse(JSON.stringify(serializeCareer(reviveCareer(resaved))));
+  assert.deepEqual(again.pods[0].openerA.startersA, resaved.pods[0].openerA.startersA);
+  assert.equal(JSON.stringify(again).length, JSON.stringify(resaved).length);
+});
+
+test("serializeCareer/reviveCareer: null and missing starters stay null and missing", () => {
+  const career = withRichStarters();
+  career.pods[0].openerA.startersA = null;
+  delete career.pods[0].openerA.startersB;
+  const saved = JSON.parse(JSON.stringify(serializeCareer(career)));
+  assert.equal(saved.pods[0].openerA.startersA, null);
+  assert.ok(!("startersB" in saved.pods[0].openerA), "missing stays missing");
+  const back = reviveCareer(saved);
+  assert.equal(back.pods[0].openerA.startersA, null);
+  assert.ok(!("startersB" in back.pods[0].openerA));
+});
