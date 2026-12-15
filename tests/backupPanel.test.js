@@ -2,8 +2,9 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { collectBackup, inspectBackup, lossesOf, summarize } from "../js/data/backup.js";
-import { ERRORS, WARNINGS, backupPanelHtml, summaryLines } from "../js/ui/backupPanel.js";
+import { checksum, collectBackup, inspectBackup, lossesOf, restoreBackup, summarize } from "../js/data/backup.js";
+import { classifyKey } from "../js/data/backupManifest.js";
+import { ERRORS, LAST_BACKUP_KEY, WARNINGS, backupPanelHtml, mountBackupPanel, parseLastBackupAt, readLastBackupAt, recordLastBackup, summaryLines } from "../js/ui/backupPanel.js";
 import { createRootState } from "../js/data/saveRoot.js";
 
 const FULLWIDTH = /[\uff00-\uffef\u3000-\u303f]/;
@@ -99,4 +100,127 @@ test("summary lines name accounts, careers, the game in progress, and cap a long
   const text = summaryLines(s, "en").map((l) => l.text).join(" | ");
   assert.match(text, /Reborn: Anthony · 12 games · 1998 · retired/);
   assert.match(text, /an unfinished game/);
+});
+
+// B197 leftover: "last backup time" reminder. The timestamp is device-local (preference): never in the file, never imported over.
+const AT = Date.UTC(2026, 11, 10, 12, 30); // a fixed export moment
+const idleHtml = (lang, extra = {}) => backupPanelHtml({ lang, current: summarize(entries([acct("a", "Zoro")])), ...extra }).toString();
+
+test("last backup: never exported prompts in both languages; an empty device is not nagged to export nothing", () => {
+  assert.match(idleHtml("zh"), /从未导出过备份——建议现在导出一份。/);
+  assert.match(idleHtml("en"), /You have never exported a backup — consider exporting one now\./);
+  assert.match(idleHtml("en"), /data-backup-last="never"/);
+  const empty = backupPanelHtml({ lang: "en", current: summarize({}) }).toString();
+  assert.doesNotMatch(empty, /never exported a backup/, "export is disabled with no progress; the prompt would point at a dead button");
+});
+
+test("last backup: a previous export shows its date/time (and whole days since), in both languages", () => {
+  const whenEn = new Date(AT).toLocaleString("en-US");
+  const whenZh = new Date(AT).toLocaleString("zh-CN");
+  assert.match(idleHtml("en", { lastBackupAt: AT, now: AT + 3600000 }), new RegExp(`Last backup exported: ${whenEn.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`));
+  assert.doesNotMatch(idleHtml("en", { lastBackupAt: AT, now: AT + 3600000 }), /days? ago/, "same day: no age suffix");
+  assert.match(idleHtml("en", { lastBackupAt: AT, now: AT + 3 * 86400000 }), /\(3 days ago\)/);
+  assert.match(idleHtml("en", { lastBackupAt: AT, now: AT + 86400000 }), /\(1 day ago\)/);
+  assert.match(idleHtml("zh", { lastBackupAt: String(AT), now: AT + 3 * 86400000 }), new RegExp(`上次导出备份：${whenZh.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}（3 天前）`));
+  assert.doesNotMatch(idleHtml("en", { lastBackupAt: AT, now: AT }), /never exported/);
+});
+
+test("last backup: absent or corrupt stored values degrade to 'never', never throw", () => {
+  for (const bad of [null, undefined, "", "garbage", "12x", "-5", "0", 0, -5, NaN, Infinity, {}, []]) {
+    assert.equal(parseLastBackupAt(bad), null, JSON.stringify(bad));
+    assert.match(idleHtml("en", { lastBackupAt: bad }), /never exported a backup/, JSON.stringify(bad));
+  }
+  assert.equal(parseLastBackupAt(String(AT)), AT);
+  assert.equal(parseLastBackupAt(AT), AT);
+});
+
+test("last backup: record/read round-trip; storage refusing the write or the read is swallowed", () => {
+  const m = new Map();
+  const ok = { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => m.set(k, String(v)) };
+  assert.equal(readLastBackupAt(ok), null);
+  assert.equal(recordLastBackup(ok, AT), true);
+  assert.equal(m.get(LAST_BACKUP_KEY), String(AT));
+  assert.equal(readLastBackupAt(ok), AT);
+  const refusing = { getItem: () => { throw new Error("denied"); }, setItem: () => { throw new Error("quota"); } };
+  assert.equal(recordLastBackup(refusing, AT), false, "the file already downloaded; a refused timestamp must not break export");
+  assert.equal(readLastBackupAt(refusing), null);
+  assert.equal(recordLastBackup(ok, NaN), false);
+});
+
+test("last backup: the key is a device-local preference - not exported, refused on import, untouched by restore", () => {
+  assert.equal(classifyKey(LAST_BACKUP_KEY).kind, "preference");
+  const m = new Map(Object.entries({ ...entries([acct("a", "Zoro")]), [LAST_BACKUP_KEY]: String(AT) }));
+  const storage = { get length() { return m.size; }, key: (i) => [...m.keys()][i] ?? null, getItem: (k) => m.get(k) ?? null, setItem: (k, v) => m.set(k, String(v)), removeItem: (k) => m.delete(k) };
+  const { envelope, text } = collectBackup(storage, AT);
+  assert.ok(!(LAST_BACKUP_KEY in envelope.entries), "not in the backup file");
+  assert.ok(!text.includes(String(AT)), "the timestamp itself does not travel");
+  // a forged file carrying the key is refused like any other preference
+  const forgedEntries = { ...envelope.entries, [LAST_BACKUP_KEY]: "999" };
+  const forged = { ...envelope, entries: forgedEntries, checksum: checksum(JSON.stringify(Object.keys(forgedEntries).sort().map((k) => [k, forgedEntries[k]]))) };
+  assert.deepEqual(inspectBackup(JSON.stringify(forged)).errors.map((e) => e.code), ["forbidden-keys"]);
+  // restoring someone else's backup leaves this device's last-export time alone
+  const other = collectBackup(store(entries([acct("b", "Other")])), AT).envelope;
+  assert.equal(restoreBackup(storage, other).ok, true);
+  assert.equal(m.get(LAST_BACKUP_KEY), String(AT));
+});
+
+// Mount-level: a minimal fake DOM, so the real click wiring (export / save-first) is what records the timestamp.
+class FakeEl {
+  constructor() { this.dataset = {}; this.children = []; this.handlers = {}; this.innerHTML = ""; this.className = ""; this.textContent = ""; this.type = ""; this.firstChild = null; }
+  appendChild(c) { this.children.push(c); this.firstChild ??= c; return c; }
+  insertBefore(c) { this.children.unshift(c); this.firstChild = c; return c; }
+  addEventListener(name, fn) { this.handlers[name] = fn; }
+  scrollIntoView() {}
+}
+function mountFake({ init, now = AT, lang = "en", refuseTimestamp = false }) {
+  const m = new Map(Object.entries(init));
+  const storage = {
+    get length() { return m.size; }, key: (i) => [...m.keys()][i] ?? null,
+    getItem: (k) => m.get(k) ?? null,
+    setItem: (k, v) => { if (refuseTimestamp && k === LAST_BACKUP_KEY) throw new Error("quota"); m.set(k, String(v)); },
+    removeItem: (k) => m.delete(k),
+  };
+  const downloads = [];
+  const host = new FakeEl();
+  const prevDocument = globalThis.document;
+  globalThis.document = { createElement: () => new FakeEl() };
+  try {
+    const el = mountBackupPanel(host, lang, { storage, download: (text, name) => downloads.push({ text, name }), reload: () => {}, now: () => now });
+    const click = (action) => el.handlers.click({ target: { closest: () => ({ dataset: { backupAction: action } }) } });
+    const pickFile = async (text, name = "b.json") => {
+      const input = { files: [{ name, text: async () => text }], value: "x" };
+      await el.handlers.change({ target: { closest: () => input } });
+    };
+    return { el, m, downloads, click, pickFile };
+  } finally { globalThis.document = prevDocument; }
+}
+
+test("mount: exporting records the timestamp and the repainted panel shows it instead of the prompt", () => {
+  const { el, m, downloads, click } = mountFake({ init: entries([acct("a", "Zoro")]) });
+  assert.match(el.innerHTML, /never exported a backup/);
+  click("export");
+  assert.equal(downloads.length, 1);
+  assert.equal(m.get(LAST_BACKUP_KEY), String(AT));
+  assert.match(el.innerHTML, /Last backup exported:/);
+  assert.doesNotMatch(el.innerHTML, /never exported a backup/);
+  assert.ok(!downloads[0].text.includes(LAST_BACKUP_KEY), "the recorded key is not inside the file it timestamps");
+});
+
+test("mount: the import flow's save-my-current-data download also records the timestamp", async () => {
+  const incoming = collectBackup(store(entries([acct("b", "Other")])), AT).text;
+  const { el, m, downloads, click, pickFile } = mountFake({ init: entries([acct("a", "Zoro")]) });
+  await pickFile(incoming);
+  assert.match(el.innerHTML, /data-backup-action="save-first"/);
+  assert.equal(m.has(LAST_BACKUP_KEY), false, "choosing a file alone records nothing");
+  click("save-first");
+  assert.equal(downloads.length, 1);
+  assert.match(downloads[0].name, /before-import/);
+  assert.equal(m.get(LAST_BACKUP_KEY), String(AT));
+});
+
+test("mount: a storage that refuses the timestamp write still exports and reports success", () => {
+  const { el, downloads, click } = mountFake({ init: entries([acct("a", "Zoro")]), refuseTimestamp: true });
+  assert.doesNotThrow(() => click("export"));
+  assert.equal(downloads.length, 1);
+  assert.match(el.innerHTML, /Full backup exported/);
 });

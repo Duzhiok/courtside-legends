@@ -61,6 +61,7 @@ export const EXACT_KEYS = {
   cls_myteam_tier_v1: { kind: "preference" },
   cls_duel_filler: { kind: "preference" },
   cls_guide_first_run_v1: { kind: "preference" },
+  cls_last_backup_at_v1: { kind: "preference" }, // B197: when this device last exported a backup; device-local, never travels in the file
   cls_tip_play_now_v1: { kind: "preference" },
   "courtside-takeover-hidden": { kind: "preference" },
   "courtside-court-effects": { kind: "preference" },

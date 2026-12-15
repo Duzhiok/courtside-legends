@@ -14,6 +14,26 @@ import { html } from "../core/html.js";
 
 const kb = (bytes) => (bytes < 1024 * 100 ? `${(bytes / 1024).toFixed(1)}` : `${Math.round(bytes / 1024)}`);
 
+/** B197: when this device last exported a backup (epoch ms as a decimal string). Classified "preference" in the manifest:
+ *  it describes THIS device, so it is never exported in the backup file and never overwritten by an import. */
+export const LAST_BACKUP_KEY = "cls_last_backup_at_v1";
+
+/** Stored value (or a number) -> epoch ms, or null for absent/corrupt. Never throws: corrupt degrades to "never exported". */
+export function parseLastBackupAt(raw) {
+  const ms = typeof raw === "number" ? raw : typeof raw === "string" && /^\d+$/.test(raw.trim()) ? Number(raw.trim()) : NaN;
+  return Number.isFinite(ms) && ms > 0 ? ms : null;
+}
+
+export function readLastBackupAt(storage) {
+  try { return parseLastBackupAt(storage?.getItem(LAST_BACKUP_KEY)); } catch { return null; } // private mode can throw on read too
+}
+
+/** Best-effort: the file already downloaded, so a refused write (quota / private mode) must not break the export flow. */
+export function recordLastBackup(storage, now) {
+  if (!Number.isFinite(now) || now <= 0) return false;
+  try { storage?.setItem(LAST_BACKUP_KEY, String(Math.floor(now))); return true; } catch { return false; }
+}
+
 export const ERRORS = {
   "not-json": ["这不是可以读取的备份文件。", "This is not a readable backup file."],
   "wrong-format": ["这不是本游戏的备份文件。", "This file is not a Courtside Legends backup."],
@@ -72,11 +92,23 @@ function lossHtml(losses, t) {
   return html`<p class="backup-warn"><b>${t("导入会替换现有进度，下列内容会消失：", "Importing replaces your current progress. These will be gone:")}</b></p><ul>${items.map((i) => html`<li>${i}</li>`)}</ul>`;
 }
 
+/** Idle-stage line: when this device last exported a backup, or a prompt when it never has (and has progress to lose). */
+function lastBackupLine(lastBackupAt, now, hasProgress, lang, t) {
+  const at = parseLastBackupAt(lastBackupAt);
+  if (at === null) {
+    return hasProgress ? html`<p class="backup-warn" data-backup-last="never">${t("从未导出过备份——建议现在导出一份。", "You have never exported a backup — consider exporting one now.")}</p>` : "";
+  }
+  const when = new Date(at).toLocaleString(lang === "en" ? "en-US" : "zh-CN");
+  const days = Number.isFinite(now) ? Math.floor((now - at) / 86400000) : 0;
+  const age = days >= 1 ? t(`（${days} 天前）`, ` (${days} ${days === 1 ? "day" : "days"} ago)`) : "";
+  return html`<p class="backup-meta" data-backup-last="exported">${t(`上次导出备份：${when}${age}`, `Last backup exported: ${when}${age}`)}</p>`;
+}
+
 /**
  * @param {{ lang: string, current: object, stage: "idle"|"review"|"saved"|"done", verdict?: object, losses?: object, message?: string,
- *           messageKind?: "ok"|"error", busy?: boolean, fileName?: string }} p
+ *           messageKind?: "ok"|"error", busy?: boolean, fileName?: string, lastBackupAt?: number|string|null, now?: number|null }} p
  */
-export function backupPanelHtml({ lang = "zh", current, stage = "idle", verdict = null, losses = null, message = "", messageKind = "ok", busy = false, fileName = "" }) {
+export function backupPanelHtml({ lang = "zh", current, stage = "idle", verdict = null, losses = null, message = "", messageKind = "ok", busy = false, fileName = "", lastBackupAt = null, now = null }) {
   const t = T(lang);
   const dis = busy ? " disabled" : "";
   const head = html`<h3>${t("存档与数据管理", "Saves & data")}</h3>
@@ -104,6 +136,7 @@ ${saved
   return html`<section class="mw-card backup-panel" data-backup-panel data-backup-stage="${stage}">${head}
 <h4>${t("这台设备上现在有", "On this device now")}</h4>
 ${own.length ? linesHtml(own) : html`<p>${t("还没有可备份的进度。", "No progress to back up yet.")}</p>`}
+${lastBackupLine(lastBackupAt, now, own.length > 0, lang, t)}
 ${msg}
 <div class="backup-actions">
 <button class="btn primary" type="button" data-backup-action="export"${dis}${own.length ? "" : " disabled"}>${t("导出完整备份", "Export full backup")}</button>
@@ -138,7 +171,7 @@ export function mountBackupPanel(host, lang = "zh", deps = {}) {
   let st = { stage: "idle", verdict: null, losses: null, message: "", messageKind: "ok", busy: false, fileName: "" };
 
   const paint = () => {
-    el.innerHTML = backupPanelHtml({ lang, current: summarize(progressEntries(d.storage)), ...st }).toString();
+    el.innerHTML = backupPanelHtml({ lang, current: summarize(progressEntries(d.storage)), lastBackupAt: readLastBackupAt(d.storage), now: d.now(), ...st }).toString();
   };
   const set = (patch) => { st = { ...st, ...patch }; paint(); };
   const reset = (message = "", messageKind = "ok") => set({ stage: "idle", verdict: null, losses: null, message, messageKind, busy: false, fileName: "" });
@@ -157,16 +190,20 @@ export function mountBackupPanel(host, lang = "zh", deps = {}) {
   }
 
   function doExport() {
-    const { text, empty, summary } = collectBackup(d.storage, d.now());
+    const now = d.now();
+    const { text, empty, summary } = collectBackup(d.storage, now);
     if (empty) return set({ message: t("还没有可备份的进度。", "No progress to back up yet."), messageKind: "error" });
-    d.download(text, backupFileName(d.now()));
+    d.download(text, backupFileName(now));
+    recordLastBackup(d.storage, now);
     set({ message: t(`已导出完整备份（${summary.keys} 项，${kb(summary.bytes)} KB）。请把文件放在安全的地方。`, `Full backup exported (${summary.keys} items, ${kb(summary.bytes)} KB). Keep the file somewhere safe.`), messageKind: "ok" });
   }
 
   function saveFirst() {
     if (st.losses.hasCurrent) {
-      const { text } = collectBackup(d.storage, d.now());
-      d.download(text, backupFileName(d.now(), "courtside-legends-backup-before-import"));
+      const now = d.now();
+      const { text } = collectBackup(d.storage, now);
+      d.download(text, backupFileName(now, "courtside-legends-backup-before-import"));
+      recordLastBackup(d.storage, now);
       return set({ stage: "saved", message: t("已下载当前数据的备份文件。请确认文件确实保存了（浏览器可能拦截下载），然后继续。", "Your current data was downloaded as a file. Make sure it actually saved (a browser can block downloads), then continue."), messageKind: "ok" });
     }
     return confirmImport();
