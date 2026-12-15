@@ -22,6 +22,7 @@ import { esc } from "../core/html.js";
 import { AVATAR_ACTIONS } from "./avatar3d.js";
 import { canReuseViewer, chooseAvatarMount, chosenRenderer, hasRendererOverride, writeRendererPref } from "./avatarMount.js";
 import { careerSig, claimSave, saveVisibility, seasonSig, sessionSig } from "../data/saveOwnership.js";
+import { modeOfPayload } from "../data/saveSlots.js";
 import { deleteChallengeArchive, readChallengeArchive, readHonours } from "../data/challengeArchive.js";
 import { journeyFromRoot, legacyFromAccount, myWorldHtml, ownedShopSummary, trophyCountOf } from "./myWorldView.js";
 import { hometownHtml } from "./hometownView.js";
@@ -36,6 +37,9 @@ export function createMyWorld({
   readRootSave,
   readSession = () => null,
   sessionLabel = () => "",
+  readParked = () => [], // B230 A5: parked saves visible to this player (listParkedSaves; foreign ones never arrive)
+  parkedLabel = (p) => p?.label || "",
+  onResumeParked = null, // (mode) => { ok, reason? }: swap via chooseParkedSave, then resume like Home does
   readSeason = () => null, // the quick-season save (or null)
   seasonLabel = () => "",
   readMyTeam = () => null, // the My Team season save (or null)
@@ -215,7 +219,12 @@ export function createMyWorld({
     const myTeamState = saveVisibility("myteam", myTeamSigOf(myTeam));
     return {
       career: journey ? { journey, state: careerState } : null,
-      session: shown(sessionState, "mine") ? { label: sessionLabel(session, lang), state: sessionState } : null,
+      session: shown(sessionState, "mine") ? { label: sessionLabel(session, lang), state: sessionState, mode: session ? modeOfPayload(session) : null } : null,
+      // A5: parked saves by mode. readParked already hides another account's / the guest's (A4 rule);
+      // an explicit foreign state is dropped again here so a wiring slip can never list one.
+      parked: (readParked() || [])
+        .filter((p) => p && p.mode && p.state !== "other" && p.state !== "guest")
+        .map((p) => ({ mode: p.mode, label: parkedLabel(p, lang), state: p.state, canResume: !!onResumeParked })),
       season: shown(seasonState) ? { label: seasonLabel(season, lang), state: seasonState } : null,
       myteam: myTeam && shown(myTeamState, "mine") ? { label: myTeamLabel(myTeam, lang), state: myTeamState } : null,
       archive: readChallengeArchive(account?.id ?? null),
@@ -529,6 +538,17 @@ export function createMyWorld({
     },
     "resume-career": () => onResumeCareer?.(),
     "resume-session": () => onResumeSession?.(),
+    /** B230 A5: continue a parked save from My Games -- the app swaps it with the primary (chooseParkedSave)
+     *  and resumes; a refused swap changes nothing and says so here instead of navigating. */
+    "resume-parked": (btn) => {
+      const mode = btn?.dataset?.mode;
+      if (!mode || !onResumeParked) return;
+      const r = onResumeParked(mode);
+      if (r && r.ok === false) {
+        render();
+        say(el.querySelector("#mw-games-status"), "没能切换到这份存档（存储空间不足或存档被占用），原来的进度都还在。", "Couldn't switch to that save (storage full or the slot is taken). All your progress is still here.");
+      }
+    },
     "claim-career": () => claim("career"),
     "claim-session": () => claim("session"),
     "claim-season": () => claim("season"),

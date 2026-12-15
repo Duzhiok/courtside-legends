@@ -25,6 +25,7 @@ import { resolveHome } from "../data/homeLayout.js";
 import { renderIsoRoom } from "./myHome/isoRoom.js";
 import { PROFILE_LIMITS } from "../data/profile.js";
 import { readHometownState } from "../data/hometown/hometownState.js";
+import { slotModeName } from "../data/saveSlots.js";
 import { TL, teamNameL } from "../i18n.js";
 import { esc } from "../core/html.js";
 
@@ -229,6 +230,27 @@ function gameRow({ title, sub, state, resume, claim, remove }, canClaim, lang) {
 }
 
 
+/**
+ * B230 A5: one parked save (another mode's unfinished progress waiting behind the primary), listed by mode
+ * like the A4 home picker. Continue swaps it with the primary through the same chooseParkedSave safety path;
+ * when the screen cannot wire that (`canResume` false) the row is honestly read-only and points home instead.
+ * Only saves visible to this player are ever passed in (listParkedSaves hides another account's / the guest's).
+ */
+function parkedRow(p, lang) {
+  const local = p.state === "unassociated";
+  const note = p.canResume
+    ? TL(lang, "已停靠 · 点「继续」会与当前进度互换，两份都保留", "Parked · Continue swaps it with your current progress; both are kept")
+    : TL(lang, "已停靠 · 在首页可继续这份进度", "Parked · continue this save from Home");
+  const badge = local
+    ? `<p class="mw-local">${TL(lang, "本机存档 · 未关联账号", "Local save · not linked to an account")}</p>`
+    : "";
+  const button = p.canResume
+    ? `<button type="button" class="btn small continue" data-mw-action="resume-parked" data-mode="${esc(p.mode)}">${TL(lang, "继续", "Continue")}</button>`
+    : "";
+  return `<li class="mw-game mw-parked"><div class="mw-game-text"><p class="mw-line"><strong>${esc(slotModeName(p.mode, lang))}</strong></p><p class="mw-line tiny">${esc(p.label || "")}</p><p class="mw-local">${note}</p>${badge}</div>
+    <div class="mw-game-actions">${button}</div></li>`;
+}
+
 /** A finished gold-challenge run: a record, not a save -- no Continue, but View result and Delete. */
 function archiveRow(e, lang) {
   if (e.kind === "duel") return duelArchiveRow(e, lang);
@@ -318,7 +340,10 @@ export function archiveSummaryLine(e, lang) {
 /**
  * "My Games": every save this player may see -- their own, plus unassociated local saves. Saves owned by
  * another account are never passed in (the screen filters them out), so nothing here can leak them.
- * games = { career: { journey, state } | null, session: { label, state } | null, season: { label, state } | null, canClaim }
+ * games = { career: { journey, state } | null, session: { label, state, mode } | null,
+ *           parked: [{ mode, label, state, canResume }], season: { label, state } | null, canClaim }
+ * B230 A5: progress is listed BY MODE -- the primary session row names its actual mode, and each parked
+ * save of another mode gets its own row (History below stays as it was; no archive cap here).
  */
 export function gamesHtml(games, lang) {
   const title = cardHead("games", TL(lang, "我的游戏记录", "My Games"));
@@ -335,11 +360,14 @@ export function gamesHtml(games, lang) {
   }
   const session = games?.session;
   if (session) {
+    // A5: name the primary save's actual mode; a caller that does not pass one keeps the old generic title.
+    const modeName = session.mode ? `${esc(slotModeName(session.mode, lang))} · ` : "";
     rows.push(gameRow({
-      title: `<strong>${TL(lang, "中途进度", "Game in progress")}</strong>`, sub: esc(session.label || ""),
+      title: `<strong>${modeName}${TL(lang, "中途进度", "Game in progress")}</strong>`, sub: esc(session.label || ""),
       state: session.state, resume: "resume-session", claim: "claim-session", remove: "delete-session",
     }, games.canClaim, lang));
   }
+  for (const p of Array.isArray(games?.parked) ? games.parked : []) rows.push(parkedRow(p, lang));
   const season = games?.season; // listed only when it is unlinked or the guest's (yours continue from the season screen)
   if (season) {
     rows.push(gameRow({

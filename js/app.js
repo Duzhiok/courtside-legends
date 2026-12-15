@@ -195,6 +195,7 @@ import {
   serializeAppSlice,
   writeSave,
 } from "./data/savegame.js";
+import { slotModeName } from "./data/saveSlots.js";
 import {
   deleteCareerSave,
   createRootState,
@@ -1542,7 +1543,6 @@ function refreshLatestArchiveLine() {
   meta.textContent = archiveSummaryLine(latest, getLang());
 }
 
-const SLOT_MODE_NAME = { gold: ["金币晋级赛", "Gold ladder"], cup: ["传奇杯", "Legends Cup"], knockout: ["多人淘汰赛", "Knockout cup"], other: ["其他模式", "Other mode"] };
 /** B230 A4: parked saves of other modes, each with its own Continue. Text via textContent only (labels are stored strings). */
 function refreshParkedSaveBar() {
   const bar = $("#save-home-parked");
@@ -1555,8 +1555,7 @@ function refreshParkedSaveBar() {
     row.className = "btn-row";
     const meta = document.createElement("span");
     meta.className = "tiny";
-    const [zh, en] = SLOT_MODE_NAME[p.mode] || SLOT_MODE_NAME.other;
-    meta.textContent = `${L(zh, en)} · ${formatSaveLabel(p, getLang())}`;
+    meta.textContent = `${slotModeName(p.mode, getLang())} · ${formatSaveLabel(p, getLang())}`;
     const btn = document.createElement("button");
     btn.type = "button";
     btn.className = "btn ghost";
@@ -2010,10 +2009,7 @@ function beginFlow() {
 async function confirmSameModeReplace(...slotModes) {
   const risks = sameModeReplaceRisks(slotModes);
   if (!risks.length) return true;
-  const lines = risks.map((r) => {
-    const [zh, en] = SLOT_MODE_NAME[r.mode] || SLOT_MODE_NAME.other;
-    return L(`${zh}：${formatSaveLabel(r, "zh")}`, `${en}: ${formatSaveLabel(r, "en")}`);
-  });
+  const lines = risks.map((r) => L(`${slotModeName(r.mode, "zh")}：${formatSaveLabel(r, "zh")}`, `${slotModeName(r.mode, "en")}: ${formatSaveLabel(r, "en")}`));
   return confirmAction(
     L(`开始新的一局会替换下面未完成的进度，此操作无法撤销。\n${lines.join("\n")}`, `Starting a new run replaces the unfinished progress below. This can't be undone.\n${lines.join("\n")}`),
     { title: L("替换未完成的进度？", "Replace unfinished progress?"), acceptLabel: L("开始新局", "Start new run") },
@@ -12321,6 +12317,17 @@ async function boot() {
       topCards: (account) => resolvePlayers(account.playerIds || [], account).sort((a, b) => overall(b) - overall(a)).slice(0, 3),
       readSession: peekSave,
       sessionLabel: (meta, lang) => formatSaveLabel(meta, lang),
+      // B230 A5: My Games lists parked saves by mode; Continue swaps + resumes exactly like the home picker.
+      readParked: listParkedSaves,
+      parkedLabel: (p, lang) => formatSaveLabel(p, lang),
+      onResumeParked: (mode) => {
+        const r = chooseParkedSave(mode);
+        if (r.ok) {
+          refreshSaveHomeBar();
+          continueFromSave();
+        }
+        return r;
+      },
       readSeason: () => (hasSeasonSave() ? rawSeasonSave() : null),
       seasonLabel: (st, lang) => { try { return seasonProgressLabel(st, lang); } catch { return ""; } }, // a damaged season must not break boot
       deleteSave: deleteUnlinkedSave,

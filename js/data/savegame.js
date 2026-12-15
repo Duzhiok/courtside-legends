@@ -62,13 +62,15 @@ export function clearSave({ release = false } = {}) {
 /** The ownership slot name of a parked save (the primary keeps "session"). */
 const parkedSlot = (mode) => `session:${mode}`;
 
-/** B230 A3/A4: unfinished saves of other modes waiting behind the primary, newest first: [{ mode, savedAt, label }].
- *  Another player's (or the guest's, seen signed-in) parked save is never listed: hiding it is the ownership rule. */
+/** B230 A3/A4: unfinished saves of other modes waiting behind the primary, newest first: [{ mode, savedAt, label, state }].
+ *  Another player's (or the guest's, seen signed-in) parked save is never listed: hiding it is the ownership rule.
+ *  `state` is the ownership visibility ("mine" | "unassociated") so A5's My Games rows can badge a local save. */
 export function listParkedSaves() {
   try {
     return listParkedRaw(localStorage)
-      .filter(({ mode }) => !hiddenFromMe(saveVisibility(parkedSlot(mode), "session")))
-      .map(({ mode, raw, savedAt }) => ({ mode, savedAt, label: JSON.parse(raw).label || "" }));
+      .map((p) => ({ ...p, state: saveVisibility(parkedSlot(p.mode), "session") }))
+      .filter(({ state }) => !hiddenFromMe(state))
+      .map(({ mode, raw, savedAt, state }) => ({ mode, savedAt, label: JSON.parse(raw).label || "", state }));
   } catch {
     return [];
   }

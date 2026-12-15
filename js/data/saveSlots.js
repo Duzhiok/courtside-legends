@@ -26,6 +26,15 @@ export const SLOT_MODES = Object.freeze(["gold", "cup", "knockout", "other"]);
 
 export const slotKey = (mode) => `${SLOT_PREFIX}${mode}`;
 
+/** Bilingual display name per slot mode (B230 A4 home picker, A5 My Games — one mapping, shared). */
+export const SLOT_MODE_NAME = Object.freeze({
+  gold: ["金币晋级赛", "Gold ladder"],
+  cup: ["传奇杯", "Legends Cup"],
+  knockout: ["多人淘汰赛", "Knockout cup"],
+  other: ["其他模式", "Other mode"],
+});
+export const slotModeName = (mode, lang = "zh") => (SLOT_MODE_NAME[mode] || SLOT_MODE_NAME.other)[lang === "en" ? 1 : 0];
+
 /** Which mode a saved payload (the object `writeSave` stores) belongs to. */
 export function modeOfPayload(data) {
   const app = data?.app;
