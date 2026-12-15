@@ -34,7 +34,7 @@ async function playOne(page) {
   return null;
 }
 
-async function start(page, destiny) {
+async function start(page, destiny, tag = "") {
   await page.goto(URL, { waitUntil: "domcontentloaded" });
   await page.evaluate(() => { localStorage.clear(); sessionStorage.clear(); });
   await page.reload({ waitUntil: "domcontentloaded" });
@@ -51,6 +51,14 @@ async function start(page, destiny) {
       .map((el) => ({ bref: el.dataset.rebornPick, ovr: Number(el.textContent.match(/OVR (\d+)/)?.[1] || 0) }))
       .sort((x, y) => y.ovr - x.ovr)[0]?.bref)
     : null;
+  if (destiny === "fictional") {
+    // B236-B follow-up: every listed rookie shows the potential his run would hold (and it is never below OVR + the hero room floor).
+    const rows = await page.$$eval(".reborn-create-pick", (els) => els.map((el) => el.textContent));
+    const shown = rows.filter((t) => /(潜力|Potential) \d+–\d+/.test(t)).length;
+    check(`[${tag}] every listed rookie shows his potential range`, rows.length > 0 && shown === rows.length, `${shown}/${rows.length}`);
+    const roomy = rows.every((t) => { const m = t.match(/OVR (\d+).*?(\d+)–(\d+)/); return m && Number(m[3]) >= Number(m[1]) + 6; });
+    check(`[${tag}] no listed rookie tops out below OVR + 6`, roomy, rows[0]);
+  }
   await page.click(bref ? `[data-reborn-pick="${bref}"]` : ".reborn-create-pick");
   await page.click(".reborn-create-confirm");
   await page.waitForSelector("[data-play]", { timeout: 20000 });
@@ -103,7 +111,7 @@ for (const [width, height, tag] of [[1440, 900, "desktop"], [390, 844, "mobile"]
   const errors2 = [];
   page2.on("pageerror", (e) => errors2.push(e.message));
   page2.on("dialog", (d) => d.accept());
-  await start(page2, "fictional");
+  await start(page2, "fictional", tag);
   await page2.click('[data-train="defense"]').catch(() => {});
   let pts = 0;
   let mins = 0;

@@ -184,6 +184,19 @@ Position talent at season 20 (rotation): means PG 70.4 / C 70.3 / SG 69.8 / SF 6
 
 Limitations, honestly: perfect-information OVR selection with no contract protection cuts most draftees the summer they arrive (median exit age 22 at inflow 60), which no real or in-game roster process does — the in-game league has contracts, team needs and a user team, so its realised level will sit below this measurement's; what transfers is the *stability* and the *compression direction*, not the exact +5.7. No production parameter was changed to make this pass; whether to act on the compression (round-2 pool shape, inflow, ceilings, or nothing — a compressed league may play fine) is an owner/balance decision, recorded here as a finding with magnitude.
 
+### Hero room floor (owner 2026-12-15; `heroRoom.test.js`, `prospect-growth-s2.txt`)
+
+Slice B's calibrated potential is right for the league and was wrong for the man the player picks: the headroom shrinks with OVR, so the **best of the 20 listed has the least room** (v1: mean 13, never below 7; v2 after B: mean 5, **40-45% with <= 2 points**), and the creation list did not show potential at all. Through the real Reborn pipeline that meant a ten-year gain of +3.7 against the real survivors' +5.5, and 15% of heroes with no gain in five years.
+
+Decision (owner: both): `withHeroRoom` (`js/reborn/identity.js`) lifts a **chosen or randomly drawn Reborn hero's** ceilings to at least current OVR + `HERO_ROOM_FLOOR` (6; a real rookie's median gain is +5), and the creation list shows each rookie's potential range **as the run will hold it** (list == run, tested). Not touched: the league's drafted cards (still the real distribution, with its 25% who never beat their debut), custom heroes (their own ceilings), old saves (the identity stores the card). Idempotent.
+
+| 10 seasons, 60 heroes, real Reborn growth | before the floor | **after** | real survivors |
+|---|---|---|---|
+| gain at year 5 / year 10 | 4.4 / 3.7 | **5.8 / 5.3** | 5.6 / 5.5 |
+| heroes with no gain at year 5 | 15% | **0%** | |
+| ceiling room, share used | 6.8, 14% | 8.4, 63% | |
+| rating range y1 -> y10, own-attribute rank kept | 55 -> 62, 0.98 | 55 -> 64.6, 0.97 | |
+
 ### Custom-player budget fairness (`custom-vs-candidate-s4.txt`) — measured, **no budget changed**
 
 Percentile of the custom player's OVR (1996 start, the eight archetypes) among real 1994-98 debut rookies (median 50, p90 60) / v1 / v2:

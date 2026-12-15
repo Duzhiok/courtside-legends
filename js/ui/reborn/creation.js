@@ -23,6 +23,7 @@ import {
   generatedProspects,
   identityForRow,
   identityForGenerated,
+  withHeroRoom,
   createRebornState,
   REBORN_SEASON,
 } from "../../reborn/identity.js";
@@ -61,6 +62,12 @@ export function campTeamFor(seed, bref, season = REBORN_SEASON) {
   return clubs[Math.floor(rng() * clubs.length)];
 }
 
+/** The scouting range of a prospect as his hero would hold it (see withHeroRoom); empty for one with no potential. */
+function potentialOf(wrapper) {
+  const hero = withHeroRoom(wrapper.player, wrapper.potential, wrapper.scoutingRange);
+  return Number.isFinite(hero.potential) ? { potential: hero.potential, potentialRange: hero.range } : {};
+}
+
 function cardOvr(card) {
   try {
     return overall(card);
@@ -93,6 +100,8 @@ export function creationChoices(rows, seed, startYear) {
       team: clubCode(campTeamFor(seed, player.bref, season), season),
       pos: player.pos,
       ovr: cardOvr(player),
+      // The potential the hero really gets (the room floor included): the list must not promise or hide what the run will hold.
+      ...potentialOf(wrapper),
     };
   });
   return { season, historical, fictional };
@@ -221,7 +230,7 @@ export function creationHtml({
     const rowsHtml = list
       .map((entry) => {
         const name = zh ? entry.name : entry.nameEn;
-        return `<button type="button" class="reborn-create-pick${pickedBref === entry.bref ? " is-active" : ""}" data-reborn-pick="${entry.bref}"><strong>${esc(name)}</strong><span>${entry.team} · ${entry.pos}${entry.ovr ? ` · OVR ${entry.ovr}` : ""}</span></button>`;
+        return `<button type="button" class="reborn-create-pick${pickedBref === entry.bref ? " is-active" : ""}" data-reborn-pick="${entry.bref}"><strong>${esc(name)}</strong><span>${entry.team} · ${entry.pos}${entry.ovr ? ` · OVR ${entry.ovr}` : ""}${entry.potentialRange ? ` · ${TL(lang, "潜力", "Potential")} ${entry.potentialRange.min}–${entry.potentialRange.max}` : ""}</span></button>`;
       })
       .join("");
     listHtml =

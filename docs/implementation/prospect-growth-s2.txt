@@ -5,7 +5,7 @@ today     rotation, trains OVR y1 64.3 -> y5 70.5 -> y10 71.0 | gain y5 mean 6.3
                            ceiling room 14.7, used 49% | no gain at y5: 0% | range y1 30.9 -> y10 38.5 | own-attribute rank kept (rho) 0.89 | same archetype at the end 65%
 today     starter, AUTO    OVR y1 64.3 -> y5 70.5 -> y10 71.4 | gain y5 mean 6.2 (p10 5 p50 6 p90 7) y10 mean 7.2 (p10 4 p50 8 p90 10)
                            ceiling room 14.7, used 52% | no gain at y5: 0% | range y1 30.9 -> y10 34.6 | own-attribute rank kept (rho) 0.90 | same archetype at the end 67%
-v2        rotation, trains OVR y1 54.4 -> y5 61.1 -> y10 61.8 | gain y5 mean 6.7 (p10 6 p50 7 p90 8) y10 mean 7.3 (p10 4 p50 7 p90 10)
-                           ceiling room 14.9, used 52% | no gain at y5: 0% | range y1 55.0 -> y10 65.4 | own-attribute rank kept (rho) 0.93 | same archetype at the end 67%
-v2        starter, AUTO    OVR y1 54.4 -> y5 61.1 -> y10 62.1 | gain y5 mean 6.7 (p10 6 p50 7 p90 8) y10 mean 7.6 (p10 5 p50 8 p90 10)
-                           ceiling room 14.9, used 54% | no gain at y5: 0% | range y1 55.0 -> y10 61.4 | own-attribute rank kept (rho) 0.95 | same archetype at the end 78%
+v2        rotation, trains OVR y1 54.4 -> y5 60.2 -> y10 59.7 | gain y5 mean 5.8 (p10 5 p50 6 p90 7) y10 mean 5.3 (p10 3 p50 4 p90 9)
+                           ceiling room 8.4, used 63% | no gain at y5: 0% | range y1 55.0 -> y10 64.6 | own-attribute rank kept (rho) 0.97 | same archetype at the end 82%
+v2        starter, AUTO    OVR y1 54.4 -> y5 60.2 -> y10 59.7 | gain y5 mean 5.7 (p10 5 p50 6 p90 7) y10 mean 5.3 (p10 3 p50 4 p90 9)
+                           ceiling room 8.4, used 63% | no gain at y5: 0% | range y1 55.0 -> y10 63.3 | own-attribute rank kept (rho) 0.98 | same archetype at the end 85%

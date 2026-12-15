@@ -104,7 +104,8 @@ export function drawIdentity(seed, players, { season = REBORN_SEASON } = {}) {
   // A generated prospect is a wrapper ({ prospectId, bref, player, ... });
   // the playable card is the nested player object.
   const wrapper = generated[Math.floor(rng() * generated.length)];
-  const pick = wrapper.player;
+  const hero = withHeroRoom(wrapper.player, wrapper.potential);
+  const pick = hero.player;
   const clubs = leagueLayout(seasonYear).teamIds;   // the first 29 are the 1996-97 franchises, in the same order, so earlier seeds draw the same club
   const team = clubs[Math.floor(rng() * clubs.length)];
   return {
@@ -118,7 +119,7 @@ export function drawIdentity(seed, players, { season = REBORN_SEASON } = {}) {
     cardId: pick.id,
     revealed: true,
     generated: pick,
-    ...(Number.isFinite(wrapper.potential) ? { potential: wrapper.potential } : {}),   // the OVR he may reach: a ceiling, not a promise (reborn/development.js)
+    ...(Number.isFinite(hero.potential) ? { potential: hero.potential } : {}),   // the OVR he may reach: a ceiling, not a promise (reborn/development.js)
   };
 }
 
@@ -163,6 +164,28 @@ export function identityForRow(row, season = REBORN_SEASON) {
   };
 }
 
+/**
+ * The room a Reborn hero is always given (owner 2026-12-15, B236-B follow-up). The league's generated prospects carry the real rookies' potential
+ * (a quarter never beat their debut; the better a man arrives, the less room), which is right for the league and wrong for the man the player
+ * chose: 40-45% of the best-of-20 had no room at all. A hero's ceilings are lifted to at least current OVR + HERO_ROOM_FLOOR (a real rookie's
+ * median gain is +5); a hero already above it, a custom hero (his own ceilings) and the league's drafted cards are untouched. Idempotent.
+ * Returns the (possibly new) prospect card, its potential OVR and the scouting range moved with it.
+ */
+export const HERO_ROOM_FLOOR = 6;
+export function withHeroRoom(player, potential, range = null) {
+  if (!player || player.custom || !Number.isFinite(potential)) return { player, potential, range };
+  const card = completeProspectCard(player);
+  const current = overall(card);
+  if (potential >= current + HERO_ROOM_FLOOR) return { player, potential, range };
+  const target = Math.min(99, current + HERO_ROOM_FLOOR);
+  const shift = target - potential;
+  return {
+    player: { ...player, ceilings: ceilingsFromPotential(card, target) },
+    potential: target,
+    range: range ? { min: Math.min(98, range.min + shift), max: Math.min(99, range.max + shift) } : range,
+  };
+}
+
 /** A chosen fictional identity: the prospect must be a generated rookie. */
 export function identityForGenerated(player, team, season = REBORN_SEASON, { potential = null } = {}) {
   if (!player || !String(player.bref || "").startsWith("generated-")) {
@@ -171,6 +194,7 @@ export function identityForGenerated(player, team, season = REBORN_SEASON, { pot
   if (!leagueLayout(season).teamIds.includes(team)) {
     throw new RangeError(`identityForGenerated: not a league team: ${team}`);
   }
+  const hero = withHeroRoom(player, potential);
   return {
     kind: "fictional",
     bref: player.bref,
@@ -181,8 +205,8 @@ export function identityForGenerated(player, team, season = REBORN_SEASON, { pot
     season: Number(season),
     cardId: player.id,
     revealed: true,
-    generated: player,
-    ...(Number.isFinite(potential) ? { potential } : {}),
+    generated: hero.player,
+    ...(Number.isFinite(hero.potential) ? { potential: hero.potential } : {}),
   };
 }
 
