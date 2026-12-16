@@ -1,5 +1,11 @@
 # B47 — Hosted league: one-page design + economy measurement
 
+> **SUPERSEDED (income numbers only, 2026-12-15).** The income figures below (a hosted day pays ¤195 at 50% win, 65% of two
+> full-day camps; ~¤279 and 93% for a strong squad) are kept as history. They ignored the weekly cap of 25 paid games (XP-only
+> taper games count toward it) and `PRICE_SHARE` 0.5. The real `settleHosted` pays about **¤25 per day at 50% win** (¤20-36 for
+> 30-90%), 6-12% of two full-day camps. Current numbers: [academy-d1-equipment.md](academy-d1-equipment.md), reproduced by
+> `node scripts/measure/academy-d1-equipment.mjs`. That measurement covers hosted gold only; it does not say the Academy economy as a whole is balanced.
+
 Status: **design only, nothing implemented.** Source decisions: ADR-008 §4 (Q3, taper table modified by the product owner 2026-11-06).
 Reproduce the numbers: `node scripts/measure/b47-hosted-gold.mjs` (pure arithmetic over the real constants) and `node scripts/measure/b47-hosted-winrate.mjs 250` (real GameSim).
 

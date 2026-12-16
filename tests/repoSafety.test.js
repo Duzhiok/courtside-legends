@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -68,7 +68,7 @@ function fixture(t) {
       GITHUB_EVENT_NAME: eventName, GITHUB_EVENT_PATH: join(dir, 'event.json'),
     });
   };
-  return { git, command, write, rejected, commit, remote, ci, base };
+  return { git, command, write, rejected, commit, remote, ci, base, dir };
 }
 
 test('pre-commit checks staged blobs, not unstaged or untracked text', t => {
@@ -186,4 +186,37 @@ test('push and CI reject a force update that loses records from the destination'
   command('reset', '--hard', base);
   rejected(git('push', '--force'), /chat line deleted or rewritten/);
   rejected(ci('push', { before, after: base }), /chat line deleted or rewritten/);
+});
+
+// pre-push also runs the project's lint (owner decision 2026-12-15). The fixture repo copies the real hook; these give it
+// a package.json and a stand-in eslint so only the hook's own decision is under test.
+function lintFixture(t, lintScript, { eslint = true } = {}) {
+  const f = fixture(t);
+  f.remote();
+  f.write('package.json', JSON.stringify({ scripts: { lint: lintScript } }));
+  if (eslint) {
+    mkdirSync(join(f.dir, 'node_modules/.bin'), { recursive: true });
+    f.write('node_modules/.bin/eslint', '#!/bin/sh\n');
+    chmodSync(join(f.dir, 'node_modules/.bin/eslint'), 0o755);
+  }
+  f.write('file.txt', 'changed\n');
+  f.command('add', 'file.txt');
+  f.commit('change');
+  return f;
+}
+
+test('pre-push blocks the push when lint fails', t => {
+  const { git, rejected } = lintFixture(t, 'exit 1');
+  rejected(git('push', 'origin', 'main'), /failed to push|lint/i);
+});
+
+test('pre-push lets a clean lint through', t => {
+  const { git, command } = lintFixture(t, 'exit 0');
+  command('push', 'origin', 'main');
+  assert.equal(git('status', '--porcelain', '-b').stdout.includes('ahead'), false);
+});
+
+test('pre-push says what to do when eslint is not installed', t => {
+  const { git, rejected } = lintFixture(t, 'exit 0', { eslint: false });
+  rejected(git('push', 'origin', 'main'), /eslint is missing.*npm install/s);
 });

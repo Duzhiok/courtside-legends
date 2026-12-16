@@ -1,2 +1,11 @@
 #!/bin/sh
-exec node ./scripts/dev/repo-safety.mjs pre-push "$@"
+# Safety first (it reads the ref list on stdin), then lint. Either failing blocks the push.
+# CI stays the independent full check; the 5800+ tests are deliberately NOT run here.
+# Lint needs this project's package.json; a bare fixture repo without one only gets the safety check.
+node ./scripts/dev/repo-safety.mjs pre-push "$@" || exit $?
+[ -f package.json ] || exit 0
+if [ ! -x ./node_modules/.bin/eslint ]; then
+  echo "pre-push: eslint is missing. Run 'npm install' once, then push again." >&2
+  exit 1
+fi
+exec npm run --silent lint

@@ -1,8 +1,11 @@
 # Repository safety checks
 
 The tracked hooks and the **Repo safety** step in the existing **Tests** workflow
-run the same Node checker. Use Node 22 (the CI version) and Git. The hooks do not
-need `npm install`.
+run the same Node checker. Use Node 22 (the CI version) and Git. The safety checker
+needs no `npm install`, but the **pre-push hook also runs `npm run lint`** (same
+`--max-warnings 2` cap as CI), so run `npm install` once. A lint failure, or a
+missing eslint, blocks the push. The full test suite is deliberately not run on
+push; CI remains the independent check.
 
 ## Activate locally
 
