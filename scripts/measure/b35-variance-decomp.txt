@@ -1,0 +1,92 @@
+===== Part 1 · 1996 paired games: 150 matchups x 4 seeds = 600 games/variant (own copies only) =====
+base: margin mean -1.51 sd 22.25 var 495.2 · mean |margin| 18.11 · <=5 15.7% · 20+ 38.0% · 30+ 18.2% · pts/team-game 101.9 · tally poss/team-game 105.2 (sd of poss diff 5.4)
+garbage: margin mean -1.54 sd 22.28 var 496.6 · mean |margin| 17.97 · <=5 14.8% · 20+ 35.8% · 30+ 17.5% · pts/team-game 101.4 · tally poss/team-game 105.2 (sd of poss diff 5.6)
+garbage-lead: margin mean -1.46 sd 22.11 var 488.7 · mean |margin| 17.88 · <=5 14.7% · 20+ 35.8% · 30+ 17.0% · pts/team-game 101.6 · tally poss/team-game 105.2 (sd of poss diff 5.5)
+tempo-pin: margin mean -0.66 sd 22.29 var 496.9 · mean |margin| 17.91 · <=5 16.3% · 20+ 38.7% · 30+ 18.8% · pts/team-game 99.4 · tally poss/team-game 103.5 (sd of poss diff 5.3)
+garbage+tempo: margin mean -0.68 sd 21.87 var 478.2 · mean |margin| 17.64 · <=5 16.8% · 20+ 36.8% · 30+ 16.7% · pts/team-game 98.8 · tally poss/team-game 103.5 (sd of poss diff 5.3)
+paired garbage - base (n=600): d|margin| -0.15±0.33 pts · d(margin^2) 1.47±18.99 · dVar 1.4±~19.0 [approx SE via paired margin^2] · d sd 0.03±~0.43 · d20+share -0.02±0.02 · d pts/team-game -0.45±0.16
+paired garbage-lead - base (n=600): d|margin| -0.24±0.31 pts · d(margin^2) -6.69±18.56 · dVar -6.5±~18.6 [approx SE via paired margin^2] · d sd -0.15±~0.42 · d20+share -0.02±0.02 · d pts/team-game -0.30±0.16
+paired tempo-pin - base (n=600): d|margin| -0.21±0.62 pts · d(margin^2) -0.13±33.11 · dVar 1.7±~33.1 [approx SE via paired margin^2] · d sd 0.04±~0.74 · d20+share 0.01±0.02 · d pts/team-game -2.49±0.50
+paired garbage+tempo - base (n=600): d|margin| -0.48±0.61 pts · d(margin^2) -18.84±30.98 · dVar -17.0±~31.0 [approx SE via paired margin^2] · d sd -0.39±~0.70 · d20+share -0.01±0.02 · d pts/team-game -3.06±0.50
+[rule-derived ANOVA on base] raw margin var 495.2 (sd 22.25); sampling-corrected structural var 433.2 = between-matchup (expected-margin) var 185.1 (sd 13.60, 42.7% of structural var) + within-matchup noise var 248.1 (sd 15.75, 57.3% of structural var)
+  margin ~ top8 gap (paired sample): slope 2.15 pts/OVR · R2 0.165 · resid sd 20.33 · top8 gap sd 4.21
+  matchup-mean margin ~ top8 gap: slope 2.14 · R2 0.328 · resid sd 12.88 (expected-margin spread top8 does not capture, 4-seed means)
+  pace inputs (base): tactic pace mean 1.030 sd 0.083 · realPaceFactor mean 0.994 sd 0.058
+  attempt mix/team-game (base): FGA 82.4 (2PA 63.9 @ 49.3%, 3PA 18.5 @ 34.4%) FTA 26.6 @ 74.6% TOV 13.2 ORB 10.1
+  [rule-derived binomial floor] fixed attempts, independent shots: var(team pts) 106.5 (sd 10.32) · var(margin) 213.0 (sd 14.59) -- the shot-variance floor at this pace/mix; ignores attempt-count variance, and-one correlation, ORB continuation
+  measured var(team pts) 287.4 (sd 16.95) vs binomial floor 106.5 · corr(home pts, away pts) 0.14
+
+===== Part 1b · mirror games (team vs itself, 29 teams x 12 seeds) =====
+mirror base (n=348): margin mean -1.27 sd 17.15 var 294.1 · mean |margin| 14.29 · 20+ 25.9% · pts/team-game 100.4
+mirror garbage (n=348): margin mean -1.91 sd 17.11 var 292.9 · mean |margin| 14.14 · 20+ 22.7% · pts/team-game 100.4
+  paired garbage - base (mirror): d|margin| -0.16±0.32 · d(margin^2) 0.8±15.6 · d sd -0.04
+mirror garbage-lead (n=348): margin mean -1.86 sd 17.10 var 292.4 · mean |margin| 14.10 · 20+ 22.1% · pts/team-game 100.4
+  paired garbage-lead - base (mirror): d|margin| -0.19±0.33 · d(margin^2) 0.1±16.8 · d sd -0.05
+
+===== Part 2 · whole-season ablations (seed 1, mutate own st.teams copies before play) =====
+1995 base: best 76W worst 19W · wins sd 13.39 win% sd 0.163 · diff/g sd 8.53 range -14.5..23.2 · pts/team-game 103.4
+  margins (n=1107): sd 21.71 mean |margin| 17.34 20+ 35.9%
+  top8 (mean 61.9 sd 2.28) -> wins: slope 3.41 R2 0.34 resid sd 10.91W · top8 -> diff/g: slope 2.03 R2 0.29 resid sd 7.17
+  chem5 (starting five = top5 OVR): mean 92.9 sd 3.89 range 85..99 · coach profiles non-null 27/27 · dial sd: coreLoad 11.7 · depth 17.3 · fatigueTolerance 12.0 · foulCaution 8.1 · rookieTrust 19.2 · garbageMargin 9.8 · tempoLean 20.9 · defenseAggression 11.2
+1995 coach-neutral: best 73W worst 17W · wins sd 14.51 win% sd 0.177 · diff/g sd 8.99 range -16.6..22.9 · pts/team-game 103.5
+  margins (n=1107): sd 21.22 mean |margin| 16.92 20+ 33.2%
+  top8 (mean 61.9 sd 2.28) -> wins: slope 3.97 R2 0.39 resid sd 11.34W · top8 -> diff/g: slope 2.46 R2 0.39 resid sd 7.04
+  vs base per-team: dWins mean 0.00 sd 3.43 range -6..7 · dDiff/g sd 2.71 · corr(variant top8-resid, base top8-resid) 0.65 · biggest movers: UTA +7W · DET -6W · DAL -5W · WSB +5W
+1995 orders-neutral: best 67W worst 11W · wins sd 13.96 win% sd 0.170 · diff/g sd 8.11 range -16.2..16.3 · pts/team-game 94.4
+  margins (n=1107): sd 20.62 mean |margin| 16.78 20+ 34.2%
+  top8 (mean 61.9 sd 2.28) -> wins: slope 3.45 R2 0.32 resid sd 11.55W · top8 -> diff/g: slope 2.06 R2 0.33 resid sd 6.62
+  vs base per-team: dWins mean 0.00 sd 3.46 range -9..5 · dDiff/g sd 3.19 · corr(variant top8-resid, base top8-resid) 0.64 · biggest movers: UTA -9W · MIN -8W · HOU +5W · GSW +5W
+1995 chem-neutral: best 67W worst 15W · wins sd 12.64 win% sd 0.154 · diff/g sd 7.99 range -14.1..18.5 · pts/team-game 99.4
+  margins (n=1107): sd 20.81 mean |margin| 16.84 20+ 34.5%
+  top8 (mean 61.9 sd 2.28) -> wins: slope 3.19 R2 0.33 resid sd 10.34W · top8 -> diff/g: slope 1.94 R2 0.31 resid sd 6.66
+  chem5 after input neutralization: mean 75.3 sd 4.42 range 68..83 (before: sd 3.89)
+  vs base per-team: dWins mean 0.00 sd 3.23 range -9..7 · dDiff/g sd 2.57 · corr(variant top8-resid, base top8-resid) 0.54 · biggest movers: SEA -9W · WSB +7W · CHI -5W · UTA -4W
+  [rule-derived] candidate strength regressors, 1995 base (n=27):
+    top8 OVR (current COTY): sd 2.28 · wins R2 0.34 resid 10.91W · diff/g R2 0.29 resid 7.17
+    top5 OVR: sd 3.08 · wins R2 0.37 resid 10.65W · diff/g R2 0.33 resid 6.97
+    top3 OVR: sd 3.93 · wins R2 0.30 resid 11.19W · diff/g R2 0.28 resid 7.25
+    best OVR: sd 5.28 · wins R2 0.18 resid 12.12W · diff/g R2 0.17 resid 7.77
+    mpg-weighted OVR top8: sd 2.53 · wins R2 0.34 resid 10.88W · diff/g R2 0.30 resid 7.14
+    chem5: sd 3.89 · wins R2 0.13 resid 12.51W · diff/g R2 0.11 resid 8.06
+    scoring8: sd 3.89 · wins R2 0.27 resid 11.45W · diff/g R2 0.25 resid 7.38
+    defense8: sd 2.50 · wins R2 0.40 resid 10.36W · diff/g R2 0.38 resid 6.74
+    pass8: sd 3.57 · wins R2 0.27 resid 11.43W · diff/g R2 0.22 resid 7.55
+    rebound8: sd 4.99 · wins R2 0.00 resid 13.38W · diff/g R2 0.00 resid 8.52
+    [proxy] real ppg sum top8-by-mpg: sd 8.68 · wins R2 0.28 resid 11.37W · diff/g R2 0.30 resid 7.15
+    top8+chem5 [multi]: wins R2 0.36 resid 10.69W · diff/g R2 0.32 resid 7.06
+    top8+scoring8+defense8 [multi]: wins R2 0.51 resid 9.40W · diff/g R2 0.47 resid 6.22
+    top5+chem5+defense8 [multi]: wins R2 0.53 resid 9.22W · diff/g R2 0.48 resid 6.13
+1996 base: best 68W worst 14W · wins sd 14.35 win% sd 0.175 · diff/g sd 9.44 range -18.2..20.6 · pts/team-game 101.3
+  margins (n=1189): sd 21.84 mean |margin| 17.46 20+ 35.7%
+  top8 (mean 61.9 sd 2.75) -> wins: slope 3.50 R2 0.45 resid sd 10.64W · top8 -> diff/g: slope 2.16 R2 0.40 resid sd 7.33
+  chem5 (starting five = top5 OVR): mean 92.3 sd 3.39 range 85..99 · coach profiles non-null 29/29 · dial sd: coreLoad 13.4 · depth 14.4 · fatigueTolerance 9.1 · foulCaution 6.6 · rookieTrust 20.4 · garbageMargin 8.7 · tempoLean 17.7 · defenseAggression 7.2
+1996 coach-neutral: best 68W worst 13W · wins sd 13.81 win% sd 0.168 · diff/g sd 9.18 range -15.2..18.4 · pts/team-game 102.1
+  margins (n=1189): sd 22.07 mean |margin| 17.70 20+ 37.2%
+  top8 (mean 61.9 sd 2.75) -> wins: slope 3.37 R2 0.45 resid sd 10.24W · top8 -> diff/g: slope 2.13 R2 0.41 resid sd 7.07
+  vs base per-team: dWins mean 0.00 sd 2.46 range -5..4 · dDiff/g sd 3.05 · corr(variant top8-resid, base top8-resid) 0.56 · biggest movers: DAL -5W · POR -4W · CLE -4W · SAC -4W
+1996 orders-neutral: best 67W worst 14W · wins sd 16.15 win% sd 0.197 · diff/g sd 9.98 range -16.8..15.5 · pts/team-game 93.8
+  margins (n=1189): sd 21.66 mean |margin| 17.67 20+ 37.4%
+  top8 (mean 61.9 sd 2.75) -> wins: slope 3.52 R2 0.36 resid sd 12.93W · top8 -> diff/g: slope 2.15 R2 0.35 resid sd 8.03
+  vs base per-team: dWins mean 0.00 sd 3.11 range -6..6 · dDiff/g sd 2.96 · corr(variant top8-resid, base top8-resid) 0.65 · biggest movers: ORL +6W · MIN -6W · POR -5W · HOU +4W
+1996 chem-neutral: best 62W worst 16W · wins sd 12.97 win% sd 0.158 · diff/g sd 8.37 range -19.4..16.6 · pts/team-game 98.2
+  margins (n=1189): sd 21.36 mean |margin| 17.12 20+ 34.0%
+  top8 (mean 61.9 sd 2.75) -> wins: slope 2.91 R2 0.38 resid sd 10.20W · top8 -> diff/g: slope 1.84 R2 0.37 resid sd 6.66
+  chem5 after input neutralization: mean 74.3 sd 4.08 range 68..83 (before: sd 3.39)
+  vs base per-team: dWins mean 0.00 sd 2.29 range -6..4 · dDiff/g sd 2.52 · corr(variant top8-resid, base top8-resid) 0.52 · biggest movers: ORL -6W · SAS -4W · PHI +4W · MIN -3W
+  [rule-derived] candidate strength regressors, 1996 base (n=29):
+    top8 OVR (current COTY): sd 2.75 · wins R2 0.45 resid 10.64W · diff/g R2 0.40 resid 7.33
+    top5 OVR: sd 3.64 · wins R2 0.52 resid 9.90W · diff/g R2 0.50 resid 6.69
+    top3 OVR: sd 4.18 · wins R2 0.48 resid 10.35W · diff/g R2 0.46 resid 6.91
+    best OVR: sd 6.34 · wins R2 0.37 resid 11.36W · diff/g R2 0.38 resid 7.46
+    mpg-weighted OVR top8: sd 3.14 · wins R2 0.49 resid 10.22W · diff/g R2 0.45 resid 6.97
+    chem5: sd 3.39 · wins R2 0.26 resid 12.38W · diff/g R2 0.21 resid 8.37
+    scoring8: sd 4.24 · wins R2 0.31 resid 11.92W · diff/g R2 0.23 resid 8.26
+    defense8: sd 2.58 · wins R2 0.37 resid 11.40W · diff/g R2 0.39 resid 7.40
+    pass8: sd 3.37 · wins R2 0.39 resid 11.21W · diff/g R2 0.36 resid 7.53
+    rebound8: sd 4.29 · wins R2 0.07 resid 13.86W · diff/g R2 0.08 resid 9.04
+    [proxy] real ppg sum top8-by-mpg: sd 8.35 · wins R2 0.13 resid 13.40W · diff/g R2 0.11 resid 8.91
+    top8+chem5 [multi]: wins R2 0.52 resid 9.90W · diff/g R2 0.46 resid 6.96
+    top8+scoring8+defense8 [multi]: wins R2 0.53 resid 9.83W · diff/g R2 0.50 resid 6.70
+    top5+chem5+defense8 [multi]: wins R2 0.64 resid 8.58W · diff/g R2 0.61 resid 5.86
+
+notes: external benchmarks (margin sd ~12, diff/g sd ~4-5, win% sd ~0.13) are general-knowledge shapes, not repo data; no real standings are asserted. Garbage variant = engine garbageTimeQuiet opt-in driven symmetrically by this script's step loop (both benches, Q4 20+ gap, exit <=14); tempo-pin pins tactic pace + realPaceFactor only (comeback/chase pace stays live). Chem-neutral neutralizes chemistry inputs (personality/intangibles/franchise) -- combined effect via ballNeed/offBall, residual chem variance remains (see chem5 sd before/after). Season variants remove a layer's between-team differences AND its noise together; read R2/residual/diff-sd jointly.
