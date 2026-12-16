@@ -1,0 +1,105 @@
+
+===== 1995 seed 1 · 27 teams · 1107 games · gp/team 82 =====
+standings: SEA 76-6 · UTA 60-22 · ORL 59-23 · LAL 55-27 · CHI 54-28 · HOU 49-33 · DEN 48-34 · CHH 47-35 · POR 47-35 · CLE 46-36 · PHO 46-36 · IND 45-37 · GSW 45-37 · DAL 44-38 · PHI 43-39 · SAS 40-42 · NJN 35-47 · ATL 33-49 · WSB 31-51 · MIL 31-51 · MIA 31-51 · BOS 30-52 · SAC 27-55 · LAC 23-59 · DET 22-60 · MIN 21-61 · NYK 19-63
+win distribution: best 76 · worst 19 · mean 41.0 · sd wins 13.39 · sd win% 0.163 · IQR wins 31-48
+  counts: 70+W 1 · 60+W 2 · 50+W 5 · <30W 5 · <20W 1 · .500+-5W 7
+  [external benchmark, not repo data] typical real NBA: best ~60-67W, worst ~15-25W, sd win% ~0.13, 60+W teams 0-3, <20W teams 0-2
+  [rule-derived] win% variance 0.027 = binomial luck var 0.003 (sd 0.052) + talent/schedule var 0.024 (sd 0.155)
+scoring: pts/team-game 103.38 (team sd 8.76) · pa/team-game 103.38 · diff/g sd 8.53 · diff/g range -14.5..23.2
+  wins ~ diff/g: slope 1.54 wins per +1 diff/g · R2 0.97 · resid sd 2.40W
+  [rule-derived, external k=13.91] Pythagorean resid sd 6.30W · max over 11.1W (LAC) · max under -12.4W (HOU)
+margins (n=1107): mean |margin| 17.34 · sd margin 21.71 · <=3 10.6% · <=5 17.9% · 10+ 66.4% · 20+ 35.9% · 30+ 17.4%
+  total pts/game 206.8 · home score 103.43 vs away 103.33 · mean home margin 0.10
+home advantage: home win% 48.8% (540/1107) · [external benchmark] real NBA ~58-60%
+  home games/team range 40-42 · team home%-away% mean -2.4% · corr(home%, away%) 0.75
+  best home SEA 90.2% · worst away DET 21.4%
+roster strength -> wins (n=27 teams):
+  top8 mean OVR (COTY strength): mean 61.9 sd 2.28 range 57.8..66.4 · r 0.58 R2 0.34 · slope 3.41W per +1 · resid sd 10.91W
+  top3 mean OVR: mean 71.4 sd 3.93 range 66.0..80.0 · r 0.55 R2 0.30 · slope 1.87W per +1 · resid sd 11.19W
+  top5 mean OVR: mean 66.7 sd 3.08 range 61.2..74.2 · r 0.61 R2 0.37 · slope 2.64W per +1 · resid sd 10.65W
+  top12 mean OVR: mean 57.1 sd 1.70 range 54.2..61.7 · r 0.50 R2 0.25 · slope 3.96W per +1 · resid sd 11.58W
+  best player OVR: mean 77.0 sd 5.28 range 72.0..90.0 · r 0.43 R2 0.18 · slope 1.08W per +1 · resid sd 12.12W
+  [proxy] real ppg sum top8-by-mpg: mean 101.3 sd 8.68 range 84.3..123.7 · r 0.53 R2 0.28 · slope 0.81W per +1 · resid sd 11.37W
+  [proxy] real prod sum top8-by-mpg: mean 161.4 sd 12.78 range 133.0..190.4 · r 0.51 R2 0.26 · slope 0.53W per +1 · resid sd 11.53W
+  strength top5: PHO 66.4 (46W) · ORL 66.3 (59W) · SEA 65.0 (76W) · CHH 64.5 (47W) · GSW 64.5 (45W) · bottom5: ATL 59.8 (33W) · SAC 59.8 (27W) · CLE 59.3 (46W) · MIN 57.9 (21W) · LAC 57.8 (23W)
+  diff/g ~ top8: slope 2.03 diff/g per +1 OVR · R2 0.29 · resid sd 7.17 diff/g (team quality OVR does not capture)
+  top8-regression residuals: most over SEA +24.6W (76W, str 65.0) · CHI +16.2W (54W, str 61.0) · CLE +14.2W (46W, str 59.3) · most under BOS -11.2W (30W, str 62.0) · DET -20.9W (22W, str 62.5) · NYK -25.2W (19W, str 62.9)
+  game-level favorite (higher top8) by strength gap: gap 0-0.5: n=96 favWin 40.6% favMargin 1.15 · gap 0.5-1: n=126 favWin 55.6% favMargin 1.94 · gap 1-1.5: n=120 favWin 50.0% favMargin -1.18 · gap 1.5-2.5: n=224 favWin 54.5% favMargin 1.50 · gap 2.5-+: n=541 favWin 67.7% favMargin 8.85
+  game margin ~ strength gap (home-away): slope 1.94 pts per +1 top8 OVR · intercept (home term) 0.10 pts · R2 0.087 · resid sd 20.75 pts
+
+===== 1996 seed 1 · 29 teams · 1189 games · gp/team 82 =====
+standings: ORL 68-14 · HOU 59-23 · SEA 59-23 · UTA 59-23 · PHO 57-25 · CHI 56-26 · LAL 55-27 · TOR 54-28 · SAS 53-29 · WSB 52-30 · IND 50-32 · POR 49-33 · CLE 45-37 · GSW 42-40 · SAC 41-41 · MIA 36-46 · CHH 36-46 · MIN 35-47 · DEN 34-48 · DAL 33-49 · NJN 30-52 · NYK 30-52 · ATL 26-56 · PHI 25-57 · BOS 25-57 · VAN 24-58 · MIL 22-60 · DET 20-62 · LAC 14-68
+win distribution: best 68 · worst 14 · mean 41.0 · sd wins 14.35 · sd win% 0.175 · IQR wins 30-54
+  counts: 70+W 0 · 60+W 1 · 50+W 11 · <30W 7 · <20W 1 · .500+-5W 5
+  [external benchmark, not repo data] typical real NBA: best ~60-67W, worst ~15-25W, sd win% ~0.13, 60+W teams 0-3, <20W teams 0-2
+  [rule-derived] win% variance 0.031 = binomial luck var 0.003 (sd 0.052) + talent/schedule var 0.028 (sd 0.167)
+scoring: pts/team-game 101.33 (team sd 8.17) · pa/team-game 101.33 · diff/g sd 9.44 · diff/g range -18.2..20.6
+  wins ~ diff/g: slope 1.49 wins per +1 diff/g · R2 0.96 · resid sd 2.70W
+  [rule-derived, external k=13.91] Pythagorean resid sd 7.33W · max over 12.9W (PHI) · max under -12.4W (HOU)
+margins (n=1189): mean |margin| 17.46 · sd margin 21.84 · <=3 9.3% · <=5 17.6% · 10+ 66.3% · 20+ 35.7% · 30+ 18.5%
+  total pts/game 202.7 · home score 101.23 vs away 101.44 · mean home margin -0.21
+home advantage: home win% 50.0% (594/1189) · [external benchmark] real NBA ~58-60%
+  home games/team range 39-42 · team home%-away% mean -0.0% · corr(home%, away%) 0.90
+  best home ORL 85.0% · worst away LAC 24.4%
+roster strength -> wins (n=29 teams):
+  top8 mean OVR (COTY strength): mean 61.9 sd 2.75 range 55.9..67.4 · r 0.67 R2 0.45 · slope 3.50W per +1 · resid sd 10.64W
+  top3 mean OVR: mean 71.4 sd 4.18 range 63.3..80.0 · r 0.69 R2 0.48 · slope 2.38W per +1 · resid sd 10.35W
+  top5 mean OVR: mean 66.8 sd 3.64 range 59.6..75.8 · r 0.72 R2 0.52 · slope 2.86W per +1 · resid sd 9.90W
+  top12 mean OVR: mean 56.8 sd 2.14 range 52.9..61.7 · r 0.58 R2 0.33 · slope 3.88W per +1 · resid sd 11.71W
+  best player OVR: mean 76.6 sd 6.34 range 72.0..100.0 · r 0.61 R2 0.37 · slope 1.38W per +1 · resid sd 11.36W
+  [proxy] real ppg sum top8-by-mpg: mean 100.1 sd 8.35 range 83.1..123.0 · r 0.36 R2 0.13 · slope 0.61W per +1 · resid sd 13.40W
+  [proxy] real prod sum top8-by-mpg: mean 160.4 sd 13.03 range 132.6..191.5 · r 0.47 R2 0.22 · slope 0.51W per +1 · resid sd 12.70W
+  strength top5: LAL 67.4 (55W) · WSB 67.0 (52W) · ORL 66.4 (68W) · HOU 66.1 (59W) · CHH 66.0 (36W) · bottom5: ATL 59.6 (26W) · SAC 59.1 (41W) · PHI 58.8 (25W) · NJN 58.5 (30W) · VAN 55.9 (24W)
+  diff/g ~ top8: slope 2.16 diff/g per +1 OVR · R2 0.40 · resid sd 7.33 diff/g (team quality OVR does not capture)
+  top8-regression residuals: most over UTA +18.5W (59W, str 61.8) · PHO +15.2W (57W, str 62.1) · TOR +11.8W (54W, str 62.3) · most under DET -14.4W (20W, str 60.0) · CHH -19.4W (36W, str 66.0) · LAC -23.9W (14W, str 61.0)
+  game-level favorite (higher top8) by strength gap: gap 0-0.5: n=113 favWin 47.8% favMargin 3.24 · gap 0.5-1: n=123 favWin 61.0% favMargin 3.44 · gap 1-1.5: n=133 favWin 63.2% favMargin 5.48 · gap 1.5-2.5: n=200 favWin 60.5% favMargin 5.86 · gap 2.5-+: n=620 favWin 70.6% favMargin 10.55
+  game margin ~ strength gap (home-away): slope 2.04 pts per +1 top8 OVR · intercept (home term) -0.25 pts · R2 0.140 · resid sd 20.26 pts
+
+===== Stability · 1996 seeds 1-5 (seed 1 reused) =====
+seed 1: best ORL 68W · worst LAC 14W · sd win% 0.175 · 60+W 1 · <20W 1 · home win% 50.0% · mean |margin| 17.46 · pts/team-game 101.33
+seed 2: best ORL 66W · worst MIA 21W · sd win% 0.165 · 60+W 3 · <20W 0 · home win% 48.9% · mean |margin| 17.57 · pts/team-game 104.96
+seed 3: best CHI 70W · worst MIL 17W · sd win% 0.178 · 60+W 4 · <20W 1 · home win% 48.6% · mean |margin| 17.85 · pts/team-game 99.33
+seed 4: best UTA 64W · worst PHI 15W · sd win% 0.161 · 60+W 1 · <20W 1 · home win% 51.1% · mean |margin| 17.16 · pts/team-game 98.96
+seed 5: best ORL 74W · worst PHI 13W · sd win% 0.186 · 60+W 2 · <20W 2 · home win% 50.7% · mean |margin| 17.97 · pts/team-game 101.03
+per-team wins across 5 seeds (mean sd 5.63W · mean range 15.9W):
+  ORL: 68/66/66/58/74 mean 66.4 sd 5.12 range 16
+  UTA: 59/53/54/64/58 mean 57.6 sd 3.93 range 11
+  PHO: 57/52/61/56/59 mean 57.0 sd 3.03 range 9
+  HOU: 59/60/54/54/55 mean 56.4 sd 2.58 range 6
+  SEA: 59/54/52/46/65 mean 55.2 sd 6.43 range 19
+  LAL: 55/57/46/57/56 mean 54.2 sd 4.17 range 11
+  TOR: 54/64/53/41/56 mean 53.6 sd 7.39 range 23
+  CHI: 56/48/70/46/46 mean 53.2 sd 9.17 range 24
+  SAS: 53/59/50/49/47 mean 51.6 sd 4.18 range 12
+  DEN: 34/46/65/59/51 mean 51.0 sd 10.71 range 31
+  WSB: 52/51/45/49/48 mean 49.0 sd 2.45 range 7
+  IND: 50/48/37/58/46 mean 47.8 sd 6.76 range 21
+  CLE: 45/53/36/44/43 mean 44.2 sd 5.42 range 17
+  CHH: 36/39/48/38/54 mean 43.0 sd 6.87 range 18
+  MIN: 35/31/43/52/39 mean 40.0 sd 7.21 range 21
+  SAC: 41/36/46/35/39 mean 39.4 sd 3.93 range 11
+  GSW: 42/33/33/36/40 mean 36.8 sd 3.66 range 9
+  MIA: 36/21/41/35/40 mean 34.6 sd 7.17 range 20
+  DAL: 33/36/38/43/23 mean 34.6 sd 6.65 range 20
+  POR: 49/33/34/20/21 mean 31.4 sd 10.56 range 29
+  NJN: 30/26/33/25/41 mean 31.0 sd 5.76 range 16
+  ATL: 26/31/24/28/31 mean 28.0 sd 2.76 range 7
+  DET: 20/28/25/43/24 mean 28.0 sd 7.92 range 23
+  NYK: 30/31/22/24/30 mean 27.4 sd 3.67 range 9
+  VAN: 24/24/20/38/24 mean 26.0 sd 6.20 range 18
+  BOS: 25/34/21/26/19 mean 25.0 sd 5.18 range 15
+  MIL: 22/28/17/26/21 mean 22.8 sd 3.87 range 11
+  LAC: 14/23/27/24/26 mean 22.8 sd 4.62 range 13
+  PHI: 25/24/28/15/13 mean 21.0 sd 5.90 range 15
+[rule-derived] per-team across-seed win variance 36.4 (sd 6.04W) vs binomial-only ~20.5 (sd 4.53W at p=.5): excess season-level sd ~3.99W
+best-record identity: ORL · ORL · CHI · UTA · ORL (distinct 3/5) · note: playoffs not run in this protocol, no champion measured
+pooled 5 seeds (n=5945): home win% 49.8% · mean home margin -0.28 · mean |margin| 17.60 · <=5 17.4% · 20+ 37.0%
+
+===== Ablation · 1996 150 paired games per variant (own copies only) =====
+base: designated-team (A) win% 45.3% · mean margin A -2.79 · home win% 45.3% · total pts/game 201.9 · mean |margin| 17.99
+you-away: designated-team (A) win% 47.3% · mean margin A -3.11 · home win% 47.3% · total pts/game 200.4 · mean |margin| 17.43
+swapped: designated-team (A) win% 48.7% · mean margin A 0.19 · home win% 51.3% · total pts/game 204.2 · mean |margin| 17.66
+paired diff base - you-away (youSide/tempo asymmetry alone): mean 0.32 pts · sd 13.39 · SE 1.09 (n=150)
+paired diff base - swapped (home label + youSide; half = per-game home edge if symmetric): mean -2.99 pts · sd 22.09 · SE 1.80 (n=150)
+
+note: no real standings dataset in-repo -- real records are not asserted; external benchmarks are labelled where used.
