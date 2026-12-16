@@ -1,0 +1,159 @@
+
+===== Part 1 · 1995 whole season, seed 1 · matched pool 307 players · 27 teams =====
+real FTA/FTM below are [derived] from ppg-2*fg*fga-tp*tpa over ft (rounded inputs); real PF does not exist in roster.json -- PF lines are sim-internal only
+team FTA/game level (matched pool): sim 25.42 vs real[derived] 25.69 (ratio 0.99) · FTM/game sim 18.95 vs real[derived] 18.99 (ratio 1.00) · FT% sim 0.745 vs real[derived] 0.739
+FTA/FGA: sim 0.317 vs real[derived] 0.331 (ratio 0.96) · team FGA/game pace proxy: sim 80.3 vs real 77.6 (ratio 1.03)
+team FTA share (matched pool, season totals): top1 sim 20.5% vs real[derived] 23.1% · top2 sim 36.0% vs real[derived] 39.8% · real full-roster top1 22.4% top2 38.5%
+Gini (rotation mpg>=10 both): FTA/g sim 0.30 vs real[derived] 0.32 · FTA36 sim 0.23 vs real[derived] 0.20
+PF [sim-internal]: team pf/game 16.43 · pf top1 share 20.3% top2 33.9% · Gini pf/g 0.26 PF36 0.16 · pf per opponent FTA (accounting, same pool both sides approx) 0.65
+counterfactual FTA top1 share [rule-derived]: sim36xsimMin 20.5% · sim36xrealMin 20.7% · real36xsimMin 21.1% · real36xrealMin 21.0%
+  gap sim-real -0.5pt = per-minute rate -0.5pt + minutes -0.1pt (Shapley over both paths)
+FTA36 distribution (n=175, gp>=40 & mpg>=15 both): mean sim 3.92 (sd 1.83) vs real[derived] 4.08 (sd 1.64)
+  p10: FTA36 sim 1.85 vs real[derived] 2.27 · ratio p10 0.63 · FTA/g sim 1.08 vs real[derived] 1.51
+  p25: FTA36 sim 2.45 vs real[derived] 2.89 · ratio p25 0.76 · FTA/g sim 1.48 vs real[derived] 2.21
+  p50: FTA36 sim 3.59 vs real[derived] 3.86 · ratio p50 0.92 · FTA/g sim 2.46 vs real[derived] 3.24
+  p75: FTA36 sim 5.06 vs real[derived] 4.96 · ratio p75 1.12 · FTA/g sim 3.60 vs real[derived] 4.49
+  p90: FTA36 sim 6.15 vs real[derived] 6.12 · ratio p90 1.50 · FTA/g sim 4.79 vs real[derived] 5.99
+  p95: FTA36 sim 7.17 vs real[derived] 7.05 · ratio p95 1.65 · FTA/g sim 5.96 vs real[derived] 7.30
+  p99: FTA36 sim 9.44 vs real[derived] 8.82 · ratio p99 2.23 · FTA/g sim 7.90 vs real[derived] 9.24
+  max: FTA36 sim 10.69 vs real[derived] 10.49 · FTA/g sim 9.32 vs real[derived] 10.78
+  Spearman sim vs real[derived]: FTA36 0.72 · FTA/g 0.79 · Pearson FTA36 0.69
+  FTA/FGA per player (dist pool medians): sim 0.295 vs real[derived] 0.329 · Spearman sim-vs-real FTA/FGA 0.76
+thirds by real[derived] FTA36 (dist pool): bottom n=58 real36 2.45 sim36 2.49 ratio 1.01 · middle n=58 real36 3.86 sim36 3.90 ratio 1.01 · top n=59 real36 5.90 sim36 5.35 ratio 0.91
+Spearman vs FTA36 (sim | real[derived]): scoring 0.37|0.58 · paint 0.23|0.54 · strength 0.05|0.22 · speed 0.07|-0.09 · habit 0.57|0.76 · ft 0.19|0.09 · OVR 0.28|0.46
+Spearman exposure vs FTA36: FGA36 sim 0.24 | real[derived] 0.48
+by card pos (dist pool): PG n=31 sim36 3.82 real36[derived] 3.56 ratio 1.07 simFTA/FGA 0.296 realFTA/FGA[derived] 0.295 · SG n=44 sim36 3.94 real36[derived] 3.74 ratio 1.05 simFTA/FGA 0.286 realFTA/FGA[derived] 0.289 · SF n=42 sim36 4.18 real36[derived] 4.22 ratio 0.99 simFTA/FGA 0.328 realFTA/FGA[derived] 0.326 · PF n=30 sim36 3.97 real36[derived] 4.42 ratio 0.90 simFTA/FGA 0.365 realFTA/FGA[derived] 0.380 · C n=28 sim36 3.56 real36[derived] 4.64 ratio 0.77 simFTA/FGA 0.360 realFTA/FGA[derived] 0.390
+by habit multiplier: [0,0.6) n=18 real36[derived] 2.06 sim36 2.07 ratio 1.01 · [0.6,0.85) n=45 real36[derived] 3.04 sim36 3.17 ratio 1.04 · [0.85,1.1) n=52 real36[derived] 4.10 sim36 4.01 ratio 0.98 · [1.1,1.5) n=44 real36[derived] 5.10 sim36 4.64 ratio 0.91 · [1.5,2.61) n=16 real36[derived] 6.40 sim36 5.83 ratio 0.91
+by paint rating: [50,65) n=28 real36[derived] 2.80 sim36 3.24 ratio 1.16 · [65,80) n=85 real36[derived] 3.82 sim36 3.81 ratio 1.00 · [80,101) n=62 real36[derived] 5.02 sim36 4.38 ratio 0.87
+by real[derived] FTA/FGA: [0,0.15) n=6 real36[derived] 1.59 sim36 1.75 ratio 1.10 · [0.15,0.25) n=37 real36[derived] 2.73 sim36 2.80 ratio 1.03 · [0.25,0.35) n=60 real36[derived] 3.70 sim36 3.57 ratio 0.96 · [0.35,0.5) n=56 real36[derived] 4.98 sim36 4.72 ratio 0.95 · [0.5,99) n=16 real36[derived] 6.40 sim36 5.83 ratio 0.91
+FT% distribution (n=260, sim season FTA>=80): mean sim 0.735 (sd 0.104) vs real ft 0.737 (sd 0.098) · p10 sim 0.610 vs real 0.614 · p50 sim 0.745 vs real 0.750 · p90 sim 0.866 vs real 0.852 · Spearman sim FT% vs real ft 0.94 · mean |sim-real| 0.026
+PF36 distribution [sim-internal] (dist pool n=175): mean 2.71 (sd 1.13) · p10 1.69 p50 2.44 p90 3.88 p99 7.22 max 7.53 · pf/g mean 1.86 p90 3.10 max 4.67
+PF by card pos [sim-internal] (dist pool): PG n=31 PF36 2.46 pf/g 1.73 · SG n=44 PF36 2.28 pf/g 1.55 · SF n=42 PF36 2.46 pf/g 1.69 · PF n=30 PF36 2.99 pf/g 2.14 · C n=28 PF36 3.75 pf/g 2.43
+Spearman vs PF36 [sim-internal]: defense 0.52 · block 0.44 · steal 0.22 · strength 0.29 · heightCm 0.39 · speed -0.19 · OVR 0.19 · own FTA36 0.01 · simMpg vs pf/g 0.51
+PF36 leaders [sim-internal] (sim mpg>=15): Dale Davis 7.53/36 (4.62 pf/g, pos PF, defense 74 block 74) · Dikembe Mutombo 7.48/36 (4.67 pf/g, pos C, defense 94 block 98) · Oliver Miller 7.14/36 (4.04 pf/g, pos C, defense 71 block 81) · P.J. Brown 6.94/36 (3.09 pf/g, pos C, defense 72 block 78) · Shawn Bradley 6.61/36 (3.80 pf/g, pos C, defense 88 block 98) · Hot Rod Williams 6.45/36 (3.96 pf/g, pos C, defense 74 block 68)
+PF36 lowest [sim-internal] (sim mpg>=25): Otis Thorpe 1.46/36 (1.07 pf/g, pos PF, defense 52) · Kenny Smith 1.50/36 (1.10 pf/g, pos PG, defense 48) · Allan Houston 1.51/36 (1.12 pf/g, pos SG, defense 46) · Cedric Ceballos 1.56/36 (1.30 pf/g, pos SF, defense 55) · Nick Van Exel 1.58/36 (1.40 pf/g, pos PG, defense 53) · Mark Price 1.59/36 (1.12 pf/g, pos PG, defense 46)
+named: name · sim FTA/g (min/g, FTA36, pf/g) vs real[derived] FTA/g (mpg, FTA36) · sim FT% vs real ft
+  Michael Jordan: not in matched pool (gp<20 one side or not rostered)
+  Shaquille O'Neal (ORL, pos C, scoring 93 paint 98 strength 91 defense 84 habit 1.62 ft 0.533): sim 6.68 (33.7, 7.13, pf 3.52/g 3.76/36) vs real[derived] 10.78 (37.0, 10.49) · FT% sim 0.531 vs real 0.533
+  Karl Malone (UTA, pos PF, scoring 90 paint 96 strength 74 defense 74 habit 1.36 ft 0.742): sim 5.46 (32.7, 6.02, pf 3.11/g 3.43/36) vs real[derived] 8.50 (38.1, 8.03) · FT% sim 0.748 vs real 0.742
+  David Robinson (SAS, pos C, scoring 93 paint 96 strength 79 defense 94 habit 1.71 ft 0.774): sim 7.09 (30.8, 8.28, pf 4.65/g 5.43/36) vs real[derived] 10.38 (38.0, 9.84) · FT% sim 0.766 vs real 0.774
+  John Stockton (UTA, pos PG, scoring 87 paint 76 strength 44 defense 77 habit 1.19 ft 0.804): sim 2.99 (27.6, 3.90, pf 3.60/g 4.70/36) vs real[derived] 3.78 (35.0, 3.88) · FT% sim 0.792 vs real 0.804
+  Reggie Miller (IND, pos SG, scoring 81 paint 74 strength 40 defense 54 habit 1.18 ft 0.897): sim 3.74 (29.1, 4.64, pf 1.79/g 2.22/36) vs real[derived] 5.26 (32.9, 5.76) · FT% sim 0.896 vs real 0.897
+  Dikembe Mutombo (DEN, pos C, scoring 75 paint 89 strength 60 defense 94 habit 1.77 ft 0.654): sim 1.73 (22.5, 2.77, pf 4.67/g 7.48/36) vs real[derived] 4.49 (37.8, 4.28) · FT% sim 0.683 vs real 0.654
+  Alonzo Mourning (CHH, pos C, scoring 83 paint 94 strength 60 defense 86 habit 1.76 ft 0.761): sim 4.46 (30.8, 5.22, pf 3.32/g 3.88/36) vs real[derived] 8.31 (38.2, 7.84) · FT% sim 0.735 vs real 0.761
+top sim FTA/g: Detlef Schrempf 9.32 (real[derived] 6.33) · Joe Dumars 8.10 (real[derived] 5.10) · Anfernee Hardaway 7.83 (real[derived] 6.02) · David Robinson 7.09 (real[derived] 10.38) · Jim Jackson 7.06 (real[derived] 7.49) · Shaquille O'Neal 6.68 (real[derived] 10.78)
+top sim/real[derived] FTA36 ratio (real FTA/g>=2.0, mpg>=20): Sam Cassell 2.09x (10.06 vs 4.81/36, pos PG, scoring 59 paint 65 strength 35 defense 49 habit 1.29 ft 0.843) · Joe Dumars 1.94x (9.39 vs 4.83/36, pos SG, scoring 68 paint 72 strength 40 defense 54 habit 1.07 ft 0.805) · Lucious Harris 1.91x (6.95 vs 3.63/36, pos SG, scoring 57 paint 68 strength 36 defense 45 habit 0.85 ft 0.800) · Mitchell Butler 1.74x (7.57 vs 4.35/36, pos SG, scoring 51 paint 64 strength 35 defense 45 habit 1.11 ft 0.665) · Mark Price 1.72x (7.26 vs 4.23/36, pos PG, scoring 69 paint 68 strength 40 defense 46 habit 0.80 ft 0.914) · Vincent Askew 1.67x (8.36 vs 5.00/36, pos SG, scoring 63 paint 70 strength 40 defense 47 habit 1.43 ft 0.739)
+lowest sim/real[derived] FTA36 ratio (real FTA/g>=4.0, mpg>=20): Tim Hardaway 0.47x (2.11 vs 4.49/36, pos PG, scoring 76 paint 72 strength 41 defense 58 habit 0.87 ft 0.760) · Chris Gatling 0.51x (3.11 vs 6.15/36, pos SF, scoring 78 paint 87 strength 45 defense 54 habit 1.49 ft 0.592) · Rony Seikaly 0.52x (2.92 vs 5.62/36, pos C, scoring 66 paint 87 strength 65 defense 55 habit 1.57 ft 0.694) · Kevin Johnson 0.57x (4.41 vs 7.68/36, pos PG, scoring 71 paint 74 strength 40 defense 52 habit 1.68 ft 0.810) · Latrell Sprewell 0.58x (3.40 vs 5.84/36, pos SG, scoring 69 paint 73 strength 37 defense 63 habit 1.16 ft 0.781) · Clyde Drexler 0.62x (3.83 vs 6.16/36, pos SG, scoring 77 paint 75 strength 46 defense 67 habit 1.04 ft 0.835)
+
+===== Part 1 · 1996 whole season, seed 1 · matched pool 325 players · 29 teams =====
+real FTA/FTM below are [derived] from ppg-2*fg*fga-tp*tpa over ft (rounded inputs); real PF does not exist in roster.json -- PF lines are sim-internal only
+team FTA/game level (matched pool): sim 24.67 vs real[derived] 24.80 (ratio 0.99) · FTM/game sim 18.33 vs real[derived] 18.39 (ratio 1.00) · FT% sim 0.743 vs real[derived] 0.742
+FTA/FGA: sim 0.316 vs real[derived] 0.330 (ratio 0.96) · team FGA/game pace proxy: sim 78.1 vs real 75.2 (ratio 1.04)
+team FTA share (matched pool, season totals): top1 sim 22.5% vs real[derived] 24.3% · top2 sim 37.2% vs real[derived] 41.2% · real full-roster top1 23.7% top2 40.3%
+Gini (rotation mpg>=10 both): FTA/g sim 0.31 vs real[derived] 0.32 · FTA36 sim 0.24 vs real[derived] 0.22
+PF [sim-internal]: team pf/game 15.92 · pf top1 share 19.9% top2 33.4% · Gini pf/g 0.24 PF36 0.15 · pf per opponent FTA (accounting, same pool both sides approx) 0.65
+counterfactual FTA top1 share [rule-derived]: sim36xsimMin 22.5% · sim36xrealMin 22.6% · real36xsimMin 22.2% · real36xrealMin 21.9%
+  gap sim-real 0.5pt = per-minute rate 0.5pt + minutes 0.1pt (Shapley over both paths)
+FTA36 distribution (n=172, gp>=40 & mpg>=15 both): mean sim 3.89 (sd 1.93) vs real[derived] 4.19 (sd 1.73)
+  p10: FTA36 sim 1.83 vs real[derived] 2.16 · ratio p10 0.63 · FTA/g sim 1.20 vs real[derived] 1.70
+  p25: FTA36 sim 2.51 vs real[derived] 3.05 · ratio p25 0.72 · FTA/g sim 1.71 vs real[derived] 2.46
+  p50: FTA36 sim 3.48 vs real[derived] 4.00 · ratio p50 0.85 · FTA/g sim 2.34 vs real[derived] 3.32
+  p75: FTA36 sim 5.01 vs real[derived] 5.26 · ratio p75 1.06 · FTA/g sim 3.55 vs real[derived] 4.49
+  p90: FTA36 sim 6.33 vs real[derived] 6.43 · ratio p90 1.48 · FTA/g sim 5.17 vs real[derived] 6.08
+  p95: FTA36 sim 7.87 vs real[derived] 7.21 · ratio p95 1.67 · FTA/g sim 5.93 vs real[derived] 7.35
+  p99: FTA36 sim 9.34 vs real[derived] 9.62 · ratio p99 2.29 · FTA/g sim 7.91 vs real[derived] 9.78
+  max: FTA36 sim 9.68 vs real[derived] 9.81 · FTA/g sim 8.56 vs real[derived] 10.18
+  Spearman sim vs real[derived]: FTA36 0.74 · FTA/g 0.78 · Pearson FTA36 0.70
+  FTA/FGA per player (dist pool medians): sim 0.279 vs real[derived] 0.316 · Spearman sim-vs-real FTA/FGA 0.78
+thirds by real[derived] FTA36 (dist pool): bottom n=57 real36 2.47 sim36 2.47 ratio 1.00 · middle n=57 real36 3.93 sim36 3.77 ratio 0.96 · top n=58 real36 6.15 sim36 5.41 ratio 0.88
+Spearman vs FTA36 (sim | real[derived]): scoring 0.25|0.43 · paint 0.25|0.44 · strength 0.05|0.20 · speed 0.04|-0.11 · habit 0.74|0.87 · ft 0.05|-0.02 · OVR 0.15|0.32
+Spearman exposure vs FTA36: FGA36 sim 0.20 | real[derived] 0.52
+by card pos (dist pool): PG n=31 sim36 3.83 real36[derived] 3.48 ratio 1.10 simFTA/FGA 0.279 realFTA/FGA[derived] 0.291 · SG n=47 sim36 3.68 real36[derived] 4.12 ratio 0.89 simFTA/FGA 0.268 realFTA/FGA[derived] 0.311 · SF n=38 sim36 4.30 real36[derived] 4.05 ratio 1.06 simFTA/FGA 0.326 realFTA/FGA[derived] 0.313 · PF n=32 sim36 3.93 real36[derived] 4.54 ratio 0.87 simFTA/FGA 0.347 realFTA/FGA[derived] 0.378 · C n=24 sim36 3.69 real36[derived] 5.04 ratio 0.73 simFTA/FGA 0.354 realFTA/FGA[derived] 0.382
+by habit multiplier: [0,0.6) n=22 real36[derived] 2.11 sim36 1.92 ratio 0.91 · [0.6,0.85) n=42 real36[derived] 3.01 sim36 2.88 ratio 0.96 · [0.85,1.1) n=52 real36[derived] 4.19 sim36 3.86 ratio 0.92 · [1.1,1.5) n=42 real36[derived] 5.53 sim36 5.18 ratio 0.94 · [1.5,2.61) n=14 real36[derived] 7.00 sim36 6.28 ratio 0.90
+by paint rating: [50,65) n=22 real36[derived] 3.19 sim36 3.18 ratio 1.00 · [65,80) n=95 real36[derived] 3.94 sim36 3.87 ratio 0.98 · [80,101) n=55 real36[derived] 5.03 sim36 4.22 ratio 0.84
+by real[derived] FTA/FGA: [0,0.15) n=4 real36[derived] 1.69 sim36 1.83 ratio 1.08 · [0.15,0.25) n=39 real36[derived] 2.53 sim36 2.44 ratio 0.97 · [0.25,0.35) n=65 real36[derived] 3.77 sim36 3.39 ratio 0.90 · [0.35,0.5) n=50 real36[derived] 5.46 sim36 5.17 ratio 0.95 · [0.5,99) n=14 real36[derived] 7.00 sim36 6.28 ratio 0.90
+FT% distribution (n=284, sim season FTA>=80): mean sim 0.736 (sd 0.107) vs real ft 0.736 (sd 0.100) · p10 sim 0.601 vs real 0.620 · p50 sim 0.750 vs real 0.754 · p90 sim 0.855 vs real 0.846 · Spearman sim FT% vs real ft 0.94 · mean |sim-real| 0.025
+PF36 distribution [sim-internal] (dist pool n=172): mean 2.61 (sd 0.99) · p10 1.74 p50 2.39 p90 3.80 p99 6.20 max 7.61 · pf/g mean 1.84 p90 2.97 max 4.66
+PF by card pos [sim-internal] (dist pool): PG n=31 PF36 2.33 pf/g 1.58 · SG n=47 PF36 2.33 pf/g 1.71 · SF n=38 PF36 2.43 pf/g 1.67 · PF n=32 PF36 2.80 pf/g 2.01 · C n=24 PF36 3.55 pf/g 2.47
+Spearman vs PF36 [sim-internal]: defense 0.48 · block 0.51 · steal 0.20 · strength 0.29 · heightCm 0.38 · speed -0.19 · OVR 0.17 · own FTA36 0.22 · simMpg vs pf/g 0.47
+PF36 leaders [sim-internal] (sim mpg>=15): Dikembe Mutombo 7.61/36 (4.66 pf/g, pos C, defense 95 block 98) · Oliver Miller 6.29/36 (3.90 pf/g, pos C, defense 81 block 85) · Lorenzo Williams 6.16/36 (3.84 pf/g, pos PF, defense 73 block 85) · Rasheed Wallace 6.03/36 (3.66 pf/g, pos C, defense 51 block 47) · Michael Jordan 5.76/36 (4.49 pf/g, pos SG, defense 95 block 54) · Eddie Jones 5.00/36 (3.48 pf/g, pos SF, defense 62 block 40)
+PF36 lowest [sim-internal] (sim mpg>=25): Tracy Murray 1.15/36 (1.02 pf/g, pos SF, defense 54) · Damon Stoudamire 1.31/36 (1.10 pf/g, pos PG, defense 57) · Detlef Schrempf 1.34/36 (1.10 pf/g, pos SF, defense 54) · Chuck Person 1.54/36 (1.07 pf/g, pos SF, defense 47) · Jim Jackson 1.56/36 (1.33 pf/g, pos SG, defense 51) · Isaiah Rider 1.64/36 (1.40 pf/g, pos SG, defense 49)
+named: name · sim FTA/g (min/g, FTA36, pf/g) vs real[derived] FTA/g (mpg, FTA36) · sim FT% vs real ft
+  Michael Jordan (CHI, pos SG, scoring 100 paint 90 strength 78 defense 95 habit 1.07 ft 0.834): sim 4.61 (28.0, 5.92, pf 4.49/g 5.76/36) vs real[derived] 7.99 (37.7, 7.63) · FT% sim 0.831 vs real 0.834
+  Shaquille O'Neal (ORL, pos C, scoring 89 paint 98 strength 81 defense 78 habit 1.53 ft 0.487): sim 5.59 (33.0, 6.08, pf 2.70/g 2.94/36) vs real[derived] 9.67 (36.0, 9.67) · FT% sim 0.498 vs real 0.487
+  Karl Malone (UTA, pos PF, scoring 88 paint 96 strength 81 defense 67 habit 1.43 ft 0.723): sim 5.96 (34.4, 6.24, pf 3.02/g 3.17/36) vs real[derived] 8.71 (38.0, 8.25) · FT% sim 0.738 vs real 0.723
+  David Robinson (SAS, pos C, scoring 90 paint 96 strength 79 defense 94 habit 1.81 ft 0.761): sim 7.83 (34.5, 8.18, pf 4.55/g 4.75/36) vs real[derived] 10.03 (36.8, 9.81) · FT% sim 0.765 vs real 0.761
+  John Stockton (UTA, pos PG, scoring 83 paint 76 strength 44 defense 63 habit 1.02 ft 0.830): sim 2.38 (24.0, 3.56, pf 1.66/g 2.49/36) vs real[derived] 3.37 (35.5, 3.42) · FT% sim 0.821 vs real 0.830
+  Reggie Miller (IND, pos SG, scoring 84 paint 76 strength 41 defense 54 habit 1.42 ft 0.863): sim 6.51 (30.9, 7.58, pf 1.90/g 2.21/36) vs real[derived] 6.54 (34.5, 6.82) · FT% sim 0.884 vs real 0.863
+  Dikembe Mutombo (DEN, pos C, scoring 70 paint 85 strength 60 defense 95 habit 1.88 ft 0.695): sim 2.21 (22.0, 3.60, pf 4.66/g 7.61/36) vs real[derived] 4.77 (36.7, 4.68) · FT% sim 0.757 vs real 0.695
+  Alonzo Mourning (MIA, pos C, scoring 87 paint 95 strength 66 defense 89 habit 2.00 ft 0.685): sim 5.89 (29.4, 7.22, pf 3.49/g 4.28/36) vs real[derived] 10.18 (38.2, 9.59) · FT% sim 0.677 vs real 0.685
+top sim FTA/g: Earvin Johnson 8.79 (real[derived] 6.24) · Grant Hill 8.56 (real[derived] 8.00) · Clyde Drexler 8.11 (real[derived] 6.47) · David Robinson 7.83 (real[derived] 10.03) · Anfernee Hardaway 7.33 (real[derived] 7.06) · Greg Anthony 6.82 (real[derived] 4.31)
+top sim/real[derived] FTA36 ratio (real FTA/g>=2.0, mpg>=20): Darrick Martin 2.57x (9.48 vs 3.69/36, pos PG, scoring 48 paint 62 strength 34 defense 44 habit 1.00 ft 0.851) · Rodney Rogers 2.32x (7.81 vs 3.36/36, pos SF, scoring 58 paint 72 strength 40 defense 52 habit 0.86 ft 0.628) · Johnny Newman 2.28x (6.95 vs 3.04/36, pos SF, scoring 65 paint 72 strength 40 defense 53 habit 1.06 ft 0.802) · Khalid Reeves 2.04x (8.93 vs 4.38/36, pos SG, scoring 60 paint 66 strength 35 defense 45 habit 1.31 ft 0.843) · Earvin Johnson 1.85x (13.90 vs 7.52/36, pos PG, scoring 77 paint 70 strength 43 defense 51 habit 2.06 ft 0.856) · Chris Childs 1.78x (7.95 vs 4.47/36, pos PG, scoring 66 paint 67 strength 36 defense 53 habit 1.16 ft 0.852)
+lowest sim/real[derived] FTA36 ratio (real FTA/g>=4.0, mpg>=20): Arvydas Sabonis 0.52x (3.33 vs 6.36/36, pos C, scoring 76 paint 89 strength 57 defense 57 habit 1.29 ft 0.757) · Sam Cassell 0.53x (3.21 vs 6.06/36, pos PG, scoring 66 paint 70 strength 36 defense 46 habit 1.30 ft 0.825) · Jim Jackson 0.53x (2.84 vs 5.32/36, pos SG, scoring 69 paint 74 strength 43 defense 51 habit 0.96 ft 0.825) · Scottie Pippen 0.54x (2.21 vs 4.08/36, pos SF, scoring 75 paint 79 strength 52 defense 66 habit 0.80 ft 0.679) · Rik Smits 0.58x (3.22 vs 5.57/36, pos C, scoring 72 paint 92 strength 64 defense 51 habit 1.00 ft 0.788) · Brian Grant 0.62x (3.40 vs 5.45/36, pos PF, scoring 67 paint 88 strength 56 defense 58 habit 1.30 ft 0.732)
+
+===== Part 2 · 1996 ablation, 150 paired games per variant =====
+base: team FTA/g 25.96 FTA/FGA 0.315 FT% 0.734 pf/g 16.62 · FTA top1 23.3% top2 37.4% Gini(FTA/g) 0.35 · pf top1 19.0%
+  foul trouble [sim-internal]: per player-game (min>0, n=3600) pf>=6 1.2% · pf=5 2.2% · pf>=4 8.2% · minutes in pf>=5 games 25.4 vs all player-games 19.8 [descriptive, endogenous]
+  FTA36 by pos: PG 4.23 (n=52) · SG 3.99 (n=98) · SF 3.94 (n=93) · PF 4.15 (n=46) · C 3.28 (n=59) · PF36 by pos: PG 2.31 · SG 2.32 · SF 2.30 · PF 2.87 · C 3.09
+  named: Michael Jordan 6.09 FTA/g (7.68/36, pf 4.91/g, 28.5 mpg) · Shaquille O'Neal 6.60 FTA/g (6.73/36, pf 2.60/g, 35.3 mpg) · Karl Malone 6.70 FTA/g (6.76/36, pf 3.20/g, 35.7 mpg) · David Robinson 5.60 FTA/g (6.38/36, pf 4.70/g, 31.6 mpg) · John Stockton 1.60 FTA/g (2.36/36, pf 2.00/g, 24.4 mpg) · Reggie Miller 6.40 FTA/g (7.55/36, pf 1.70/g, 30.5 mpg) · Dikembe Mutombo 2.27 FTA/g (3.81/36, pf 3.64/g, 21.5 mpg) · Alonzo Mourning 7.50 FTA/g (9.12/36, pf 3.30/g, 29.6 mpg)
+  base recommended orders.attack mix (roster slots, what wrapTeam assigns): auto 51.0% · paint 27.5% · perimeter 20.3% · putback 0.9% · mid 0.3%
+  base recommended orders.action mix (roster slots, what wrapTeam assigns): pnr 39.2% · post 31.8% · spot 25.3% · drive_kick 2.6% · crash 0.9% · iso 0.3%
+  base recommended orders.defFocus mix (roster slots, what wrapTeam assigns): auto 90.3% · onball 6.0% · help 2.6% · allout 0.9% · deny 0.3%
+habit-off: team FTA/g 26.86 FTA/FGA 0.325 FT% 0.748 pf/g 16.95 · FTA top1 17.9% top2 31.6% Gini(FTA/g) 0.29 · pf top1 19.2%
+  foul trouble [sim-internal]: per player-game (min>0, n=3600) pf>=6 1.3% · pf=5 2.4% · pf>=4 8.1% · minutes in pf>=5 games 25.2 vs all player-games 19.9 [descriptive, endogenous]
+  FTA36 by pos: PG 4.97 (n=52) · SG 4.18 (n=98) · SF 4.32 (n=93) · PF 3.34 (n=46) · C 3.18 (n=59) · PF36 by pos: PG 2.38 · SG 2.42 · SF 2.32 · PF 2.76 · C 3.21
+  named: Michael Jordan 5.36 FTA/g (6.44/36, pf 4.00/g, 30.0 mpg) · Shaquille O'Neal 4.30 FTA/g (5.13/36, pf 2.80/g, 30.2 mpg) · Karl Malone 4.10 FTA/g (4.70/36, pf 2.60/g, 31.4 mpg) · David Robinson 2.60 FTA/g (2.96/36, pf 3.10/g, 31.6 mpg) · John Stockton 2.90 FTA/g (4.21/36, pf 2.10/g, 24.8 mpg) · Reggie Miller 3.60 FTA/g (4.21/36, pf 2.20/g, 30.8 mpg) · Dikembe Mutombo 1.00 FTA/g (2.10/36, pf 2.36/g, 17.2 mpg) · Alonzo Mourning 3.70 FTA/g (4.86/36, pf 4.20/g, 27.4 mpg)
+habit-strong: team FTA/g 28.45 FTA/FGA 0.348 FT% 0.745 pf/g 18.30 · FTA top1 28.8% top2 43.9% Gini(FTA/g) 0.42 · pf top1 18.8%
+  foul trouble [sim-internal]: per player-game (min>0, n=3600) pf>=6 1.9% · pf=5 2.8% · pf>=4 10.1% · minutes in pf>=5 games 24.4 vs all player-games 19.9 [descriptive, endogenous]
+  FTA36 by pos: PG 4.48 (n=52) · SG 4.15 (n=98) · SF 4.45 (n=93) · PF 5.01 (n=46) · C 3.45 (n=59) · PF36 by pos: PG 2.55 · SG 2.49 · SF 2.59 · PF 3.03 · C 3.52
+  named: Michael Jordan 5.91 FTA/g (7.13/36, pf 4.18/g, 29.8 mpg) · Shaquille O'Neal 9.10 FTA/g (9.44/36, pf 3.10/g, 34.7 mpg) · Karl Malone 10.20 FTA/g (9.98/36, pf 2.40/g, 36.8 mpg) · David Robinson 6.90 FTA/g (9.30/36, pf 5.10/g, 26.7 mpg) · John Stockton 2.00 FTA/g (2.80/36, pf 1.90/g, 25.7 mpg) · Reggie Miller 10.50 FTA/g (12.27/36, pf 2.20/g, 30.8 mpg) · Dikembe Mutombo 1.55 FTA/g (2.90/36, pf 3.82/g, 19.2 mpg) · Alonzo Mourning 10.30 FTA/g (11.14/36, pf 4.00/g, 33.3 mpg)
+orders-neutral: team FTA/g 21.77 FTA/FGA 0.257 FT% 0.751 pf/g 13.95 · FTA top1 20.1% top2 34.1% Gini(FTA/g) 0.32 · pf top1 17.4%
+  foul trouble [sim-internal]: per player-game (min>0, n=3600) pf>=6 0.3% · pf=5 1.3% · pf>=4 4.8% · minutes in pf>=5 games 26.9 vs all player-games 19.9 [descriptive, endogenous]
+  FTA36 by pos: PG 3.94 (n=52) · SG 3.62 (n=98) · SF 3.04 (n=93) · PF 3.03 (n=46) · C 2.66 (n=59) · PF36 by pos: PG 2.04 · SG 1.94 · SF 2.03 · PF 2.40 · C 2.31
+  named: Michael Jordan 4.27 FTA/g (4.33/36, pf 2.91/g, 35.5 mpg) · Shaquille O'Neal 3.20 FTA/g (3.30/36, pf 3.00/g, 34.9 mpg) · Karl Malone 5.10 FTA/g (5.14/36, pf 2.50/g, 35.7 mpg) · David Robinson 3.30 FTA/g (3.37/36, pf 4.00/g, 35.3 mpg) · John Stockton 2.70 FTA/g (3.87/36, pf 1.90/g, 25.1 mpg) · Reggie Miller 4.70 FTA/g (5.44/36, pf 3.00/g, 31.1 mpg) · Dikembe Mutombo 1.73 FTA/g (2.77/36, pf 1.45/g, 22.5 mpg) · Alonzo Mourning 3.20 FTA/g (3.66/36, pf 2.30/g, 31.5 mpg)
+foulhunt-all: team FTA/g 49.76 FTA/FGA 0.660 FT% 0.741 pf/g 31.47 · FTA top1 21.9% top2 36.4% Gini(FTA/g) 0.34 · pf top1 15.7%
+  foul trouble [sim-internal]: per player-game (min>0, n=3600) pf>=6 8.9% · pf=5 9.2% · pf>=4 30.0% · minutes in pf>=5 games 21.8 vs all player-games 19.9 [descriptive, endogenous]
+  FTA36 by pos: PG 8.26 (n=52) · SG 7.11 (n=98) · SF 7.06 (n=93) · PF 8.87 (n=46) · C 6.87 (n=59) · PF36 by pos: PG 4.12 · SG 4.36 · SF 4.31 · PF 5.55 · C 6.09
+  named: Michael Jordan 10.45 FTA/g (17.69/36, pf 5.55/g, 21.3 mpg) · Shaquille O'Neal 13.90 FTA/g (15.16/36, pf 4.40/g, 33.0 mpg) · Karl Malone 10.40 FTA/g (11.89/36, pf 4.10/g, 31.5 mpg) · David Robinson 8.70 FTA/g (17.30/36, pf 5.90/g, 18.1 mpg) · John Stockton 8.30 FTA/g (11.49/36, pf 2.80/g, 26.0 mpg) · Reggie Miller 20.30 FTA/g (26.29/36, pf 3.70/g, 27.8 mpg) · Dikembe Mutombo 0.00 FTA/g (0.00/36, pf 5.36/g, 16.2 mpg) · Alonzo Mourning 8.90 FTA/g (14.90/36, pf 5.10/g, 21.5 mpg)
+paint-neutral: team FTA/g 25.64 FTA/FGA 0.310 FT% 0.739 pf/g 16.34 · FTA top1 20.9% top2 35.5% Gini(FTA/g) 0.33 · pf top1 18.8%
+  foul trouble [sim-internal]: per player-game (min>0, n=3600) pf>=6 1.1% · pf=5 2.4% · pf>=4 7.9% · minutes in pf>=5 games 23.9 vs all player-games 19.8 [descriptive, endogenous]
+  FTA36 by pos: PG 4.29 (n=52) · SG 3.85 (n=98) · SF 4.14 (n=93) · PF 3.71 (n=46) · C 3.26 (n=59) · PF36 by pos: PG 2.29 · SG 2.25 · SF 2.32 · PF 2.62 · C 3.16
+  named: Michael Jordan 3.73 FTA/g (4.42/36, pf 3.82/g, 30.4 mpg) · Shaquille O'Neal 4.30 FTA/g (4.53/36, pf 2.40/g, 34.2 mpg) · Karl Malone 5.30 FTA/g (5.33/36, pf 1.60/g, 35.8 mpg) · David Robinson 5.20 FTA/g (5.85/36, pf 4.60/g, 32.0 mpg) · John Stockton 1.00 FTA/g (1.41/36, pf 2.60/g, 25.6 mpg) · Reggie Miller 7.70 FTA/g (9.09/36, pf 2.20/g, 30.5 mpg) · Dikembe Mutombo 2.73 FTA/g (4.48/36, pf 3.18/g, 21.9 mpg) · Alonzo Mourning 5.80 FTA/g (7.15/36, pf 3.90/g, 29.2 mpg)
+defense-neutral: team FTA/g 26.13 FTA/FGA 0.316 FT% 0.744 pf/g 16.88 · FTA top1 23.6% top2 37.6% Gini(FTA/g) 0.35 · pf top1 16.4%
+  foul trouble [sim-internal]: per player-game (min>0, n=3600) pf>=6 0.7% · pf=5 2.1% · pf>=4 7.6% · minutes in pf>=5 games 25.1 vs all player-games 19.8 [descriptive, endogenous]
+  FTA36 by pos: PG 4.66 (n=52) · SG 3.90 (n=98) · SF 3.84 (n=93) · PF 4.14 (n=46) · C 3.34 (n=59) · PF36 by pos: PG 2.37 · SG 2.52 · SF 2.44 · PF 2.76 · C 2.80
+  named: Michael Jordan 5.82 FTA/g (6.60/36, pf 3.36/g, 31.7 mpg) · Shaquille O'Neal 5.90 FTA/g (6.12/36, pf 2.40/g, 34.7 mpg) · Karl Malone 7.00 FTA/g (7.12/36, pf 2.40/g, 35.4 mpg) · David Robinson 9.00 FTA/g (9.20/36, pf 3.60/g, 35.2 mpg) · John Stockton 1.00 FTA/g (1.42/36, pf 2.60/g, 25.3 mpg) · Reggie Miller 6.60 FTA/g (7.74/36, pf 2.50/g, 30.7 mpg) · Dikembe Mutombo 3.00 FTA/g (4.71/36, pf 1.91/g, 22.9 mpg) · Alonzo Mourning 4.70 FTA/g (5.53/36, pf 2.60/g, 30.6 mpg)
+strength-neutral: team FTA/g 25.64 FTA/FGA 0.310 FT% 0.742 pf/g 16.60 · FTA top1 23.3% top2 38.0% Gini(FTA/g) 0.35 · pf top1 19.5%
+  foul trouble [sim-internal]: per player-game (min>0, n=3600) pf>=6 1.3% · pf=5 2.3% · pf>=4 7.9% · minutes in pf>=5 games 24.7 vs all player-games 19.8 [descriptive, endogenous]
+  FTA36 by pos: PG 4.43 (n=52) · SG 3.82 (n=98) · SF 3.96 (n=93) · PF 4.08 (n=46) · C 3.16 (n=59) · PF36 by pos: PG 2.30 · SG 2.28 · SF 2.36 · PF 2.89 · C 3.03
+  named: Michael Jordan 3.73 FTA/g (5.18/36, pf 4.73/g, 25.9 mpg) · Shaquille O'Neal 5.50 FTA/g (5.59/36, pf 2.20/g, 35.4 mpg) · Karl Malone 7.60 FTA/g (7.60/36, pf 2.40/g, 36.0 mpg) · David Robinson 6.70 FTA/g (6.93/36, pf 4.20/g, 34.8 mpg) · John Stockton 1.20 FTA/g (1.69/36, pf 1.40/g, 25.5 mpg) · Reggie Miller 8.90 FTA/g (10.61/36, pf 1.70/g, 30.2 mpg) · Dikembe Mutombo 1.00 FTA/g (1.74/36, pf 3.82/g, 20.6 mpg) · Alonzo Mourning 5.40 FTA/g (6.73/36, pf 4.30/g, 28.9 mpg)
+foul-skills-off: team FTA/g 25.72 FTA/FGA 0.312 FT% 0.739 pf/g 16.45 · FTA top1 23.4% top2 37.4% Gini(FTA/g) 0.36 · pf top1 19.1%
+  foul trouble [sim-internal]: per player-game (min>0, n=3600) pf>=6 1.0% · pf=5 2.1% · pf>=4 7.9% · minutes in pf>=5 games 25.5 vs all player-games 19.8 [descriptive, endogenous]
+  FTA36 by pos: PG 4.20 (n=52) · SG 3.93 (n=98) · SF 3.94 (n=93) · PF 4.11 (n=46) · C 3.24 (n=59) · PF36 by pos: PG 2.24 · SG 2.29 · SF 2.32 · PF 2.78 · C 3.11
+  named: Michael Jordan 5.55 FTA/g (6.31/36, pf 3.82/g, 31.6 mpg) · Shaquille O'Neal 5.40 FTA/g (5.59/36, pf 2.70/g, 34.8 mpg) · Karl Malone 6.90 FTA/g (7.06/36, pf 3.70/g, 35.2 mpg) · David Robinson 5.60 FTA/g (6.38/36, pf 4.70/g, 31.6 mpg) · John Stockton 2.40 FTA/g (3.54/36, pf 2.20/g, 24.4 mpg) · Reggie Miller 6.40 FTA/g (7.55/36, pf 1.70/g, 30.5 mpg) · Dikembe Mutombo 2.27 FTA/g (3.81/36, pf 3.64/g, 21.5 mpg) · Alonzo Mourning 7.50 FTA/g (9.12/36, pf 3.30/g, 29.6 mpg)
+ft-neutral: team FTA/g 26.53 FTA/FGA 0.319 FT% 0.747 pf/g 17.11 · FTA top1 22.4% top2 37.0% Gini(FTA/g) 0.34 · pf top1 19.5%
+  foul trouble [sim-internal]: per player-game (min>0, n=3600) pf>=6 1.4% · pf=5 2.8% · pf>=4 9.0% · minutes in pf>=5 games 25.4 vs all player-games 19.9 [descriptive, endogenous]
+  FTA36 by pos: PG 4.39 (n=52) · SG 4.03 (n=98) · SF 4.17 (n=93) · PF 3.91 (n=46) · C 3.40 (n=59) · PF36 by pos: PG 2.42 · SG 2.40 · SF 2.31 · PF 2.92 · C 3.20
+  named: Michael Jordan 4.91 FTA/g (6.68/36, pf 4.64/g, 26.5 mpg) · Shaquille O'Neal 8.30 FTA/g (8.32/36, pf 2.60/g, 35.9 mpg) · Karl Malone 6.20 FTA/g (6.17/36, pf 2.20/g, 36.2 mpg) · David Robinson 5.20 FTA/g (5.62/36, pf 5.10/g, 33.3 mpg) · John Stockton 2.30 FTA/g (3.23/36, pf 2.20/g, 25.6 mpg) · Reggie Miller 6.40 FTA/g (7.48/36, pf 2.00/g, 30.8 mpg) · Dikembe Mutombo 1.64 FTA/g (2.77/36, pf 3.82/g, 21.3 mpg) · Alonzo Mourning 6.00 FTA/g (7.50/36, pf 2.90/g, 28.8 mpg)
+
+===== Part 3 · formula shapes [rule-derived, formulas from sim.js/skills.js; foulDrawHabit exported, evaluated directly] =====
+habit 0.4: foulChance paint/open0.3 8.4% · mid/open0.5 3.9% · three/open0.6 3.7% per shot reaching the make roll
+habit 0.7: foulChance paint/open0.3 14.7% · mid/open0.5 6.9% · three/open0.6 6.4% per shot reaching the make roll
+habit 1.0: foulChance paint/open0.3 21.0% · mid/open0.5 9.8% · three/open0.6 9.2% per shot reaching the make roll
+habit 1.5: foulChance paint/open0.3 31.5% · mid/open0.5 14.8% · three/open0.6 13.8% per shot reaching the make roll
+habit 2.6: foulChance paint/open0.3 54.6% · mid/open0.5 25.6% · three/open0.6 23.9% per shot reaching the make roll
+term sizes at habit 1: paint-vs-three zone gap 9.8pt · open 0.2->0.8 3.9pt · action=pnr foulHunt +11.5pt · attack=foul_hunt total +19.7pt (manual order only, CPU never assigns it)
+skillFoulRisk flat terms (NOT scaled by habit): enforcer +4.0pt, sticky_wrap +1.2pt per shot -- vs habit-1 mid/open0.5 base 9.8%, so an enforcer defender roughly x1.41 the shooting-foul chance on his man
+foulDrawHabit at derived FTA/FGA 0.100: x0.40 (unclipped 0.30)
+foulDrawHabit at derived FTA/FGA 0.150: x0.45 (unclipped 0.45)
+foulDrawHabit at derived FTA/FGA 0.200: x0.61 (unclipped 0.61)
+foulDrawHabit at derived FTA/FGA 0.330: x1.00 (unclipped 1.00)
+foulDrawHabit at derived FTA/FGA 0.450: x1.36 (unclipped 1.36)
+foulDrawHabit at derived FTA/FGA 0.600: x1.82 (unclipped 1.82)
+foulDrawHabit at derived FTA/FGA 0.858: x2.60 (unclipped 2.60)
+foulDrawHabit at derived FTA/FGA 1.000: x2.60 (unclipped 3.03)
+habit clip binds at derived FTA/FGA <= 0.132 (floor 0.4) and >= 0.858 (cap 2.6); raw.fga<3 or raw.ft<=0.3 or raw.gp<10 gets exactly 1
+non-shooting pf chances per possession [rule-derived]: charge 0/1.2%/3.5% by defender skill x(1+defPress*0.4) · loose-ball 12% of unforced-tov hits (tovChance ~4-8% -> ~0.5-1.0% of possessions, defender pf, no FT) · technical ~0.55x skillTechChance (hothead 0.028 -> ~1.5%/possession before engagement weight, offender pf, 1 FT to best FT% opponent) · intentional late-Q4 only (2 FT to pickBallHandler victim)
+FT% anchor: card ft = raw ft clamped [0.4,0.95]; shootFts makes each FT w.p. card ft -- no form/fatigue/clutch term in the FT roll itself
+
+notes: counterfactuals + Part 3 are rule-derived (labelled); everything else measured on the current engine. Real FTA/FTM are [derived] from rounded ppg/fg/fga/tp/tpa/ft via the scoring identity (exact up to rounding); real PF does not exist in roster.json, so every PF number is sim-internal with no real comparison. Per-kind pf split (shooting/charge/loose/tech/intentional) is not in the box score / quiet runFast and was not measured. FOUL_RATE_SCALE, zone/open terms, habit clip, loose-ball 12% and pickDefender shape have no read-only input switch and were not ablated; habit-strong is a labelled scratch proxy; foulhunt-all/paint/strength/orders variants are combined effects (labelled).
