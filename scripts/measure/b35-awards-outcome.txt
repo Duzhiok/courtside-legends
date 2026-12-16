@@ -1,0 +1,145 @@
+
+===== 1995 seed 1 · scored pool 324 · matched pool 307 · teams 27 =====
+standings top5: SEA 76-6 · UTA 60-22 · ORL 59-23 · LAL 55-27 · CHI 54-28 · bottom: MIN 21-61 · NYK 19-63
+replication check vs computeAwards: mvp OK · dpoy OK · sixthMan OK · roy(debut-only pool) OK
+MVP: Shaquille O'Neal (C, ORL 59-23 lg#3, ovr 90, age 23)
+  sim  25.3/14.3/2.7 spg 1.5 bpg 2.4 tpg 3.6 mpg 33.7 gp 82 gs 78
+  real 29.3/11.4/2.7 spg 0.9 bpg 2.4 tpg 2.6 mpg 37.0 gp 79
+  real ranks in matched pool (n=307): composite#3 ppg#1 rpg#3 apg#96 spg#102 bpg#6 mpg#25
+  score 40.61 · runner-up Hakeem Olajuwon (HOU) 38.71 · margin 1.90
+  MVP top5 sim: Shaquille O'Neal 40.6 (ORL 59W, sim 25.3ppg, real 29.3ppg) · Hakeem Olajuwon 38.7 (HOU 49W, sim 22.0ppg, real 27.8ppg) · Karl Malone 35.9 (UTA 60W, sim 22.8ppg, real 26.7ppg) · John Stockton 35.6 (UTA 60W, sim 22.0ppg, real 14.7ppg) · Detlef Schrempf 34.8 (SEA 76W, sim 25.0ppg, real 19.2ppg)
+  [rule-derived] MVP formula on REAL per-game stats (win% held): winner would be Shaquille O'Neal 41.34 · actual winner ranks #1 · top5: Shaquille O'Neal 41.3 · Hakeem Olajuwon 40.8 · Karl Malone 38.3 · David Robinson 37.3 · Gary Payton 34.9
+  MVP terms winner: ppg 25.3 + reb 12.1 + ast 3.2 + stl 3.2 + blk 4.8 - tov 2.2, winFactor 0.87 | runner-up: ppg 22.0 + reb 10.1 + ast 3.1 + stl 6.8 + blk 6.9 - tov 1.7, winFactor 0.82 | #3 Karl Malone: ppg 22.8 + reb 10.6 + ast 3.5 + stl 3.2 + blk 2.7 - tov 1.9, winFactor 0.88
+DPOY: Hakeem Olajuwon (C, HOU 49-33 lg#6, ovr 85, age 30)
+  sim  22.0/11.9/2.7 spg 3.1 bpg 3.5 tpg 2.9 mpg 33.4 gp 82 gs 81
+  real 27.8/10.8/3.5 spg 1.8 bpg 3.4 tpg 3.3 mpg 39.6 gp 72
+  real ranks in matched pool (n=307): composite#1 ppg#2 rpg#8 apg#65 spg#10 bpg#2 mpg#5
+  score 33.05 (teamFactor 1.15) · runner-up Dikembe Mutombo (DEN) 29.83 · margin 3.22
+  DPOY top5 sim: Hakeem Olajuwon 33.1 (C, sim spg 3.1 bpg 3.5, real spg 1.8 bpg 3.4) · Dikembe Mutombo 29.8 (C, sim spg 3.3 bpg 3.3, real spg 0.5 bpg 3.9) · Alonzo Mourning 27.5 (C, sim spg 2.5 bpg 2.8, real spg 0.6 bpg 2.9) · David Robinson 24.2 (C, sim spg 2.9 bpg 3.1, real spg 1.7 bpg 3.2) · Vlade Divac 24.1 (C, sim spg 2.4 bpg 2.1, real spg 1.4 bpg 2.2)
+  [rule-derived] DPOY formula on REAL spg/bpg/rpg (sim dreb + teamFactor held): winner would be Hakeem Olajuwon 27.88 · actual winner ranks #1 · top5: Hakeem Olajuwon 27.9 · Dikembe Mutombo 22.7 · David Robinson 20.8 · Alonzo Mourning 20.5 · Vlade Divac 20.5
+  DPOY terms winner: stl 9.9 + blk 12.1 + dreb 3.3 + reb 1.8 + ovr 1.7 | runner-up: stl 10.6 + blk 11.4 + dreb 2.9 + reb 1.8 + ovr 1.4
+  DPOY top20 positions: C 12 · PF 4 · SF 2 · PG 1 · SG 1
+6MOY: Dale Ellis (SG, DEN 48-34 lg#7, ovr 56, age 31)
+  sim  17.8/2.5/1.8 spg 0.5 bpg 0.3 tpg 2.3 mpg 23.8 gp 82 gs 33
+  real 11.3/2.7/0.7 spg 0.5 bpg 0.1 tpg 1.0 mpg 24.6 gp 81
+  real ranks in matched pool (n=307): composite#175 ppg#112 rpg#189 apg#251 spg#209 bpg#227 mpg#148
+  score sim ppg 17.83 (gs 33/82 = 40.2%, sim mpg 23.8) · runner-up Dan Majerle (PHO) sim ppg 15.76 gs 23/82 · margin 2.07
+  6MOY pool 187 eligible (gs<50%) · top5: Dale Ellis 17.8ppg gs33 mpg23.8 real 11.3ppg/24.6mpg · Dan Majerle 15.8ppg gs23 mpg21.9 real 15.6ppg/37.7mpg · Hubert Davis 15.0ppg gs37 mpg23.6 real 10.0ppg/20.7mpg · Dell Curry 14.0ppg gs39 mpg24.3 real 13.6ppg/24.9mpg · Anthony Peeler 12.5ppg gs9 mpg23.7 real 10.4ppg/21.4mpg
+  6MOY winner sim mpg rank inside eligible pool: #5/187 · eligible-pool mpg p90 21.0 max 24.7
+MIP: Scott Burrell (CHH) basis rule=yoy gain=10.8 · yoy pool 88 of 324 gp>=25
+  winner prev real (1994): 4.8/2.6/1.2 mpg 15.0 gp 51 -> card real: 11.5/5.7/2.5 mpg 31.0 gp 65 · gain 10.83 (runner-up Dana Barros 10.71, margin 0.12)
+  winner sim 11.0/3.3/1.4 spg 0.6 bpg 0.3 tpg 1.2 mpg 23.9 gp 82 gs 81 · simProd 15.4 vs cardProd 19.2 (delivery 80.3%, gate 60%)
+  real ranks in matched pool (n=307): composite#98 ppg#108 rpg#69 apg#109 spg#54 bpg#80 mpg#95
+  MIP yoy top5: Scott Burrell +10.8 (prev 4.8ppg/15.0mpg -> card 11.5ppg/31.0mpg, sim 11.0ppg) · Dana Barros +10.7 (prev 13.3ppg/31.1mpg -> card 20.6ppg/40.5mpg, sim 23.7ppg) · Willie Burton +10.0 (prev 7.0ppg/13.2mpg -> card 15.3ppg/29.5mpg, sim 17.4ppg) · Chris Gatling +8.3 (prev 8.2ppg/15.8mpg -> card 13.7ppg/25.3mpg, sim 8.9ppg) · Vin Baker +8.3 (prev 13.5ppg/31.2mpg -> card 17.7ppg/41.0mpg, sim 14.5ppg)
+  bigger real gains excluded by gates: none
+ROY: Grant Hill (DET) basis rule=debut · debut-season pool gp>=40: 35
+  ROY winner: Grant Hill (SF, DET 22-60 lg#25, ovr 78, age 20)
+  sim  15.3/9.2/2.4 spg 2.2 bpg 1.3 tpg 3.2 mpg 28.0 gp 82 gs 77
+  real 19.9/6.4/5.0 spg 1.8 bpg 0.9 tpg 2.9 mpg 38.3 gp 70
+  real ranks in matched pool (n=307): composite#17 ppg#25 rpg#56 apg#32 spg#10 bpg#47 mpg#10
+  score mvpScore 21.04 · runner-up Eddie Jones (LAL) 18.69 · margin 2.35
+  ROY pool top5: Grant Hill age 20 sim 15.3/9.2/2.4 real 19.9/6.4/5.0 mpg 38.3 · Eddie Jones age 20 sim 14.0/3.8/1.0 real 14.0/3.9/2.0 mpg 31.0 · Glenn Robinson age 20 sim 14.9/7.3/1.6 real 21.9/6.4/2.5 mpg 37.0 · Eric Montross age 20 sim 10.0/10.9/1.7 real 10.0/7.3/0.5 mpg 29.7 · Jason Kidd age 20 sim 8.7/3.0/4.9 real 11.7/5.4/7.7 mpg 33.8
+  ROY winner real-composite rank inside rookie pool: #1/35 · pool ages 20-20
+COTY: 临时主帅·陈 (SEA 76-6, lg#1) expectedW 51.4 aboveW 24.6 strengthRank 3/27 (best-8 mean OVR 65.0)
+  roster strength top5: PHO 66.4 (46W) · ORL 66.3 (59W) · SEA 65.0 (76W) · CHH 64.5 (47W) · GSW 64.5 (45W) · COTY team pa/g rank #7
+All-NBA first: PG:John Stockton sim#4 realComp#15 · SG:Michael Jordan sim#7 realComp#- · SF:Detlef Schrempf sim#5 realComp#35 · PF:Karl Malone sim#3 realComp#4 · C:Shaquille O'Neal sim#1 realComp#3
+All-NBA second: PG:Gary Payton sim#10 realComp#12 · SG:Anfernee Hardaway sim#11 realComp#16 · SF:Scottie Pippen sim#8 realComp#5 · PF:Shawn Kemp sim#9 realComp#23 · C:Hakeem Olajuwon sim#2 realComp#1
+All-NBA third: PG:Dana Barros sim#12 realComp#20 · SG:Clyde Drexler sim#20 realComp#10 · SF:Clifford Robinson sim#23 realComp#26 · PF:Charles Barkley sim#13 realComp#6 · C:David Robinson sim#6 realComp#2
+All-Defense first: PG:Gary Payton sim#14 realComp#12 · SG:Michael Jordan sim#19 realComp#- · SF:Scottie Pippen sim#8 realComp#5 · PF:Dale Davis sim#6 realComp#85 · C:Hakeem Olajuwon sim#1 realComp#1
+All-Defense second: PG:Mookie Blaylock sim#27 realComp#19 · SG:Clyde Drexler sim#24 realComp#10 · SF:Grant Hill sim#18 realComp#17 · PF:Chris Webber sim#13 realComp#8 · C:Dikembe Mutombo sim#2 realComp#33
+Scoring champ: Shaquille O'Neal (C, ORL 59-23 lg#3, ovr 90, age 23)
+  sim  25.3/14.3/2.7 spg 1.5 bpg 2.4 tpg 3.6 mpg 33.7 gp 82 gs 78
+  real 29.3/11.4/2.7 spg 0.9 bpg 2.4 tpg 2.6 mpg 37.0 gp 79
+  real ranks in matched pool (n=307): composite#3 ppg#1 rpg#3 apg#96 spg#102 bpg#6 mpg#25
+  score sim 25.33/g
+Reb champ: Shaquille O'Neal (C, ORL 59-23 lg#3, ovr 90, age 23)
+  sim  25.3/14.3/2.7 spg 1.5 bpg 2.4 tpg 3.6 mpg 33.7 gp 82 gs 78
+  real 29.3/11.4/2.7 spg 0.9 bpg 2.4 tpg 2.6 mpg 37.0 gp 79
+  real ranks in matched pool (n=307): composite#3 ppg#1 rpg#3 apg#96 spg#102 bpg#6 mpg#25
+  score sim 14.27/g
+Ast champ: John Stockton (PG, UTA 60-22 lg#2, ovr 82, age 30)
+  sim  22.0/2.7/9.2 spg 2.4 bpg 0.5 tpg 0.9 mpg 27.6 gp 82 gs 79
+  real 14.7/3.1/12.3 spg 2.4 bpg 0.3 tpg 3.3 mpg 35.0 gp 82
+  real ranks in matched pool (n=307): composite#15 ppg#66 rpg#168 apg#1 spg#4 bpg#135 mpg#47
+  score sim 9.18/g
+
+===== 1996 seed 1 · scored pool 348 · matched pool 325 · teams 29 =====
+standings top5: ORL 68-14 · HOU 59-23 · SEA 59-23 · UTA 59-23 · PHO 57-25 · bottom: DET 20-62 · LAC 14-68
+replication check vs computeAwards: mvp OK · dpoy OK · sixthMan OK · roy(debut-only pool) OK
+MVP: Michael Jordan (SG, CHI 56-26 lg#6, ovr 100, age 33)
+  sim  35.2/6.2/3.9 spg 2.9 bpg 1.1 tpg 2.4 mpg 28.0 gp 82 gs 70
+  real 30.4/6.6/4.3 spg 2.2 bpg 0.5 tpg 2.4 mpg 37.7 gp 82
+  real ranks in matched pool (n=325): composite#3 ppg#1 rpg#55 apg#45 spg#3 bpg#103 mpg#19
+  score 44.73 · runner-up David Robinson (SAS) 42.01 · margin 2.72
+  MVP top5 sim: Michael Jordan 44.7 (CHI 56W, sim 35.2ppg, real 30.4ppg) · David Robinson 42.0 (SAS 53W, sim 23.7ppg, real 25.0ppg) · Hakeem Olajuwon 41.1 (HOU 59W, sim 21.9ppg, real 26.9ppg) · Karl Malone 39.8 (UTA 59W, sim 25.9ppg, real 25.7ppg) · Shaquille O'Neal 39.1 (ORL 68W, sim 23.4ppg, real 26.6ppg)
+  [rule-derived] MVP formula on REAL per-game stats (win% held): winner would be Hakeem Olajuwon 41.58 · actual winner ranks #4 · top5: Hakeem Olajuwon 41.6 · Shaquille O'Neal 39.8 · David Robinson 39.6 · Michael Jordan 38.9 · Karl Malone 37.2
+  MVP terms winner: ppg 35.2 + reb 5.3 + ast 4.5 + stl 6.4 + blk 2.2 - tov 1.4, winFactor 0.86 | runner-up: ppg 23.7 + reb 12.4 + ast 2.8 + stl 7.1 + blk 5.6 - tov 1.6, winFactor 0.84 | #3 Hakeem Olajuwon: ppg 21.9 + reb 12.4 + ast 3.2 + stl 5.8 + blk 5.4 - tov 1.6, winFactor 0.87
+DPOY: David Robinson (C, SAS 53-29 lg#9, ovr 85, age 26)
+  sim  23.7/14.6/2.4 spg 3.2 bpg 2.8 tpg 2.7 mpg 34.5 gp 82 gs 82
+  real 25.0/12.2/3.0 spg 1.4 bpg 3.3 tpg 2.3 mpg 36.8 gp 82
+  real ranks in matched pool (n=325): composite#2 ppg#5 rpg#2 apg#83 spg#31 bpg#3 mpg#31
+  score 28.86 (teamFactor 1.03) · runner-up Hakeem Olajuwon (HOU) 27.97 · margin 0.89
+  DPOY top5 sim: David Robinson 28.9 (C, sim spg 3.2 bpg 2.8, real spg 1.4 bpg 3.3) · Hakeem Olajuwon 28.0 (C, sim spg 2.7 bpg 2.7, real spg 1.6 bpg 2.9) · Dikembe Mutombo 25.6 (C, sim spg 3.3 bpg 3.9, real spg 0.5 bpg 4.5) · Alonzo Mourning 24.9 (C, sim spg 2.2 bpg 2.6, real spg 1.0 bpg 2.7) · Oliver Miller 24.7 (C, sim spg 2.9 bpg 1.9, real spg 1.4 bpg 1.9)
+  [rule-derived] DPOY formula on REAL spg/bpg/rpg (sim dreb + teamFactor held): winner would be Hakeem Olajuwon 24.51 · actual winner ranks #2 · top5: Hakeem Olajuwon 24.5 · David Robinson 24.3 · Shawn Bradley 22.0 · Alonzo Mourning 21.1 · Dikembe Mutombo 19.9
+  DPOY terms winner: stl 10.3 + blk 9.9 + dreb 3.9 + reb 2.2 + ovr 1.7 | runner-up: stl 8.5 + blk 9.4 + dreb 4.0 + reb 2.2 + ovr 1.7
+  DPOY top20 positions: C 9 · PF 8 · SF 2 · SG 1
+6MOY: Terry Dehere (SG, LAC 14-68 lg#29, ovr 59, age 22)
+  sim  12.3/1.7/2.6 spg 0.4 bpg 0.3 tpg 1.5 mpg 23.1 gp 82 gs 36
+  real 12.4/1.7/4.3 spg 0.7 bpg 0.2 tpg 2.3 mpg 24.6 gp 82
+  real ranks in matched pool (n=325): composite#136 ppg#106 rpg#275 apg#45 spg#149 bpg#189 mpg#157
+  score sim ppg 12.28 (gs 36/82 = 43.9%, sim mpg 23.1) · runner-up Jamal Mashburn (DAL) sim ppg 12.11 gs 39/82 · margin 0.17
+  6MOY pool 194 eligible (gs<50%) · top5: Terry Dehere 12.3ppg gs36 mpg23.1 real 12.4ppg/24.6mpg · Jamal Mashburn 12.1ppg gs39 mpg23.9 real 23.4ppg/37.2mpg · Sasha Danilovic 11.9ppg gs40 mpg24.3 real 13.4ppg/28.5mpg · Hubert Davis 11.5ppg gs29 mpg24.7 real 10.7ppg/24.0mpg · Brooks Thompson 11.5ppg gs0 mpg14.4 real 4.2ppg/7.5mpg
+  6MOY winner sim mpg rank inside eligible pool: #8/194 · eligible-pool mpg p90 17.4 max 24.7
+MIP: Greg Anthony (VAN) basis rule=yoy gain=14.1 · yoy pool 110 of 348 gp>=25
+  winner prev real (1995): 6.1/1.0/2.6 mpg 15.5 gp 61 -> card real: 14.0/2.5/6.9 mpg 30.4 gp 69 · gain 14.12 (runner-up George McCloud 12.01, margin 2.11)
+  winner sim 18.5/2.5/5.0 spg 0.8 bpg 0.2 tpg 1.2 mpg 27.3 gp 82 gs 80 · simProd 26.4 vs cardProd 24.1 (delivery 109.8%, gate 60%)
+  real ranks in matched pool (n=325): composite#59 ppg#76 rpg#218 apg#13 spg#15 bpg#189 mpg#108
+  MIP yoy top5: Greg Anthony +14.1 (prev 6.1ppg/15.5mpg -> card 14.0ppg/30.4mpg, sim 18.5ppg) · George McCloud +12.0 (prev 9.6ppg/19.1mpg -> card 18.9ppg/36.0mpg, sim 18.6ppg) · Chris Childs +11.9 (prev 5.8ppg/19.3mpg -> card 12.8ppg/30.9mpg, sim 15.4ppg) · Bison Dele +11.6 (prev 7.9ppg/20.0mpg -> card 15.8ppg/33.2mpg, sim 10.6ppg) · Willie Anderson +11.4 (prev 4.9ppg/14.6mpg -> card 12.4ppg/31.9mpg, sim 10.7ppg)
+  bigger real gains excluded by gates: none
+ROY: Damon Stoudamire (TOR) basis rule=debut · debut-season pool gp>=40: 41
+  ROY winner: Damon Stoudamire (PG, TOR 54-28 lg#8, ovr 78, age 20)
+  sim  20.0/3.1/6.2 spg 0.6 bpg 0.3 tpg 1.5 mpg 30.2 gp 82 gs 82
+  real 19.0/4.0/9.3 spg 1.4 bpg 0.3 tpg 3.8 mpg 40.9 gp 70
+  real ranks in matched pool (n=325): composite#19 ppg#32 rpg#132 apg#5 spg#31 bpg#158 mpg#2
+  score mvpScore 25.92 · runner-up Joe Smith (GSW) 19.59 · margin 6.32
+  ROY pool top5: Damon Stoudamire age 20 sim 20.0/3.1/6.2 real 19.0/4.0/9.3 mpg 40.9 · Joe Smith age 20 sim 9.9/11.1/0.9 real 15.3/8.7/1.0 mpg 34.4 · Arvydas Sabonis age 20 sim 9.8/9.7/1.4 real 14.5/8.1/1.8 mpg 23.8 · Michael Finley age 20 sim 12.0/4.5/2.0 real 15.0/4.6/3.5 mpg 39.2 · Eric Williams age 20 sim 15.4/4.4/1.7 real 10.7/3.4/1.1 mpg 23.0
+  ROY winner real-composite rank inside rookie pool: #1/41 · pool ages 20-20
+COTY: 道格·里弗斯 (ORL 68-14, lg#1) expectedW 56.7 aboveW 11.3 strengthRank 3/29 (best-8 mean OVR 66.4)
+  roster strength top5: LAL 67.4 (55W) · WSB 67.0 (52W) · ORL 66.4 (68W) · HOU 66.1 (59W) · CHH 66.0 (36W) · COTY team pa/g rank #6
+All-NBA first: PG:Gary Payton sim#6 realComp#12 · SG:Michael Jordan sim#1 realComp#3 · SF:Scottie Pippen sim#12 realComp#15 · PF:Karl Malone sim#4 realComp#5 · C:David Robinson sim#2 realComp#2
+All-NBA second: PG:Kevin Johnson sim#15 realComp#19 · SG:Clyde Drexler sim#7 realComp#13 · SF:Clifford Robinson sim#13 realComp#30 · PF:Charles Barkley sim#10 realComp#6 · C:Hakeem Olajuwon sim#3 realComp#1
+All-NBA third: PG:Terrell Brandon sim#16 realComp#23 · SG:Reggie Miller sim#8 realComp#48 · SF:Eddie Jones sim#18 realComp#87 · PF:Shawn Kemp sim#11 realComp#14 · C:Shaquille O'Neal sim#5 realComp#4
+All-Defense first: PG:Gary Payton sim#25 realComp#12 · SG:Michael Jordan sim#11 realComp#3 · SF:Robert Horry sim#10 realComp#61 · PF:Tom Gugliotta sim#8 realComp#26 · C:David Robinson sim#1 realComp#2
+All-Defense second: PG:Jason Kidd sim#33 realComp#11 · SG:Clyde Drexler sim#22 realComp#13 · SF:Scottie Pippen sim#19 realComp#15 · PF:Lorenzo Williams sim#12 realComp#167 · C:Hakeem Olajuwon sim#2 realComp#1
+Scoring champ: Michael Jordan (SG, CHI 56-26 lg#6, ovr 100, age 33)
+  sim  35.2/6.2/3.9 spg 2.9 bpg 1.1 tpg 2.4 mpg 28.0 gp 82 gs 70
+  real 30.4/6.6/4.3 spg 2.2 bpg 0.5 tpg 2.4 mpg 37.7 gp 82
+  real ranks in matched pool (n=325): composite#3 ppg#1 rpg#55 apg#45 spg#3 bpg#103 mpg#19
+  score sim 35.22/g
+Reb champ: Hakeem Olajuwon (C, HOU 59-23 lg#2, ovr 85, age 31)
+  sim  21.9/14.6/2.7 spg 2.7 bpg 2.7 tpg 2.7 mpg 33.0 gp 82 gs 79
+  real 26.9/10.9/3.6 spg 1.6 bpg 2.9 tpg 3.4 mpg 38.8 gp 72
+  real ranks in matched pool (n=325): composite#1 ppg#2 rpg#7 apg#62 spg#20 bpg#4 mpg#13
+  score sim 14.62/g
+Ast champ: Rod Strickland (PG, POR 49-33 lg#12, ovr 78, age 27)
+  sim  17.4/3.6/9.1 spg 1.2 bpg 0.3 tpg 1.1 mpg 32.5 gp 82 gs 82
+  real 18.7/4.4/9.6 spg 1.4 bpg 0.2 tpg 3.8 mpg 37.7 gp 67
+  real ranks in matched pool (n=325): composite#17 ppg#35 rpg#109 apg#3 spg#31 bpg#189 mpg#19
+  score sim 9.13/g
+
+===== Stability · 1996 seeds 1-5 =====
+MVP: distinct winners 3/5 · Michael Jordan (realComp#3) · David Robinson (realComp#2) · Michael Jordan (realComp#3) · Karl Malone (realComp#5) · Karl Malone (realComp#5)
+DPOY: distinct winners 3/5 · David Robinson (realComp#2) · David Robinson (realComp#2) · Dikembe Mutombo (realComp#28) · David Robinson (realComp#2) · Hakeem Olajuwon (realComp#1)
+6MOY: distinct winners 4/5 · Terry Dehere (realComp#136) · Earvin Johnson (realComp#52) · Earvin Johnson (realComp#52) · Eric Williams (realComp#160) · Dale Ellis (realComp#115)
+MIP: distinct winners 1/5 · Greg Anthony (realComp#59) · Greg Anthony (realComp#59) · Greg Anthony (realComp#59) · Greg Anthony (realComp#59) · Greg Anthony (realComp#59)
+ROY: distinct winners 1/5 · Damon Stoudamire (realComp#19) · Damon Stoudamire (realComp#19) · Damon Stoudamire (realComp#19) · Damon Stoudamire (realComp#19) · Damon Stoudamire (realComp#19)
+COTY: distinct winners 4/5 · 道格·里弗斯 (ORL 68W) · 迈克·布登霍尔泽 (TOR 64W) · 汤姆·锡伯杜 (DEN 65W) · 汤姆·锡伯杜 (UTA 64W) · 海外回流·赵 (ORL 74W)
+Scoring: distinct winners 2/5 · Michael Jordan (realComp#3) · Reggie Miller (realComp#48) · Michael Jordan (realComp#3) · Michael Jordan (realComp#3) · Michael Jordan (realComp#3)
+Reb: distinct winners 1/5 · Hakeem Olajuwon (realComp#1) · Hakeem Olajuwon (realComp#1) · Hakeem Olajuwon (realComp#1) · Hakeem Olajuwon (realComp#1) · Hakeem Olajuwon (realComp#1)
+Ast: distinct winners 3/5 · Rod Strickland (realComp#17) · Kevin Johnson (realComp#19) · John Stockton (realComp#25) · Kevin Johnson (realComp#19) · Kevin Johnson (realComp#19)
+All-NBA 1st: seed1[Gary Payton, Michael Jordan, Scottie Pippen, Karl Malone, David Robinson] seed2[Gary Payton, Michael Jordan, Scottie Pippen, Karl Malone, David Robinson] seed3[Gary Payton, Michael Jordan, Scottie Pippen, Karl Malone, Shaquille O'Neal] seed4[Gary Payton, Michael Jordan, Grant Hill, Karl Malone, David Robinson] seed5[Gary Payton, Michael Jordan, Eddie Jones, Karl Malone, Shaquille O'Neal]
+  repeat counts: Gary Payton x5 · Michael Jordan x5 · Karl Malone x5 · Scottie Pippen x3 · David Robinson x3 · Shaquille O'Neal x2 · Grant Hill x1 · Eddie Jones x1
+All-Defense 1st: seed1[Gary Payton, Michael Jordan, Robert Horry, Tom Gugliotta, David Robinson] seed2[Gary Payton, Anfernee Hardaway, Robert Horry, Tom Gugliotta, David Robinson] seed3[Gary Payton, Michael Jordan, Scottie Pippen, Tom Gugliotta, Dikembe Mutombo] seed4[Gary Payton, Michael Jordan, Robert Horry, Tom Gugliotta, David Robinson] seed5[Gary Payton, Anfernee Hardaway, Robert Horry, Tom Gugliotta, Hakeem Olajuwon]
+  repeat counts: Gary Payton x5 · Tom Gugliotta x5 · Robert Horry x4 · Michael Jordan x3 · David Robinson x3 · Anfernee Hardaway x2 · Scottie Pippen x1 · Dikembe Mutombo x1 · Hakeem Olajuwon x1
+
+note: no honors dataset in-repo -- real historical winners are not asserted; plausibility = roster.json real ranks only.
