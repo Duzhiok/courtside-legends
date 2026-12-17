@@ -27,16 +27,20 @@ There is no local "standardised duel" and no PvP mode that uses account cards, s
 nothing to change today. When a standardised mode is built it should simply not call `resolvePlayers` with an account
 (base cards), not add a second filter or an option. Adding that option now would be code for a mode that does not exist.
 
-## One open question for the owner: ranked
+## Ranked: decided (owner, 2026-12-15, later the same day)
 
-The decision table lists "ranked competition: no, to keep it fair". The game's **Ranked** button (`data-mode="ranked"`,
-`startRankedMatch` in `js/app.js`) is not player-vs-player. It is a single-player ladder: your best twelve cards against a CPU
-team (`autoFillTeam`, stronger every three wins), paying gold and growth XP. Its own card text sells the growth loop ("本命涨经验").
-Stripping growth there would also contradict "My Team regular season: yes", because both use the same roster.
+The owner's table says "ranked competition: no" and "standardised duel: no", and that where the game does not tell
+friendly duels from ranked ones I audit the existing entries and invent no mode. The audit above is that: the only
+player-vs-player ladder (online, `mode: "ranked"`) never reads `cardMods`, and there is no standardised duel to strip.
+**Decision made without explicit guidance:** I read "ranked" as that PvP ladder. The local **Ranked** button is a
+single-player ladder against the CPU that shares My Team's roster and sells "本命涨经验", so it keeps trained cards
+(fairness has no opponent to be unfair to, and stripping it would contradict "My Team regular season: yes").
+It is one line to change if the owner meant the button: `resolvePlayers(..., null)` in `accountToTeam` for that path.
 
-So I left it as is, which matches reading "ranked" in the decision as a future player-vs-player ladder. If you meant the current
-Ranked button, say so; that is a gameplay change (it would need `resolvePlayers(..., null)` for that path plus a re-measure),
-not a refactor.
+The behaviour-level pin (`accountGrowthReachesSim.test.js`) goes one step past the resolver: it builds a real `GameSim`
+and reads the rating the engine holds for the trained player (My Team, hosted league), with a mutation that makes hosted
+ignore the account turning it red. Online is pinned structurally only (`accountGrowthIsolation`): a wire-level test needs
+a live WebSocket server and the protocol carries no card data, so I did not build one.
 
 ## Not decided here
 
