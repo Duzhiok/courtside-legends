@@ -61,6 +61,26 @@ export function tierFromBadge(cls) {
 export const STUDY_NEED = 1200;
 
 export const INITIAL_SLOTS = 2;
+
+/**
+ * Academy D1 equipment (owner ruling 2026-12-15): equipment buys SPEED and convenience, never a higher ceiling.
+ * Two unified caps, enforced where the effect is READ (trainingEquipment.equipmentEffect), so no combination of items,
+ * repeat purchases or hand-edited saves can pass them. Not in D1 v1 on purpose: XP multiplier, cost discount, growth-budget
+ * or ceiling changes, any match bonus (docs/implementation/academy-d1-equipment.md says why XP is the lever to avoid).
+ */
+export const MAX_EXTRA_SLOTS = 2;
+export const MAX_TIME_CUT = 0.2;
+/**
+ * PROVISIONAL PRICES: the owner wants them set from the whole account economy (ranked, season, dailies, recycling, hosted),
+ * which has not been measured yet (D1 step 4/5). Until it is, the shop is only reachable behind ?exp=academy.
+ * One owned copy of each item; `needs` makes the second tier a real upgrade, not a duplicate.
+ */
+export const EQUIPMENT = {
+  bay1: { kind: "slot", price: 800, label: "训练位扩建 I", labelEn: "Extra training bay I", desc: "+1 训练位", descEn: "+1 training slot" },
+  bay2: { kind: "slot", price: 1600, needs: "bay1", label: "训练位扩建 II", labelEn: "Extra training bay II", desc: "再 +1 训练位", descEn: "Another +1 training slot" },
+  pace1: { kind: "time", cut: 0.1, price: 600, label: "录像分析室", labelEn: "Film room", desc: "训练时间 −10%", descEn: "Sessions 10% shorter" },
+  pace2: { kind: "time", cut: 0.1, price: 1200, needs: "pace1", label: "恢复理疗室", labelEn: "Recovery suite", desc: "训练时间再 −10%", descEn: "Sessions another 10% shorter" },
+};
 export const ATTR_CEILING = 99;
 /** A skill breakthrough needs a real base in the camp's discipline. */
 export const SKILL_GATE_MIN = 65;

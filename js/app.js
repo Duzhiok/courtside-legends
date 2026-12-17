@@ -2172,7 +2172,7 @@ $("#btn-halfcourt-back")?.addEventListener("click", () => {
 // —— Training Center (offline My Team progression; js/data/trainingCamp.js, js/ui/trainingView.js) ——
 let academy = null; // the 3D base (?exp=academy, js/ui/academyView.js): the training screen tells it whenever the account changes
 const trainingScreen = screens.training
-  ? createTrainingScreen({ root: screens.training, getAccount: () => activeAccount(), pool: () => PLAYERS, getLang, onAccountChange: () => academy?.refresh() })
+  ? createTrainingScreen({ root: screens.training, getAccount: () => activeAccount(), pool: () => PLAYERS, getLang, onAccountChange: () => academy?.refresh(), equipment: experimentOn("academy") })
   : null;
 academy = screens.training && trainingScreen && experimentOn("academy")
   ? createAcademy({ root: screens.training, getAccount: () => activeAccount(), getLang, getTraining: () => trainingScreen })

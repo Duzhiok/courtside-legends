@@ -155,6 +155,6 @@ export function academyCounts(account, now = Date.now()) {
   const sessions = trainingState(account).sessions;
   const ready = sessions.filter((s) => sessionStatus(s, now) === "ready").length;
   const busy = new Set(sessions.map((s) => s.playerId));
-  const slots = slotCount();
+  const slots = slotCount(account);
   return { training: sessions.length - ready, ready, idle: ownedCards(account).filter((c) => !busy.has(c.id)).length, slots, freeSlots: Math.max(0, slots - sessions.length) };
 }

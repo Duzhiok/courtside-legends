@@ -64,3 +64,26 @@ typical pre-training rating per tier): 1,200-1,420 XP per card, i.e. about **1.6
 
 Prefer slots and session time (speed only). Put a single combined cap on all equipment ("capacity and equipment stack
 under one ceiling", the audit's P1) and keep any XP multiplier small, since it is the only lever on cost per point.
+
+## Slice 1 built (local, 2026-12-15): buy -> install -> faster training -> restored from the save
+
+Owner ruling the same day: base 2 slots, at most +2; sessions at most 20% shorter; no XP multiplier, no price discount,
+no growth-budget or ceiling change, no match effect; furniture stays decoration; one unified cap; the price is set from the
+whole-account economy, not hosted income alone.
+
+- `js/data/trainingRules.js`: `EQUIPMENT` (4 items: two bays, two time items, each owned once, tier II needs tier I),
+  `MAX_EXTRA_SLOTS = 2`, `MAX_TIME_CUT = 0.2`.
+- `js/data/trainingEquipment.js`: `equipmentEffect` is the only place the caps are applied (unknown ids ignored, repeats
+  ignored, clamped), `slotsFor`, `sessionMs`, `buyBlocker`, `buyEquipment`. State is `account.academy.equipment` (ids).
+  Buying is installing; there is no remove, so there is no swap-for-free trick to guard.
+- `js/data/trainingCamp.js`: `slotCount(account)` and the session's `completesAt` come from it. **A session freezes its own
+  end time (and already froze cost and XP) when it starts**; buying later never moves a running one.
+- UI: shop section in the Training Center, only with `?exp=academy`; duration buttons show the real shortened time.
+- **Prices are PROVISIONAL (800 / 1600 / 600 / 1200)**: not calibrated; the whole-account economy measurement (ranked, season,
+  dailies, recycling, hosted) is D1 step 4 and the price follows from it (step 5). Hence the flag.
+
+Verified: `tests/trainingEquipment.test.js` 11 tests, 8 of 8 mutants caught (both caps, repeat purchase, charge, freeze-at-start,
+slot limit, reading owned items, prerequisite; the first run left the two cap mutants alive because the shipped table never
+reaches the caps, so a test now injects a third bay and a 30% item); `scripts/qa/training-equipment.mjs` real-click browser run on
+desktop 1440 and mobile 390, zh and en, all pass, and the screenshots were looked at (the shop had no CSS on the first run, fixed).
+Not done: the 3D base does not draw the equipment (step 6); no human has played it.

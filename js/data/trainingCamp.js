@@ -22,9 +22,10 @@ import { SKILL_PACKS } from "./skills.js";
 import { learnableInFamily } from "./epiphany.js";
 import { hashSeed, seededStream } from "../core/seededRandom.js";
 import {
-  ATTR_CEILING, CAMPS, DURATIONS, INITIAL_SLOTS, SKILL_GATE_MIN, STUDY_NEED, TIER_BUDGETS,
+  ATTR_CEILING, CAMPS, DURATIONS, SKILL_GATE_MIN, STUDY_NEED, TIER_BUDGETS,
   refundShare, tierFromBadge, xpRequired,
 } from "./trainingRules.js";
+import { sessionMs, slotsFor } from "./trainingEquipment.js";
 
 const LOG_KEEP = 12;
 
@@ -41,8 +42,9 @@ export function trainingState(account) {
   return { sessions: Array.isArray(t.sessions) ? t.sessions : [], log: Array.isArray(t.log) ? t.log : [], seq: t.seq || 0 };
 }
 
-export function slotCount() {
-  return INITIAL_SLOTS;
+/** Training slots for this account: the base two plus owned bays (js/data/trainingEquipment.js applies the cap). */
+export function slotCount(account) {
+  return slotsFor(account);
 }
 
 export function sessionProgress(session, now = Date.now()) {
@@ -136,7 +138,7 @@ export function startBlocker(account, { playerId, campId, attr, durationId, skil
   if (!(account?.playerIds || []).includes(playerId)) return refuse("只能训练你永久拥有的球员卡", "Only cards you own can train");
   const state = trainingState(account);
   if (state.sessions.some((s) => s.playerId === playerId)) return refuse("这名球员已经在训练中", "This player is already training");
-  if (state.sessions.length >= slotCount()) return refuse("训练位已满", "All training slots are busy");
+  if (state.sessions.length >= slotCount(account)) return refuse("训练位已满", "All training slots are busy");
   const info = trainingInfo(account, playerId, pool);
   if (!info) return refuse("卡牌不存在", "Card not found");
   if (skill) {
@@ -158,7 +160,7 @@ export function startTraining(account, choice, { now = Date.now(), pool = PLAYER
     id: `tr-${seq}-${playerId}`,
     playerId, campId, attr, durationId,
     startedAt: now,
-    completesAt: now + duration.ms,
+    completesAt: now + sessionMs(account, durationId), // frozen here: equipment bought later never rewrites a running session
     cost: duration.cost,
     xp: study ? 0 : duration.xp,
     skill: study,

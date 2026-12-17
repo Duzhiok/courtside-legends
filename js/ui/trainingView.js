@@ -12,7 +12,8 @@ import {
   bestAttr, cancelTraining, claimTraining, previewGain, sessionProgress, sessionStatus, slotCount, startBlocker,
   startTraining, studyTargets, trainingInfo, trainingState,
 } from "../data/trainingCamp.js";
-import { ATTR_LABELS, CAMPS, DURATIONS, STUDY_NEED, refundShare } from "../data/trainingRules.js";
+import { ATTR_LABELS, CAMPS, DURATIONS, EQUIPMENT, MAX_EXTRA_SLOTS, MAX_TIME_CUT, STUDY_NEED, refundShare } from "../data/trainingRules.js";
+import { buyBlocker, buyEquipment, equipmentEffect, ownedEquipment, sessionMs } from "../data/trainingEquipment.js";
 
 const pick = (lang, zh, en) => (lang === "en" ? en : zh);
 const skillName = (id, lang) => skillNameL(SKILL_PACKS[id]?.name || id, lang === "en" ? "en" : "zh");
@@ -56,13 +57,30 @@ function sessionHtml(session, { now, pool, lang }) {
 
 export function slotsHtml(account, { now, pool, lang }) {
   const sessions = trainingState(account).sessions;
-  const total = slotCount();
+  const total = slotCount(account);
   const cells = sessions.map((s) => sessionHtml(s, { now, pool, lang }));
   for (let i = sessions.length; i < total; i += 1) {
     cells.push(`<div class="tc-slot empty"><strong>${pick(lang, "空闲训练位", "Free slot")}</strong>
       <small>${pick(lang, "在下方选择球员和训练项目", "Pick a player and a camp below")}</small></div>`);
   }
   return cells.join("");
+}
+
+/** D1 equipment shop: what you own, what each item does, what it costs, and why a buy is refused. Gold, XP and prices of training never change. */
+export function equipmentHtml(account, { lang }) {
+  const owned = new Set(ownedEquipment(account));
+  const fx = equipmentEffect(account);
+  const rows = Object.entries(EQUIPMENT).map(([id, item]) => {
+    const blocker = owned.has(id) ? null : buyBlocker(account, id);
+    const state = owned.has(id)
+      ? `<span class="tc-owned">${pick(lang, "已安装", "Installed")}</span>`
+      : `<button type="button" class="btn ${blocker ? "ghost" : "primary"}" data-tc-buy="${id}"${blocker ? " disabled" : ""}>${pick(lang, `购买 ¤${item.price}`, `Buy ¤${item.price}`)}</button>`;
+    return `<li class="tc-equip" data-equip="${id}"><div><strong>${esc(pick(lang, item.label, item.labelEn))}</strong>
+      <small>${esc(pick(lang, item.desc, item.descEn))}</small>${blocker ? `<small class="tc-why">${esc(pick(lang, blocker.message, blocker.en))}</small>` : ""}</div>${state}</li>`;
+  }).join("");
+  return `<h3>${pick(lang, "训练器材", "Equipment")}</h3>
+    <p class="tiny">${pick(lang, `器材只让训练更快、更方便，不增加经验、不降低费用、不抬高成长上限，也没有任何比赛加成。当前：训练位 +${fx.extraSlots}/${MAX_EXTRA_SLOTS}，时间 −${Math.round(fx.timeCut * 100)}%/${Math.round(MAX_TIME_CUT * 100)}%。已在训练的不受影响。`, `Equipment makes training faster and easier, nothing more: no extra XP, no discount, no higher growth ceiling, no match bonus. Now: slots +${fx.extraSlots}/${MAX_EXTRA_SLOTS}, time -${Math.round(fx.timeCut * 100)}%/${Math.round(MAX_TIME_CUT * 100)}%. Sessions already running are unaffected.`)}</p>
+    <ul class="tc-equip-list">${rows}</ul>`;
 }
 
 export function logHtml(account, { pool, lang }) {
@@ -106,7 +124,7 @@ export function formHtml(account, sel, { pool, lang }) {
       <div class="tc-row"><button type="button" class="tc-chip${studying ? "" : " on"}" data-tc-skill="">${pick(lang, "练属性", "Train an attribute")}</button>${targets.map((id) => `<button type="button" class="tc-chip${id === studying ? " on" : ""}" data-tc-skill="${esc(id)}">✦ ${esc(skillName(id, lang))} ${learned[id] || 0}/${STUDY_NEED}</button>`).join("")}</div>${studying ? `<p class="tiny" data-tc-skill-desc>✦ ${esc(skillName(studying, lang))}${pick(lang, "：", ": ")}${esc(pick(lang, SKILL_PACKS[studying]?.desc, SKILL_PACKS[studying]?.descEn) || "")}</p>` : ""}</div>`
     : "";
   const durBtns = Object.entries(DURATIONS).map(([id, d]) => `<button type="button" class="tc-dur${id === sel.durationId ? " on" : ""}" data-tc-dur="${id}">
-      <strong>${esc(pick(lang, d.label, d.labelEn))}</strong><small>${fmtDuration(d.ms)} · ¤${d.cost}</small><small>${studying ? `${pick(lang, "学习", "study")} +${d.xp}/${STUDY_NEED}` : `+${d.xp} XP${sel.playerId ? ` · ≈+${previewGain(account, sel.playerId, sel.attr, d.xp, pool)}` : ""}`}${d.skillChance ? ` · ✦${Math.round(d.skillChance * 1000) / 10}%` : ""}</small></button>`).join("");
+      <strong>${esc(pick(lang, d.label, d.labelEn))}</strong><small>${fmtDuration(sessionMs(account, id))} · ¤${d.cost}</small><small>${studying ? `${pick(lang, "学习", "study")} +${d.xp}/${STUDY_NEED}` : `+${d.xp} XP${sel.playerId ? ` · ≈+${previewGain(account, sel.playerId, sel.attr, d.xp, pool)}` : ""}`}${d.skillChance ? ` · ✦${Math.round(d.skillChance * 1000) / 10}%` : ""}</small></button>`).join("");
   const budget = info ? `<p class="tiny">${pick(lang, "成长预算", "Growth budget")}: ${info.used}/${info.budget.total} · ${pick(lang, "单项上限", "per attribute")} +${info.budget.perAttr} · ${pick(lang, "可领悟技能", "skills")} ≤ ${info.budget.skills}</p>` : "";
   const blocker = sel.playerId ? startBlocker(account, { ...sel, skill: studying || null }, { pool }) : null;
   const why = blocker ? pick(lang, blocker.message, blocker.en) : "";
@@ -121,7 +139,7 @@ export function formHtml(account, sel, { pool, lang }) {
     <button type="button" class="btn primary" data-tc-start${!sel.playerId || blocker ? " disabled" : ""}>${pick(lang, "开始训练", "Start training")}</button>`;
 }
 
-export function createTrainingScreen({ root, getAccount, pool, getLang = () => "zh", now = () => Date.now(), save, onAccountChange = null }) {
+export function createTrainingScreen({ root, getAccount, pool, getLang = () => "zh", now = () => Date.now(), save, onAccountChange = null, equipment = false }) {
   let sel = { playerId: "", campId: "shooting", attr: "three", durationId: "fullDay", skill: "" };
   let timer = null;
   const $ = (s) => root.querySelector(s);
@@ -178,6 +196,15 @@ export function createTrainingScreen({ root, getAccount, pool, getLang = () => "
     $("[data-tc-log]").innerHTML = acc ? logHtml(acc, ctx()) : "";
     paintSlots();
     paintForm();
+    paintEquipment();
+  }
+  /** Only when the screen was created with `equipment` (?exp=academy: prices are provisional until the account economy is measured). */
+  function paintEquipment() {
+    const acc = getAccount();
+    const el = equipment && $("[data-tc-equip]");
+    if (!el) return;
+    el.hidden = !acc;
+    el.innerHTML = acc ? equipmentHtml(acc, ctx()) : "";
   }
   function toast(zh, en) {
     const el = $("[data-tc-toast]");
@@ -231,6 +258,13 @@ export function createTrainingScreen({ root, getAccount, pool, getLang = () => "
       if (attempt(() => startTraining(acc, { ...sel, skill: studyingNow }, opts()))) {
         toast("训练开始！关掉游戏也会继续。", "Training started — it keeps going while you're away.");
         sel = { ...sel, playerId: "", skill: "" };
+        paintAll();
+      }
+    } else if (t.dataset.tcBuy) {
+      const bought = attempt(() => buyEquipment(acc, t.dataset.tcBuy, save ? { save } : {}));
+      if (bought) {
+        const item = EQUIPMENT[bought.id];
+        toast(`已安装「${item.label}」`, `Installed "${item.labelEn}"`);
         paintAll();
       }
     } else if (t.dataset.tcClaim) {
