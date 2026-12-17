@@ -79,11 +79,36 @@ whole-account economy, not hosted income alone.
 - `js/data/trainingCamp.js`: `slotCount(account)` and the session's `completesAt` come from it. **A session freezes its own
   end time (and already froze cost and XP) when it starts**; buying later never moves a running one.
 - UI: shop section in the Training Center, only with `?exp=academy`; duration buttons show the real shortened time.
-- **Prices are PROVISIONAL (800 / 1600 / 600 / 1200)**: not calibrated; the whole-account economy measurement (ranked, season,
-  dailies, recycling, hosted) is D1 step 4 and the price follows from it (step 5). Hence the flag.
+- Prices 800 / 1600 / 600 / 1200: checked against the whole account economy (next section) and kept.
 
 Verified: `tests/trainingEquipment.test.js` 11 tests, 8 of 8 mutants caught (both caps, repeat purchase, charge, freeze-at-start,
 slot limit, reading owned items, prerequisite; the first run left the two cap mutants alive because the shipped table never
 reaches the caps, so a test now injects a third bay and a 30% item); `scripts/qa/training-equipment.mjs` real-click browser run on
 desktop 1440 and mobile 390, zh and en, all pass, and the screenshots were looked at (the shop had no CSS on the first run, fixed).
 Not done: the 3D base does not draw the equipment (step 6); no human has played it.
+
+## Step 4/5: whole-account gold economy and the price (2026-12-15)
+
+`node scripts/measure/academy-d1-account-economy.mjs` (deterministic, run twice, identical). Real constants/functions only:
+real `recordRankedResult`, the My Team season table, the milestone constants, the real `settleHosted` (200 accounts x 8 weeks),
+`recycleValue` over the sample roster. **Assumed, not measured:** how many ranked games a day people play (3 / 10 / 25) and a 50%
+win rate. No human has told us either number.
+
+Findings:
+- **Daily tasks pay no gold** (XP and a free card). The only gold sources are ranked (¤40/¤12, no daily cap in code), a ¤50
+  milestone per 10 ranked wins (about ¤2.5 a game), My Team seasons, and hosted. Recycling is a one-time stock: a card under 80 OVR
+  pays ¤15 median. Ranked is by far the best gold per game: ¤28.5 vs ¤4.8-14.3 for My Team seasons.
+- Gold per day: casual (3 games) ¤110, regular (10) ¤310, heavy (25) ¤737 (each includes ¤24.9 hosted).
+- **Gold is what limits training for casual players, not slots.** Two base slots on full-day camps burn ¤300/day: casual funds 37%,
+  regular 103%, heavy 246%. A bay adds ¤150/day of running cost on top of its price, so a casual player gains nothing from a third
+  slot, and a heavy player is the one who can use all four. Nothing here changes the total gold to reach a card's cap (D1
+  deliberately has no XP or discount effect), so equipment never lets anyone grow past what the budget allows.
+- Days of gross income per item at 800/1600/600/1200: first item 7.2 (bay) / 5.4 (film) days casual, 2.6 / 1.9 regular, about 1 heavy; the whole
+  ¤4200 set 38 / 13.6 / 5.7 days.
+
+**Decision: keep the four prices.** Rule used: the first item within about a week of a daily-task player's income, the whole set within
+about two weeks of a 10-games-a-day player, and every price below a legend craft (¤1600) so it never outranks what a card costs. This is
+a judgement against an assumed play pattern, not evidence that players will find it fair or fun; Playtest should watch whether anyone
+buys a bay and then cannot fund the slot. If real ranked pace differs by 2x either way, revisit.
+
+Open: the flag stays. It was never only about price: the Academy screen is `?exp=academy`, and the 3D base does not draw equipment yet.

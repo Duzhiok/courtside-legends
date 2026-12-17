@@ -8,42 +8,16 @@
 //   C. Equipment: more slots / shorter sessions / more XP per session, against A and B.
 //
 // Usage: node scripts/measure/academy-d1-equipment.mjs
-import { createMemoryStorage } from "../../tests/helpers/memoryStorage.js";
-
-globalThis.localStorage = createMemoryStorage();
+import { hostedGoldPerDay } from "./lib/hostedIncome.mjs";
 
 const { DURATIONS, INITIAL_SLOTS, TIER_BUDGETS, xpRequired } = await import("../../js/data/trainingRules.js");
-const { settleHosted, setHostedPlan, MAX_CATCH_UP_DAYS } = await import("../../js/data/hostedLeague.js");
-const { seededStream } = await import("../../js/core/seededRandom.js");
 
 const DAY = 86400000;
-const T0 = Date.UTC(2026, 10, 23, 12, 0); // a Monday noon UTC, same anchor the hosted tests use
-const ACCOUNTS = 200;
-const WEEKS = 8;
-const noSave = () => {};
-const CARD = { id: "c0", bref: "c0", season: 2000, name: "c0", pos: "SF", age: 27, heightCm: 201, skills: [] };
-
-// ---- A. income --------------------------------------------------------------------------------------------------
-function hostedWeek(winRate, accountNo) {
-  const account = { id: `d1-${accountNo}`, playerIds: ["c0"], cardMods: {}, gold: 0 };
-  setHostedPlan(account, { playerId: "c0", attr: "three" }, { now: T0, save: noSave });
-  const playGame = ({ seed }) => ({ won: seededStream(`${seed}|win`)() < winRate });
-  const weeklyGold = [];
-  for (let week = 1; week <= WEEKS; week += 1) {
-    const before = account.gold;
-    // settle one catch-up window (7 days) at a time, exactly as a player returning once a week would
-    settleHosted(account, { now: T0 + (week * MAX_CATCH_UP_DAYS + 1) * DAY, playGame, pool: [CARD], save: noSave });
-    weeklyGold.push(account.gold - before);
-  }
-  return weeklyGold;
-}
-const mean = (xs) => xs.reduce((a, b) => a + b, 0) / xs.length;
 const incomePerDay = {};
-console.log("A. hosted-league gold income (real settleHosted, real taper + weekly cap)");
+console.log("A. hosted-league gold income (real settleHosted, real taper + weekly cap; scripts/measure/lib/hostedIncome.mjs)");
 for (const winRate of [0.3, 0.5, 0.7, 0.9]) {
-  const weeks = Array.from({ length: ACCOUNTS }, (_, n) => hostedWeek(winRate, n)).flat();
-  incomePerDay[winRate] = mean(weeks) / 7;
-  console.log(`   win ${String(winRate * 100).padStart(3)}%: ¤${mean(weeks).toFixed(0).padStart(4)} / week = ¤${incomePerDay[winRate].toFixed(1).padStart(5)} / day  (${ACCOUNTS} accounts x ${WEEKS} weeks)`);
+  incomePerDay[winRate] = hostedGoldPerDay(winRate);
+  console.log(`   win ${String(winRate * 100).padStart(3)}%: ¤${(incomePerDay[winRate] * 7).toFixed(0).padStart(4)} / week = ¤${incomePerDay[winRate].toFixed(1).padStart(5)} / day  (200 accounts x 8 weeks)`);
 }
 
 // ---- B. cost to spend a whole tier budget -------------------------------------------------------------------------

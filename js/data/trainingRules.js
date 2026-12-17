@@ -71,8 +71,10 @@ export const INITIAL_SLOTS = 2;
 export const MAX_EXTRA_SLOTS = 2;
 export const MAX_TIME_CUT = 0.2;
 /**
- * PROVISIONAL PRICES: the owner wants them set from the whole account economy (ranked, season, dailies, recycling, hosted),
- * which has not been measured yet (D1 step 4/5). Until it is, the shop is only reachable behind ?exp=academy.
+ * PRICES were checked against the whole account economy (ranked, milestone, My Team seasons, hosted; recycling is a one-time
+ * stock): scripts/measure/academy-d1-account-economy.mjs. Anchor: the first item is about a week of a casual player's income
+ * (2-3 days of a regular one), the whole set about two weeks of a regular one. Re-run it before changing a price or a pay.
+ * The shop is still only reachable behind ?exp=academy because the Academy it belongs to is.
  * One owned copy of each item; `needs` makes the second tier a real upgrade, not a duplicate.
  */
 export const EQUIPMENT = {

@@ -198,7 +198,7 @@ export function createTrainingScreen({ root, getAccount, pool, getLang = () => "
     paintForm();
     paintEquipment();
   }
-  /** Only when the screen was created with `equipment` (?exp=academy: prices are provisional until the account economy is measured). */
+  /** Only when the screen was created with `equipment` (?exp=academy, the flag the Academy itself is behind). */
   function paintEquipment() {
     const acc = getAccount();
     const el = equipment && $("[data-tc-equip]");
