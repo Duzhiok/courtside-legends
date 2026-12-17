@@ -14,7 +14,7 @@ import { gamesHtml } from "../js/ui/myWorldView.js";
 const KEY = "cls_savegame_v1";
 const GOLD = (flowId, extra = {}) => ({ screen: "market", label: "gold run", flowId, app: { career: { kind: "career", ...extra }, tournament: null } });
 const CUP = (flowId) => ({ screen: "cup", label: "legends cup", flowId, app: { career: null, tournament: { kind: "legends" } } });
-const KNOCK = (flowId) => ({ screen: "cup", label: "knockout", flowId, app: { career: null, tournament: { kind: "multi" } } });
+const _KNOCK = (flowId) => ({ screen: "cup", label: "knockout", flowId, app: { career: null, tournament: { kind: "multi" } } });
 const QUICK = (flowId) => ({ screen: "game", label: "quick game", flowId, app: { career: null, tournament: null } });
 
 function device(...accounts) {

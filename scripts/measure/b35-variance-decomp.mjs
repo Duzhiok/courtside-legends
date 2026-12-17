@@ -123,7 +123,7 @@ function regress(xs, ys) {
 }
 /** OLS with intercept for a small design matrix; returns R2 + resid sd. */
 function regressMulti(X, ys) {
-  const n = ys.length, k = X[0].length + 1;
+  const k = X[0].length + 1;
   const A = X.map((row) => [1, ...row]);
   const M = Array.from({ length: k }, (_, i) =>
     Array.from({ length: k + 1 }, (_, j) =>

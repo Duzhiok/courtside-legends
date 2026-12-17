@@ -29,7 +29,7 @@
 // Deterministic: same args print the same totals (checksum at the end).
 import { readFileSync } from "node:fs";
 import { buildPlayerCard, createRebornState } from "../../js/reborn/identity.js";
-import { buildSeason, playGame, REBORN_GAMES_PER_WEEK } from "../../js/reborn/season.js";
+import { buildSeason, playGame } from "../../js/reborn/season.js";
 import { awakenedSkillIds } from "../../js/career/player/signatureAwakening.js";
 import { settleSkills } from "../../js/reborn/skillSettle.js";
 import { canUnlock, treeSkillIds, treeStateOf, unlock } from "../../js/reborn/skillTree.js";

@@ -102,7 +102,7 @@ test("3. an older playGame without box settles exactly as before: gold, XP and l
   start(withoutBox);
   const boxed = boxedGame(cards);
   const a = settle(withBox, T0 + 3 * DAY, boxed);
-  const b = settle(withoutBox, T0 + 3 * DAY, (g) => { const { box, ...rest } = boxed(g); return rest; });
+  const b = settle(withoutBox, T0 + 3 * DAY, (g) => { const { box: _box, ...rest } = boxed(g); return rest; });
   assert.equal(b.gold, a.gold);
   assert.equal(b.xp, a.xp);
   assert.deepEqual(b.days, a.days, "the day log (key game, usage, style) is identical");

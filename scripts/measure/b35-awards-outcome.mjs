@@ -63,12 +63,12 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
-import { seasonToCard, overall, PLAYERS } from "../../js/data/players.js";
+import { seasonToCard, PLAYERS } from "../../js/data/players.js";
 import { seededStream } from "../../js/core/seededRandom.js";
 import { createSeason, buildCpuTeamForYear, simUserNextGame, standingsList, computeAwards } from "../../js/engine/season.js";
 import { historicalSeason } from "../../js/data/historicalSeasons.js";
 import { buildCareerSpanIndex, isRookieSeason, previousSeasonLine, seasonLine } from "../../js/data/careerArc.js";
-import { coachOfTheYear, teamDefenseFactors, teamStrength } from "../../js/engine/awardsTeam.js";
+import { teamDefenseFactors, teamStrength } from "../../js/engine/awardsTeam.js";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROWS = JSON.parse(readFileSync(join(HERE, "../../js/data/roster.json"), "utf8")).players;
@@ -280,7 +280,7 @@ function seasonReport(year, seed) {
       console.log(`${label} ${tier}: ${cells.join(" · ")}`);
     }
   }
-  for (const [label, champ, key, realKey] of [["Scoring champ", awards.scoringChamp, "pts", "ppg"], ["Reb champ", awards.rebChamp, "reb", "rpg"], ["Ast champ", awards.astChamp, "ast", "apg"]]) {
+  for (const [label, champ, key, _realKey] of [["Scoring champ", awards.scoringChamp, "pts", "ppg"], ["Reb champ", awards.rebChamp, "reb", "rpg"], ["Ast champ", awards.astChamp, "ast", "apg"]]) {
     const x = A.scored.find((y) => y.row.playerId === champ?.playerId);
     if (x) reportPick(A, label, x, `sim ${f2(pg(x.row.stats, key))}/g`, null);
   }

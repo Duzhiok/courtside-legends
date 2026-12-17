@@ -17,7 +17,7 @@ import { overall } from "../js/data/players.js";
  * 3.4/0.5 -> 4.5/0.0, athletic- vs skill-leaning drop peak->y15 3.0/2.9 (both 95% kept) -> 5.8/5.1.
  */
 
-const ovrOf = (p) => { const { ovr2k, ratingSource, raw, archetype, twilight, ...ratings } = p; return overall(ratings); };
+const ovrOf = (p) => { const { ovr2k: _ovr2k, ratingSource: _ratingSource, raw: _raw, archetype: _archetype, twilight: _twilight, ...ratings } = p; return overall(ratings); };
 const card = (attrs, extra = {}) => completeProspectCard({
   id: "ageing-1", bref: "ageing-1", name: "Ageing", pos: "SF", season: 2026, age: 20, heightCm: 201, weightKg: 100,
   scoring: 55, three: 55, mid: 55, paint: 55, defense: 55, rebound: 55, pass: 55,
