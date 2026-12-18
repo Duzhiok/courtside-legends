@@ -1,0 +1,203 @@
+# Coach Personality 3.0 — Adaptive Coaching（自适应执教）
+
+Owner direction, 2026-12-18: personality 2.0 answered "how does this coach use
+his own players"; 3.0 answers "how does this coach adjust to the opponent".
+First playable slice shipped here: **AC0 audit + AC1 matchup analysis + AC2
+dynamic usage**. AC3 (cross-match primary defender) is audited and deferred
+with the exact missing lever named below — it is not faked.
+
+## AC0 audit — what the engine actually reads and writes
+
+### Offensive selection and usage (real levers, reused)
+
+- `GameSim._resolvePossession()` (`js/engine/sim.js`) is the shared 5v5 path.
+  Ball-handler choice is `pickBallHandler`: a weighted draw over `off.onCourt`
+  reading scoring (flattened), pass, IQ, winning impact, coach autonomy/spark,
+  ball need, per-player orders (usage/action), fatigue, form, `shotAppetite(p)`
+  (the real-volume tendency lever), big-man initiation penalty, FGA soft caps,
+  minute-budget penalty, shot gate/aggression, skills, tactic hold/system fit,
+  offence focus (×2.05), tactical-status tilt, hunt level and focus plays.
+- Kick-out target choice is `kickToTeammate`: weighted by scoring, three/mid
+  ratings, `threeTend`, orders, PnR/drive-kick tiers, `shotAppetite`, offence
+  focus (×1.5), form and clutch targets.
+- Shot zone is `chooseShot` over `threeTend`/`midTend`/`paintTend`/`shotTend`,
+  style, orders, tactic/focus and PnR plan. AC2 does **not** touch it, and does
+  not touch `calcMakeProb`/`calcOpenness`: no direct FG% buff anywhere.
+- Existing focus levers: `offenseFocusId` (your side), `team.gameplan.offenseFocusId`
+  (other side), focus plays (`iso_star`, `post_up`, `hunt_mismatch`, …),
+  per-player orders, tactical-status tilt, late-game/clutch scripts and player
+  decisions. Precedence in possession resolution: player decision > late-game
+  script > default gameplan. Reborn requested handler/signature/surge actions
+  replace or constrain the draw afterwards — AC2 must not override them.
+
+### PnR handler/screener
+
+- `js/engine/pnrPlan.js` already implements named PnR roles via
+  `team.gameplan.pnr`: `screenerId`, after-screen `roll`/`pop`/`slip`/`ghost`,
+  off-ball `spot`/`cut`, finish `mid`/`drive`/`fake_kick`. Slip/ghost are not
+  real screens and get no screen credit.
+- The handler still comes from the general draw/orders/focus; there is no
+  separate adaptive PnR-handler selector. AC2 adjusts handler/kick weights
+  only and does not build a second PnR system. Adaptive screener choice is a
+  later slice (needs its own measurement against the PnR plan levers).
+
+### Defensive assignment — why AC3 is deferred
+
+- `pickDefender(def, baller, plan)` is a **weighted random draw**, not a
+  deterministic assignment. It reads defender rating, steal, same-position
+  bonus, fatigue, defend/hustle orders, position multipliers, block/height/
+  strength vs frontcourt attackers, `defFocus` orders, the assignment table
+  (×4.2), explicit focus defender/target (×3.4), and focus/double/bump plan.
+- `js/engine/matchups.js` `buildSamePosMatchups` builds a one-to-one table
+  (saved/manual first, then same position, then adjacent, then leftovers).
+  `GameSim.refreshDefenseAssignments()` rebuilds it **only for the designated
+  `you` side** while `autoDefense` is on.
+- The blocker: in `_resolvePossession`, `plan = this.you() === def ? this.defensePlan : null`.
+  The CPU/away side has no per-side defence plan, assignment table,
+  focus/double/bump state or cross-match state at all. And even on your side,
+  the table only weights the draw — the named primary defender often is not
+  the man who ends up guarding the ball.
+- AC3 therefore needs, in order: (1) per-side defence plans for home and away,
+  kept current through substitutions; (2) deterministic or near-deterministic
+  honouring of the primary defender; (3) reassessment of displaced matchups
+  after a cross-match; (4) separation of pregame cross-match identity from
+  in-PnR switch; (5) paired measurement of the displaced matchup cost.
+  A managed-side-only table optimiser would be partial and misleading, so it
+  was not shipped as "AC3".
+
+### Double-team / deny / help / switch / drop / hedge
+
+- Schemes `focus` / `double` / `bump` are real. Double-team cost already
+  exists and is reused, not duplicated: target openness −0.14, make −0.03
+  (extra lone-wolf penalty), non-target leak `DOUBLE_TEAM = { leakOpen: 0.05,
+  leakMake: 0.012 }` scaled by shooter quality.
+- Per-player `defFocus` orders (`onball`/`deny`/`allout`/`help`/`switch`/`smart`)
+  have real openness/selection effects; they are individual orders, not a team
+  coverage system.
+- `js/engine/defenseCoverage.js` gives real PnR levers for `switch_all`
+  (screen bonus halved, ghost openness +0.06, big-on-guard mismatch ×1.6,
+  guard-on-roll-man paint make +0.03) and `zone_drop` (handler mid openness
+  +0.05, kick three +0.03, paint make −0.03, paint block ×1.1). These are
+  tactic-level modifiers, not identity-tracking defender exchanges.
+- No distinct hedge/blitz team-coverage lever exists. A future "blitz" must
+  reuse the double-team cost model above.
+
+### Auto tactics, personality, rotation, fatigue, fouls
+
+- `managedOffensePlan` coaches only the designated side when `autoOffense` is
+  on (tactic choice via `chooseTactic`, focus play, tempo, offence focus,
+  philosophy dials). `maybeCpuManage` handles CPU timeouts/subs, not full
+  tactic adaptation — the known B190 asymmetry stands; AC2 does not silently
+  redesign CPU coaching, it gives the CPU coach the same usage lever.
+- Personality 2.0 (`js/data/coachStyle.js` + `js/engine/coachBehavior.js`):
+  coreLoad/depth/fatigueTolerance/foulCaution/rookieTrust/garbageMargin plus
+  inferred tempoLean/defenseAggression. AC6 will differentiate adaptive
+  preferences on top of this; this slice does not add ten new dials.
+- Fatigue is a live per-game field feeding performance, usage weights, subs
+  and openness/make paths. Fouls are live in `stats.pf` with coach
+  `foulCaution` protection. AC1 reads both where present; pregame they are
+  zero and are not invented.
+
+### Player fields AC1 may read (and what does not exist)
+
+Real fields: `pos`/`playPos`; `scoring`, `three`, `mid`, `paint`,
+`catchShoot`, `offDribble`; `pass`, `iq`, `handle`; `defense`, `perimDef`,
+`interiorDef`, `steal`, `block`; `speed`, `strength`, `stamina`, `heightCm`,
+`weightKg`; `rebound` (+ derived `offReb`/`defReb`); tendencies `shotTend`,
+`threeTend`, `midTend`, `paintTend`, `offenseStyle`; live `fatigue`,
+`stats.pf`, minutes, form. `deriveSubAttributes` derives handle/perimDef/
+interiorDef/catchShoot/offDribble/offReb/defReb from base fields, so generated
+and custom players take the same path as historical cards. Height is derived/
+estimated for some cards.
+**Not present, not invented:** separate post-defence, screen-navigation,
+help-defence, closeout-speed or foul-drawing-rate fields. AC1 uses the
+existing proxies above and labels them as channels, not as those skills.
+
+### Reports
+
+`GameSim.tally` counts possessions/tactics/schemes/doubles per side and feeds
+the B212 coach report. AC2 adds a recorded `adaptivePoss` count per side.
+There is no adaptive-adjustment event log yet, so no postgame causal claim is
+made; AC9 can build on the tally.
+
+### Control switches and mode coverage
+
+GameSim has three independent switches for the designated side
+(`autoOffense`/`autoDefense`/`autoRotation`). AC2 control ownership:
+
+- Your side: adaptive usage only while `autoOffense` is on. Manual offence is
+  never re-weighted.
+- CPU side in ordinary single-player: the CPU coach may adapt.
+- Explicit `adaptiveCoaching: { home, away }` overrides the derivation.
+  Two-human online (`server/online-server.mjs`, both seats human, `youSide`
+  fixed to home) passes both `false` — neither human is re-weighted until
+  per-seat managed switches exist.
+- Coach-run fast sims pass both `true`: season scheduled games
+  (`js/engine/season.js`), half-court 3v3, hometown challenge. Hosted league,
+  tournament CPU games, Reborn league and career fast sims already run with
+  `autoCoach`/auto switches, so both sides adapt through the default rule.
+- Protected at multiplier 1 inside any plan: manual standing orders
+  (`ordersManual`), the named offence focus, the Reborn hero (`rebornClone`)
+  and a tactical-status core (`statusTilt`).
+- Not covered: Legend Duel 1v1 (`js/duel/duelSim.js`, separate engine) and
+  any path that does not construct GameSim. Local two-human play has no
+  per-side human/CPU model in GameSim; it inherits the online rule only if
+  the caller passes the explicit config.
+
+## AC1 — matchup analysis (`js/engine/adaptiveCoaching.js`)
+
+Pure, deterministic, no RNG, no name rules. `analyzeLineupMatchups(offFive,
+defFive)` assigns nominal defenders with the existing same-position table and
+scores each attacker on separate channels (−1..1, positive = attacker edge):
+perimeter, interior/post, speed, height, strength, shooting space, rim
+pressure, defender quality, fatigue, foul risk. `edge` is only the usage
+summary, weighted by how the attacker actually plays (tendencies, position,
+orders: post/iso/PnR/spot/organize shift channel weights).
+
+## AC2 — dynamic usage
+
+- Multiplier per man, clamped **[0.82, 1.28]**, raw shift capped +25%/−18%,
+  normalised around the geometric mean so the coach redistributes a fixed pool
+  of touches instead of inflating the team.
+- Ability gate: positive shift scales with scoring ability and `shotTend`;
+  `defend`/`hustle` orders get **no** positive scorer boost (a Rodman-type
+  cannot become the primary scorer from matchup score — his value stays in
+  rebounding/screening/second chances, which this slice does not re-weight);
+  `organize` is damped so initiation does not become finishing. Normalisation
+  cannot smuggle a boost past the gate.
+- Applied by multiplying the existing `pickBallHandler` and `kickToTeammate`
+  weights, recomputed each possession from the five on the floor (subs,
+  fatigue and fouls included). No openness/make/zone change.
+- Visible surface: the season-hub opponent scout panel
+  (`js/ui/matchupController.js` + `matchupPlanView.js`) shows the top computed
+  shifts for the saved five vs their starters, bilingual, with the control
+  boundary stated. No causal win claim.
+
+## Measurement
+
+`scripts/measure/adaptive-coaching-usage.mjs` — paired seeds, same lineups,
+arms off / focal-only / both, three era pairs (GSW 2016–LAL 2000, ORL
+1995–CHI 1996, MIA 2013–SAS 2014). Output in
+`scripts/measure/adaptive-coaching-usage.txt`; no parameter was tuned to them.
+
+1500 paired seeds/arm, focal-only vs off (mean ± SE): pregame feed target
+(mean multiplier 1.133) FGA share **+0.81pp ± 0.15**, feed points
+**+1.16 ± 0.24**; avoid target FGA share **−0.73pp ± 0.12**; team points
++0.54 ± 0.35, opponent points +0.02 ± 0.57, margin +0.52 ± 0.55 (not
+significant), win rate +2.93pp ± 1.43, turnovers −0.29 ± 0.12, fouls
++0.08 ± 0.12, opponent fouls −0.20 ± 0.11, 3PA share +0.13pp ± 0.17, end
+fatigue −0.22 ± 0.16. Both-coaches vs off: feed share +0.95pp ± 0.15, margin
++0.30 ± 0.58, win rate +1.67pp ± 1.51 — symmetric adaptation roughly cancels,
+which is the intended shape: visible redistribution without unconditional
+coach strength inflation. These pairs are three strong focal teams, so the
+win-rate arm is not a league-wide balance claim.
+
+## Roadmap after this slice
+
+AC3 per-side defence plans + cross-match (blocker above) → AC4 opponent
+tactics → AC5 in-game adaptation with thresholds/cooldown → AC6 adaptive
+personality preferences (reuse 2.0 fields first; rookie archetypes distinct,
+not just weaker) → AC7 PnR coverage/help (switch/drop exist as modifiers;
+hedge/blitz need real levers, blitz reuses double-team cost) → AC8 targeted
+rotation → AC9 suggestions/postgame review from recorded facts only →
+AC10 all-mode integration and long-term balance.

@@ -7,6 +7,7 @@ import { scoutOpponent } from "../myteam/opponentScouting.js";
 import { counterStrategies } from "../myteam/counterStrategy.js";
 import { applyCounterPlan, clearMatchupPlan } from "../myteam/applyPlan.js";
 import { matchupPlanHtml } from "./matchupPlanView.js";
+import { analyzeLineupMatchups } from "../engine/adaptiveCoaching.js";
 
 function nextOpponentId(st) {
   const g = st.phase === "regular" ? nextUserGame(st)?.game : st.phase === "playoffs" ? nextUserPlayoffGame(st) : null;
@@ -62,7 +63,21 @@ export function createMatchupController({ box, getLang, allow = () => true, comm
     const strategy = scout && mine.coach
       ? counterStrategies({ coach: mine.coach, roster: mine.players.filter((p) => !(p.injuredGames > 0)), opponent: scout, currentIds: you.starterIds || [], currentTacticId: you.coach?.specialTactics?.[0] || null })
       : null;
-    const value = scout && strategy ? { scout, strategy, cards: mine.players, series } : null;
+    // AC1/AC2 read-out for the saved five vs their starters: the same pure analysis
+    // GameSim runs when the coach controls offence. Display only here; applying a
+    // counter-plan above still sets starters/system and nothing else.
+    const fiveOf = (players, ids) => (ids || []).map((id) => players.find((p) => p.id === id)).filter(Boolean).slice(0, 5);
+    const myFive = fiveOf(mine.players, you.starterIds);
+    const oppFive = fiveOf(opp.players, st.teams[oppId].starterIds);
+    const adaptive = myFive.length === 5 && oppFive.length === 5
+      ? analyzeLineupMatchups(myFive, oppFive, { protectedIds: new Set(myFive.filter((p) => p.ordersManual).map((p) => p.id)) }).rows
+        .map((row) => ({
+          ...row,
+          attackerName: myFive.find((p) => p.id === row.attackerId)?.name || row.attackerId,
+          defenderName: oppFive.find((p) => p.id === row.defenderId)?.name || row.defenderId,
+        }))
+      : [];
+    const value = scout && strategy ? { scout, strategy, cards: mine.players, series, adaptive } : null;
     cache = { key: k.key, value };
     return value;
   }

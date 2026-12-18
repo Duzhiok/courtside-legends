@@ -23,11 +23,12 @@ test("a game with no coach, or a coach without a profile, or no autopilot, is ex
   // (2189559513 / 3216173532 / 2902604004 before). The neutral path is unchanged in kind: the same cap applies to all three arms.
   // Re-pinned 2026-12-15 when team chemistry got diminishing returns above 87.5 (chemistry.js CHEM_SOFT, B174 V4): all three moved (2910087162 / 2469339180 /
   // 3848709914 before; B174 V1 left them as they were). The six golden games use real famous-team lineups. Same change on all three arms.
-  assert.equal(sum({}), 1588465929);
-  // A coach with no profile still gets the A5 tactic choice (his own systems, lineup fit, opponent): that moved this one number, on purpose. The two
-  // without a coach's tactics (no coach, no autopilot) did not move.
-  assert.equal(sum({ coach: unprofiled }), 1469218900); // 3216173532 before the organize cap, 3392308862 before the double-team cost
-  assert.equal(sum({ autopilot: false }), 2007432109); // 2902604004 before the organize cap
+  // Re-pinned 2026-12-18 for B240 adaptive usage: a coach-run offence (managed side, and the CPU side even
+  // with the player's autopilot off) now redistributes bounded usage by matchup, so all three arms moved
+  // (1588465929 / 1469218900 / 2007432109 before). The player's manual side still gets no plan (adaptiveCoaching.test.js).
+  assert.equal(sum({}), 4006618153);
+  assert.equal(sum({ coach: unprofiled }), 4016920374);
+  assert.equal(sum({ autopilot: false }), 729191824);
 });
 
 test("an all-neutral profile reads as no profile, and neutral dials return the engine's old constants", () => {
@@ -262,10 +263,10 @@ test("the coaches option: true = every club's coach, false = none, a function = 
   const probe = simLeagueGame({ cards, game, seed: "wire", year: season, coaches: (id, y) => { asked.push([id, y]); return { id: `probe:${id}`, buffs: {}, specialTactics: [], preferred: [] }; } });
   assert.deepEqual(asked, [["CHI", season], ["SEA", season]]);
   assert.equal(probe.sim.home.coach.id, "probe:CHI");
-  // seed wire-2 (was wire, 2026-12-15, B174 V4): in most seeds the home assistant adjusts at a managed break and leaves a "托管助手" philosophy on sim.home.coach, so "null" only
-  // holds for a game where it never ran; V4 moved the trajectory of the old pick. The test is about who the club gets from `coaches`, not about the assistant.
-  assert.equal(simLeagueGame({ cards, game, seed: "wire-2", year: season, coaches: false }).sim.home.coach, null, "false: the old coach-less game");
-  assert.ok(simLeagueGame({ cards, game, seed: "wire-2", year: season }).sim.home.coach?.id, "the default hands the club its coach");
+  // seed wire-4 (was wire-2, 2026-12-18, B240 adaptive usage): in most seeds the home assistant adjusts at a managed break and leaves a "托管助手" philosophy on sim.home.coach, so "null" only
+  // holds for a game where it never ran; adaptive usage moved the trajectory of the old pick. The test is about who the club gets from `coaches`, not about the assistant.
+  assert.equal(simLeagueGame({ cards, game, seed: "wire-4", year: season, coaches: false }).sim.home.coach, null, "false: the old coach-less game");
+  assert.ok(simLeagueGame({ cards, game, seed: "wire-4", year: season }).sim.home.coach?.id, "the default hands the club its coach");
 });
 
 test("hosted league: the squad plays under the coach the player hired, a real opponent under the coach on record", () => {

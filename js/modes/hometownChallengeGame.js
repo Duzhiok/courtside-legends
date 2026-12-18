@@ -16,6 +16,7 @@ export function playChallengeGame({ home, away, seed = 1, maxSteps = 4000 } = {}
   let ended = null;
   const sim = new GameSim({
     home, away, youSide: "home", injuries: false, speed: 3,
+    adaptiveCoaching: { home: true, away: true }, // auto-played challenge: both coaches may hunt matchups
     rng: seededStream(seed),
     onEvent: () => {},
     onTick: () => {},

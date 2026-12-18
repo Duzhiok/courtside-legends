@@ -274,6 +274,9 @@ export function createOnlineServer({
       away: teamFor(room.seats.away),
       youSide: "home",
       injuries: false,
+      // Both seats are human and each calls their own offence: adaptive usage
+      // must not re-weight either side until per-seat managed switches exist.
+      adaptiveCoaching: { home: false, away: false },
       speed: ONLINE_SPEED,
       lang: "zh",
       onEvent: (payload) => {

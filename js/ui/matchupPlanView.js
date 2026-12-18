@@ -24,7 +24,14 @@ const SACRIFICE = {
 const METRIC = [["counterEffect", "克制效果", "Counter effect"], ["execution", "我方执行", "Our execution"], ["proficiency", "教练熟练度", "Coach comfort"]];
 const STRENGTH = { interiorDefense: ["内线防守", "Interior D"], perimeterDefense: ["外线防守", "Perimeter D"], rebounding: ["篮板", "Rebounding"], shooting: ["外线投射", "Shooting"], creation: ["持球创造", "Creation"], athleticism: ["运动能力", "Athleticism"], benchDepth: ["替补深度", "Bench"] };
 
-export function matchupPlanHtml({ scout, strategy, cards, selected, lang = "zh", applied = false, series = null }) {
+const CHANNEL = {
+  perimeter: ["外线单打", "perimeter creation"], interior: ["内线进攻", "interior scoring"], speed: ["速度差", "speed edge"],
+  height: ["身高差", "height edge"], strength: ["力量差", "strength edge"], spacing: ["投射空间", "shooting space"],
+  rim: ["冲击篮筐", "rim pressure"], defenderQuality: ["对方防守弱点", "weak defender"], fatigue: ["体能差", "fatigue edge"],
+  foulRisk: ["犯规风险", "foul risk"],
+};
+
+export function matchupPlanHtml({ scout, strategy, cards, selected, lang = "zh", applied = false, series = null, adaptive = [] }) {
   const pick = (pair) => (lang === "en" ? pair[1] : pair[0]);
   if (!scout || !strategy) return "";
   const nm = (id) => esc(cards.find((c) => c.id === id)?.name || id);
@@ -44,6 +51,18 @@ export function matchupPlanHtml({ scout, strategy, cards, selected, lang = "zh",
   const rot = plan.rotation;
   const defs = rot.defenders.filter((d) => d.defenderId).map((d) => TL(lang, `${esc(d.defenderName)} 盯防 ${esc(d.threatName)}`, `${esc(d.defenderName)} guards ${esc(d.threatName)}`)).join(TL(lang, "；", "; "));
   const sys = TACTICS[plan.tacticId] ? tacticName(TACTICS[plan.tacticId], lang) : plan.tacticId;
+  // AC1/AC2: only real computed shifts, only when they are big enough to notice.
+  // Wording states the control boundary: this runs when the coach controls offence.
+  const shifted = [...(adaptive || [])].filter((r) => Math.abs(r.usageMultiplier - 1) >= 0.03)
+    .sort((a, b) => Math.abs(b.usageMultiplier - 1) - Math.abs(a.usageMultiplier - 1)).slice(0, 3);
+  const adaptiveHtml = shifted.length ? `<p><b>${TL(lang, "自适应球权", "Adaptive usage")}</b>：${shifted.map((r) => {
+    const pct = Math.round((r.usageMultiplier - 1) * 100);
+    const channel = pick(CHANNEL[r.bestChannel] || CHANNEL.perimeter);
+    return TL(lang,
+      `${esc(r.attackerName)} 对 ${esc(r.defenderName)}（${channel}）球权权重 ${pct > 0 ? "+" : ""}${pct}%`,
+      `${esc(r.attackerName)} vs ${esc(r.defenderName)} (${channel}) usage weight ${pct > 0 ? "+" : ""}${pct}%`);
+  }).join(TL(lang, "；", "; "))}。</p>
+      <p class="mti-note">${TL(lang, "进攻交给教练托管（或快速模拟）时按对位在现有球权权重内重新分配；手动进攻不改，命中率不直接加成。", "When the coach runs the offence (or in fast sims), touches are redistributed inside the existing usage weights; manual offence is untouched and make probability gets no direct bonus.")}</p>` : "";
   return `<details class="msc"><summary>${TL(lang, "对手球探 · 比赛方案", "Opponent scouting · game plans")} <small>${esc(scout.name)}</small></summary>
     ${seriesLine}
     <ul class="msc-threats">${threats}</ul>
@@ -53,6 +72,7 @@ export function matchupPlanHtml({ scout, strategy, cards, selected, lang = "zh",
       <p><b>${TL(lang, "首发", "Starters")}</b>：${plan.ids.map(nm).join("、")} ${plan.changesFive ? "" : `<small>(${TL(lang, "与当前相同", "same as now")})</small>`}</p>
       <p><b>${TL(lang, "体系", "System")}</b>：${esc(sys)}${plan.native ? "" : ` <small>(${TL(lang, "非教练专长", "not the coach's specialty")})</small>`}</p>
       <p>${pick(FOCUS[plan.id])}</p>
+      ${adaptiveHtml}
       <div class="msc-chips">${chips}</div>
       ${cant}${gain}${loss}${stars}
       <p class="mti-note">${TL(lang, "代价", "Price")}：${pick(SACRIFICE[plan.id])}</p>

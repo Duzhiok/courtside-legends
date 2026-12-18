@@ -1,0 +1,8 @@
+B240 adaptive usage — 1500 paired seeds/arm, pairs GSW 2016 vs LAL 2000; ORL 1995 vs CHI 1996; MIA 2013 vs SAS 2014
+arm    feedMult feedFGA% feedPts avoidFGA%  pts   opp   margin win%  tov   pf  oppPf 3PA% endFat adaptPoss
+off       1.133    0.219    26.8     0.124 100.4  88.8   11.57  73.5  12.1  13.5   13.6  0.309    7.2         0
+focal     1.133    0.227    28.0     0.117 100.9  88.9   12.09  76.4  11.8  13.6   13.4  0.310    6.9        95
+both      1.133    0.229    28.2     0.117 101.0  89.1   11.87  75.1  12.1  13.7   13.6  0.309    7.2        95
+paired focal-off (mean±SE, n=1500): feedFgaShare +0.0081±0.0015SE  feedPts +1.16±0.24SE  avoidFgaShare -0.0073±0.0012SE  pts +0.54±0.35SE  oppPts +0.02±0.57SE  margin +0.52±0.55SE  won +0.0293±0.0143SE  tov -0.29±0.12SE  pf +0.08±0.12SE  oppPf -0.20±0.11SE  tpaShare +0.0013±0.0017SE  endFatigue -0.22±0.16SE
+paired both-off (mean±SE, n=1500): feedFgaShare +0.0095±0.0015SE  feedPts +1.42±0.26SE  avoidFgaShare -0.0072±0.0013SE  pts +0.56±0.38SE  oppPts +0.26±0.62SE  margin +0.30±0.58SE  won +0.0167±0.0151SE  tov -0.03±0.13SE  pf +0.18±0.13SE  oppPf +0.03±0.12SE  tpaShare +0.0006±0.0017SE  endFatigue +0.03±0.16SE
+Targets are the pregame highest/lowest-multiplier focal starters. No parameter was tuned to these numbers.

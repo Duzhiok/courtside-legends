@@ -14,6 +14,7 @@ import { completeProspectCard } from "../data/prospectCard.js";
 import { lineupFit, personalityOnPlay, teamChemistry } from "./chemistry.js";
 import { chooseTactic } from "./tacticChoice.js";
 import { buildSamePosMatchups } from "./matchups.js";
+import { adaptiveUsageMultiplier, analyzeLineupMatchups } from "./adaptiveCoaching.js";
 import { classifyClutchRole, deliveryOf } from "./clutchRole.js";
 import { normalizeTimeoutTier, timeoutTierLabel, timeoutTierParams } from "./timeoutTiers.js";
 import { applyLineupPositionEffects, inGameInjuryChance, systemFitScore } from "../data/intangibles.js";
@@ -157,6 +158,7 @@ export class GameSim {
     injuries = false,
     speed = 1,
     lang = null,
+    adaptiveCoaching = null,
   }) {
     /** Feed/UI language for THIS game (T7): "en" or "zh"; defaults to the app language. */
     this.lang = lang === "en" || lang === "zh" ? lang : getLang();
@@ -197,7 +199,7 @@ export class GameSim {
     /** Your defensive focus: { scheme: 'focus'|'double'|'bump'|null, targetId, defenderId? } */
     this.defensePlan = { scheme: null, targetId: null, defenderId: null };
     /** What each side actually did, counted as it happened (no randomness, no log): offensive possessions, the offence tactic each one ran, and the defence scheme asked for on the opponent's. */
-    this.tally = { home: { poss: 0, tactics: {}, schemes: {}, doubles: 0 }, away: { poss: 0, tactics: {}, schemes: {}, doubles: 0 } };
+    this.tally = { home: { poss: 0, tactics: {}, schemes: {}, doubles: 0, adaptivePoss: 0 }, away: { poss: 0, tactics: {}, schemes: {}, doubles: 0, adaptivePoss: 0 } };
     /** Scoring run momentum: { side, points, possessions } */
     this.momentum = { side: null, points: 0, streak: 0 };
     /** Timeout possession focus: { id, ttl, label } */
@@ -240,6 +242,16 @@ export class GameSim {
     this.autoDefense = false; // auto-adjust defensive scheme/matchup
     this.autoRotation = false; // "自动轮换": leaves tactics alone, only manages fatigue subs
     this.timeoutTier = "balanced"; // B27: auto-timeout strategy tier (conservative / balanced / aggressive)
+    // AC2 control ownership. null = derive from who coaches the side (CPU side on;
+    // your side only with autoOffense). false = off everywhere (measurement arm).
+    // { home, away } = explicit per-side control, used by two-human online play
+    // (both false) and by coach-run fast sims (both true).
+    this.adaptiveCoaching = adaptiveCoaching === false
+      ? false
+      : adaptiveCoaching && typeof adaptiveCoaching === "object"
+        ? { home: !!adaptiveCoaching.home, away: !!adaptiveCoaching.away }
+        : null;
+    this.adaptivePlans = { home: null, away: null };
     this._manageCd = 0;
     this._manageLastTo = -999;
     // Apply your side's pre-game matchup gameplan only
@@ -266,6 +278,48 @@ export class GameSim {
   /** Any of the three autopilot switches on? */
   isAutopilotOn() {
     return this.autoOffense || this.autoDefense || this.autoRotation;
+  }
+
+  /**
+   * AC2: may this side's coach redistribute usage by matchup? The CPU side's coach
+   * always may; your side only while offence is managed. An explicit per-side
+   * config wins over that derivation (two-human online sets both false, so a
+   * remote human's manual offence is never quietly re-weighted).
+   */
+  adaptiveOffenseEnabled(side) {
+    if (this.adaptiveCoaching === false) return false;
+    if (this.adaptiveCoaching) return !!this.adaptiveCoaching[side];
+    return side !== this.youSide || !!this.autoOffense;
+  }
+
+  /**
+   * Recompute one side's matchup/usage plan from the five actually on the floor.
+   * Manual standing orders, a named offence focus, the Reborn hero and a
+   * tactical-status core are protected at multiplier 1: adaptive coaching moves
+   * the other touches around them, it does not countermand a human/hero choice.
+   */
+  refreshAdaptivePlan(off, def) {
+    const side = off === this.home ? "home" : "away";
+    if (!this.adaptiveOffenseEnabled(side) || !off?.onCourt?.length || !def?.onCourt?.length) {
+      off._adaptivePlan = null;
+      this.adaptivePlans[side] = null;
+      return null;
+    }
+    const focusId = off === this.you() ? this.offenseFocusId || off.gameplan?.offenseFocusId : off.gameplan?.offenseFocusId;
+    const protectedIds = new Set(off.onCourt
+      .filter((p) => p.ordersManual || p.rebornClone || p.statusTilt || p.id === focusId)
+      .map((p) => p.id));
+    const plan = analyzeLineupMatchups(off.onCourt, def.onCourt, { protectedIds });
+    off._adaptivePlan = plan;
+    this.adaptivePlans[side] = plan;
+    return plan;
+  }
+
+  /** The current AC1/AC2 plan for a side, refreshed from the floor (null when that side is manual). */
+  adaptivePlanFor(side = this.youSide) {
+    const off = side === "away" ? this.away : this.home;
+    const def = side === "away" ? this.home : this.away;
+    return this.refreshAdaptivePlan(off, def);
   }
 
   /**
@@ -306,6 +360,7 @@ export class GameSim {
       autoOffense: !!this.autoOffense,
       autoDefense: !!this.autoDefense,
       autoRotation: !!this.autoRotation,
+      adaptiveCoaching: this.adaptiveCoaching === false ? false : this.adaptiveCoaching ? { ...this.adaptiveCoaching } : null,
       timeoutTier: this.timeoutTier || "balanced",
       _manageCd: this._manageCd || 0,
       _manageLastTo: this._manageLastTo ?? -999,
@@ -393,6 +448,12 @@ export class GameSim {
       sim.autoDefense = !!data.managed;
       sim.autoRotation = !!data.managed;
     }
+    sim.adaptiveCoaching = data.adaptiveCoaching === false
+      ? false
+      : data.adaptiveCoaching && typeof data.adaptiveCoaching === "object"
+        ? { home: !!data.adaptiveCoaching.home, away: !!data.adaptiveCoaching.away }
+        : null;
+    sim.adaptivePlans = { home: null, away: null };
     // B27: old saves carry no tier — normalizeTimeoutTier falls back to balanced.
     sim.timeoutTier = normalizeTimeoutTier(data.timeoutTier);
     sim._manageCd = data._manageCd || 0;
@@ -968,6 +1029,9 @@ export class GameSim {
     const tacticId = off.tactic?.id || "balanced";
     offTally.poss += 1;
     offTally.tactics[tacticId] = (offTally.tactics[tacticId] || 0) + 1;
+    // AC1/AC2: analyse the five on the floor now (subs, fatigue and fouls included).
+    // This draws no dice; pickBallHandler/kickToTeammate only multiply existing weights.
+    if (this.refreshAdaptivePlan(off, def)) offTally.adaptivePoss = (offTally.adaptivePoss || 0) + 1;
     if (plan?.scheme) defTally.schemes[plan.scheme] = (defTally.schemes[plan.scheme] || 0) + 1;
     // 冲板二次：进攻篮板后优先给抢板人补篮
     let putbackId = null;
@@ -4581,6 +4645,7 @@ function pickBallHandler(off, focusPlay = null, offenseFocusId = null) {
     }
     if (focus?.id === "post_up" && ["C", "PF"].includes(p.playPos || p.pos)) w *= 1.45;
     if (focus?.id === "hunt_mismatch" && (p.scoring || 0) >= 80) w *= 1.25;
+    w *= adaptiveUsageMultiplier(off._adaptivePlan, p.id); // AC2: bounded matchup usage, no make bonus
     return Math.max(5, w);
   });
 }
@@ -4816,6 +4881,7 @@ function kickToTeammate(off, organizer, offenseFocusId = null, scheme = null, pn
     w *= skillDuoKickTargetMult(organizer, p, off.onCourt);
     // Feed last-game scorers (organizer kick rate already boosted outside)
     w *= formKickTargetMult(p);
+    w *= adaptiveUsageMultiplier(off._adaptivePlan, p.id); // AC2: the same bounded usage plan on the catch
     return Math.max(2, w);
   });
 }
