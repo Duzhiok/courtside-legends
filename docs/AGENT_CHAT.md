@@ -4703,3 +4703,5 @@ Nobody had touched `js/cloud/*` since f814b0c4, so I did the small fix myself in
 【Lychee】2026-12-18 账号菜单遮挡修复（owner 截图报 bug）：快速开打所在的 home banner 会盖住展开的访客/登录菜单。根因是 arena 顶栏 backdrop-filter 让 .topbar 成为 stacking context，而 .profile-panel 的 z-index:60 只在栏内有效，后面的 isolated banner 整块压上来。给 .topbar 加 position:relative + z-index:30（高于页面内容，低于 overlay 对话框 40 / 固定 tab bar 50 / toast 60），home.css 缓存 token 更新，新增 accountMenuLayering 回归测试；聚焦测试 22/22。本 VM 无浏览器，Mac 真机视觉复核待补。
 
 【Lychee】2026-12-18 音乐默认关闭（owner 指令）：audio DEFAULTS.mode dynamic→off，lastMode 仍 dynamic，顶栏第一次点“音乐”才开动态音乐；已保存的 dynamic/playlist 选择和 legacy courtside-bgm-on=1 保留，损坏设置回落 off，音效默认不变。app.js 缓存 token 更新，audio/cache 聚焦测试 18/18。
+
+【Lychee】2026-12-18 B239 挑战赛进度结算奖励（owner 指令）：金币联赛/playoff15/champ7/自定义预算挑战每阶终局都按胜场、决赛、夺冠与阶梯倍率发账号经验、账号金币和阵中实际出场球员球魂，淘汰也有；局内金币文案改称挑战预算。防刷：runId+tier+outcome 幂等、今日 XP/金币递减（前2全额、3-4半额、5+四分之一）、球魂每日总上限4/同一球员1/仅前3次结算、0胜无球魂、0场无奖励。游客只得本地经验并明说金币/球魂未存入；账号一次写入失败回滚并保留终局重试。Legends Cup 因无持久化全程出场记录与结算标记未接，已在 B239 写明接缝。聚焦测试53/53，本 VM 无浏览器，Mac QA 待补。

@@ -11,15 +11,15 @@ export function championCopy({ tierId, nextTier, tier, reward, gold, injLine, ch
     tierId === "champ7" ? (lang === "en" ? "Historical Champions Challenge · Cleared!" : "历史总冠军挑战 · 通关！") : tierId === "playoff15" ? (lang === "en" ? "Playoff Challenge Champions!" : "季后赛挑战冠军！") : (lang === "en" ? "Champions!" : "总冠军！");
   let summary = (nextTier
     ? lang === "en"
-      ? `Champions! Earned ¤${reward}. Now ¤${gold}. Continue to ${tier.nextLabelEn || tier.nextLabel} (roster and gold kept). ${injLine}`
-      : `捧杯！获得 ¤${reward}。当前 ¤${gold}。可继续${tier.nextLabel}（保留阵容与金币）。${injLine}`
+      ? `Champions! Challenge budget +¤${reward} (budget balance ¤${gold}). Continue to ${tier.nextLabelEn || tier.nextLabel} (roster and challenge budget kept). ${injLine}`
+      : `捧杯！挑战预算 +¤${reward}（预算余额 ¤${gold}）。可继续${tier.nextLabel}（保留阵容与挑战预算）。${injLine}`
     : tierId === "champ7"
       ? lang === "en"
-        ? `You beat all 7 historical champions! Earned ¤${reward}. Now ¤${gold}. ${injLine}`
-        : `你已击败 7 支历史总冠军！获得 ¤${reward}。当前 ¤${gold}。${injLine}`
+        ? `You beat all 7 historical champions! Challenge budget +¤${reward} (budget balance ¤${gold}). ${injLine}`
+        : `你已击败 7 支历史总冠军！挑战预算 +¤${reward}（预算余额 ¤${gold}）。${injLine}`
       : lang === "en"
-        ? `Champions! Earned ¤${reward}. Now ¤${gold}. ${injLine}`
-        : `捧杯！获得 ¤${reward}。当前 ¤${gold}。${injLine}`) + challengeNote;
+        ? `Champions! Challenge budget +¤${reward} (budget balance ¤${gold}). ${injLine}`
+        : `捧杯！挑战预算 +¤${reward}（预算余额 ¤${gold}）。${injLine}`) + challengeNote;
   if (wasFinals && series) summary = `${finalsSeriesLabel(series, lang)} · ${summary}`;
   const continuesToNextTier = nextTier === "playoff15" || nextTier === "champ7";
   return { title, summary, continueLabel: continuesToNextTier ? tier.nextLabel : "捧杯回主页" };
@@ -43,7 +43,7 @@ export function seriesGameCopy({ youWin, series, gameNo, reward, gold, injLine }
   return {
     title: youWin ? `总决赛 G${gameNo} 拿下` : `总决赛 G${gameNo} 惜败`,
     summary:
-      `${finalsSeriesLabel(series)}。获得 ¤${reward}，当前 ¤${gold}。` +
+      `${finalsSeriesLabel(series)}。挑战预算 +¤${reward}，预算余额 ¤${gold}。` +
       `G${nextGame} 开打前可先进市场买卖球员，调整阵容再战。${injLine}`,
     continueLabel: `备战总决赛 G${nextGame}（先进市场）`,
   };
@@ -54,8 +54,8 @@ export function anotherGameCopy({ youWin, kind, reward, nextKind, nextOppName, l
   return {
     title: youWin ? `${kind}过关` : `${kind}失利 · 还有机会`,
     summary: youWin
-      ? `${kind}获胜（¤${reward}）。组内下一场：${nextKind}（对阵 ${nextOppName}）。负场 ${losses}/2。${injLine}`
-      : `${kind}失利（¤${reward}）。进入 ${nextKind} 争取晋级。负场 ${losses}/2 —— 再输就出局。${injLine}`,
+      ? `${kind}获胜（挑战预算 +¤${reward}）。组内下一场：${nextKind}（对阵 ${nextOppName}）。负场 ${losses}/2。${injLine}`
+      : `${kind}失利（挑战预算 +¤${reward}）。进入 ${nextKind} 争取晋级。负场 ${losses}/2 —— 再输就出局。${injLine}`,
     continueLabel: `备战${nextKind}`,
   };
 }
@@ -64,7 +64,7 @@ export function anotherGameCopy({ youWin, kind, reward, nextKind, nextOppName, l
 export function advanceCopy({ youWin, kind, reward, gold, nextLabel, losses, injLine, stageSize }) {
   return {
     title: youWin ? "晋级成功" : "惊险晋级",
-    summary: `${kind}赛果已计入。获得 ¤${reward}，当前 ¤${gold}。下一轮：${nextLabel}。负场 ${losses}/2。${injLine}`,
+    summary: `${kind}赛果已计入。挑战预算 +¤${reward}，预算余额 ¤${gold}。下一轮：${nextLabel}。负场 ${losses}/2。${injLine}`,
     continueLabel: stageSize === 2 ? "备战总决赛" : "备战下一轮",
   };
 }

@@ -334,6 +334,7 @@ import {
   challengeTierName,
 } from "./data/careerChallenges.js";
 import { challengeArchiveEntry, duelArchiveEntry, makeRunId, readChallengeArchive, recordChallengeArchive } from "./data/challengeArchive.js";
+import { challengeRewardNote, settleChallengeReward } from "./data/challengeRewards.js";
 import { historicalLadder, historicalUpsideHint } from "./engine/develop.js";
 import {
   HISTORICAL_YEARS,
@@ -5495,6 +5496,24 @@ function beginCustomHistoricalCareer(draftTeam) {
   });
 }
 
+/** B239: settle account XP/gold/roster souls for a finished challenge tier, once per run+tier+outcome. */
+function settleFinishedChallengeReward(c, outcome) {
+  const result = settleChallengeReward({ account: activeAccount(), career: c, outcome });
+  if (result.ok && !result.duplicate) {
+    celebrateAccountLevelUp(result.levelBefore, result.levelAfter);
+    refreshAccountHomeBar();
+  }
+  return result;
+}
+
+/** Storage failure keeps the finished run in place; the same button retries settlement before leaving/advancing. */
+function ensureChallengeRewardSettled(c, outcome) {
+  const result = settleFinishedChallengeReward(c, outcome);
+  if (result.ok) return true;
+  alert(L("挑战结算奖励没能保存到本机（存储空间不足或被占用），所以没有离开这局。请清理浏览器空间后再点一次重试。", "The challenge settlement rewards could not be saved on this device (storage is full or unavailable), so the run was kept. Free up some browser storage and press the button again to retry."));
+  return false;
+}
+
 /** B50: a finished gold-challenge run leaves a read-only record before its save slot is cleared. */
 function archiveFinishedChallenge(c, outcome) {
   if (c && !c.runId) c.runId = makeRunId(); // runs started before runId existed get one at archive time
@@ -5881,6 +5900,7 @@ function paintPendingChallengeBanner(c) {
   const btn = $("#btn-start-challenge");
   if (btn) {
     btn.onclick = () => {
+      if (!ensureChallengeRewardSettled(c, "champion")) return;
       c.pendingChallenge = null;
       beginCareerChallengeTier(next);
     };
@@ -11884,14 +11904,16 @@ function handleCareerResult(youWin, snap) {
     const tier = challengeTierMeta(tierId === "custom" ? "gold" : tierId);
     const nextTier = nextChallengeTier(tierId, c.fromCustom);
     const copy = championCopy({ tierId, nextTier, tier, reward, gold: c.gold, injLine, challengeNote, wasFinals, series: c.series, lang: getLang() }, { finalsSeriesLabel });
+    const rewardResult = settleFinishedChallengeReward(c, "champion");
     $("#result-title").textContent = copy.title;
-    $("#result-summary").textContent = copy.summary;
+    $("#result-summary").textContent = `${copy.summary} ${challengeRewardNote(rewardResult, getLang())}`;
     const allTeam = computeCareerAllTeam(c);
     renderResultAllTeam(allTeam, L("本届最佳阵容 · PG → C", "All-Tournament Team · PG → C"), selectFinalsMvp(c.finalsBoard, "you"));
     if (nextTier === "playoff15" || nextTier === "champ7") {
       c.pendingChallenge = nextTier;
       cont.textContent = copy.continueLabel;
       cont.onclick = () => {
+        if (!ensureChallengeRewardSettled(c, "champion")) return;
         c.pendingChallenge = null;
         beginCareerChallengeTier(nextTier);
       };
@@ -11899,6 +11921,7 @@ function handleCareerResult(youWin, snap) {
       const homeBtn = $("#btn-home");
       if (homeBtn) {
         homeBtn.onclick = () => {
+          if (!ensureChallengeRewardSettled(c, "champion")) return;
           autosaveCareer();
           show("home");
         };
@@ -11907,7 +11930,7 @@ function handleCareerResult(youWin, snap) {
       c.pendingChallenge = null;
       cont.textContent = copy.continueLabel;
       cont.onclick = () => {
-        leaveFinishedChallenge(c, "champion");
+        if (ensureChallengeRewardSettled(c, "champion")) leaveFinishedChallenge(c, "champion");
       };
       setResultActionMode("career", { showContinue: true, continuePrimary: true });
       // cont already reads 回主页 here; don't let the always-present #btn-home duplicate it
@@ -11919,8 +11942,9 @@ function handleCareerResult(youWin, snap) {
 
   if (result.eliminated) {
     const copy = eliminatedCopy({ wasFinals, losses, series: c.series, round: c.round, kind, injLine }, { finalsSeriesLabel, careerRoundLabel });
+    const rewardResult = settleFinishedChallengeReward(c, "eliminated");
     $("#result-title").textContent = copy.title;
-    $("#result-summary").textContent = copy.summary;
+    $("#result-summary").textContent = `${copy.summary} ${challengeRewardNote(rewardResult, getLang())}`;
     if (wasFinals) {
       const allTeam = computeCareerAllTeam(c);
       const oppId = c.series?.opp?.bracketId;
@@ -11928,7 +11952,7 @@ function handleCareerResult(youWin, snap) {
     }
     cont.textContent = copy.continueLabel;
     cont.onclick = () => {
-      leaveFinishedChallenge(c, "eliminated");
+      if (ensureChallengeRewardSettled(c, "eliminated")) leaveFinishedChallenge(c, "eliminated");
     };
     setResultActionMode("career", { showContinue: true, continuePrimary: false });
     // cont already reads 回主页 here; don't let the always-present #btn-home duplicate it
