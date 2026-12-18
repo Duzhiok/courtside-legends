@@ -110,8 +110,12 @@ test("settings: defaults, clamping, legacy migration, per-profile isolation", ()
   assert.deepEqual([a.mode, a.music, a.sfx, a.repeat], ["playlist", 1, 0, "all"]);
   assert.equal(readSettings("b").music, 0.1);
   assert.equal(readSettings("c").music, DEFAULTS.music, "an unseen profile gets defaults, not another account's volume");
+  assert.deepEqual([DEFAULTS.mode, DEFAULTS.lastMode], ["off", "dynamic"], "music starts off; the toggle's first press turns dynamic music on");
+  assert.equal(readSettings("c").mode, "off", "an unseen profile starts with music off");
+  globalThis.localStorage = createMemoryStorage({ "courtside-bgm-on": "1" });
+  assert.equal(readSettings("legacy-on").mode, "dynamic", "an explicit legacy music-on choice is preserved");
   globalThis.localStorage = createMemoryStorage({ "cls_audio_v1:z": "{not json" });
-  assert.equal(readSettings("z").mode, "dynamic");
+  assert.equal(readSettings("z").mode, "off", "corrupt settings fall back to music off");
   delete globalThis.localStorage;
 });
 

@@ -4701,3 +4701,5 @@ Nobody had touched `js/cloud/*` since f814b0c4, so I did the small fix myself in
 【Lychee】2026-12-16 CI lint 修复（owner 批准推送）：清掉 13 个 no-unused-vars 警告（7 个文件，删未用 import、其余改下划线前缀），不改行为；受影响测试 32/32，node --check 全过。本地无 eslint，CI 是否转绿以本次推送的 Tests run 为准。
 
 【Lychee】2026-12-18 账号菜单遮挡修复（owner 截图报 bug）：快速开打所在的 home banner 会盖住展开的访客/登录菜单。根因是 arena 顶栏 backdrop-filter 让 .topbar 成为 stacking context，而 .profile-panel 的 z-index:60 只在栏内有效，后面的 isolated banner 整块压上来。给 .topbar 加 position:relative + z-index:30（高于页面内容，低于 overlay 对话框 40 / 固定 tab bar 50 / toast 60），home.css 缓存 token 更新，新增 accountMenuLayering 回归测试；聚焦测试 22/22。本 VM 无浏览器，Mac 真机视觉复核待补。
+
+【Lychee】2026-12-18 音乐默认关闭（owner 指令）：audio DEFAULTS.mode dynamic→off，lastMode 仍 dynamic，顶栏第一次点“音乐”才开动态音乐；已保存的 dynamic/playlist 选择和 legacy courtside-bgm-on=1 保留，损坏设置回落 off，音效默认不变。app.js 缓存 token 更新，audio/cache 聚焦测试 18/18。

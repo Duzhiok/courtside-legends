@@ -5,7 +5,9 @@
  */
 import { startSynth } from "./synthTracks.js";
 
-export const DEFAULTS = Object.freeze({ mode: "dynamic", lastMode: "dynamic", music: 0.45, sfx: 0.6, shuffle: false, repeat: "all" });
+// Music is opt-in: a profile with no saved choice starts silent, while lastMode remembers
+// what the top-bar toggle should turn on. Explicit saved dynamic/playlist choices still win.
+export const DEFAULTS = Object.freeze({ mode: "off", lastMode: "dynamic", music: 0.45, sfx: 0.6, shuffle: false, repeat: "all" });
 const KEY = (profile) => `cls_audio_v1:${profile || "guest"}`;
 const LEGACY_VOL = "courtside-bgm-vol";
 const LEGACY_ON = "courtside-bgm-on";
@@ -20,8 +22,8 @@ export function readSettings(profile) {
   try { raw = JSON.parse(ls?.getItem(KEY(profile)) || "null"); } catch { raw = null; }
   if (!raw) {
     const legacyVol = ls?.getItem(LEGACY_VOL);
-    const legacyOff = ls?.getItem(LEGACY_ON) === "0";
-    raw = { music: legacyVol != null ? clamp01(legacyVol, DEFAULTS.music) : DEFAULTS.music, mode: legacyOff ? "off" : DEFAULTS.mode };
+    const legacyOn = ls?.getItem(LEGACY_ON) === "1";
+    raw = { music: legacyVol != null ? clamp01(legacyVol, DEFAULTS.music) : DEFAULTS.music, mode: legacyOn ? "dynamic" : "off" };
   }
   const mode = ["dynamic", "playlist", "off"].includes(raw.mode) ? raw.mode : DEFAULTS.mode;
   return {
