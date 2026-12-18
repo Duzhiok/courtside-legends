@@ -4699,3 +4699,5 @@ Nobody had touched `js/cloud/*` since f814b0c4, so I did the small fix myself in
 【Lychee】2026-12-15 B35 §41 方差拆分测量已交付（d758b636，只读，零 js/ 改动，复跑逐字一致）：分差超额中球队质量 spread 与单场噪声各占一半；最直觉的两个病因都不是病因——垃圾时间（双边/只撤领先）与节奏钉死的配对效应都约等于零（只压 20+ 占比约 2pt）；二项投篮下限 sd 约 14.6 已高于 §40 外部基准约 12，§40 的分差目标带 13–15 在当前噪声结构下不可达、须先定性（主动压缩或接受约 16–17）。整季消融：教练拨盘、指令中性化都不制造 top8 残差（指令是对齐质量的表达通道），化学输入层是唯一让 diff/g sd 与残差两年同缩的变体（占 diff 方差约一到两成，组合效应上界）；COTY 自变量证据 top5 优于 top8、复合 top5+chem5+defense8 残差约 9 胜级。修法选项 A–D 在测量文档 §41，等 owner 定；Lychee 独立核对 4 文件、BACKLOG 239 行、node --check、原始 .txt 数字一致。
 
 【Lychee】2026-12-16 CI lint 修复（owner 批准推送）：清掉 13 个 no-unused-vars 警告（7 个文件，删未用 import、其余改下划线前缀），不改行为；受影响测试 32/32，node --check 全过。本地无 eslint，CI 是否转绿以本次推送的 Tests run 为准。
+
+【Lychee】2026-12-18 账号菜单遮挡修复（owner 截图报 bug）：快速开打所在的 home banner 会盖住展开的访客/登录菜单。根因是 arena 顶栏 backdrop-filter 让 .topbar 成为 stacking context，而 .profile-panel 的 z-index:60 只在栏内有效，后面的 isolated banner 整块压上来。给 .topbar 加 position:relative + z-index:30（高于页面内容，低于 overlay 对话框 40 / 固定 tab bar 50 / toast 60），home.css 缓存 token 更新，新增 accountMenuLayering 回归测试；聚焦测试 22/22。本 VM 无浏览器，Mac 真机视觉复核待补。

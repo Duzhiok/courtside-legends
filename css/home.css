@@ -7,6 +7,12 @@
 
 /* —— Top bar —— */
 .topbar {
+  /* The account popover lives inside this bar. Arena's backdrop-filter makes the bar a stacking
+     context, so without its own layer the later home banner (also isolated) paints over the open
+     menu even though .profile-panel has z-index: 60. Keep the whole bar above page content, but
+     below overlay dialogs (40), the fixed tab bar (50), and toasts (60). */
+  position: relative;
+  z-index: 30;
   align-items: center;
   padding: 10px 16px;
   border-radius: 999px;
