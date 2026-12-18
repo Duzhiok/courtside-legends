@@ -135,6 +135,43 @@ export function makeStreakOf(row) {
   if (!Number.isInteger(n) || n < 0 || n > 100) return null;
   return Number.isFinite(row?.fgm) && n > row.fgm ? null : n;
 }
+/**
+ * Headline standout performances (B239 correction): the only highlight types that can earn a
+ * challenge soul chance. These are the classifier's top band — all-around (total >= 10 with
+ * scoring + a second channel), scoring burst (scoring >= 8), orchestration (playmaking >= 8),
+ * glass/rim (rebounding + rim protection >= 5), lockdown (perimeter >= 4), and the four rich
+ * moments whose thresholds were each measured in the same ~1.3-2.5% rarity class. Ordinary good
+ * nights deliberately do not qualify: efficient (scoring >= 4), connector (playmaking >= 4),
+ * defensive_duty (defense >= 3), and the mixed offense_only/defense_only labels are real
+ * contributions, not a headline performance. Category secondaries use those same lower bars, so
+ * they do not qualify either; only rich-moment secondaries do, even on an otherwise quiet night.
+ */
+export const STANDOUT_HIGHLIGHT_TYPES = Object.freeze([
+  "all_round", "scoring_hot", "orchestrator", "glass", "rim", "lockdown",
+  "takeover", "go_ahead", "q4_burst", "sig_moment",
+]);
+const STANDOUT_MAIN = new Set(STANDOUT_HIGHLIGHT_TYPES);
+const STANDOUT_SECONDARY = Object.freeze({
+  streak: "takeover",
+  goahead: "go_ahead",
+  q4burst: "q4_burst",
+  sigmoment: "sig_moment",
+});
+
+/** Qualifying standout types carried by one highlight row (main + rich secondaries), deduped. */
+export function standoutTypesOfHighlight(row) {
+  if (!row?.played) return [];
+  const out = [];
+  if (STANDOUT_MAIN.has(row.type)) out.push(row.type);
+  for (const id of row.secondary || []) {
+    const type = STANDOUT_SECONDARY[id];
+    if (type && !out.includes(type)) out.push(type);
+  }
+  return out;
+}
+
+export const isStandoutHighlight = (row) => standoutTypesOfHighlight(row).length > 0;
+
 /** A second story, from the categories of the same rating: [rating key, threshold, id]. A type already told as the main story is not repeated. */
 const SECONDARY = Object.freeze([["scoring", 4, "scoring"], ["playmaking", 4, "playmaking"], ["rebounding", 3, "glass"], ["rimProtection", 2, "rim"], ["perimeter", 3, "lockdown"]]);
 const MAIN_COVERS = Object.freeze({ scoring_hot: "scoring", efficient: "scoring", all_round: "scoring", offense_only: "scoring", orchestrator: "playmaking", connector: "playmaking", glass: "glass", rim: "rim", lockdown: "lockdown", q4_burst: "scoring", takeover: "scoring" });

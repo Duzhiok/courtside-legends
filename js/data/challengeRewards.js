@@ -12,11 +12,19 @@
  * - Account gold: ranked pays 40 for a win and 12 for a loss. An early challenge
  *   exit is priced like a ranked loss; a whole title run is a few ranked wins,
  *   still far below craft prices (all-star 480 / legend 1600).
- * - Souls (球魂): a duplicate version pays 1 and a max-star duplicate pays 2;
- *   breakthrough costs 3 / 5 / 8 / 12 by tier. A run pays at most 4-6 souls in
- *   total, at most one to any person per day, and at most four challenge souls
+ * - Souls (球魂, owner correction 2026-12-18): playing or piling up aggregate
+ *   production pays nothing. Only a headline standout performance (the shared
+ *   highlight classifier's top band, see STANDOUT_HIGHLIGHT_TYPES) earns one
+ *   chance ticket for that player, at 20% per ticket; several standout games
+ *   raise that player's chance, but nobody is guaranteed a soul — a champion
+ *   with no standout, or whose tickets all miss, receives none. A duplicate
+ *   version pays 1 soul and a max-star duplicate pays 2; breakthrough costs
+ *   3 / 5 / 8 / 12 by tier. The old caps still bind on top of the chance: at
+ *   most 4-6 souls per run, one per person per run/day, four challenge souls
  *   per day, so a chosen legend cannot be farmed to a 12-soul breakthrough in
- *   under twelve days through this route alone.
+ *   under twelve days through this route alone. At 20% a run with 1 / 4 / 7 / 8
+ *   standout tickets expects 0.2 / 0.8 / 1.4 / 1.6 souls before caps — well
+ *   under the deterministic 4 a finals run paid in the first version.
  *
  * Anti-farm taper: the first two challenge settlements each day pay full XP/gold,
  * the next two pay half, later ones a quarter. Souls additionally stop after the
@@ -26,10 +34,14 @@
 import { pruneDatedKeys, todayKey, trySaveAccount } from "./account.js";
 import { getAxp, levelForTotalXp, awardAccountXp } from "./accountLevel.js";
 import { challengeArchiveEntry, makeRunId } from "./challengeArchive.js";
+import { cleanHighlights, standoutTypesOfHighlight, STANDOUT_HIGHLIGHT_TYPES } from "../engine/highlights.js";
 
 export const GUEST_CHALLENGE_REWARDS_KEY = "cls_challenge_rewards_v1";
 export const CHALLENGE_REWARD_DAILY_SOUL_CAP = 4;
 export const CHALLENGE_REWARD_DAILY_PERSON_SOUL_CAP = 1;
+/** One headline standout performance = one independent soul-chance ticket at this probability. */
+export const CHALLENGE_STANDOUT_SOUL_CHANCE = 0.2;
+export { STANDOUT_HIGHLIGHT_TYPES };
 
 const TIER = Object.freeze({
   gold: { multiplier: 1, soulCap: 4 },
@@ -53,8 +65,10 @@ export function challengeRewardTaper(priorSettlementsToday = 0) {
 
 /**
  * Pure reward size for one finished tier. `wins`/`losses` are the run's real
- * completed games; zero games is not a finish and pays nothing. Souls require
- * at least one win, so intentionally losing twice cannot farm a roster soul.
+ * completed games; zero games is not a finish and pays nothing. `soulCount`
+ * is only the run's soul CAP: actual souls come from standout chance tickets
+ * (below), so a brilliant night in a loss can still roll, while a winless run
+ * is capped at one and the daily caps stop deliberate-loss farming.
  */
 export function calculateChallengeReward({ tier = "gold", outcome, wins = 0, losses = 0, finals = false } = {}) {
   const w = int(wins);
@@ -67,68 +81,134 @@ export function calculateChallengeReward({ tier = "gold", outcome, wins = 0, los
   const champion = outcome === "champion";
   const xp = Math.round((25 + w * 10 + (finals ? 40 : 0) + (champion ? 100 : 0)) * meta.multiplier);
   const gold = Math.round((15 + w * 10 + (finals ? 30 : 0) + (champion ? 70 : 0)) * meta.multiplier);
-  const soulCount = w < 1
-    ? 0
-    : Math.min(meta.soulCap, 1 + Math.floor((w - 1) / 2) + (finals ? 1 : 0) + (champion ? 1 : 0));
+  const soulCount = Math.min(meta.soulCap, 1 + Math.floor(Math.max(0, w - 1) / 2) + (finals ? 1 : 0) + (champion ? 1 : 0));
   return { xp, gold, soulCount, games, wins: w, losses: l };
 }
 
-function highlightMinutes(player) {
-  return (player?.highlights || []).reduce((sum, row) => sum + (row?.played ? Number(row.min) || 0 : 0), 0);
-}
-
 /**
- * Roster players who actually played, weighted by minutes + production.
- * The all-tournament board is the whole-run evidence; stored highlights are the
- * fallback for older saves without a board. Bench players (0 minutes), players
- * traded away before the finish, and generated/custom players without a stable
- * historical bref are excluded.
+ * Standout chance tickets for one finished run/tier: one ticket per player per
+ * game in which the shared highlight classifier recorded a headline standout
+ * performance. Whole-run evidence (`challengeStandoutEvidence`, appended at
+ * each career game settlement) is the source; stored last-five highlights are
+ * only a fallback for in-progress/old saves that predate the evidence field,
+ * and only rows from THIS run count (a cloned roster carries the previous
+ * tier's rows under the old runId). Aggregate allTeamBoard production never
+ * qualifies anyone. The player must still be on the final roster by exact
+ * card id — traded away, bench/DNP, and generated/custom players without a
+ * stable historical bref are ineligible.
  */
-export function challengeSoulCandidates(career) {
+export function challengeStandoutTickets(career) {
   const roster = career?.team?.players || [];
-  const board = career?.allTeamBoard || {};
   const byId = new Map(roster.filter((p) => p?.id).map((p) => [p.id, p]));
-  const rows = [];
-  for (const row of Object.values(board)) {
-    if (!row || row.teamId !== "you" || !(Number(row.min) > 0)) continue;
-    const player = byId.get(row.id);
-    if (!player || !HISTORICAL_BREF.test(String(player.bref || ""))) continue;
-    const min = Number(row.min) || 0;
-    const weight = min + (Number(row.pts) || 0) + 1.2 * (Number(row.reb) || 0)
-      + 1.5 * (Number(row.ast) || 0) + 3 * (Number(row.stl) || 0) + 3 * (Number(row.blk) || 0);
-    rows.push({ bref: player.bref, name: player.name || row.name || player.bref, nameEn: player.nameEn || player.name || row.name || player.bref, min, weight });
+  const runId = typeof career?.runId === "string" && career.runId ? career.runId : null;
+  const fromThisRun = (gameId) => typeof gameId === "string"
+    && (runId ? gameId.startsWith(`${runId}:`) : gameId.startsWith("gold:"));
+  const tickets = [];
+  const seen = new Set();
+  const push = (ticket) => {
+    const player = byId.get(ticket.playerId);
+    if (!player || !HISTORICAL_BREF.test(String(player.bref || ""))) return;
+    if (ticket.bref && ticket.bref !== player.bref) return;
+    if (Number.isFinite(ticket.min) && !(ticket.min > 0)) return;
+    if (!ticket.types.length || !fromThisRun(ticket.gameId)) return;
+    const key = `${ticket.gameId}:${ticket.playerId}`;
+    if (seen.has(key)) return;
+    seen.add(key);
+    tickets.push({
+      gameId: ticket.gameId,
+      seq: Number.isFinite(ticket.seq) ? ticket.seq : Number(ticket.gameId.split(":").at(-1)) || 0,
+      playerId: ticket.playerId,
+      bref: player.bref,
+      name: player.name || ticket.name || player.bref,
+      nameEn: player.nameEn || player.name || ticket.nameEn || player.bref,
+      types: ticket.types,
+      facts: Array.isArray(ticket.facts) ? ticket.facts : [],
+    });
+  };
+  for (const row of Array.isArray(career?.challengeStandoutEvidence) ? career.challengeStandoutEvidence : []) {
+    if (!row || typeof row !== "object") continue;
+    const types = [...new Set((Array.isArray(row.types) ? row.types : [])
+      .filter((type) => STANDOUT_HIGHLIGHT_TYPES.includes(type)))];
+    push({ ...row, types });
   }
-  if (!rows.length) {
-    for (const player of roster) {
-      const min = highlightMinutes(player);
-      if (!(min > 0) || !HISTORICAL_BREF.test(String(player.bref || ""))) continue;
-      rows.push({ bref: player.bref, name: player.name || player.bref, nameEn: player.nameEn || player.name || player.bref, min, weight: min });
+  for (const player of roster) {
+    for (const row of cleanHighlights(player)) {
+      push({
+        gameId: row.gameId,
+        playerId: player.id,
+        bref: player.bref,
+        name: player.name,
+        nameEn: player.nameEn,
+        types: standoutTypesOfHighlight(row),
+        facts: row.facts,
+      });
     }
   }
-  // One entry per person: the same bref can appear as two season cards.
-  const bestByBref = new Map();
-  for (const row of rows) {
-    const prev = bestByBref.get(row.bref);
-    if (!prev || row.weight > prev.weight) bestByBref.set(row.bref, row);
+  return tickets.sort((a, b) => a.seq - b.seq || a.gameId.localeCompare(b.gameId) || a.bref.localeCompare(b.bref));
+}
+
+/** cyrb53: a small stable string hash, so a ticket's roll is a pure function of its identity. */
+function hash53(str, seed = 0) {
+  let h1 = 0xdeadbeef ^ seed;
+  let h2 = 0x41c6ce57 ^ seed;
+  for (let i = 0; i < str.length; i++) {
+    const ch = str.charCodeAt(i);
+    h1 = Math.imul(h1 ^ ch, 2654435761);
+    h2 = Math.imul(h2 ^ ch, 1597334677);
   }
-  return [...bestByBref.values()].sort((a, b) => b.weight - a.weight || b.min - a.min || a.bref.localeCompare(b.bref));
+  h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909);
+  h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
+  return 4294967296 * (2097151 & h2) + (h1 >>> 0);
 }
 
 /**
- * Deterministic soul distribution: highest participation/production first,
- * distinct people only. The daily per-person cap is applied by the caller via
- * `excludedBrefs`; repeats are never used to reach the count, because that is
- * exactly the specific-legend farm the daily cap exists to prevent.
+ * One ticket's deterministic roll in [0, 1): seeded by run + tier + game +
+ * player + performance types, so reload, result re-fire and archive retry all
+ * see the same roll and can never reroll a miss into a hit.
  */
-export function distributeChallengeSouls(candidates, count, { excludedBrefs = new Set(), dailyRemaining = Infinity } = {}) {
-  const wanted = Math.min(int(count), Math.max(0, Math.floor(dailyRemaining) || 0));
-  const out = [];
-  for (const candidate of candidates || []) {
-    if (out.length >= wanted) break;
-    if (!candidate?.bref || excludedBrefs.has(candidate.bref)) continue;
-    out.push({ bref: candidate.bref, name: candidate.name, nameEn: candidate.nameEn, amount: 1 });
+export function challengeStandoutRoll(ticket, { runId = "", tier = "gold" } = {}) {
+  const key = `challengeSoul:${runId}:${tier}:${ticket?.gameId}:${ticket?.playerId}:${ticket?.bref}:${(ticket?.types || []).join("+")}`;
+  return hash53(key) / 9007199254740992;
+}
+
+/**
+ * Roll every standout ticket. Each ticket independently hits at
+ * CHALLENGE_STANDOUT_SOUL_CHANCE; a person needs only one hit and can receive
+ * at most one soul from the run. When more people hit than the run/daily caps
+ * allow, the lowest rolls (the clearest hits) are paid first. People already
+ * at today's per-person cap are excluded before rolling, so their tickets
+ * neither pay nor consume the run cap.
+ */
+export function rollChallengeSouls(tickets, {
+  runId = "",
+  tier = "gold",
+  cap = Infinity,
+  excludedBrefs = new Set(),
+  dailyRemaining = Infinity,
+  chance = CHALLENGE_STANDOUT_SOUL_CHANCE,
+} = {}) {
+  const wanted = Math.min(int(cap), Math.max(0, Math.floor(dailyRemaining) || 0));
+  const bestHitByBref = new Map();
+  let rolled = 0;
+  for (const ticket of tickets || []) {
+    if (!ticket?.bref || excludedBrefs.has(ticket.bref)) continue;
+    rolled += 1;
+    const roll = challengeStandoutRoll(ticket, { runId, tier });
+    if (!(roll < chance)) continue;
+    const prev = bestHitByBref.get(ticket.bref);
+    if (!prev || roll < prev.roll) bestHitByBref.set(ticket.bref, { ticket, roll });
   }
-  return out;
+  const hits = [...bestHitByBref.values()]
+    .sort((a, b) => a.roll - b.roll || a.ticket.bref.localeCompare(b.ticket.bref));
+  const souls = hits.slice(0, wanted).map(({ ticket }) => ({
+    bref: ticket.bref,
+    name: ticket.name,
+    nameEn: ticket.nameEn,
+    amount: 1,
+    types: ticket.types,
+    gameId: ticket.gameId,
+  }));
+  return { souls, rolled, hitPeople: hits.length, cappedHits: Math.max(0, hits.length - souls.length) };
 }
 
 function normalizeLedger(raw, today) {
@@ -177,7 +257,7 @@ function writeGuestLedger(storage, ledger) {
   }
 }
 
-function rewardRecord({ key, tier, outcome, entry, base, taper, granted, guest, today, now }) {
+function rewardRecord({ key, tier, outcome, entry, base, taper, granted, soulOutcome, guest, today, now }) {
   return {
     key,
     tier,
@@ -192,6 +272,7 @@ function rewardRecord({ key, tier, outcome, entry, base, taper, granted, guest, 
     taper,
     guest: !!guest,
     granted,
+    soulOutcome,
     day: today,
     at: now,
   };
@@ -207,6 +288,7 @@ function resultFromRecord(record, duplicate) {
     guest: !!record.guest,
     taper: record.taper,
     granted: record.granted,
+    soulOutcome: record.soulOutcome || null,
     base: { xp: record.baseXp, gold: record.baseGold, soulCount: record.baseSouls },
     levelBefore: record.levelBefore ?? null,
     levelAfter: record.levelAfter ?? null,
@@ -249,18 +331,41 @@ export function settleChallengeReward({ account = null, career, outcome, today =
   const taper = challengeRewardTaper(prior);
   const xp = Math.max(1, Math.floor(base.xp * taper));
   const gold = account ? Math.max(1, Math.floor(base.gold * taper)) : 0;
-  const soulEligible = account && prior < 3;
+  const tickets = challengeStandoutTickets(career);
+  const standoutPeople = new Set(tickets.map((ticket) => ticket.bref)).size;
   const excluded = new Set(Object.entries(ledger.daily.soulBrefs)
     .filter(([, n]) => int(n) >= CHALLENGE_REWARD_DAILY_PERSON_SOUL_CAP)
     .map(([bref]) => bref));
-  const souls = soulEligible
-    ? distributeChallengeSouls(challengeSoulCandidates(career), base.soulCount, {
-        excludedBrefs: excluded,
-        dailyRemaining: CHALLENGE_REWARD_DAILY_SOUL_CAP - ledger.daily.souls,
-      })
-    : [];
+  const dailyRemaining = CHALLENGE_REWARD_DAILY_SOUL_CAP - ledger.daily.souls;
+  let souls = [];
+  let soulOutcome;
+  if (!tickets.length) {
+    soulOutcome = { status: "no-standout", tickets: 0, standoutPeople: 0, chance: CHALLENGE_STANDOUT_SOUL_CHANCE };
+  } else if (!account) {
+    soulOutcome = { status: "guest", tickets: tickets.length, standoutPeople, chance: CHALLENGE_STANDOUT_SOUL_CHANCE };
+  } else if (prior >= 3 || dailyRemaining <= 0) {
+    soulOutcome = { status: "daily-cap", tickets: tickets.length, standoutPeople, chance: CHALLENGE_STANDOUT_SOUL_CHANCE };
+  } else {
+    const rolled = rollChallengeSouls(tickets, {
+      runId: entry.runId,
+      tier,
+      cap: base.soulCount,
+      excludedBrefs: excluded,
+      dailyRemaining,
+    });
+    souls = rolled.souls;
+    soulOutcome = {
+      status: souls.length ? "hit" : rolled.hitPeople ? "daily-cap" : rolled.rolled ? "miss" : "daily-cap",
+      tickets: tickets.length,
+      rolledTickets: rolled.rolled,
+      standoutPeople,
+      hitPeople: rolled.hitPeople,
+      cappedHits: rolled.cappedHits,
+      chance: CHALLENGE_STANDOUT_SOUL_CHANCE,
+    };
+  }
   const granted = { xp, gold, souls };
-  const record = rewardRecord({ key, tier, outcome, entry, base, taper, granted, guest: !account, today, now });
+  const record = rewardRecord({ key, tier, outcome, entry, base, taper, granted, soulOutcome, guest: !account, today, now });
   ledger.settled[key] = record;
   ledger.daily.settlements = prior + 1;
   ledger.daily.souls += souls.length;
@@ -331,11 +436,25 @@ export function challengeRewardNote(result, lang = "zh") {
   if (granted.gold > 0) parts.push(en ? `Account gold +¤${granted.gold}` : `账号金币 +¤${granted.gold}`);
   if (granted.souls?.length) {
     const names = granted.souls.map((s) => `${en ? s.nameEn || s.name : s.name} ×${s.amount}`).join(en ? ", " : "、");
-    parts.push(en ? `Player souls: ${names}` : `阵中球员球魂：${names}`);
+    parts.push(en ? `Standout-performance souls: ${names}` : `精彩表现球魂：${names}`);
   }
   let note = parts.length
     ? en ? `Challenge settlement: ${parts.join(" · ")}.` : `挑战结算：${parts.join(" · ")}。`
     : en ? "Challenge settlement recorded." : "挑战结算已记录。";
+  const soulOutcome = result.soulOutcome;
+  if (!granted.souls?.length && soulOutcome?.status === "no-standout") {
+    note += en
+      ? " No headline standout performance this run, so no soul chance was earned."
+      : " 本次没有头条级精彩表现，因此没有获得球魂机会。";
+  } else if (!granted.souls?.length && soulOutcome?.status === "miss") {
+    note += en
+      ? ` ${soulOutcome.tickets} standout performance${soulOutcome.tickets === 1 ? "" : "s"} earned a soul chance, but none of the rolls hit this time.`
+      : ` 本次有 ${soulOutcome.tickets} 次精彩表现获得球魂机会，但这次都没有抽中。`;
+  } else if (!granted.souls?.length && soulOutcome?.status === "daily-cap") {
+    note += en
+      ? " Standout performances were recorded, but today's challenge-soul cap was already reached."
+      : " 本次有精彩表现，但今日挑战球魂上限已达。";
+  }
   if (result.guest) {
     note += en
       ? " Account gold and player souls require an account and were not banked for this guest run."

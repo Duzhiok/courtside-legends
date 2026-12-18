@@ -56,6 +56,10 @@ test("1. settle writes the own roster's rows incl. DNP and absent-from-box; oppo
   assert.equal(bench.highlights[0].type, "dnp", "min 0 is a DNP row");
   assert.equal(absent.highlights[0].type, "dnp", "not in the box at all is still a team game sat out");
   assert.equal("highlights" in oppStar, false, "the opponent's roster gets nothing");
+  assert.equal(c.challengeStandoutEvidence.length, 1, "the star's headline night is kept as whole-run soul evidence");
+  assert.equal(c.challengeStandoutEvidence[0].playerId, star.id);
+  assert.equal(c.challengeStandoutEvidence[0].gameId, "run-1:1");
+  assert.ok(c.challengeStandoutEvidence[0].types.length >= 1);
   assert.equal(JSON.stringify(CURRY), baseBefore, "the shared base-library card is never written");
   assert.equal("highlights" in CURRY, false);
   for (const p of team.players) assert.equal("recentGames" in p, false, "form's input is not touched");
@@ -76,6 +80,7 @@ test("3. re-settling the same game does not duplicate (and does not burn a seq)"
   assert.equal(noteCareerHighlights(c, snap, team, opp), 3);
   assert.equal(noteCareerHighlights(c, snap, team, opp), 0, "same snapshot again: nobody gets a second row");
   assert.equal(star.highlights.length, 1);
+  assert.equal(c.challengeStandoutEvidence.length, 1, "re-settling does not duplicate the standout ticket");
   assert.equal(c.highlightsSeq, 1);
   // a genuinely different game against the same opponent (a finals rematch) still records
   assert.equal(noteCareerHighlights(c, snapOf(c, { home: 98, away: 104, pts: 31 }), team, opp), 3);
@@ -116,6 +121,7 @@ test("6. save round-trip: rows and seq survive serialize/revive, re-saving does 
   assert.deepEqual(back.team.players[0].highlights, star.highlights);
   assert.equal(back.highlightsSeq, 2);
   assert.equal(back.highlightsLastKey, c.highlightsLastKey, "the re-settle guard rides in the same save");
+  assert.deepEqual(back.challengeStandoutEvidence, c.challengeStandoutEvidence, "whole-run standout evidence survives the save");
   assert.equal(JSON.stringify(serializeCareer(back)).length, saved.length, "re-save does not inflate");
   // settling continues after a reload without colliding with the restored rows
   assert.equal(noteCareerHighlights(back, snapOf(back, { home: 120, pts: 40 }), back.team, back.field[1]), 3);
@@ -164,4 +170,16 @@ test("8. reader: gold section beside My Team, facts first, both languages; hones
   const empty = cardTabHtml(buildPlayerDetailModel({ card: CURRY, ovr: 95, account, highlights: [{ source: "gold", rows: null }] }), "en");
   assert.match(empty, /No last-five record yet/);
   assert.equal((empty.match(/data-testid="highlight"/g) || []).length, 0);
+});
+
+test("9. standout evidence covers the whole run, beyond the last-five highlight rows", () => {
+  const { c, team, opp, star } = goldRun();
+  noteCareerHighlights(c, snapOf(c), team, opp); // 46-point headline night, game 1
+  for (let i = 2; i <= 7; i++) {
+    noteCareerHighlights(c, snapOf(c, { home: 100 + i, pts: 18 }), team, opp);
+  }
+  assert.deepEqual(star.highlights.map((h) => h.gameId), [3, 4, 5, 6, 7].map((n) => `run-1:${n}`),
+    "the headline night has rotated out of the last five");
+  assert.ok(c.challengeStandoutEvidence.some((row) => row.gameId === "run-1:1" && row.playerId === star.id),
+    "but its soul-chance ticket is still on the run");
 });

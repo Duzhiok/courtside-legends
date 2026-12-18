@@ -5,7 +5,7 @@
  * 四人一组：开门赛 → 胜者组 / 复活赛 → 晋级决胜；两败出局。
  */
 import { accumulateGameToAllTeamBoard, allTeamFromRosters, selectAllTeamByPos } from "./allTeam.js";
-import { recordTeamHighlights } from "./highlights.js";
+import { cleanHighlights, recordTeamHighlights, standoutTypesOfHighlight } from "./highlights.js";
 import { simulateCpuMatch } from "./careerEconomy.js";
 import { cpuUpgradeRoster } from "./draft.js";
 import { rollAdvancementInjuries } from "../data/intangibles.js";
@@ -323,11 +323,39 @@ export function noteCareerHighlights(c, snap, homeTeam, awayTeam) {
   c.highlightsLastKey = key;
   const seq = (Number.isFinite(c.highlightsSeq) ? c.highlightsSeq : 0) + 1;
   c.highlightsSeq = seq;
-  return recordTeamHighlights(c.team.players, roster, {
-    gameId: `${c.runId || "gold"}:${seq}`,
+  const gameId = `${c.runId || "gold"}:${seq}`;
+  const added = recordTeamHighlights(c.team.players, roster, {
+    gameId,
     opp: oppTeam?.name || oppTeam?.bracketId || null,
     won: youHome ? snap.score?.home > snap.score?.away : snap.score?.away > snap.score?.home,
   });
+  // B239: standout evidence is kept for the WHOLE run/tier, not only in each card's last-five
+  // highlight rows. One deduped ticket per player per game; the fingerprint guard above means
+  // re-settling this game never reaches here twice, and the gameId+playerId dedupe also covers
+  // a restored save whose fingerprint was lost. Facts ride along so the reward can be explained.
+  const evidence = Array.isArray(c.challengeStandoutEvidence) ? c.challengeStandoutEvidence : [];
+  const seen = new Set(evidence.map((row) => `${row?.gameId}:${row?.playerId}`));
+  for (const player of c.team.players) {
+    const row = cleanHighlights(player).find((h) => h.gameId === gameId);
+    const types = standoutTypesOfHighlight(row);
+    if (!types.length || seen.has(`${gameId}:${player.id}`)) continue;
+    evidence.push({
+      gameId,
+      seq,
+      playerId: player.id,
+      bref: player.bref || null,
+      name: player.name || player.bref || player.id,
+      nameEn: player.nameEn || player.name || player.bref || player.id,
+      types,
+      facts: row.facts,
+      opp: row.opp,
+      won: row.won,
+      min: row.min,
+    });
+    seen.add(`${gameId}:${player.id}`);
+  }
+  c.challengeStandoutEvidence = evidence;
+  return added;
 }
 
 /** Fast-forward a CPU-vs-CPU match the human isn't in and record the result onto it. */

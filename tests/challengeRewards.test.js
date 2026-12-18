@@ -1,6 +1,7 @@
-// B239: challenge runs pay account progress even without a title. These tests pin the
-// formula against the existing XP/gold/soul economy, the anti-farm caps, guest honesty,
-// and one-settlement-per-run idempotency across result re-fire and storage failure.
+// B239: challenge runs pay account progress even without a title. XP/gold are progress
+// based; souls are not — only a headline standout performance earns a 20% chance ticket.
+// These tests pin that distinction, the anti-farm caps, guest honesty, deterministic
+// rolls, and one-settlement-per-run idempotency across re-fire and storage failure.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createMemoryStorage } from "./helpers/memoryStorage.js";
@@ -13,8 +14,10 @@ const {
   calculateChallengeReward,
   challengeRewardNote,
   challengeRewardTaper,
-  challengeSoulCandidates,
-  distributeChallengeSouls,
+  CHALLENGE_STANDOUT_SOUL_CHANCE,
+  challengeStandoutRoll,
+  challengeStandoutTickets,
+  rollChallengeSouls,
   settleChallengeReward,
 } = await import("../js/data/challengeRewards.js");
 
@@ -49,9 +52,19 @@ const run = (extra = {}) => ({
   ...extra,
 });
 
+const standoutEvidence = (runId) => [
+  { gameId: `${runId}:1`, seq: 1, playerId: players[0].id, bref: players[0].bref, name: players[0].name, nameEn: players[0].nameEn, types: ["scoring_hot"], facts: [{ k: "pts", v: 38 }], min: 36 },
+  { gameId: `${runId}:2`, seq: 2, playerId: players[1].id, bref: players[1].bref, name: players[1].name, nameEn: players[1].nameEn, types: ["all_round"], facts: [{ k: "pts", v: 24 }], min: 35 },
+  { gameId: `${runId}:3`, seq: 3, playerId: players[2].id, bref: players[2].bref, name: players[2].name, nameEn: players[2].nameEn, types: ["glass"], facts: [{ k: "reb", v: 19 }], min: 33 },
+];
+const withStandouts = (career) => {
+  career.challengeStandoutEvidence = standoutEvidence(career.runId);
+  return career;
+};
+
 test("formula: early exit, finals loss, champion and tier scaling stay inside existing economy anchors", () => {
   assert.deepEqual(calculateChallengeReward({ tier: "gold", outcome: "eliminated", wins: 0, losses: 2 }),
-    { xp: 25, gold: 15, soulCount: 0, games: 2, wins: 0, losses: 2 }, "0-2 exit: one quick game's XP, ranked-loss gold, no farmable soul");
+    { xp: 25, gold: 15, soulCount: 1, games: 2, wins: 0, losses: 2 }, "0-2 exit: one quick game's XP, ranked-loss gold, soul cap 1 if a standout ticket hits");
   assert.deepEqual(calculateChallengeReward({ tier: "gold", outcome: "eliminated", wins: 1, losses: 2 }),
     { xp: 35, gold: 25, soulCount: 1, games: 3, wins: 1, losses: 2 });
   assert.deepEqual(calculateChallengeReward({ tier: "gold", outcome: "eliminated", wins: 6, losses: 2, finals: true }),
@@ -68,50 +81,131 @@ test("formula: early exit, finals loss, champion and tier scaling stay inside ex
   assert.deepEqual([0, 1, 2, 3, 4, 9].map(challengeRewardTaper), [1, 1, 0.5, 0.5, 0.25, 0.25]);
 });
 
-test("soul candidates: only final-roster historical players who actually played, weighted deterministically", () => {
-  const candidates = challengeSoulCandidates(run());
-  assert.deepEqual(candidates.map((c) => c.bref), ["jordami01", "pippsc01", "rodmade01"],
-    "bench (0 min), generated bref and opponent are excluded; production orders the rest");
-  assert.deepEqual(distributeChallengeSouls(candidates, 2).map((s) => s.bref), ["jordami01", "pippsc01"]);
-  assert.deepEqual(distributeChallengeSouls(candidates, 4, { excludedBrefs: new Set(["jordami01"]), dailyRemaining: 1 }).map((s) => s.bref),
-    ["pippsc01"], "daily person cap and daily total cap both bind; no repeat fills the gap");
-  const legacy = run({ allTeamBoard: {}, team: { name: "Hawks", players: [
-    { ...players[0], highlights: [{ played: true, min: 32 }, { played: false, min: 0 }] },
-    { ...players[3], highlights: [{ played: false, min: 0 }] },
+test("soul tickets: aggregate production alone earns nothing; only headline standouts qualify", () => {
+  assert.equal(CHALLENGE_STANDOUT_SOUL_CHANCE, 0.2);
+  assert.deepEqual(challengeStandoutTickets(run({ runId: "run-production-only" })), [],
+    "a full allTeamBoard of minutes/production with no standout performance is not a soul ticket");
+
+  const career = withStandouts(run({ runId: "run-tickets" }));
+  career.challengeStandoutEvidence.push(
+    { ...career.challengeStandoutEvidence[0] }, // duplicate game+player: still one ticket
+    { gameId: "run-tickets:4", seq: 4, playerId: players[0].id, bref: players[0].bref, types: ["efficient", "connector", "defensive_duty", "offense_only", "defense_only", "steady"], min: 34 },
+    { gameId: "run-tickets:5", seq: 5, playerId: "traded-away", bref: "traded01", types: ["scoring_hot"], min: 34 },
+    { gameId: "run-tickets:6", seq: 6, playerId: players[4].id, bref: players[4].bref, types: ["scoring_hot"], min: 34 },
+    { gameId: "run-tickets:7", seq: 7, playerId: players[3].id, bref: players[3].bref, types: ["scoring_hot"], min: 0 },
+    { gameId: "old-tier:1", seq: 1, playerId: players[0].id, bref: players[0].bref, types: ["scoring_hot"], min: 34 },
+  );
+  assert.deepEqual(challengeStandoutTickets(career).map((t) => [t.bref, t.types]), [
+    ["jordami01", ["scoring_hot"]],
+    ["pippsc01", ["all_round"]],
+    ["rodmade01", ["glass"]],
+  ], "ordinary/mixed types, traded-away, generated bref, DNP and previous-tier evidence are excluded");
+
+  const legacy = run({ runId: "run-legacy", allTeamBoard: {}, team: { name: "Hawks", players: [
+    { ...players[0], highlights: [
+      { gameId: "old-tier:9", opp: "A", won: true, played: true, min: 34, type: "scoring_hot", facts: [{ k: "pts", v: 40 }], secondary: [] },
+      { gameId: "run-legacy:1", opp: "B", won: true, played: true, min: 34, type: "scoring_hot", facts: [{ k: "pts", v: 38 }], secondary: [] },
+    ] },
+    { ...players[1], highlights: [
+      { gameId: "run-legacy:2", opp: "B", won: true, played: true, min: 32, type: "steady", facts: [{ k: "pts", v: 18 }], secondary: ["streak"] },
+    ] },
+    { ...players[2], highlights: [
+      { gameId: "run-legacy:2", opp: "B", won: true, played: true, min: 30, type: "efficient", facts: [{ k: "pts", v: 22 }], secondary: ["glass"] },
+    ] },
+    { ...players[3], highlights: [{ gameId: "run-legacy:2", opp: "B", won: true, played: false, min: 0, type: "dnp", facts: [], secondary: [] }] },
   ] } });
-  assert.deepEqual(challengeSoulCandidates(legacy).map((c) => c.bref), ["jordami01"], "highlights are the old-save fallback; DNP is not participation");
+  assert.deepEqual(challengeStandoutTickets(legacy).map((t) => [t.bref, t.types]), [
+    ["jordami01", ["scoring_hot"]],
+    ["pippsc01", ["takeover"]],
+  ], "old-save fallback counts qualifying main/rich-secondary types only, from this run only");
 });
 
-test("account settlement grants XP, account gold and named souls once per run/tier/outcome", () => {
+test("standout rolls are deterministic: a ticket can miss, can hit, and repeats raise only that player's chance", () => {
+  const missCareer = withStandouts(run({ runId: "run-reward-1" }));
+  const missTickets = challengeStandoutTickets(missCareer);
+  assert.ok(missTickets.every((t) => challengeStandoutRoll(t, { runId: "run-reward-1", tier: "gold" }) >= CHALLENGE_STANDOUT_SOUL_CHANCE));
+  assert.deepEqual(rollChallengeSouls(missTickets, { runId: "run-reward-1", tier: "gold", cap: 2 }).souls, [],
+    "three standout performances can all miss; no soul is guaranteed");
+
+  const hitCareer = withStandouts(run({ runId: "run-farm-1" }));
+  const hit = rollChallengeSouls(challengeStandoutTickets(hitCareer), { runId: "run-farm-1", tier: "gold", cap: 2 });
+  assert.deepEqual(hit.souls.map((s) => s.bref), ["jordami01"]);
+  assert.deepEqual(hit.souls[0].types, ["scoring_hot"], "the granted soul carries its standout evidence");
+
+  const multi = [1, 2, 3].map((seq) => ({
+    gameId: `run-multi-1:${seq}`, seq, playerId: players[0].id, bref: players[0].bref,
+    name: players[0].name, nameEn: players[0].nameEn, types: ["scoring_hot"], facts: [],
+  }));
+  assert.ok(challengeStandoutRoll(multi[0], { runId: "run-multi-1", tier: "gold" }) >= CHALLENGE_STANDOUT_SOUL_CHANCE, "first standout misses");
+  assert.deepEqual(rollChallengeSouls(multi.slice(0, 1), { runId: "run-multi-1", tier: "gold", cap: 4 }).souls, []);
+  assert.deepEqual(rollChallengeSouls(multi, { runId: "run-multi-1", tier: "gold", cap: 4 }).souls.map((s) => s.bref), ["jordami01"],
+    "later standout games add tickets, but the person still receives at most one soul");
+  assert.deepEqual(rollChallengeSouls(multi, { runId: "run-multi-1", tier: "gold", cap: 4, excludedBrefs: new Set(["jordami01"]) }).souls, [],
+    "daily per-person cap excludes before rolling");
+});
+
+test("account settlement grants XP/gold and only the standout soul that hit, once per run/tier/outcome", () => {
   const acc = createAccount("Rewards");
-  const career = run({ runId: "run-reward-1" }); // 3 wins, 2 losses
+  const career = withStandouts(run({ runId: "run-farm-1" })); // 3 wins, 2 losses; Jordan's ticket hits, the other two miss
   const first = settleChallengeReward({ account: acc, career, outcome: "eliminated", today: "2026-12-18", now: 1000 });
   assert.equal(first.ok, true);
   assert.deepEqual(first.granted, {
     xp: 55,
     gold: 45,
     souls: [
-      { bref: "jordami01", name: "Michael Jordan", nameEn: "Michael Jordan", amount: 1 },
-      { bref: "pippsc01", name: "Scottie Pippen", nameEn: "Scottie Pippen", amount: 1 },
+      { bref: "jordami01", name: "Michael Jordan", nameEn: "Michael Jordan", amount: 1, types: ["scoring_hot"], gameId: "run-farm-1:1" },
     ],
   });
+  assert.equal(first.soulOutcome.status, "hit");
+  assert.equal(first.soulOutcome.tickets, 3);
   const saved = getAccount(acc.id);
   assert.equal(saved.axp.totalXp, 55);
   assert.equal(saved.gold, 45, "account gold, distinct from the run's c.gold budget");
-  assert.deepEqual(saved.gacha.souls, { jordami01: 1, pippsc01: 1 });
+  assert.deepEqual(saved.gacha.souls, { jordami01: 1 });
   assert.equal(career.gold, 520, "in-run budget is untouched by settlement");
 
   const refire = settleChallengeReward({ account: getAccount(acc.id), career, outcome: "eliminated", today: "2026-12-18", now: 2000 });
   assert.equal(refire.duplicate, true);
-  assert.deepEqual(refire.granted, first.granted, "re-fire reports the original grant, not a second one");
+  assert.deepEqual(refire.granted, first.granted, "re-fire reports the original grant and cannot reroll");
   const after = getAccount(acc.id);
   assert.equal(after.axp.totalXp, 55);
   assert.equal(after.gold, 45);
-  assert.deepEqual(after.gacha.souls, { jordami01: 1, pippsc01: 1 });
+  assert.deepEqual(after.gacha.souls, { jordami01: 1 });
 
   const note = challengeRewardNote(first, "zh");
-  assert.match(note, /挑战结算：账号经验 \+55 · 账号金币 \+¤45 · 阵中球员球魂：Michael Jordan ×1、Scottie Pippen ×1。/);
+  assert.match(note, /挑战结算：账号经验 \+55 · 账号金币 \+¤45 · 精彩表现球魂：Michael Jordan ×1。/);
+  assert.match(challengeRewardNote(first, "en"), /Standout-performance souls: Michael Jordan ×1/);
   assert.doesNotMatch(challengeRewardNote(first, "en"), /[\u4e00-\u9fff]/);
+});
+
+test("standout miss and no-standout champion still pay XP/gold, but no souls, with honest copy", () => {
+  const missAcc = createAccount("Miss");
+  const miss = settleChallengeReward({
+    account: missAcc,
+    career: withStandouts(run({ runId: "run-reward-1" })),
+    outcome: "eliminated",
+    today: "2026-12-18",
+    now: 1500,
+  });
+  assert.deepEqual([miss.granted.xp, miss.granted.gold, miss.granted.souls], [55, 45, []]);
+  assert.equal(miss.soulOutcome.status, "miss");
+  assert.match(challengeRewardNote(miss, "zh"), /3 次精彩表现获得球魂机会，但这次都没有抽中/);
+  assert.match(challengeRewardNote(miss, "en"), /3 standout performances earned a soul chance, but none of the rolls hit/);
+  assert.deepEqual(getAccount(missAcc.id).gacha?.souls || {}, {});
+
+  const champAcc = createAccount("QuietChampion");
+  const champ = settleChallengeReward({
+    account: champAcc,
+    career: run({ runId: "run-quiet-champ" }), // production board only, no standout evidence
+    outcome: "champion",
+    today: "2026-12-18",
+    now: 1600,
+  });
+  assert.ok(champ.granted.xp > 55 && champ.granted.gold > 45, "champion XP/gold still pay");
+  assert.deepEqual(champ.granted.souls, [], "a title alone does not manufacture a soul");
+  assert.equal(champ.soulOutcome.status, "no-standout");
+  assert.match(challengeRewardNote(champ, "zh"), /没有头条级精彩表现，因此没有获得球魂机会/);
+  assert.match(challengeRewardNote(champ, "en"), /No headline standout performance/);
 });
 
 test("daily taper and soul caps stop repeated short-run farming", () => {
@@ -120,7 +214,7 @@ test("daily taper and soul caps stop repeated short-run farming", () => {
   for (let i = 0; i < 5; i++) {
     results.push(settleChallengeReward({
       account: getAccount(acc.id),
-      career: run({ runId: `run-farm-${i}` }),
+      career: withStandouts(run({ runId: `run-farm-${i}` })),
       outcome: "eliminated",
       today: "2026-12-18",
       now: 3000 + i,
@@ -129,20 +223,20 @@ test("daily taper and soul caps stop repeated short-run farming", () => {
   assert.deepEqual(results.map((r) => r.granted.xp), [55, 55, 27, 27, 13]);
   assert.deepEqual(results.map((r) => r.granted.gold), [45, 45, 22, 22, 11]);
   assert.deepEqual(results.map((r) => r.granted.souls.map((s) => s.bref)), [
-    ["jordami01", "pippsc01"],
     ["rodmade01"],
+    ["jordami01"],
+    ["pippsc01"],
     [],
     [],
-    [],
-  ], "per-person daily cap spreads souls across the played roster, then no eligible person remains today");
+  ], "standout hits land on different people; later repeats are blocked by the per-person daily cap / settlement limit");
   const saved = getAccount(acc.id);
-  assert.equal(Object.values(saved.gacha.souls).reduce((a, b) => a + b, 0), 3, "only three eligible played people exist, each at most once today");
+  assert.equal(Object.values(saved.gacha.souls).reduce((a, b) => a + b, 0), 3, "three standout hits, each person at most once today");
   assert.match(challengeRewardNote(results[2], "zh"), /今日重复挑战递减/);
 });
 
 test("guest gets local XP only and the UI says gold/souls were not banked", () => {
   const storage = createMemoryStorage();
-  const career = run({ runId: "run-guest-1" });
+  const career = withStandouts(run({ runId: "run-guest-1" }));
   const first = settleChallengeReward({ account: null, career, outcome: "eliminated", today: "2026-12-18", now: 4000, storage });
   assert.equal(first.ok, true);
   assert.deepEqual(first.granted, { xp: 55, gold: 0, souls: [] });
@@ -151,6 +245,7 @@ test("guest gets local XP only and the UI says gold/souls were not banked", () =
   const refire = settleChallengeReward({ account: null, career, outcome: "eliminated", today: "2026-12-18", now: 5000, storage });
   assert.equal(refire.duplicate, true);
   assert.equal(getGuestAxp(storage).totalXp, 55, "guest XP does not double-pay");
+  assert.equal(first.soulOutcome.status, "guest");
   assert.match(challengeRewardNote(first, "zh"), /账号金币和球员球魂需要账号，本次访客结算没有存入/);
   assert.match(challengeRewardNote(first, "en"), /require an account and were not banked/);
 });
