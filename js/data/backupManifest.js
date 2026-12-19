@@ -64,6 +64,10 @@ export const EXACT_KEYS = {
   cls_guide_first_run_v1: { kind: "preference" },
   cls_last_backup_at_v1: { kind: "preference" }, // B197: when this device last exported a backup; device-local, never travels in the file
   cls_tip_play_now_v1: { kind: "preference" },
+  // B245: read-only legacy BGM settings (audioManager inherits them into cls_audio_v1:<profile> on first read, never writes
+  // them again). Classified so the registry is total; preference = not exported, left alone on import, as before.
+  "courtside-bgm-vol": { kind: "preference" },
+  "courtside-bgm-on": { kind: "preference" },
   "courtside-takeover-hidden": { kind: "preference" },
   "courtside-court-effects": { kind: "preference" },
   "courtside-simple-players": { kind: "preference" },
@@ -100,8 +104,22 @@ export const PREFIXES = [
  */
 export const RESTORE_CLEARS = ["cls_root_v3_tmp", "cls_root_v3_backup", "cls_savegame_v1_premigrate"];
 
-/** Non-localStorage names the source scan also meets (IndexedDB database names). Not keys. */
-export const NOT_LOCAL_STORAGE = ["cls_feedback_files"];
+/**
+ * Non-localStorage storage names the source scan also meets. Not localStorage keys, never exported — listed so the scan
+ * stays total over EVERY named store the game owns (B245), not just localStorage:
+ *   IndexedDB databases: cls_feedback_files (feedback attachments), cls-radio-v1 (the player's imported radio tracks,
+ *     device-only by design), courtside-legends (roster cache, rebuilt from roster.json).
+ *   Cache Storage: courtside-roster-raw (raw roster.json cache, same rebuild rule).
+ *   sessionStorage: architect-just-unlocked / architect-dev-unlock (session-scoped Architect flags, gone with the tab).
+ */
+export const NOT_LOCAL_STORAGE = [
+  "cls_feedback_files",
+  "cls-radio-v1",
+  "courtside-legends",
+  "courtside-roster-raw",
+  "architect-just-unlocked",
+  "architect-dev-unlock",
+];
 
 /** @returns {{kind: string, group?: string} | null} null = nobody classified this key (the manifest test fails on it). */
 export function classifyKey(key) {

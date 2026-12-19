@@ -14,10 +14,13 @@ const walk = (dir) => readdirSync(dir).flatMap((f) => {
 
 const START = "(?:cls|courtside|cl-network)";
 const PATTERNS = [
-  // const SOMETHING_KEY = "cls_..."
-  new RegExp(`\\b[A-Za-z0-9_]*(?:KEY|Key|PREFIX)[A-Za-z0-9_]*\\s*=\\s*["'\`](${START}[^"'\`$]*)["'\`]`, "g"),
-  // getItem("cls_...") / setItem(...) / removeItem(...)
-  new RegExp(`(?:getItem|setItem|removeItem)\\(\\s*["'\`](${START}[^"'\`$]*)["'\`]`, "g"),
+  // const SOMETHING_KEY = "cls_..." (B245: LEGACY_* read-only migration keys and DB_NAME/CACHE_NAME/DB store names
+  // hid behind constant names without KEY/PREFIX in them, so the scan never saw them — include those shapes too)
+  new RegExp(`\\b[A-Za-z0-9_]*(?:KEY|Key|PREFIX|LEGACY_[A-Z0-9_]+|DB_NAME|CACHE_NAME)[A-Za-z0-9_]*\\s*=\\s*["'\`](${START}[^"'\`$]*)["'\`]`, "g"),
+  new RegExp(`\\bDB\\s*=\\s*["'\`](${START}[^"'\`$]*)["'\`]`, "g"),
+  // getItem("cls_...") / setItem(...) / removeItem(...) — B245: ANY literal key, not only cls/courtside ones, so a
+  // sessionStorage flag like "architect-just-unlocked" cannot slip past the registry either
+  new RegExp(`(?:getItem|setItem|removeItem)\\(\\s*["'\`]([a-z][a-z0-9_.\\-:]*)["'\`]`, "g"),
   // const KEY = (profile) => `cls_audio_v1:${profile}`
   new RegExp(`\\b[A-Za-z0-9_]*KEY\\s*=\\s*\\([^)]*\\)\\s*=>\\s*\`(${START}[^\`$]*)`, "g"),
 ];
@@ -51,6 +54,14 @@ test("the manifest has no dead entries: every listed key is still used somewhere
     ...PREFIXES.map((p) => p.prefix).filter((p) => !usedAsPrefix(p)),
   ];
   assert.deepEqual(dead, [], "remove keys the game no longer writes");
+});
+
+test("the non-localStorage registry is live and disjoint: every entry is a real store name, none is also a classified key", () => {
+  const used = keysInSource();
+  for (const name of NOT_LOCAL_STORAGE) {
+    assert.ok(used.has(name), `${name} is registered as non-localStorage but no longer appears in js/ - drop the stale entry`);
+    assert.equal(classifyKey(name), null, `${name} is both a classified localStorage key and a non-localStorage name`);
+  }
 });
 
 test("anything cloud is a secret: a token or sync state must never travel in a backup file", () => {

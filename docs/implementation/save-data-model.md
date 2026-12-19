@@ -1,0 +1,153 @@
+# Save data model — key inventory, ledgers, invariants (B245, 2026-12-19)
+
+> Fallback-rotation data-model slice. Audited from code at HEAD `a0b2e2ae`, not from docs alone.
+> Companions: `save-backup-design.md` (B197 backup/restore behaviour), `DB-PHASE0-AUDIT.md`
+> (2026-11-20 backend audit — its "account store has no version" finding is now stale, see §3),
+> `save-capacity-b237.md` (measured sizes), `ADR-004-migration-contract.md`.
+> This doc is the **current registry**: every named store the game owns, who owns it, how it is
+> versioned, and what may change safely. The machine-checked source of truth stays
+> `js/data/backupManifest.js` + `tests/backupManifest.test.js`.
+
+## 1. Headline counts (2026-12-19)
+
+| | count |
+|---|---|
+| localStorage exact keys classified in the manifest | **49** (18 progress, 19 preference, 6 secret, 6 internal) |
+| localStorage key families (prefix + id/mode) | **4** (2 progress, 1 preference, 1 internal) |
+| non-localStorage named stores (IndexedDB / Cache / sessionStorage) | **6**, registered in `NOT_LOCAL_STORAGE` |
+| names the source scan finds in `js/` | **59** = 49 exact + 4 families + 6 non-localStorage |
+| unclassified / stale (dead) manifest entries after B245 | **0 / 0** (both directions are test-pinned) |
+
+B245 found the registry was *almost* total: the scan only recognised constants named `*KEY*`/`*PREFIX*`
+and literal keys starting `cls`/`courtside`/`cl-network`, so it missed 2 read-only legacy localStorage
+keys and 5 of the 6 non-localStorage stores. §6 records the fix that shipped with this doc.
+
+## 2. Key inventory
+
+Kind = backup-manifest class: **progress** exported/replaced on import, **preference** device-local,
+**secret** never leaves the device, **internal** cache/diagnostic/write-ahead (see save-backup-design §1).
+
+### 2.1 Progress — what the player earned
+
+| key pattern | owner module | versioning | migration / normalize entry | size risk |
+|---|---|---|---|---|
+| `cls_accounts_v1` | `js/data/account.js` (keys in `accountKeys.js`) | `version: ACCOUNT_STORE_VERSION = 1` stamped on every write | defensive normalize on read; corrupt bytes quarantined to `cls_accounts_v1_corrupt` before any rewrite | **high** — one store for every account's cards/gold/souls/skills/ledgers; 0.5 MB ceiling measured (B237) |
+| `cls_active_account` | `accountKeys.js` | none (bare id string) | unknown id = signed out | tiny |
+| `cls_save_owners_v1` | `js/data/saveOwnership.js` | none (map slot → `{owner, sig}`) | shape-checked per slot; foreign owner = read-only, never silently replaced | tiny |
+| `cls_guest_axp` | `accountKeys.js` / `accountLevel.js` | inside `accountLevel` normalize | guest twin of the account-level record | tiny |
+| `cls_root_v3` | `js/data/saveRoot.js` | `schemaVersion: ROOT_SAVE_VERSION = 4`, min readable 3 | `saveMigration.migrateRoot` (v3→v4) + `validateRoot`; write-ahead `_tmp`, migration `_backup`; newer-than-build refused, never downgraded | **high** — Reborn ~12k chars/season linear, Career ~318k @20 seasons, retained root = 2×, write peak 3× (B237) |
+| `cls_savegame_v1` + `cls_savegame_v1:<mode>` | `js/data/savegame.js`, `saveSlots.js` | `v: SAVE_VERSION = 1` in payload; modes gold/cup/knockout/other | `migrateLegacySlot` (budget-checked, recovery copy first, read-back verified, old key removed last); wrong `v` = no save | **highest single key** — gold slot 2.39 MB at market (B237); all slots share the origin quota |
+| `cls_season_v1` | `js/engine/season.js` | `v: SEASON_VERSION = 2`, v1 still readable | `prepareSeasonState` + name validation; other `v` = no save | medium |
+| `cls_myteam_season_v1` | `js/myteam/seasonStore.js` | season object + `myTeam.schema === 1`, signed by `myTeam.seasonId` | `validMyTeamSeason` shape gate + `prepareSeasonState`; ownership-guarded writes | high — 1.59 MB @82 games (B237) |
+| `cls_challenge_archive_v1` | `js/data/challengeArchive.js` | none (bare array) | `normalizeArchive` row-by-row; legacy rows without runId still read | capped list, small |
+| `cls_challenge_honours_v1` | `challengeArchive.js` + `honours.js` | `v: HONOURS_VERSION = 1` | `normalizeHonours`; seeded once from archive, folded by runId (idempotent) | small (`counted` capped 300) |
+| `cls_challenge_rewards_v1` | `js/data/challengeRewards.js` | none (shape `{settled, daily}`) | `normalizeLedger` (daily resets by day); `settled` pruned to latest 100 — see B244 finding ② | small, but pruning is lossy by design |
+| `cls_guest_profile_v1` / `cls_guest_avatar_v1` / `cls_guest_portrait_v1` / `cls_guest_hometown_v1` | `profile.js`, `avatarLook.js`, `avatarPortrait.js`, `hometown/hometownState.js` | none | `sanitize*` on read | small (portrait is the largest guest blob) |
+| `cls_duel_record_v1` / `cls_duel_avatar_v1` | `js/duel/duelStore.js`, `duelAvatar.js` | none | shape-checked parse | small |
+| `courtside-online-record` | `js/online/record.js` | none | shape-checked parse; client copy only, server is authoritative | small |
+| `cl-network-v1:<kind>:<accountId>` | `js/ui/networkViews.js` | `v1` in the prefix itself | parse-or-fallback per kind | small per account, grows with account count |
+
+Account-scoped ledgers mostly do **not** get their own keys: challenge archive/honours/rewards,
+account level (`axp.once`/`gacha.souls`), cards, gold and souls live **inside** `cls_accounts_v1`
+on the account object; the guest twins above exist only because a guest has no account object.
+Any future per-account store should follow that rule (field on the account, guest twin key only if
+guests need it) instead of minting `cls_<thing>_v1:<accountId>` families.
+
+### 2.2 Preference / secret / internal (never exported)
+
+- **Preference (19 exact + `cls_audio_v1:<profile>`):** language `courtside.lang`, arena/quality,
+  avatar renderer, court effects, simple players, `cls.players3d`, coach mode, experiments
+  `cls_exp_v1`, reborn participation/autodefense, My Team tier, duel filler, first-run guide/tip,
+  takeover-hidden, last-backup timestamp, and (B245) the read-only legacy BGM keys
+  `courtside-bgm-vol` / `courtside-bgm-on`, inherited into `cls_audio_v1:<profile>` on first read
+  and never written again. All tiny, all sanitize-on-read, none versioned beyond the `_v1` name.
+- **Secret (6):** every `cls_cloud_*` — session, config, flag, links, sync state, sync backup
+  (`js/cloud/*`). Test-pinned: any future `cls_cloud_*` key must classify secret.
+- **Internal (6 exact + `cls_feedback_draft_v1:<owner>`):** `cls_root_v3_tmp`,
+  `cls_root_v3_backup`, `cls_savegame_v1_premigrate` (the three `RESTORE_CLEARS` — removed on
+  restore so a stale write-ahead copy cannot resurrect old progress),
+  `cls_accounts_v1_corrupt` (quarantine, never deleted by the discard path),
+  `cls_freeze_diag_v1`, `courtside-roster-cache-key`, feedback drafts.
+
+### 2.3 Non-localStorage stores (registered B245)
+
+| name | kind | owner | rule |
+|---|---|---|---|
+| `courtside-legends` | IndexedDB (DB_VERSION 2) | `rosterCache.js` | processed roster cards, `ROSTER_SCHEMA = 74`; a cache — rebuild from `roster.json`, never sync, never back up |
+| `courtside-roster-raw` | Cache Storage | `rosterCache.js`, cleared by `bootWatchdog.js` | raw roster.json; same rebuild rule |
+| `cls-radio-v1` | IndexedDB v1 | `js/audio/playlistStore.js` | player's own imported tracks (≤30 files / 30 MB), profile-scoped, **device-only by design** — not in backup, and the UI must keep saying so |
+| `cls_feedback_files` | IndexedDB | `feedbackAttachments.js` | feedback attachment blobs; device-local |
+| `architect-just-unlocked`, `architect-dev-unlock` | sessionStorage | `app.js`/`careerEntry.js`, `careerAchievements.js` | session-scoped flags; gone with the tab; never a qualification record |
+
+## 3. Versioning: who has a field, who relies on normalize
+
+- **Explicit version field + migration path:** root (`schemaVersion` 4, min 3, `migrateRoot`),
+  accounts (`version` 1 — added after DB-PHASE0-AUDIT flagged its absence), live slot (`v` 1),
+  quick season (`v` 2, reads 1), My Team (`myTeam.schema` 1), honours (`v` 1), backup file
+  (`BACKUP_VERSION` 1 + `appSchema {root, accounts}`), roster cache (`ROSTER_SCHEMA` 74).
+- **Defensive normalize only (no version field):** challenge archive, challenge-rewards ledger,
+  ownership map, guest profile/avatar/hometown, duel/online records, network stores, all
+  preferences. This is safe while changes stay additive (new optional fields, row-wise cleaning);
+  the first *breaking* shape change to any of these must add a version field in the same commit,
+  because today a future reader cannot distinguish "old shape" from "damaged".
+- **Refuse-newer rule:** root and backup import refuse data newer than the build instead of
+  guessing. Stores without a version field cannot refuse — another reason the version field comes
+  first when a shape break is planned.
+
+## 4. Invariants (do not break)
+
+1. **No silent overwrite.** Ownership guard (`saveOwnership`) on device slots; backup restore is
+   validate → snapshot → write → read-back → rollback; cloud writes are compare-and-swap on
+   revision (DB-PHASE0). A foreign/corrupt/newer blob is "no save" or quarantine, never a rewrite.
+2. **Old saves stay readable.** Min-readable versions (root 3, season 1) and legacy rows
+   (archive without runId, pre-runId challenge tickets — B244) keep loading; migrations write the
+   new copy, verify read-back, and only then remove the old.
+3. **Every named store is registered.** New key ⇒ manifest classification in the same commit;
+   new IndexedDB/Cache/session store ⇒ `NOT_LOCAL_STORAGE` entry. The scan test fails otherwise,
+   in both directions (unclassified and dead entries).
+4. **Secrets never travel.** `cls_cloud_*` is secret by prefix rule, and backup import rejects
+   any non-progress key even with a recomputed checksum.
+5. **One quota.** All localStorage keys share the origin quota (conservative budget 5 MiB,
+   `SLOT_BUDGET`); the gold slot + My Team season + root copies are the pressure points (B237).
+   New progress data should be small, capped, or inside an existing store — not a new big key.
+6. **Stable IDs before any backend boundary.** Account ids, `runId`, `myTeam.seasonId`, player
+   `bref` ids and settlement keys are the join keys a future server would need; local ids are
+   never rewritten by linking (DB-PHASE0 identity rule). Client-computed gold/rewards stay
+   *synced, not trusted* until a server can replay them.
+
+## 5. Prioritized safe follow-ups (no owner decision needed)
+
+1. **Version-field presence test** for the versioned stores in §3 (root/accounts/slot/season/
+   My Team/honours write paths stamp their field) — pins §3 against regressions.
+2. **Additive-shape guard for normalize-only ledgers:** fixture tests feeding today's stored
+   shapes (archive, rewards ledger, ownership) through their normalizers, so a future refactor
+   cannot silently drop legacy fields.
+3. **Legacy BGM key cleanup** once `cls_audio_v1:<profile>` exists for the profile: remove
+   `courtside-bgm-*` after inheritance (today they linger forever, read on every fresh profile).
+   Small, but it is a delete of player data — do it only with a test pinning inheritance first.
+4. **Radio/feedback IndexedDB in the backup panel copy:** state explicitly that imported radio
+   tracks and feedback attachments are device-only and not in the backup file (honesty, not code).
+5. **Per-key size telemetry in the backup summary** (chars per progress key) so quota pressure
+   (invariant 5) is visible before a write fails.
+
+## 6. What B245 shipped
+
+- Classified `courtside-bgm-vol` / `courtside-bgm-on` as preference (behaviour unchanged:
+  not exported, left alone on import — now explicit instead of accidental).
+- Registered all 6 non-localStorage stores in `NOT_LOCAL_STORAGE` (was 1 of 6).
+- Widened `tests/backupManifest.test.js` scan: `LEGACY_*` / `DB_NAME` / `CACHE_NAME` / `DB`
+  constant shapes, and literal `getItem/setItem/removeItem` keys of any prefix; added a test
+  that the non-localStorage registry is live (every entry still in source) and disjoint from
+  classified keys. The completeness guard itself already existed (B197) — this closes its
+  blind spots. No new storage key, no save-format change, no behaviour change.
+
+## 7. Owner-decision items (separated, untouched by B245)
+
+- B244 findings ① settlement key includes outcome (replay-after-final double-pay if a replay path
+  is ever added), ② `settled` pruning to 100 leaves gold/souls without a second once-guard,
+  ③ guest-settled runs never credit a later login.
+- Whether imported radio tracks should ever join the backup/cloud (device-only today; §2.3).
+- Cloud identity/conflict policy and any server-authoritative economy (DB-PHASE0 direction;
+  product decision, not a schema detail).
+- Standing economy/design decisions (B115/B174/B205/B219/B238/B239 multiplier & soul cap,
+  B240 balance) — data-model work must not smuggle these in.
