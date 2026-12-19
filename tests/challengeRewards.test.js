@@ -275,6 +275,42 @@ test("zero-game and storage-failure settlements pay nothing and remain retryable
   assert.equal(getAccount(acc.id).gold, 45, "retry after storage recovers pays exactly once");
 });
 
+test("legacy run without runId: gold:-prefixed standout evidence still earns its soul chance (B244)", () => {
+  // A run started before runId existed records evidence/highlights under "gold:<seq>".
+  // Settlement stamps a fresh runId; reading tickets after that mint used to filter every
+  // legacy ticket out as another run's rows (false "no standout", chance silently lost).
+  const legacy = () => {
+    const career = run({ bracketLog: [{ matches: [won("A"), lost("B")] }], pods: [] });
+    delete career.runId;
+    career.challengeStandoutEvidence = [
+      { gameId: "gold:1", seq: 1, playerId: players[0].id, bref: players[0].bref, name: players[0].name, nameEn: players[0].nameEn, types: ["scoring_hot"], facts: [{ k: "pts", v: 38 }], min: 36 },
+    ];
+    return career;
+  };
+  assert.equal(challengeStandoutTickets(legacy()).length, 1, "legacy evidence is a ticket before settlement");
+
+  const acc = createAccount("LegacyRun");
+  const career = legacy();
+  const first = settleChallengeReward({ account: acc, career, outcome: "eliminated", today: "2026-12-19", now: 8000 });
+  assert.equal(first.ok, true);
+  assert.equal(first.soulOutcome.tickets, 1, "settlement counts the legacy standout ticket");
+  assert.equal(first.soulOutcome.status, "hit", "the gold:-seeded roll (0.027) hits at the 20% chance");
+  assert.deepEqual(first.granted.souls.map((s) => [s.bref, s.amount]), [["jordami01", 1]]);
+  assert.deepEqual(getAccount(acc.id).gacha.souls, { jordami01: 1 });
+  assert.ok(career.runId, "the legacy run is stamped with a runId at settlement");
+
+  const refire = settleChallengeReward({ account: getAccount(acc.id), career, outcome: "eliminated", today: "2026-12-19", now: 9000 });
+  assert.equal(refire.duplicate, true, "re-fire stays idempotent");
+  assert.deepEqual(getAccount(acc.id).gacha.souls, { jordami01: 1 }, "no double soul");
+
+  // A reload that lost the minted runId (storage-failure retry) re-settles the same legacy
+  // evidence under a different minted id: the roll is seeded by the recorded "gold:"
+  // prefix, so the outcome is identical -- never a re-draw.
+  const acc2 = createAccount("LegacyReload");
+  const retry = settleChallengeReward({ account: acc2, career: legacy(), outcome: "eliminated", today: "2026-12-19", now: 9500 });
+  assert.deepEqual(retry.granted.souls.map((s) => s.bref), ["jordami01"], "same legacy evidence, same roll");
+});
+
 test("wiring: champion and eliminated result screens settle, and leaving/advancing retries first", async () => {
   const { readFileSync } = await import("node:fs");
   const app = readFileSync(new URL("../js/app.js", import.meta.url), "utf8");

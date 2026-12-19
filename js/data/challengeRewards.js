@@ -317,6 +317,11 @@ function resultFromRecord(record, duplicate) {
  */
 export function settleChallengeReward({ account = null, career, outcome, today = todayKey(), now = Date.now(), storage } = {}) {
   if (!career || !["champion", "eliminated"].includes(outcome)) return { ok: false, reason: "not-finished", granted: { xp: 0, gold: 0, souls: [] } };
+  // Tickets are read BEFORE a legacy run (started before runId existed) is stamped with a
+  // fresh one: its standout evidence/highlights were recorded under the "gold:" gameId
+  // prefix, and minting first would filter every one of those tickets out as another
+  // run's rows -- a silent loss of the soul chance and a false "no standout" report.
+  const tickets = challengeStandoutTickets(career);
   if (!career.runId) career.runId = makeRunId(now);
   const entry = challengeArchiveEntry(career, outcome, now);
   if (!entry) return { ok: false, reason: "not-finished", granted: { xp: 0, gold: 0, souls: [] } };
@@ -339,7 +344,6 @@ export function settleChallengeReward({ account = null, career, outcome, today =
   const taper = challengeRewardTaper(prior);
   const xp = Math.max(1, Math.floor(base.xp * taper));
   const gold = account ? Math.max(1, Math.floor(base.gold * taper)) : 0;
-  const tickets = challengeStandoutTickets(career);
   // A cup restored from a save that predates evidence recording has games whose standout
   // evidence is unknown, not none: the outcome says so instead of claiming a quiet run.
   const evidenceComplete = career.evidenceComplete !== false;
@@ -358,7 +362,10 @@ export function settleChallengeReward({ account = null, career, outcome, today =
     soulOutcome = { status: "daily-cap", tickets: tickets.length, standoutPeople, evidenceComplete, chance: CHALLENGE_STANDOUT_SOUL_CHANCE };
   } else {
     const rolled = rollChallengeSouls(tickets, {
-      runId: entry.runId,
+      // Legacy "gold:" tickets roll under their recorded prefix, not the runId minted at
+      // settlement: a storage-failure retry after a reload (mint not persisted) must see
+      // the same roll, never a re-draw.
+      runId: tickets.some((ticket) => ticket.gameId.startsWith("gold:")) ? "gold" : entry.runId,
       tier,
       cap: base.soulCount,
       excludedBrefs: excluded,
