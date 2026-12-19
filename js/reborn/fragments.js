@@ -88,7 +88,10 @@ export function fragmentLedger(reborn) {
     studyKind: f?.studyKind === "practice" || f?.studyKind === "learn" || f?.studyKind === "mentor" ? f.studyKind : null,
     summerBoost: f?.summerBoost === true,
     upkeep: f?.upkeep === true,
-    history: Array.isArray(f?.history) ? f.history : [],
+    // B255: a damaged history entry (null, a bare value, no gameId) must not brick every later settlement:
+    // earnFromGame reads h.gameId on each entry, so one bad entry threw inside playGame and no game could settle.
+    // Only entries that can name the game they paid for survive; the balance and the good entries are untouched.
+    history: Array.isArray(f?.history) ? f.history.filter((h) => h && typeof h.gameId === "string" && h.gameId) : [],
   };
 }
 
@@ -119,7 +122,7 @@ function fragmentReasons({ min = 0, gameScore = 0, role = "bench", build = null,
  * @returns { ledger, earned, reasons }
  */
 export function earnFromGame(ledger = EMPTY, { gameId, ...evidence } = {}) {
-  if (!gameId || ledger.history.some((h) => h.gameId === gameId)) return { ledger, earned: 0, reasons: [] };
+  if (!gameId || ledger.history.some((h) => h?.gameId === gameId)) return { ledger, earned: 0, reasons: [] };
   const reasons = fragmentReasons(evidence);
   if (!reasons.length) return { ledger, earned: 0, reasons };
   const history = [...ledger.history, { gameId, earned: reasons.length, reasons }].slice(-HISTORY);

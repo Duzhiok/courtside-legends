@@ -93,3 +93,18 @@ test("the Reborn ledger and the account's recycled fragments never meet", () => 
   assert.doesNotMatch(src, /import[^;]*account/i, "fragments.js reads no account module");
   assert.doesNotMatch(src, /account\.fragments/, "and never touches account.fragments");
 });
+
+test("B255: a damaged history entry cannot brick settlement; balance and good entries survive", () => {
+  const reborn = { player: { fragments: { balance: 5, history: [null, 42, "x", {}, { gameId: "" }, { gameId: "g1", earned: 1, reasons: ["standout"] }] } } };
+  const ledger = fragmentLedger(reborn);
+  assert.equal(ledger.balance, 5, "the balance is untouched");
+  assert.deepEqual(ledger.history.map((h) => h.gameId), ["g1"], "only entries that name their game survive");
+  // The paid game still pays nothing twice, and a new game settles instead of throwing.
+  assert.equal(earnFromGame(ledger, { gameId: "g1", min: 30, gameScore: 99, role: "bench" }).earned, 0);
+  const paid = earnFromGame(ledger, { gameId: "g2", min: 30, gameScore: 99, role: "bench" });
+  assert.equal(paid.earned, 1);
+  assert.equal(paid.ledger.balance, 6);
+  // A raw ledger handed straight to earnFromGame (no fragmentLedger pass) is guarded too.
+  const raw = { balance: 0, history: [null] };
+  assert.equal(earnFromGame(raw, { gameId: "g3", min: 30, gameScore: 99, role: "bench" }).earned, 1);
+});
