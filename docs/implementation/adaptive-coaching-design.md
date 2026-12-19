@@ -500,6 +500,83 @@ orders: post/iso/PnR/spot/organize shift channel weights).
   no per-handler coverage table (one coverage per side per floor, paced);
   balance of the utility weights is AC10's, not tuned to the measurement.
 
+## AC8 — targeted rotation
+
+- **Choice** (`planTargetedRotation` in `adaptiveCoaching.js`, pure,
+  deterministic, no RNG, no name rules, no invented fields): a coach-run
+  rotation may spend one bounded substitution on a real matchup need
+  instead of only following fatigue/minutes. Two needs, both read off the
+  AC1 channels against the opposing five. **Defence:** an opposing threat
+  (the AC3 real-threat gate) is clearly winning his nominal matchup
+  (edge ≥ 0.12) and a bench defender cuts that edge by ≥ 0.18; the man who
+  sits is the nominal defender being beaten, and the whole new five is
+  re-priced both ways — threat-weighted defensive gain over all five
+  opposing matchups (≥ 0.10) minus the offensive cost of the swap, where
+  our offence is priced as ability-weighted value (a scorer in a bad
+  matchup still produces, so losing him costs more than the edge
+  difference alone says). Net must clear 0.08; AC6 crossWillingness shifts
+  that bound by at most ±0.02, neutral shifts nothing. **Shooting:** only
+  against a real drop signal — the opponent's standing zone/drop system or
+  his chosen AC7 coverage, never invented — a bench shooter whose spacing
+  skill beats the weakest spacer who may sit by ≥ 14 points checks in,
+  offensive gain re-priced over all five matchups and the defensive cost
+  charged the same way. No signal, no shooter swap.
+- **The existing rotation brain keeps ownership.** Fatigue subs, foul
+  protection, garbage-time mass subs, minute-target shaping
+  (Personality 2.0 coreLoad/depth/fatigueTolerance/foulCaution/
+  rookieTrust/garbageMargin already speak through `targetMinutes` and the
+  sub thresholds) all run first and unchanged; AC8 only adds, after them,
+  on a deterministic possession cadence. It refuses men the rotation
+  rules protect: a protected outgoing man (Reborn hero, tactical-status
+  core, manual orders, the named offence focus, a live surge, a human's
+  saved matchup table while defence is manual), a core minute load
+  (target ≥ 34) never sits for a matchup, and the answer is never a core
+  man either (target > 31 — his return is the minute brain's job, not a
+  specialist swap), a hero, a hurt/fouled-out/foul-sat man, a 5-foul man,
+  a gassed man (fatigue > 60), a man past his minute budget plus slack, a
+  deep-bench man outside the rotation (target < 6), or a swap that would
+  distort the lineup shape (incoming position more than one step from the
+  slot). Garbage time and a close game's last two minutes belong to the
+  existing brains and the closing lineup. A bounded hold then stops the
+  fatigue/minutes brain auto-restoring the sat man (rested-starter return,
+  needy put-back, freshest-bench pick) while the answer guards a threat
+  who is still out there; a human substitution is never blocked.
+- **Control ownership** parallels the other channels through
+  `adaptiveRotation` (same derivation, rotation switch): `null` derives
+  (CPU coach may spend; your side only while `autoRotation` is on, so a
+  manual rotation is never rewritten), `false` is off everywhere, and
+  `{ home, away }` is explicit. A parallel flag rather than reusing a
+  channel flag because rotation is its own switch and the measurement
+  must toggle it alone. Two-human online passes both `false`; season fast
+  sims, half-court 3v3 and hometown challenge pass both `true`. Saved in
+  the existing sim save object (no new storage key), with the swap count,
+  cooldown and hold riding the AC5 adaptation state; an older save
+  re-derives the flag. Rotation-off reproduces the pre-AC8 game exactly
+  (verified 20/20 golden games, both off spellings; the check cadence is
+  a possession count and the planner draws no dice). The effect flows
+  only through who is on the floor — no hit-rate/openness bonus for
+  having made the swap.
+- **Pacing (AC5/AC6 apply).** A defensive answer waits for the AC5
+  evidence sample and the threat's production (the cross-match gate:
+  produced ≥ 8, or a long sample, or a deficit that is itself evidence);
+  a shooter answer waits for the evidence sample plus the drop signal. A
+  cooldown (36 total possessions) separates swaps and at most **3** are
+  spent per side per game; discipline off skips evidence/cooldown, never
+  the cap. AC6 speed scales the evidence constants as before. Swaps are
+  tallied per side by kind (`tally.targetedSubs`/`targetedSubKinds`) for
+  AC9, and each spend emits one coach-feed line naming the need.
+- **Visible surface:** the scout panel shows their coach's targeted
+  substitution against our saved five (same pure planner, his willingness
+  included; a shooter answer only if our opening system drops), the need
+  it answers, and the control boundary, bilingual with no Chinese in the
+  English line.
+- **Scoped out, explicitly:** no offence/defence platooning by possession
+  (the swap is a rotation decision with a hold, not a per-trip exchange);
+  no matching a star's minutes as such (a core man's return stays the
+  minute brain's call); no shooter answer against switch/hedge/blitz (no
+  comparably clean signal — drop concedes the shot by design); balance of
+  the net-gain bound is AC10's, not tuned to the measurement below.
+
 ## Measurement
 
 `scripts/measure/adaptive-coaching-usage.mjs` — paired seeds, same lineups,
@@ -637,8 +714,28 @@ bounds is small. Both-coaches vs off: margin −0.06 ± 0.17, win rate
 utility margin should sit lower (more coverage, more blitz) is a balance
 decision for AC10 measurement, not something tuned to this run.
 
+AC8: `scripts/measure/adaptive-rotation.mjs` — same three pairs, 1500
+paired seeds/arm, AC2–AC7 on for both sides in every arm, designated side
+away with the assistant off, auto-rotation on, only targeted rotation
+toggles (off / focal-only / both). Output in
+`scripts/measure/adaptive-rotation.txt`; no parameter was tuned to them.
+The focal coach spends **1.80 targeted swaps/game** (defence 1.79,
+shooting 0.01 — the shooter answer is real but rare: a drop signal plus a
+clear net seldom coincides, and the defensive answer usually wins the
+same check), under the cap of 3. Focal-only vs off (mean ± SE): margin
+**−0.06 ± 0.34**, opponent points −0.08 ± 0.26, top-threat points
++0.05 ± 0.15, displaced points −0.14 ± 0.24, win rate −0.60pp ± 1.20 —
+neutral, no unconditional coach strength inflation. The honest limit:
+the threat's scoring does not move at these bounds — the swap is priced
+on matchup edge over the whole five, and the minutes it moves are small
+(focal bench minutes −0.68 ± 0.17; the largest paired minute movers are
+Nick Anderson +0.59, Andrew Bogut +0.37, Dennis Scott −0.30 per game).
+Both-coaches vs off: margin −0.19 ± 0.47 — symmetric targeted rotation
+roughly cancels. Whether the net bound should sit lower (more, earlier
+specialist minutes) or the shooter trigger widen is a balance decision
+for AC10 measurement, not something tuned to this run.
+
 ## Roadmap after this slice
 
-AC8 targeted
-rotation → AC9 suggestions/postgame review from recorded facts only →
+AC9 suggestions/postgame review from recorded facts only →
 AC10 all-mode integration and long-term balance.

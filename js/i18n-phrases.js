@@ -556,7 +556,7 @@ export const PHRASES = [
   ["持球依赖冲突时双方大核效率都会打折", "When ball-dominant stars clash, both lose efficiency"],
   ["按比赛情况自动微调进攻战术/焦点。你仍可随时叫暂停接手", "Auto-tweaks offensive system/focus to the game. Call timeout anytime to take over"],
   ["按对方核心自动调整盯防/包夹。你仍可随时叫暂停接手", "Auto-adjusts shadow/double plans to their core. Call timeout anytime to take over"],
-  ["不改战术，只按疲劳自动换人：累了换下，主力体力恢复满后立即换回", "No tactic changes — fatigue subs only: tired players sit, starters return the moment they're full"],
+  ["不改战术，按疲劳自动换人，也会按对位需求做有界定向换人（上对位防守人/射手）：累了换下，主力体力恢复满后立即换回", "No tactic changes — fatigue subs plus bounded matchup-targeted subs (a defender for their threat, a shooter against a drop): tired players sit, starters return the moment they're full"],
   ["用当前阵容与战术立刻打完剩余比赛（双方自动轮换）", "Finish the game right now with current lineups and tactics (both sides auto-rotate)"],
   ["保存比分、阵容与进度到本机，可关机离开后再继续", "Save score, lineups and progress on this device; shut down and resume later"],
   ["保存后返回首页", "Save and return home"],

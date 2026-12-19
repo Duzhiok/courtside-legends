@@ -652,3 +652,194 @@ export function planPnrCoverage(offFive, defFive, { assignments = null, lockedDe
   if (!best || best[1] <= PNR_COVERAGE.minUtility) return { ...base, coverage: null, reason: "no-threat" };
   return { ...base, coverage: best[0], reason: "threat" };
 }
+
+/**
+ * AC8 targeted rotation: a coach-run rotation answers a real matchup need
+ * with one bounded substitution instead of only following fatigue/minutes.
+ * Pure and deterministic, no RNG, no name rules, no invented fields — the
+ * effect flows only through who is on the floor (the existing usage,
+ * defender-pick, openness and make paths price the new five; there is no
+ * hit-rate or openness bonus for having made the swap).
+ *
+ * Two needs, both read off the AC1 channels against the opposing five:
+ *
+ * - Defence: an opposing threat (real scoring gate) is winning his nominal
+ *   matchup clearly, and a bench defender cuts that edge by a clear margin.
+ *   The man who sits is the nominal defender being beaten; the whole five is
+ *   then re-priced both ways — the threat-weighted defensive gain over all
+ *   five opposing matchups, minus what the swap costs our own offence
+ *   (a stopper who cannot score is paid for, not free). A swap whose net
+ *   does not clear the bound never happens, however good the stopper looks
+ *   on the one matchup.
+ * - Shooting: only against a real drop signal (`oppCoverage === "drop"` —
+ *   the opponent's standing zone/drop system or his chosen AC7 coverage;
+ *   no signal, no shooter swap). A bench shooter whose spacing skill is
+ *   clearly above the weakest spacer on the floor checks in for him; the
+ *   offensive gain is re-priced over all five matchups and the defensive
+ *   cost of the new five is charged against it the same way.
+ *
+ * The existing rotation brain keeps ownership of everything else: this
+ * planner only proposes, and it refuses men the rotation rules protect —
+ * a protected outgoing man (Reborn hero, tactical-status core, manual
+ * orders/locks, the named focus — the caller passes those ids), a core
+ * minute load (targetMinutes >= 34, which is where Personality 2.0
+ * coreLoad/depth shaping already speaks), an incoming man who is hurt,
+ * fouled out, sat for foul trouble, already past his minute budget, deep
+ * bench outside the rotation (target under 6), carrying 5 fouls, or too
+ * tired to be the answer, and any swap that would distort the lineup
+ * shape (incoming position more than one step from the slot he takes).
+ * Pacing (evidence, cooldown, per-game cap) is the sim's, AC5-style.
+ */
+export const TARGETED_ROTATION = Object.freeze({
+  minThreatGate: 0.3, // same real-threat gate as the AC3 cross-match
+  minNominalEdge: 0.12, // the threat is clearly winning the nominal matchup
+  minThreatImprovement: 0.18, // the bench defender must cut his edge by this much
+  minDefensiveGain: 0.1, // threat-weighted gain over all five opposing matchups
+  minNetGain: 0.08, // after charging the offensive cost of the swap
+  minSpacingGain: 14, // shooter swap: spacing-skill points over the man he replaces
+  minOffensiveGain: 0.06, // threat-weighted gain over our five matchups
+  offenceCostWeight: 0.7, // a point of edge lost at one end vs gained at the other
+  maxIncomingFatigue: 60, // the answer cannot himself be gassed
+  maxIncomingFouls: 4, // a 5-foul specialist is one whistle from gone
+  coreTargetMinutes: 34, // at/above this minute load a man is never yanked for a matchup
+  maxIncomingTargetMinutes: 31, // nor is a core man the targeted answer: his return is the minute brain's job, not a specialist swap
+  minRotationTarget: 6, // below this target he is outside the rotation, not a specialist
+  budgetSlackMinutes: 4, // incoming man may run this far past his minute target
+  personalityShift: 0.02, // max net-gain threshold shift from AC6 crossWillingness
+  maxSwapsPerGame: 3, // per side; the rotation brain still owns the rest
+  checkEveryPoss: 4, // deterministic evaluation cadence (total possessions)
+  cooldownPoss: 36, // total possessions between targeted swaps (discipline on)
+  holdPoss: 36, // total possessions the swapped-out man is not auto-restored
+});
+
+const POS_INDEX = { PG: 0, SG: 1, SF: 2, PF: 3, C: 4 };
+const spacingSkillOf = (p) => 0.55 * num(p, "catchShoot", num(p, "three"))
+  + 0.25 * num(p, "three") + 0.2 * clamp(num(p, "threeTend", 30) * 1.15, 0, 99);
+
+/** Threat-weighted total edge of an attacking five against a defending five (nominal table). */
+function totalMatchupEdge(offFive, defFive, cache = null) {
+  const table = buildSamePosMatchups(defFive, offFive, {});
+  const byId = new Map(defFive.map((p) => [p.id, p]));
+  let total = 0;
+  for (const attacker of offFive) {
+    const defender = byId.get(table[attacker.id]) || defFive[0];
+    // One planner call re-prices several candidate fives that share four of
+    // five men; the pair cache keeps that to the pairs that actually change.
+    const key = cache ? `${attacker.id}:${posOf(attacker)}>${defender.id}:${posOf(defender)}` : null;
+    if (cache && !cache.has(key)) cache.set(key, analyzeMatchup(attacker, defender).edge);
+    total += threatWeight(attacker) * (cache ? cache.get(key) : analyzeMatchup(attacker, defender).edge);
+  }
+  return { total, table };
+}
+
+export function planTargetedRotation(onCourt, bench, oppFive, { protectedIds = new Set(), oppCoverage = null, prefs = null } = {}) {
+  const five = (onCourt || []).filter(Boolean).slice(0, 5);
+  const opp = (oppFive || []).filter(Boolean).slice(0, 5);
+  const pool = (bench || []).filter(Boolean);
+  if (five.length < 3 || opp.length < 3 || !pool.length) return null;
+  const bounds = TARGETED_ROTATION;
+  // AC6: a coach eager to cross-match is a little readier to spend a
+  // substitution on a matchup; a reluctant one needs a clearer net. Bounded,
+  // and a neutral profile shifts nothing.
+  const willing = clamp(Number(prefs?.axes?.crossWillingness) || 0, -1, 1) * bounds.personalityShift;
+  const minNet = bounds.minNetGain - willing;
+
+  const canSit = (p) => !protectedIds.has(p.id)
+    && !p.rebornClone && !p.statusTilt && !p.ordersManual
+    && !(Number.isFinite(p.targetMinutes) && p.targetMinutes >= bounds.coreTargetMinutes);
+  const canEnter = (p, slotPos) => !p.rebornClone && !p.statusTilt
+    && !(p.injuredGames > 0) && !p._foulSat
+    && (p.stats?.pf || 0) <= bounds.maxIncomingFouls
+    && (p.fatigue || 0) <= bounds.maxIncomingFatigue
+    && !(Number.isFinite(p.targetMinutes) && p.targetMinutes < bounds.minRotationTarget)
+    && !(Number.isFinite(p.targetMinutes) && p.targetMinutes > bounds.maxIncomingTargetMinutes)
+    && (p.stats?.min || 0) < (Number.isFinite(p.targetMinutes) ? p.targetMinutes : 22) + bounds.budgetSlackMinutes
+    && Math.abs((POS_INDEX[posOf(p)] ?? 2) - (POS_INDEX[slotPos] ?? 2)) <= 1;
+  // The incoming man inherits the outgoing man's slot (substitute() sets
+  // playPos), so price the five he would actually join, without mutating him.
+  const swappedFive = (out, incoming) => five.map((p) => (p.id === out.id ? { ...incoming, playPos: out.playPos || out.pos } : p));
+
+  const cache = new Map();
+  const defBefore = totalMatchupEdge(opp, five, cache);
+  // Our offence is priced as ability-weighted value, not raw edge: a scorer
+  // in a bad matchup still produces, so losing him costs more than the
+  // edge difference alone says (edge x gate would call it a gain).
+  const offValue = (candidateFive) => {
+    const { table } = totalMatchupEdge(candidateFive, opp, cache);
+    const byId = new Map(opp.map((p) => [p.id, p]));
+    let total = 0;
+    for (const attacker of candidateFive) {
+      const defender = byId.get(table[attacker.id]) || opp[0];
+      const key = `${attacker.id}:${posOf(attacker)}>${defender.id}:${posOf(defender)}`;
+      if (!cache.has(key)) cache.set(key, analyzeMatchup(attacker, defender).edge);
+      total += threatWeight(attacker) * (0.3 + cache.get(key));
+    }
+    return total;
+  };
+  let offBefore = null;
+  const offTotalBefore = () => (offBefore ??= offValue(five));
+  let best = null;
+  const consider = (candidate) => { if (!best || candidate.net > best.net) best = candidate; };
+
+  // Defence: answer the threat who is beating his nominal defender.
+  const defById = new Map(five.map((p) => [p.id, p]));
+  for (const threat of opp) {
+    if (usageAbilityGate(threat) < bounds.minThreatGate) continue;
+    const nominal = defById.get(defBefore.table[threat.id]);
+    if (!nominal || !canSit(nominal)) continue;
+    const beforeRow = analyzeMatchup(threat, nominal);
+    if (beforeRow.edge < bounds.minNominalEdge) continue;
+    for (const incoming of pool) {
+      if (!canEnter(incoming, nominal.playPos || nominal.pos)) continue;
+      const afterFive = swappedFive(nominal, incoming);
+      const defAfter = totalMatchupEdge(opp, afterFive, cache);
+      const assignedId = defAfter.table[threat.id];
+      const assigned = afterFive.find((p) => p.id === assignedId) || afterFive[0];
+      const afterRow = analyzeMatchup(threat, assigned);
+      const improvement = beforeRow.edge - afterRow.edge;
+      if (improvement < bounds.minThreatImprovement) continue;
+      const defensiveGain = defBefore.total - defAfter.total;
+      if (defensiveGain < bounds.minDefensiveGain) continue;
+      const offensiveCost = offTotalBefore() - offValue(afterFive);
+      const net = defensiveGain - bounds.offenceCostWeight * Math.max(0, offensiveCost);
+      if (net < minNet) continue;
+      let channel = "perimeter";
+      let channelCut = -Infinity;
+      for (const key of CHANNEL_KEYS) {
+        const cut = (beforeRow.channels[key] - afterRow.channels[key]) * beforeRow.weights[key];
+        if (cut > channelCut) { channelCut = cut; channel = key; }
+      }
+      consider({
+        kind: "defense", inId: incoming.id, outId: nominal.id, threatId: threat.id,
+        channel, edgeBefore: beforeRow.edge, edgeAfter: afterRow.edge,
+        improvement, defensiveGain, offensiveCost, net, minNet,
+      });
+    }
+  }
+
+  // Shooting: only against a real drop signal. The weakest spacer who may
+  // sit makes way for a clearly better one; the defensive cost is charged.
+  if (oppCoverage === "drop") {
+    // Weakest spacers first, but a shooter who cannot take that slot
+    // positionally may still replace the next-weakest spacer.
+    for (const outgoing of five.filter(canSit).sort((a, b) => spacingSkillOf(a) - spacingSkillOf(b))) {
+      for (const incoming of pool) {
+        if (!canEnter(incoming, outgoing.playPos || outgoing.pos)) continue;
+        const spacingGain = spacingSkillOf(incoming) - spacingSkillOf(outgoing);
+        if (spacingGain < bounds.minSpacingGain) continue;
+        if (num(incoming, "three") < 70 && num(incoming, "catchShoot", num(incoming, "three")) < 74) continue;
+        const afterFive = swappedFive(outgoing, incoming);
+        const offensiveGain = offValue(afterFive) - offTotalBefore();
+        if (offensiveGain < bounds.minOffensiveGain) continue;
+        const defensiveCost = totalMatchupEdge(opp, afterFive, cache).total - defBefore.total;
+        const net = offensiveGain - bounds.offenceCostWeight * Math.max(0, defensiveCost);
+        if (net < minNet) continue;
+        consider({
+          kind: "shooting", inId: incoming.id, outId: outgoing.id, threatId: null,
+          channel: "spacing", spacingGain, offensiveGain, defensiveCost, net, minNet,
+        });
+      }
+    }
+  }
+  return best;
+}

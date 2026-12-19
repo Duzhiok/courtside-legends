@@ -7,7 +7,7 @@ import { scoutOpponent } from "../myteam/opponentScouting.js";
 import { counterStrategies } from "../myteam/counterStrategy.js";
 import { applyCounterPlan, clearMatchupPlan } from "../myteam/applyPlan.js";
 import { matchupPlanHtml } from "./matchupPlanView.js";
-import { adaptivePreferences, analyzeLineupMatchups, planCrossMatch, planPnrCoverage } from "../engine/adaptiveCoaching.js";
+import { adaptivePreferences, analyzeLineupMatchups, planCrossMatch, planPnrCoverage, planTargetedRotation } from "../engine/adaptiveCoaching.js";
 import { coverageOf } from "../engine/defenseCoverage.js";
 import { coachStyleFor } from "../data/coachStyle.js";
 import { AUTOPILOT_SWAPPABLE_GROUPS, neutralTacticChoice } from "../engine/tacticChoice.js";
@@ -130,7 +130,29 @@ export function createMatchupController({ box, getLang, allow = () => true, comm
         screenerName: myFive.find((p) => p.id === planned.screenerId)?.name || null,
       };
     }
-    const value = scout && strategy ? { scout, strategy, cards: mine.players, series, adaptive, crossMatch, oppOpening, oppStyle: oppPrefs.style, oppCoverage } : null;
+    // AC8 read-out: the targeted substitution their coach would spend
+    // against our saved five (same pure planner GameSim runs in-game, his
+    // AC6 willingness included; a shooter answer only if our opening
+    // system drops). Display only; in-game it waits for evidence and a
+    // cooldown, and a manual rotation is never rewritten.
+    let oppRotation = null;
+    if (myFive.length === 5 && oppFive.length === 5) {
+      const oppBench = opp.players.filter((p) => !(st.teams[oppId].starterIds || []).includes(p.id) && !(p.injuredGames > 0));
+      const planned = planTargetedRotation(oppFive, oppBench, myFive, {
+        oppCoverage: coverageOf(mine.coach?.specialTactics?.[0]) === "drop" ? "drop" : null,
+        prefs: oppPrefs,
+      });
+      if (planned) {
+        const nameOf = (list, id) => list.find((p) => p.id === id)?.name || id;
+        oppRotation = {
+          kind: planned.kind, channel: planned.channel,
+          inName: nameOf(opp.players, planned.inId),
+          outName: nameOf(opp.players, planned.outId),
+          threatName: planned.threatId ? nameOf(myFive, planned.threatId) : null,
+        };
+      }
+    }
+    const value = scout && strategy ? { scout, strategy, cards: mine.players, series, adaptive, crossMatch, oppOpening, oppStyle: oppPrefs.style, oppCoverage, oppRotation } : null;
     cache = { key: k.key, value };
     return value;
   }

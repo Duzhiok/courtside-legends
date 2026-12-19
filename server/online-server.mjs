@@ -284,6 +284,7 @@ export function createOnlineServer({
       adaptiveDiscipline: { home: false, away: false }, // AC5 pacing never enables a channel; explicit for symmetry
       adaptivePersonality: { home: false, away: false }, // AC6 preferences never enable a channel; explicit for symmetry
       adaptiveCoverage: { home: false, away: false }, // AC7: neither human's PnR coverage is chosen for them
+      adaptiveRotation: { home: false, away: false }, // AC8: neither human's rotation is substituted for them
       speed: ONLINE_SPEED,
       lang: "zh",
       onEvent: (payload) => {

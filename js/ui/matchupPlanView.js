@@ -43,7 +43,7 @@ const COVERAGE = {
   blitz: ["夹击持球人", "blitz"], none: ["常规盯防（不设专门覆盖）", "regular man defence (no set coverage)"],
 };
 
-export function matchupPlanHtml({ scout, strategy, cards, selected, lang = "zh", applied = false, series = null, adaptive = [], crossMatch = [], oppOpening = null, oppStyle = null, oppCoverage = null }) {
+export function matchupPlanHtml({ scout, strategy, cards, selected, lang = "zh", applied = false, series = null, adaptive = [], crossMatch = [], oppOpening = null, oppStyle = null, oppCoverage = null, oppRotation = null }) {
   const pick = (pair) => (lang === "en" ? pair[1] : pair[0]);
   if (!scout || !strategy) return "";
   const nm = (id) => esc(cards.find((c) => c.id === id)?.name || id);
@@ -107,6 +107,12 @@ export function matchupPlanHtml({ scout, strategy, cards, selected, lang = "zh",
   // threat it answers and the control boundary. No causal win claim.
   const coverageHtml = oppCoverage ? `<p><b>${TL(lang, "对方挡拆覆盖", "Their pick-and-roll coverage")}</b>${TL(lang, "：", ": ")}${pick(COVERAGE[oppCoverage.coverage] || COVERAGE.none)}${oppCoverage.handlerName && oppCoverage.screenerName ? TL(lang, `（针对 ${esc(oppCoverage.handlerName)} 与 ${esc(oppCoverage.screenerName)} 的挡拆）`, ` (against the ${esc(oppCoverage.handlerName)} / ${esc(oppCoverage.screenerName)} pick-and-roll)`) : ""}${TL(lang, "。", ".")}</p>
       <p class="mti-note">${TL(lang, "按首发赛前计算；对方教练比赛中随阵容、体能与产出调整覆盖（有冷却，不会每回合翻），夹击按包夹的同一代价计（放空其他射手）。你手动指挥的防守、体系与对位不被改写。", "Computed pregame from the starters; their coach adjusts coverage in-game with the floor, fatigue and production (paced by a cooldown, never flipping possession to possession), and a blitz pays the same price as a double-team (the other shooters are left). A defence, system or matchup you call yourself is never rewritten.")}</p>` : "";
+  // AC8: their coach's targeted substitution against our saved five, with
+  // the need it answers and the control boundary. No causal win claim.
+  const rotationHtml = oppRotation ? `<p><b>${TL(lang, "对方定向换人", "Their targeted rotation")}</b>${TL(lang, "：", ": ")}${oppRotation.kind === "shooting"
+    ? TL(lang, `若我们沉退护框，${esc(oppRotation.inName)} 可能上场拉开空间，换下 ${esc(oppRotation.outName)}`, `if we drop to the rim, ${esc(oppRotation.inName)} may check in for spacing, replacing ${esc(oppRotation.outName)}`)
+    : TL(lang, `${esc(oppRotation.inName)} 可能上场对位 ${esc(oppRotation.threatName || "")}（${pick(CHANNEL[oppRotation.channel] || CHANNEL.perimeter)}），换下 ${esc(oppRotation.outName)}`, `${esc(oppRotation.inName)} may check in to guard ${esc(oppRotation.threatName || "our threat")} (${pick(CHANNEL[oppRotation.channel] || CHANNEL.perimeter)}), replacing ${esc(oppRotation.outName)}`)}${TL(lang, "。", ".")}</p>
+      <p class="mti-note">${TL(lang, "按首发与替补赛前计算；比赛中对方教练等比赛样本（对方产出/比分）后才换、两次之间有冷却、每场至多 3 次，疲劳/犯规/分钟轮换照旧。你手动指挥的轮换不被改写。", "Computed pregame from the starters and bench; in-game their coach waits for evidence (production, score), a cooldown separates swaps, at most 3 a game, and fatigue/foul/minute rotation runs as before. A rotation you call yourself is never rewritten.")}</p>` : "";
   const disciplineHtml = (adaptiveHtml || crossHtml || openingHtml)
     ? `<p class="mti-note">${TL(lang, "局内调整有纪律：赛前计划先站住，调整要等比赛样本（回合/比分/对方产出），两次调整之间有冷却，球权偏移逐步到位，不会每回合来回翻。", "In-game adjustments are paced: the pregame plan stands first, changes wait for in-game evidence (possessions, score, opponent production), a cooldown separates successive changes, and usage shifts ramp in gradually instead of flipping possession to possession.")}</p>`
     : "";
@@ -123,13 +129,14 @@ export function matchupPlanHtml({ scout, strategy, cards, selected, lang = "zh",
       ${crossHtml}
       ${openingHtml}
       ${coverageHtml}
+      ${rotationHtml}
       ${styleHtml}
       ${disciplineHtml}
       <div class="msc-chips">${chips}</div>
       ${cant}${gain}${loss}${stars}
       <p class="mti-note">${TL(lang, "代价", "Price")}：${pick(SACRIFICE[plan.id])}</p>
       <p>${defs ? `${TL(lang, "职责安排", "Assignments")}：${defs}。` : ""}${rot.secondUnitLeaderId ? TL(lang, `二阵容由 ${nm(rot.secondUnitLeaderId)} 带队。`, `${nm(rot.secondUnitLeaderId)} leads the second unit.`) : ""}</p>
-      <p class="mti-note">${TL(lang, "遇到对方球星在场/休息时的换人暂时需要手动；应用方案只会设置首发与体系，并只在「亲自指挥」的比赛中生效。", "Subbing when his star enters or rests stays manual for now; applying sets starters and system, used in games you coach yourself.")}</p>
+      <p class="mti-note">${TL(lang, "应用方案只会设置首发与体系，并只在「亲自指挥」的比赛中生效；比赛中教练托管的轮换会按对位做有界定向换人，手动轮换不被改写。", "Applying sets starters and system, used in games you coach yourself; in-game, a coach-managed rotation may spend bounded matchup-targeted substitutions, and a manual rotation is never rewritten.")}</p>
       <div class="msc-actions"><button class="btn primary" data-act="scout-apply">${TL(lang, "应用此方案", "Apply plan")}</button><button class="btn" data-act="scout-keep">${TL(lang, "保持现状", "Keep current")}</button></div>
       ${applied ? `<p class="mti-note">${TL(lang, "已应用。", "Applied.")}</p>` : ""}
     </div></details>`;

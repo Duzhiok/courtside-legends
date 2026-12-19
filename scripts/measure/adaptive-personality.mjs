@@ -78,7 +78,7 @@ function play(seed, pair, personality, on) {
     adaptiveTactics: { home: true, away: true },
     adaptiveDiscipline: { home: true, away: true },
     adaptivePersonality: on ? { home: true, away: false } : false,
-    adaptiveCoverage: false, // AC7 pinned off so this script keeps measuring AC6 alone
+    adaptiveCoverage: false, adaptiveRotation: false, // AC7 pinned off so this script keeps measuring AC6 alone
     rng: seededStream(hashSeed(`adaptive-personality|${seed}|${home.name}|${away.name}`)),
     onEvent: () => {}, onTick: () => {}, onEnd: () => {},
   });

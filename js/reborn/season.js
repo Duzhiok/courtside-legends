@@ -544,7 +544,7 @@ export async function playGame(
   reborn,
   season,
   players,
-  { rng = null, onTakeover = null, trainingDone = false, game: gameOverride = null, participation = null, coaches = true, garbageTime = true, positional = true, surge = null, activeSkills = false, autoStyle = null, skillTree = false, milestones = false, agencyResult = null, status = false, glue = false, rivalry: rivalryExp = false, adaptivePersonality = null, adaptiveCoverage = null } = {},
+  { rng = null, onTakeover = null, trainingDone = false, game: gameOverride = null, participation = null, coaches = true, garbageTime = true, positional = true, surge = null, activeSkills = false, autoStyle = null, skillTree = false, milestones = false, agencyResult = null, status = false, glue = false, rivalry: rivalryExp = false, adaptivePersonality = null, adaptiveCoverage = null, adaptiveRotation = null } = {},
 ) {
   // gameOverride: a playoff game (playoffs.js decides who plays whom next, so it is not in the season's list). It may carry `po`:
   // { round, series, n, titleGame } and is logged as a playoff game; `titleGame` = this game wins the championship if the player wins it.
@@ -643,6 +643,9 @@ export async function playGame(
     // AC7 PnR coverage choice: null derives as usual (CPU coach, and your side while defence is
     // managed); false pins the pre-AC7 trajectory (measurement, tests) without touching any channel flag.
     adaptiveCoverage,
+    // AC8 targeted rotation: null derives as usual (CPU coach, and your side while rotation is
+    // managed); false pins the pre-AC8 trajectory (measurement, tests) without touching any channel flag.
+    adaptiveRotation,
     rng: simRng,
     onEvent: () => {},
     onTick: () => {},

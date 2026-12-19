@@ -1,0 +1,10 @@
+B240 adaptive targeted rotation — 1500 paired seeds/arm, pairs GSW 2016 vs LAL 2000 (top threat Shaquille O'Neal); ORL 1995 vs CHI 1996 (top threat Michael Jordan); MIA 2013 vs SAS 2014 (top threat Kawhi Leonard)
+AC2 usage + AC3 defence + AC4 tactics + AC5 discipline + AC6 personality + AC7 coverage on for both sides in every arm; only targeted rotation toggles. Designated side away, assistant off, auto-rotation on.
+arm    targetedSubs defenseSubs shootingSubs threatPts displacedPts benchMin poss pts oppPts margin won
+off                0.00 0.00 0.00 29.03 71.12 95.53 101.39 104.10 100.15 3.95 0.5873
+focal              1.80 1.79 0.01 29.08 70.98 94.85 101.46 103.96 100.07 3.89 0.5813
+both               1.82 1.81 0.01 29.20 71.03 94.50 101.33 103.99 100.24 3.76 0.5813
+paired focal minus off (mean±SE): targetedSubs +1.80±0.03SE  defenseSubs +1.79±0.03SE  shootingSubs +0.01±0.00SE  threatPts +0.05±0.15SE  displacedPts -0.14±0.24SE  benchMin -0.68±0.17SE  poss +0.07±0.12SE  pts -0.14±0.28SE  oppPts -0.08±0.26SE  margin -0.06±0.34SE  won -0.0060±0.0120SE
+paired both minus off (mean±SE): targetedSubs +1.82±0.03SE  defenseSubs +1.81±0.03SE  shootingSubs +0.01±0.00SE  threatPts +0.17±0.19SE  displacedPts -0.09±0.31SE  benchMin -1.03±0.19SE  poss -0.06±0.13SE  pts -0.10±0.35SE  oppPts +0.09±0.34SE  margin -0.19±0.47SE  won -0.0060±0.0148SE
+focal minutes delta/game (focal minus off, |delta|>=0.3): Nick Anderson +0.59  Andrew Bogut +0.37  Dennis Scott -0.30
+threatPts is the pregame top threat's points, displacedPts everyone else on that team; benchMin is focal non-starter minutes. No parameter was tuned to these numbers.

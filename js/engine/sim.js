@@ -14,7 +14,7 @@ import { completeProspectCard } from "../data/prospectCard.js";
 import { lineupFit, personalityOnPlay, teamChemistry } from "./chemistry.js";
 import { AUTOPILOT_SWAPPABLE_GROUPS, chooseTactic, neutralTacticChoice } from "./tacticChoice.js";
 import { buildSamePosMatchups } from "./matchups.js";
-import { ADAPTATION_DISCIPLINE, ADAPTIVE_USAGE, adaptivePreferences, adaptiveUsageMultiplier, analyzeLineupMatchups, crossChangeAllowed, planCrossMatch, planPnrCoverage, rampMultiplier, tacticSwitchAllowed, usageEvidence } from "./adaptiveCoaching.js";
+import { ADAPTATION_DISCIPLINE, ADAPTIVE_USAGE, TARGETED_ROTATION, adaptivePreferences, adaptiveUsageMultiplier, analyzeLineupMatchups, crossChangeAllowed, planCrossMatch, planPnrCoverage, planTargetedRotation, rampMultiplier, tacticSwitchAllowed, usageEvidence } from "./adaptiveCoaching.js";
 import { classifyClutchRole, deliveryOf } from "./clutchRole.js";
 import { normalizeTimeoutTier, timeoutTierLabel, timeoutTierParams } from "./timeoutTiers.js";
 import { applyLineupPositionEffects, inGameInjuryChance, systemFitScore } from "../data/intangibles.js";
@@ -161,6 +161,7 @@ export class GameSim {
     adaptiveDiscipline = null,
     adaptivePersonality = null,
     adaptiveCoverage = null,
+    adaptiveRotation = null,
   }) {
     /** Feed/UI language for THIS game (T7): "en" or "zh"; defaults to the app language. */
     this.lang = lang === "en" || lang === "zh" ? lang : getLang();
@@ -201,7 +202,7 @@ export class GameSim {
     /** Your defensive focus: { scheme: 'focus'|'double'|'bump'|null, targetId, defenderId? } */
     this.defensePlan = { scheme: null, targetId: null, defenderId: null };
     /** What each side actually did, counted as it happened (no randomness, no log): offensive possessions, the offence tactic each one ran, and the defence scheme asked for on the opponent's. */
-    this.tally = { home: { poss: 0, tactics: {}, schemes: {}, doubles: 0, adaptivePoss: 0, crossMatchPoss: 0, crossTargetPicks: 0, crossHonoured: 0, planTacticChanges: 0, crossMatchChanges: 0, planTacticSuppressed: 0, coveragePoss: {}, coverageChanges: 0 }, away: { poss: 0, tactics: {}, schemes: {}, doubles: 0, adaptivePoss: 0, crossMatchPoss: 0, crossTargetPicks: 0, crossHonoured: 0, planTacticChanges: 0, crossMatchChanges: 0, planTacticSuppressed: 0, coveragePoss: {}, coverageChanges: 0 } };
+    this.tally = { home: { poss: 0, tactics: {}, schemes: {}, doubles: 0, adaptivePoss: 0, crossMatchPoss: 0, crossTargetPicks: 0, crossHonoured: 0, planTacticChanges: 0, crossMatchChanges: 0, planTacticSuppressed: 0, coveragePoss: {}, coverageChanges: 0, targetedSubs: 0, targetedSubKinds: {} }, away: { poss: 0, tactics: {}, schemes: {}, doubles: 0, adaptivePoss: 0, crossMatchPoss: 0, crossTargetPicks: 0, crossHonoured: 0, planTacticChanges: 0, crossMatchChanges: 0, planTacticSuppressed: 0, coveragePoss: {}, coverageChanges: 0, targetedSubs: 0, targetedSubKinds: {} } };
     /** Scoring run momentum: { side, points, possessions } */
     this.momentum = { side: null, points: 0, streak: 0 };
     /** Timeout possession focus: { id, ttl, label } */
@@ -341,6 +342,26 @@ export class GameSim {
       ? false
       : adaptiveCoverage && typeof adaptiveCoverage === "object"
         ? { home: !!adaptiveCoverage.home, away: !!adaptiveCoverage.away }
+        : null;
+    // AC8 control ownership: targeted rotation — a coach-run rotation may
+    // spend one bounded substitution on a real matchup need (a bench
+    // defender for the threat who is beating his man, a shooter against a
+    // drop) instead of only following fatigue/minutes. A parallel flag
+    // rather than reusing a channel flag because rotation is its own
+    // switch: null = derive like the others with the rotation switch (CPU
+    // coach may; your side only while autoRotation is on, so a manual
+    // rotation is never rewritten), false = off everywhere (no dice drawn
+    // — the planner is deterministic and the check cadence is a possession
+    // count), { home, away } = explicit (online both false, fast sims both
+    // true). The fatigue/foul/garbage-time/minute-shaping brain keeps
+    // ownership of every other substitution; AC8 only adds, bounded by
+    // evidence, cooldown and a per-game cap, and never yanks a protected
+    // man (Reborn hero, tactical-status core, manual orders/locks, the
+    // named focus, a core minute load).
+    this.adaptiveRotation = adaptiveRotation === false
+      ? false
+      : adaptiveRotation && typeof adaptiveRotation === "object"
+        ? { home: !!adaptiveRotation.home, away: !!adaptiveRotation.away }
         : null;
     this._manageCd = 0;
     this._manageLastTo = -999;
@@ -518,6 +539,132 @@ export class GameSim {
     if (this.adaptiveCoverage === false) return false;
     if (this.adaptiveCoverage) return !!this.adaptiveCoverage[side];
     return side !== this.youSide || !!this.autoDefense;
+  }
+
+  /**
+   * AC8: may this side's coach spend a substitution on a matchup need?
+   * Mirrors the other channels with the rotation switch: the CPU coach
+   * always may; your side only while rotation is managed, so a manual
+   * rotation is never rewritten. An explicit per-side config wins
+   * (two-human online sets both false, fast sims both true).
+   */
+  adaptiveRotationEnabled(side) {
+    if (this.adaptiveRotation === false) return false;
+    if (this.adaptiveRotation) return !!this.adaptiveRotation[side];
+    return side !== this.youSide || !!this.autoRotation;
+  }
+
+  /**
+   * AC8 hold: the man a targeted swap sat down is not auto-restored by the
+   * fatigue/minutes brain (rested-starter return, needy put-back, freshest
+   * bench pick) while the answer is still on the floor answering a threat
+   * who is still out there — otherwise the rotation brain would undo the
+   * matchup swap a possession later. The hold is bounded in possessions;
+   * a human substitution is never blocked by it, and with no targeted swap
+   * made this is always false, so the old rotation paths are untouched.
+   */
+  targetedHoldBlocks(team, playerId) {
+    const hold = this.adaptation?.[team?.side]?.rotationHold;
+    if (!hold || hold.outId !== playerId) return false;
+    const totalPoss = (this.tally.home.poss || 0) + (this.tally.away.poss || 0);
+    if (totalPoss >= hold.untilPoss) return false;
+    if (!team.onCourt.some((p) => p.id === hold.inId)) return false;
+    if (hold.threatId) {
+      const opp = team === this.home ? this.away : this.home;
+      if (!opp.onCourt.some((p) => p.id === hold.threatId)) return false;
+    }
+    return true;
+  }
+
+  /**
+   * AC8 targeted rotation, checked on a deterministic possession cadence
+   * (no dice: flag-off and manual sides draw nothing and play the old
+   * game). The fatigue/foul/garbage-time/minute brain has already run
+   * this possession; this only adds one bounded matchup substitution per
+   * side when the pure planner finds a clear net gain, paced AC5-style:
+   * evidence sample and production gate for a defensive answer (the
+   * threat has produced, or the sample/deficit is itself the evidence),
+   * a cooldown between swaps, and a per-game cap. Discipline off skips
+   * the evidence/cooldown pacing, never the cap. Garbage time and a
+   * close game's last two minutes belong to the existing brains and the
+   * closing lineup, not to a matchup swap.
+   */
+  maybeAdaptiveRotation() {
+    if (this.paused) return;
+    const totalPoss = (this.tally.home.poss || 0) + (this.tally.away.poss || 0);
+    for (const side of ["home", "away"]) {
+      if (!this.adaptiveRotationEnabled(side)) continue;
+      if ((totalPoss + (side === "away" ? 2 : 0)) % TARGETED_ROTATION.checkEveryPoss !== 0) continue;
+      const team = this.sideByKey(side);
+      const oppSide = side === "home" ? "away" : "home";
+      const opp = this.sideByKey(oppSide);
+      if (!team?.onCourt?.length || !team.bench?.length || !opp?.onCourt?.length) continue;
+      const state = this.adaptation[side];
+      if ((state.rotationCount || 0) >= TARGETED_ROTATION.maxSwapsPerGame) continue;
+      const disciplineOn = this.adaptiveDisciplineEnabled(side);
+      if (disciplineOn && totalPoss < (state.rotationCooldownUntil || 0)) continue;
+      if (this.isGarbageTime(team)) continue;
+      if (this.quarter >= 4 && this.clock <= 120 && Math.abs(this.score.home - this.score.away) <= 6) continue;
+
+      const prefs = this.adaptivePreferencesFor(side);
+      const discipline = prefs?.discipline || ADAPTATION_DISCIPLINE;
+      const focusId = team === this.you() ? this.offenseFocusId || team.gameplan?.offenseFocusId : team.gameplan?.offenseFocusId;
+      const protectedIds = new Set(team.onCourt
+        .filter((p) => p.ordersManual || p.rebornClone || p.statusTilt || p.id === focusId
+          || (this.surge?.left > 0 && p.id === this.surge.playerId))
+        .map((p) => p.id));
+      // A human's saved matchup table (defence manual) names its defenders;
+      // managed rotation does not yank a man out of a matchup a human set.
+      if (team === this.you() && !this.autoDefense) {
+        if (this.defensePlan?.defenderId) protectedIds.add(this.defensePlan.defenderId);
+        for (const id of Object.values(this.defensePlan?.assignments || {})) protectedIds.add(id);
+      }
+      const limit = foulLimit(team.profile, this.quarter);
+      const pool = team.bench.filter((p) => availableBody(p)
+        && (limit == null || (p.stats.pf || 0) < limit)
+        && !this.targetedHoldBlocks(team, p.id));
+      if (!pool.length) continue;
+      // The shooting answer needs a real drop signal: their standing
+      // zone/drop system, or the coverage their coach chose (AC7).
+      const oppCoverage = coverageOf(opp.tactic) === "drop" || this.defensePlans[oppSide]?.pnrCoverage === "drop"
+        ? "drop" : null;
+      const plan = planTargetedRotation(team.onCourt, pool, opp.onCourt, { protectedIds, oppCoverage, prefs });
+      if (!plan) continue;
+      if (disciplineOn) {
+        const deficit = this.score[oppSide] - this.score[side];
+        if (plan.kind === "defense") {
+          const threatPts = opp.onCourt.find((p) => p.id === plan.threatId)?.stats?.pts || 0;
+          const allowed = crossChangeAllowed({
+            defPoss: this.tally[oppSide].poss || 0, cooldownUntil: 0, deficit,
+            newThreatPoints: [threatPts], discipline,
+          });
+          if (!allowed) continue;
+        } else if ((this.tally[side].poss || 0) < discipline.crossEvidenceDefPoss) {
+          continue; // the drop signal plus an evidence sample, not tip-off noise
+        }
+      }
+      const incoming = team.bench.find((p) => p.id === plan.inId);
+      const outgoing = team.onCourt.find((p) => p.id === plan.outId);
+      const threat = plan.threatId ? opp.onCourt.find((p) => p.id === plan.threatId) : null;
+      if (!incoming || !outgoing || !this.substitute(plan.outId, plan.inId, side)) continue;
+      state.rotationCount = (state.rotationCount || 0) + 1;
+      state.rotationCooldownUntil = totalPoss + TARGETED_ROTATION.cooldownPoss;
+      state.rotationHold = {
+        outId: plan.outId, inId: plan.inId, threatId: plan.threatId,
+        untilPoss: totalPoss + TARGETED_ROTATION.holdPoss,
+      };
+      const tally = this.tally[side];
+      tally.targetedSubs = (tally.targetedSubs || 0) + 1;
+      tally.targetedSubKinds = tally.targetedSubKinds || {};
+      tally.targetedSubKinds[plan.kind] = (tally.targetedSubKinds[plan.kind] || 0) + 1;
+      const tag = team === this.you() ? "" : `【${team.name}】`;
+      this.emit("coach", plan.kind === "defense"
+        ? this.S(`${tag}定向换人：${incoming.name} 上场对位 ${threat?.name || ""}，${outgoing.name} 先坐一会儿`,
+          `${tag}Targeted sub: ${incoming.name} in to guard ${threat?.name || "their threat"}, ${outgoing.name} sits for now`)
+        : this.S(`${tag}定向换人：对方沉退护框，${incoming.name} 上场拉开空间，${outgoing.name} 先坐一会儿`,
+          `${tag}Targeted sub: they are dropping to the rim, ${incoming.name} in for spacing, ${outgoing.name} sits for now`),
+      { targetedSub: { ...plan, side } });
+    }
   }
 
   /**
@@ -730,6 +877,9 @@ export class GameSim {
       tacticCooldownUntil: state.tacticCooldownUntil,
       coverageHeld: state.coverageHeld ? { ...state.coverageHeld } : null,
       coverageCooldownUntil: state.coverageCooldownUntil,
+      rotationCount: state.rotationCount || 0,
+      rotationCooldownUntil: state.rotationCooldownUntil || 0,
+      rotationHold: state.rotationHold ? { ...state.rotationHold } : null,
       personality: this.adaptivePreferencesFor(side)?.style || null, // AC6 style labels, for AC9/display
     };
   }
@@ -837,6 +987,7 @@ export class GameSim {
       adaptiveDiscipline: this.adaptiveDiscipline === false ? false : this.adaptiveDiscipline ? { ...this.adaptiveDiscipline } : null,
       adaptivePersonality: this.adaptivePersonality === false ? false : this.adaptivePersonality ? { ...this.adaptivePersonality } : null,
       adaptiveCoverage: this.adaptiveCoverage === false ? false : this.adaptiveCoverage ? { ...this.adaptiveCoverage } : null,
+      adaptiveRotation: this.adaptiveRotation === false ? false : this.adaptiveRotation ? { ...this.adaptiveRotation } : null,
       adaptation: clone(this.adaptation),
       tacticsPlanned: { ...this._tacticsPlanned },
       timeoutTier: this.timeoutTier || "balanced",
@@ -974,6 +1125,14 @@ export class GameSim {
       ? false
       : data.adaptiveCoverage && typeof data.adaptiveCoverage === "object"
         ? { home: !!data.adaptiveCoverage.home, away: !!data.adaptiveCoverage.away }
+        : null;
+    // AC8: an older save has no rotation flag — null re-derives like the
+    // others (CPU coach may, manual rotation stays manual); the swap count,
+    // cooldown and hold ride the adaptation state.
+    sim.adaptiveRotation = data.adaptiveRotation === false
+      ? false
+      : data.adaptiveRotation && typeof data.adaptiveRotation === "object"
+        ? { home: !!data.adaptiveRotation.home, away: !!data.adaptiveRotation.away }
         : null;
     // B27: old saves carry no tier — normalizeTimeoutTier falls back to balanced.
     sim.timeoutTier = normalizeTimeoutTier(data.timeoutTier);
@@ -1251,9 +1410,9 @@ export class GameSim {
     },
     autoRotation: {
       name: "自动轮换",
-      on: "自动轮换已开启——不改战术，只按疲劳自动换人：累了换下，主力体力恢复满后立即换回。",
+      on: "自动轮换已开启——不改战术，按疲劳自动换人，也会按对位需求做有界定向换人（上对位防守人/射手）：累了换下，主力体力恢复满后立即换回。",
       off: "自动轮换已关闭——换人改回由你亲自操作。",
-      onEn: "Auto Rotation ON — tactics untouched, fatigue subs only: tired players sit, starters return the moment they are full.",
+      onEn: "Auto Rotation ON — tactics untouched; fatigue subs plus bounded matchup-targeted subs (a defender for their threat, a shooter against a drop): tired players sit, starters return the moment they are full.",
       offEn: "Auto Rotation OFF — substitutions are yours to make again.",
     },
   };
@@ -1507,6 +1666,9 @@ export class GameSim {
     this.maybeManagedCoach();
     // AC4: the other coach picks his system against you (B190 asymmetry closed)
     this.maybeAdaptiveTactics();
+    // AC8: a coach-run rotation may answer a matchup need with one bounded
+    // targeted substitution, after the fatigue/foul brain above has run.
+    this.maybeAdaptiveRotation();
     // Instant-sim: enforce minute budgets every few possessions (not only at quarter breaks)
     if (this._quiet) {
       this._rotCd = (this._rotCd || 0) - 1;
@@ -2675,7 +2837,7 @@ export class GameSim {
       const mustSit = overHard >= 0;
       if (!mustSit && overPace < need && (tired.fatigue || 0) < (aggressive ? 58 : 72) + fatigueShift(team.profile)) break;
       const fresh = [...team.bench]
-        .filter((p) => availableBody(p))
+        .filter((p) => availableBody(p) && !this.targetedHoldBlocks(team, p.id))
         .filter((p) => (p.stats.min || 0) < (p.targetMinutes ?? 22) + 1)
         .sort((a, b) => {
           // A man who fits the slot first; then whoever still has the most minutes left on their budget
@@ -2697,7 +2859,7 @@ export class GameSim {
     // (never during garbage time — the starters just sat down for a reason)
     if (!this.isGarbageTime(team) && (this.quarter >= 3 || aggressive)) {
       const needy = [...team.bench]
-        .filter((p) => availableBody(p))
+        .filter((p) => availableBody(p) && !this.targetedHoldBlocks(team, p.id))
         .filter((p) => (p.stats.min || 0) + 3 < (p.targetMinutes ?? 22))
         .sort(
           (a, b) =>
@@ -2894,7 +3056,7 @@ export class GameSim {
     const rested = this.isGarbageTime(you)
       ? null
       : healthyBench
-          .filter((p) => starterIds.has(p.id) && (p.fatigue || 0) <= ROTATION_FATIGUE_IN)
+          .filter((p) => starterIds.has(p.id) && (p.fatigue || 0) <= ROTATION_FATIGUE_IN && !this.targetedHoldBlocks(you, p.id))
           .sort((a, b) => (a.fatigue || 0) - (b.fatigue || 0))[0];
     if (rested) {
       const outgoing = [...you.onCourt].sort(
@@ -3205,7 +3367,7 @@ export class GameSim {
   cpuAutoSub(team, { aggressive = false, protectLead = false } = {}) {
     if (!team?.onCourt?.length || !team.bench?.length) return;
     if (this.protectFouls(team)) return;
-    const bench = team.bench.filter((p) => availableBody(p));
+    const bench = team.bench.filter((p) => availableBody(p) && !this.targetedHoldBlocks(team, p.id));
     if (!bench.length) return;
     // 垃圾时间：候选只能是替补，休息好的主力也不能被换回来
     const pool = this.isGarbageTime(team)
@@ -3837,7 +3999,7 @@ const SHOTS_PER_GAME_AT_PACE_1 = 76.5;
 const MASHUP_SHARE = 0.7;
 /** AC5 pacing state for one side: pregame usage snapshot, applied (ramped) multipliers, held cross-match set, cooldown clocks in possessions. */
 function freshAdaptation() {
-  return { usageBase: null, usageApplied: {}, crossHeld: null, crossCooldownUntil: 0, tacticCooldownUntil: 0, coverageHeld: null, coverageCooldownUntil: 0 };
+  return { usageBase: null, usageApplied: {}, crossHeld: null, crossCooldownUntil: 0, tacticCooldownUntil: 0, coverageHeld: null, coverageCooldownUntil: 0, rotationCount: 0, rotationCooldownUntil: 0, rotationHold: null };
 }
 
 /** Sanitise one side's saved AC5 state; anything malformed re-derives fresh rather than breaking the resume. */
@@ -3863,6 +4025,19 @@ function restoreAdaptation(raw) {
     state.coverageHeld = { ...raw.coverageHeld };
   }
   if (Number.isFinite(raw.coverageCooldownUntil)) state.coverageCooldownUntil = Math.max(0, raw.coverageCooldownUntil);
+  // AC8 targeted-rotation pacing: count/cooldown are plain numbers, the hold
+  // only survives with named men and a finite expiry.
+  if (Number.isFinite(raw.rotationCount)) state.rotationCount = Math.max(0, Math.floor(raw.rotationCount));
+  if (Number.isFinite(raw.rotationCooldownUntil)) state.rotationCooldownUntil = Math.max(0, raw.rotationCooldownUntil);
+  if (raw.rotationHold && typeof raw.rotationHold === "object"
+    && typeof raw.rotationHold.outId === "string" && typeof raw.rotationHold.inId === "string"
+    && Number.isFinite(raw.rotationHold.untilPoss)) {
+    state.rotationHold = {
+      outId: raw.rotationHold.outId, inId: raw.rotationHold.inId,
+      threatId: typeof raw.rotationHold.threatId === "string" ? raw.rotationHold.threatId : null,
+      untilPoss: Math.max(0, raw.rotationHold.untilPoss),
+    };
+  }
   return state;
 }
 

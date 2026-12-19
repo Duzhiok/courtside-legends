@@ -38,9 +38,14 @@ test("a game with no coach, or a coach without a profile, or no autopilot, is ex
   // evidence, respect cooldowns and ramp in bounded steps, so all three arms moved again
   // (3821747001 / 3973326982 / 2347476529 before). adaptiveDiscipline:false reproduces the
   // pre-AC5 golden games exactly, 20/20 (adaptiveDiscipline.test.js).
-  assert.equal(sum({}), 1213188234);
-  assert.equal(sum({ coach: unprofiled }), 3004785322);
-  assert.equal(sum({ autopilot: false }), 542010732);
+  // Re-pinned 2026-12-19 for B240 AC8 targeted rotation: a coach-run rotation (managed side,
+  // and the CPU side even with the player's autopilot off) may now spend a bounded matchup
+  // substitution, so all three arms moved again (1213188234 / 3004785322 / 542010732 before).
+  // Manual rotation still gets no targeted swap and adaptiveRotation:false reproduces the
+  // pre-AC8 golden games exactly, 20/20 (adaptiveRotation.test.js).
+  assert.equal(sum({}), 3985481064);
+  assert.equal(sum({ coach: unprofiled }), 1254419184);
+  assert.equal(sum({ autopilot: false }), 1852165454);
 });
 
 test("an all-neutral profile reads as no profile, and neutral dials return the engine's old constants", () => {

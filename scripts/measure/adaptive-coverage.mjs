@@ -63,6 +63,7 @@ function play(seed, pair, threat, arm) {
     adaptiveDiscipline: { home: true, away: true },
     adaptivePersonality: { home: true, away: true },
     adaptiveCoverage: arm === "off" ? false : arm === "focal" ? { home: true, away: false } : { home: true, away: true },
+    adaptiveRotation: false, // AC8 pinned off so this script keeps measuring AC7 alone
     rng: seededStream(hashSeed(`adaptive-coverage|${seed}|${home.name}|${away.name}`)),
     onEvent: () => {}, onTick: () => {}, onEnd: () => {},
   });

@@ -22,6 +22,7 @@ export function playChallengeGame({ home, away, seed = 1, maxSteps = 4000 } = {}
     adaptiveDiscipline: { home: true, away: true }, // AC5 pacing on all three channels
     adaptivePersonality: { home: true, away: true }, // AC6 personality-shaped preferences
     adaptiveCoverage: { home: true, away: true }, // AC7 PnR coverage choice
+    adaptiveRotation: { home: true, away: true }, // AC8 targeted rotation
     rng: seededStream(seed),
     onEvent: () => {},
     onTick: () => {},
