@@ -12,6 +12,7 @@
  * for the existing ball-handler / kick-out draws. It is never a make-probability
  * bonus: a better matchup earns more chances, then the normal shot model decides.
  */
+import { clamp } from "../core/seededRandom.js";
 import { buildSamePosMatchups } from "./matchups.js";
 
 export const ADAPTIVE_USAGE = Object.freeze({
@@ -22,7 +23,6 @@ export const ADAPTIVE_USAGE = Object.freeze({
   edgeScale: 0.38,
 });
 
-const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 const num = (p, key, fallback = 50) => (Number.isFinite(Number(p?.[key])) ? Number(p[key]) : fallback);
 const posOf = (p) => p?.playPos || p?.pos || "SF";
 const isBig = (p) => ["C", "PF"].includes(posOf(p));
@@ -74,20 +74,36 @@ function channelWeights(attacker) {
   return weights;
 }
 
-/** One attacker against his assigned defender. Every channel is -1..1, positive = attacker advantage. */
+const CHANNEL_KEYS = ["perimeter", "interior", "speed", "height", "strength", "spacing", "rim", "defenderQuality", "fatigue", "foulRisk"];
+
+/**
+ * One attacker against his assigned defender. Every channel is -1..1, positive = attacker advantage.
+ * This runs for five men on every coach-controlled possession, so each field is read once and the
+ * edge/best/worst reduction is a plain loop in CHANNEL_KEYS order — same arithmetic, same tie
+ * behaviour (first channel wins) as the Object.entries/sort version, without the allocations.
+ */
 export function analyzeMatchup(attacker, defender) {
   if (!attacker || !defender) return null;
   const perimDef = perimDefOf(defender);
   const interiorDef = interiorDefOf(defender);
-  const perimeterSkill = 0.34 * num(attacker, "handle") + 0.24 * num(attacker, "speed")
-    + 0.22 * Math.max(num(attacker, "three"), num(attacker, "mid")) + 0.2 * num(attacker, "offDribble", num(attacker, "handle"));
-  const interiorSkill = 0.48 * num(attacker, "paint") + 0.24 * num(attacker, "strength")
-    + 0.16 * num(attacker, "scoring") + 0.12 * clamp((heightOf(attacker) - 170) * 1.4, 0, 99);
-  const spacingSkill = 0.55 * num(attacker, "catchShoot", num(attacker, "three"))
-    + 0.25 * num(attacker, "three") + 0.2 * clamp(num(attacker, "threeTend", 30) * 1.15, 0, 99);
-  const rimSkill = 0.5 * num(attacker, "paint") + 0.22 * num(attacker, "speed") + 0.28 * num(attacker, "strength");
+  const aHandle = num(attacker, "handle");
+  const aSpeed = num(attacker, "speed");
+  const aThree = num(attacker, "three");
+  const aPaint = num(attacker, "paint");
+  const aStrength = num(attacker, "strength");
+  const aHeight = heightOf(attacker);
+  const dSpeed = num(defender, "speed");
+  const dStrength = num(defender, "strength");
+  const dHeight = heightOf(defender);
+  const perimeterSkill = 0.34 * aHandle + 0.24 * aSpeed
+    + 0.22 * Math.max(aThree, num(attacker, "mid")) + 0.2 * num(attacker, "offDribble", aHandle);
+  const interiorSkill = 0.48 * aPaint + 0.24 * aStrength
+    + 0.16 * num(attacker, "scoring") + 0.12 * clamp((aHeight - 170) * 1.4, 0, 99);
+  const spacingSkill = 0.55 * num(attacker, "catchShoot", aThree)
+    + 0.25 * aThree + 0.2 * clamp(num(attacker, "threeTend", 30) * 1.15, 0, 99);
+  const rimSkill = 0.5 * aPaint + 0.22 * aSpeed + 0.28 * aStrength;
   const rimProtection = 0.46 * interiorDef + 0.34 * num(defender, "block", 40)
-    + 0.2 * clamp((heightOf(defender) - 170) * 1.4, 0, 99);
+    + 0.2 * clamp((dHeight - 170) * 1.4, 0, 99);
   const relevantDefence = isBig(attacker)
     ? 0.62 * interiorDef + 0.38 * num(defender, "defense")
     : 0.62 * perimDef + 0.38 * num(defender, "defense");
@@ -98,21 +114,32 @@ export function analyzeMatchup(attacker, defender) {
 
   const channels = {
     perimeter: clamp((perimeterSkill - (0.72 * perimDef + 0.28 * num(defender, "steal", 50))) / 42, -1, 1),
-    interior: clamp((interiorSkill - (0.68 * interiorDef + 0.32 * num(defender, "strength"))) / 42, -1, 1),
-    speed: clamp((num(attacker, "speed") - num(defender, "speed")) / 38, -1, 1),
-    height: clamp((heightOf(attacker) - heightOf(defender)) / 24, -1, 1),
-    strength: clamp((num(attacker, "strength") - num(defender, "strength")) / 42, -1, 1),
-    spacing: clamp((spacingSkill - (0.68 * perimDef + 0.32 * num(defender, "speed"))) / 42, -1, 1),
+    interior: clamp((interiorSkill - (0.68 * interiorDef + 0.32 * dStrength)) / 42, -1, 1),
+    speed: clamp((aSpeed - dSpeed) / 38, -1, 1),
+    height: clamp((aHeight - dHeight) / 24, -1, 1),
+    strength: clamp((aStrength - dStrength) / 42, -1, 1),
+    spacing: clamp((spacingSkill - (0.68 * perimDef + 0.32 * dSpeed)) / 42, -1, 1),
     rim: clamp((rimSkill - rimProtection) / 42, -1, 1),
     defenderQuality: clamp((62 - relevantDefence) / 42, -1, 1),
     fatigue: clamp((defenderFatigue - attackerFatigue) / 75, -1, 1),
     foulRisk: clamp((defenderFouls - 2) / 3.2 - Math.max(0, attackerFouls - 3) * 0.16, -1, 1),
   };
   const weights = channelWeights(attacker);
-  const weightSum = Object.values(weights).reduce((s, w) => s + w, 0);
-  const edge = clamp(Object.entries(channels).reduce((s, [key, value]) => s + value * weights[key], 0) / weightSum, -1, 1);
-  const bestChannel = Object.entries(channels).sort((a, b) => b[1] * weights[b[0]] - a[1] * weights[a[0]])[0]?.[0] || "perimeter";
-  const worstChannel = Object.entries(channels).sort((a, b) => a[1] * weights[a[0]] - b[1] * weights[b[0]])[0]?.[0] || "perimeter";
+  let weightSum = 0;
+  let weighted = 0;
+  let bestChannel = "perimeter";
+  let worstChannel = "perimeter";
+  let bestScore = -Infinity;
+  let worstScore = Infinity;
+  for (const key of CHANNEL_KEYS) {
+    const w = weights[key];
+    const score = channels[key] * w;
+    weightSum += w;
+    weighted += score;
+    if (score > bestScore) { bestScore = score; bestChannel = key; }
+    if (score < worstScore) { worstScore = score; worstChannel = key; }
+  }
+  const edge = clamp(weighted / weightSum, -1, 1);
   return {
     attackerId: attacker.id,
     defenderId: defender.id,

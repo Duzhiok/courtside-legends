@@ -124,7 +124,14 @@ test("core minutes and rotation depth are the box score's, side by side with eac
     assert.equal(got.deep, mins.filter((m) => m >= 10).length, `${side} men at 10+`);
     assert.ok(got.core > 20 && got.core <= 48, `${side} core ${got.core}`);
   }
-  assert.notEqual(styleOfSide(sim, "home").core, styleOfSide(sim, "away").core, "two benches, two answers (not one side's number printed twice)");
+  // Two benches, two answers: each side reads its OWN roster. (Not "the two cores differ" —
+  // rotation targets cap both first men at 32 in most seeds, B240 CI 50413804615 included, so
+  // equality proves nothing. Move one bench's top man and only that side's answer may move.)
+  const homeCore = styleOfSide(sim, "home").core;
+  const awayTop = [...sim.away.roster].sort((a, b) => (b.stats?.min || 0) - (a.stats?.min || 0))[0];
+  awayTop.stats.min = 41.3;
+  assert.equal(styleOfSide(sim, "away").core, 41.3, "away reads the away roster");
+  assert.equal(styleOfSide(sim, "home").core, homeCore, "home is untouched by the away bench (not one side's number printed twice)");
 });
 
 test("rotationOf: nobody played is no rotation; the 10-minute line is inclusive; usage leaves out the men who never got on", () => {

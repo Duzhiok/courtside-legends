@@ -160,7 +160,7 @@ const lostFinals = (r) => r.reborn.playoffs.status === "eliminated" && (r.reborn
 
 // The real runs are found by what they are (a title, a Finals loss), not by a hard-coded seed that happens to: see helpers/rebornPlayoffRuns.js. The hints only save the scan.
 test("real GameSim run, a title: the clinching game (and only it) carries isChampionship, the honour and one timeline line follow, a reload settles nothing twice", { timeout: 900000 }, async () => {
-  const { reborn, games } = await findPlayoffRun("title", { hint: "tx-17", accept: wonTitle });
+  const { reborn, games } = await findPlayoffRun("title", { hint: "tx-15", accept: wonTitle });
   const flags = games.map(({ report }) => ({ title: !!report.isChampionship, won: report.won, po: report.po }));
   assert.equal(reborn.playoffs.status, "champion");
   assert.equal(flags.filter((f) => f.title).length, 1);
@@ -176,7 +176,7 @@ test("real GameSim run, a title: the clinching game (and only it) carries isCham
 });
 
 test("real GameSim run, a Finals loss: finalist honour, no title flag anywhere", { timeout: 900000 }, async () => {
-  const { reborn, games } = await findPlayoffRun("finalsLoss", { hint: "tx-7", accept: lostFinals });
+  const { reborn, games } = await findPlayoffRun("finalsLoss", { hint: "tx-3", accept: lostFinals });
   assert.equal(games.filter(({ report }) => report.isChampionship).length, 0);
   assert.equal(reborn.playoffs.status, "eliminated");
   assert.deepEqual(reborn.honors.map((h) => h.id), ["finalist:1997"]);

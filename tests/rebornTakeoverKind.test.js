@@ -159,7 +159,10 @@ test("9. a played stretch is recorded with its kind and the evidence of its kind
 test("10. driven for real: a perimeter stretch in a real game is armed only on their possessions, cleared after every step, and played to its length", async () => {
   const home = realTeam("SEA", 1996);
   const away = realTeam("CHI", 1996);
-  const sim = new GameSim({ home, away, youSide: "home", injuries: false, speed: 3, rng: seededStream(hashSeed("as7-real")), onEvent() {}, onTick() {}, onEnd() {} });
+  // Adaptive coaching (B240) off: this pins the stretch's arming/counting to a known real-game
+  // trajectory. With AC2 usage on, the second stretch starts too late to play to its length
+  // (armed 6 of 10, CI 50413804615) — a trajectory change, not a stretch-mechanics change.
+  const sim = new GameSim({ home, away, youSide: "home", injuries: false, speed: 3, adaptiveCoaching: false, rng: seededStream(hashSeed("as7-real")), onEvent() {}, onTick() {}, onEnd() {} });
   Object.assign(sim, { autoOffense: true, autoDefense: true, autoRotation: true });
   const gary = sim.home.roster.find((p) => p.name.includes("Payton"));
   const armedOn = [];

@@ -12,7 +12,7 @@ import { findPlayoffRun, unsettled } from "./helpers/rebornPlayoffRuns.js";
 
 /**
  * A real GameSim playoff run that wins the title with him on court AND leaves exactly one keepsake offer for a rival he has met before (found by what it is, not by
- * a seed: see helpers/rebornPlayoffRuns.js; "tx-17" is only the hint that saves the scan). Returns the state just before the title game, the title game's report and the final state.
+ * a seed: see helpers/rebornPlayoffRuns.js; "tx-89" is only the hint that saves the scan, re-found 2026-12-18 after B240 adaptive coaching moved every trajectory — tx-17 before it, which now wins the title with him on the bench). Returns the state just before the title game, the title game's report and the final state.
  */
 const keepsakeOffers = (before, report) => {
   const { state } = withRival(before, report);
@@ -24,7 +24,7 @@ const cleanTitle = (r) => {
   try { return r.reborn.playoffs.status === "champion" && !!r.title && r.title.report.line.min > 0 && keepsakeOffers(r.title.before, r.title.report) === 1; } catch { return false; }
 };
 async function realTitleRun() {
-  const r = await findPlayoffRun("title", { hint: "tx-17", accept: cleanTitle });
+  const r = await findPlayoffRun("title", { hint: "tx-89", accept: cleanTitle });
   return { before: r.title.before, report: r.title.report, reborn: r.reborn };
 }
 
@@ -126,11 +126,11 @@ test("a title game he did not play a minute of offers nothing: the evidence is u
   assert.notEqual(asked(gameEvidenceFromReport(report, ledger0)), "GAME_NOT_SETTLED", "the control: his title game gets past that gate");
 });
 
-// The same rule through the real flow needs a title won with him on the bench: about 1 run in 700, so no scan can find one. `tx-263` is the first in (re-found 2026-12-08 after B209; `tx-640` before it, 6 of 960 qualify)
+// The same rule through the real flow needs a title won with him on the bench: about 1 run in 700, so no scan can find one. `tx-17` is the first in (re-found 2026-12-18 after B240 — the old clean-title hint drifted into exactly this rare case; `tx-263` before it, re-found 2026-12-08 after B209)
 // `find-playoff-seeds.mjs tx 241 1200`; when a GameSim change moves it, this test SKIPS (visibly) and the rule above still runs on the fixture.
 test("a title won without playing a minute offers nothing (real run, the flow end to end; skipped when its rare seed has drifted)", { timeout: 900000 }, async (t) => {
-  const r = await findPlayoffRun("title-dnp", { hint: "tx-263", scan: false, accept: (x) => x.reborn.playoffs.status === "champion" && x.title?.report.line.min === 0 });
-  if (!r) return t.skip("tx-263 no longer wins a title without a minute after a GameSim change: re-find one with `node scripts/measure/find-playoff-seeds.mjs tx 241 1200 8` (the rule itself is covered by the fixture test above)");
+  const r = await findPlayoffRun("title-dnp", { hint: "tx-17", scan: false, accept: (x) => x.reborn.playoffs.status === "champion" && x.title?.report.line.min === 0 });
+  if (!r) return t.skip("tx-17 no longer wins a title without a minute after a GameSim change: re-find one with `node scripts/measure/find-playoff-seeds.mjs tx 241 1200 8` (the rule itself is covered by the fixture test above)");
   assert.equal(r.reborn.playoffs.status, "champion");
   assert.equal(r.title.report.line.min, 0);
   assert.equal(gameEvidenceFromReport(r.title.report, rivalryLedger(r.title.before)).settled, false);

@@ -341,11 +341,14 @@ test("21. the counter: real seeded games' counts match the signature skill event
   // CHI/SEA fires offensive moves and a signature steal (glove); DEN/SEA fires signature blocks
   // (not_in_my_house) and steals — together all three real firing points. The dime_dropper /
   // pnr_master presentation pulses on a make are not signature packs and must not be counted.
+  // Adaptive coaching (B240) is off: this test pins the counter against a known trajectory, and
+  // the counter is pure recording — it must agree with the feed whatever usage weights produced
+  // the game. With AC2 on, these seeds no longer fire an offensive signature (CI 50413804615).
   const kinds = new Set();
   for (const [home, away, seed] of [["CHI", "SEA", 4242], ["DEN", "SEA", 1]]) {
     const events = [];
     let ended = null;
-    const sim = new GameSim({ home: realTeam(home, 1996), away: realTeam(away, 1996), youSide: "home", injuries: false, speed: 3, rng: seededStream(seed),
+    const sim = new GameSim({ home: realTeam(home, 1996), away: realTeam(away, 1996), youSide: "home", injuries: false, speed: 3, adaptiveCoaching: false, rng: seededStream(seed),
       onEvent: (e) => { if (e.meta?.skill) events.push(e.meta.skill); }, onTick: () => {}, onEnd: (snap) => { ended = snap; } });
     const mid = sim.snapshot();
     assert.equal("sigMoments" in mid.home.roster[0], false, "mid-game snapshots (every event/tick) are byte-for-byte what they were");
@@ -488,10 +491,12 @@ test("26. stored signature rows round-trip; the shared recorder picks the count 
 test("27. the counter: real seeded games' counts match a possession-by-possession reconstruction, man for man; only the final snapshot carries them", () => {
   // Seed 11 crosses on field goals; seed 12 crosses on free throws alone (down 1, first FT ties,
   // second leads) and on an and-one free throw (down 2, the field goal only ties) — both scoring
-  // points, and only the crossing basket of a sequence counts.
+  // points, and only the crossing basket of a sequence counts. Adaptive coaching (B240) is off
+  // for the same reason as test 21: the counter is pure recording, pinned to a known trajectory;
+  // with AC2 on these seeds have no late go-ahead baskets left to count (CI 50413804615).
   const kinds = new Set();
   for (const seed of [11, 12]) {
-    const sim = new GameSim({ home: realTeam("CHI", 1996), away: realTeam("SEA", 1996), youSide: "home", injuries: false, speed: 3, rng: seededStream(seed), onEvent: () => {}, onTick: () => {}, onEnd: () => {} });
+    const sim = new GameSim({ home: realTeam("CHI", 1996), away: realTeam("SEA", 1996), youSide: "home", injuries: false, speed: 3, adaptiveCoaching: false, rng: seededStream(seed), onEvent: () => {}, onTick: () => {}, onEnd: () => {} });
     const mid = sim.snapshot();
     assert.equal("goAhead" in mid.home.roster[0], false, "mid-game snapshots (every event/tick) are byte-for-byte what they were");
     sim.autoOffense = sim.autoDefense = sim.autoRotation = true;

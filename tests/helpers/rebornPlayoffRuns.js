@@ -5,7 +5,7 @@
  * A test of a business rule (a title unlocks the keepsake, a Finals loss is a finalist honour) needs a real game with the right PREMISE, not a particular seed. A fixed seed
  * only ever worked until the next GameSim recalibration, then someone searched hundreds of seeds by hand (B208 re-picked three of them). So a run is found by what it IS:
  *
- *   findPlayoffRun("title", { hint: "tx-17", accept })   try `hint` first (cheap: one run), and if the engine has moved on, scan tx-1, tx-2, ... for the first run `accept` takes.
+ *   findPlayoffRun("title", { hint: "tx-89", accept })   try `hint` first (cheap: one run), and if the engine has moved on, scan tx-1, tx-2, ... for the first run `accept` takes.
  *
  * The hint is only a speed-up. Found once per name per test file (a season plus playoffs is ~3 s), shared by the tests that read it: they must not mutate it (clone first).
  * A rare premise (a title won without a minute played: ~1 in 700 runs) cannot be scanned for; ask with `{ scan: false }` and get `null` when the hint has drifted, so the
