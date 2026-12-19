@@ -200,6 +200,17 @@ test("lossesOf lists what an import would take away", () => {
   assert.equal(lossesOf(summarize({}), other).any, false, "importing onto an empty device loses nothing");
 });
 
+test("a parked per-mode save slot counts as a live game in the summary and the loss warning", () => {
+  // B243: B230 parked slots live under cls_savegame_v1:<mode>; the exact legacy key alone missed them.
+  const parked = summarize({ "cls_savegame_v1:season": "{\"live\":1}" });
+  assert.equal(parked.liveGame, true);
+  assert.equal(summarize({ cls_savegame_v1: "{\"live\":1}" }).liveGame, true, "the legacy exact key still counts");
+  assert.equal(summarize({}).liveGame, false);
+  const incoming = summarize({ cls_accounts_v1: accountsJson([acct("a2")]) });
+  assert.equal(lossesOf(parked, incoming).liveGame, true, "importing over a parked slot warns about the live game");
+  assert.equal(lossesOf(parked, parked).liveGame, false);
+});
+
 test("the checksum notices one changed character", () => {
   assert.equal(checksum("abc"), checksum("abc"));
   assert.notEqual(checksum("abc"), checksum("abd"));

@@ -119,7 +119,9 @@ export function summarize(entries) {
     activeAccount: entries[ACTIVE] ?? null,
     reborn,
     career,
-    liveGame: !!root?.liveGame || ("cls_savegame_v1" in entries),
+    // B243: per-mode slots (cls_savegame_v1:<mode>, B230) are live games too — classify by group, not the exact legacy key,
+    // or the summary/loss warning would claim no game in progress while a parked slot is about to be replaced.
+    liveGame: !!root?.liveGame || Object.keys(entries).some((k) => classifyKey(k)?.group === "live"),
     mySeason: "cls_myteam_season_v1" in entries,
     challengeArchive: "cls_challenge_archive_v1" in entries,
     guest: Object.keys(entries).some((k) => classifyKey(k)?.group === "guest"),
