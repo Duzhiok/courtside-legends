@@ -14,7 +14,7 @@ import { completeProspectCard } from "../data/prospectCard.js";
 import { lineupFit, personalityOnPlay, teamChemistry } from "./chemistry.js";
 import { AUTOPILOT_SWAPPABLE_GROUPS, chooseTactic, neutralTacticChoice } from "./tacticChoice.js";
 import { buildSamePosMatchups } from "./matchups.js";
-import { ADAPTATION_DISCIPLINE, ADAPTIVE_USAGE, adaptivePreferences, adaptiveUsageMultiplier, analyzeLineupMatchups, crossChangeAllowed, planCrossMatch, rampMultiplier, tacticSwitchAllowed, usageEvidence } from "./adaptiveCoaching.js";
+import { ADAPTATION_DISCIPLINE, ADAPTIVE_USAGE, adaptivePreferences, adaptiveUsageMultiplier, analyzeLineupMatchups, crossChangeAllowed, planCrossMatch, planPnrCoverage, rampMultiplier, tacticSwitchAllowed, usageEvidence } from "./adaptiveCoaching.js";
 import { classifyClutchRole, deliveryOf } from "./clutchRole.js";
 import { normalizeTimeoutTier, timeoutTierLabel, timeoutTierParams } from "./timeoutTiers.js";
 import { applyLineupPositionEffects, inGameInjuryChance, systemFitScore } from "../data/intangibles.js";
@@ -160,6 +160,7 @@ export class GameSim {
     adaptiveTactics = null,
     adaptiveDiscipline = null,
     adaptivePersonality = null,
+    adaptiveCoverage = null,
   }) {
     /** Feed/UI language for THIS game (T7): "en" or "zh"; defaults to the app language. */
     this.lang = lang === "en" || lang === "zh" ? lang : getLang();
@@ -200,7 +201,7 @@ export class GameSim {
     /** Your defensive focus: { scheme: 'focus'|'double'|'bump'|null, targetId, defenderId? } */
     this.defensePlan = { scheme: null, targetId: null, defenderId: null };
     /** What each side actually did, counted as it happened (no randomness, no log): offensive possessions, the offence tactic each one ran, and the defence scheme asked for on the opponent's. */
-    this.tally = { home: { poss: 0, tactics: {}, schemes: {}, doubles: 0, adaptivePoss: 0, crossMatchPoss: 0, crossTargetPicks: 0, crossHonoured: 0, planTacticChanges: 0, crossMatchChanges: 0, planTacticSuppressed: 0 }, away: { poss: 0, tactics: {}, schemes: {}, doubles: 0, adaptivePoss: 0, crossMatchPoss: 0, crossTargetPicks: 0, crossHonoured: 0, planTacticChanges: 0, crossMatchChanges: 0, planTacticSuppressed: 0 } };
+    this.tally = { home: { poss: 0, tactics: {}, schemes: {}, doubles: 0, adaptivePoss: 0, crossMatchPoss: 0, crossTargetPicks: 0, crossHonoured: 0, planTacticChanges: 0, crossMatchChanges: 0, planTacticSuppressed: 0, coveragePoss: {}, coverageChanges: 0 }, away: { poss: 0, tactics: {}, schemes: {}, doubles: 0, adaptivePoss: 0, crossMatchPoss: 0, crossTargetPicks: 0, crossHonoured: 0, planTacticChanges: 0, crossMatchChanges: 0, planTacticSuppressed: 0, coveragePoss: {}, coverageChanges: 0 } };
     /** Scoring run momentum: { side, points, possessions } */
     this.momentum = { side: null, points: 0, streak: 0 };
     /** Timeout possession focus: { id, ttl, label } */
@@ -322,6 +323,24 @@ export class GameSim {
       ? false
       : adaptivePersonality && typeof adaptivePersonality === "object"
         ? { home: !!adaptivePersonality.home, away: !!adaptivePersonality.away }
+        : null;
+    // AC7 control ownership: PnR coverage choice (switch/drop/hedge/blitz)
+    // by a coach-run defence against the opponent's PnR threat. A parallel
+    // flag rather than reusing adaptiveDefense because the measurement must
+    // toggle coverage alone; it never enables a channel by itself — the
+    // coverage rides the AC3 per-side defence plan, so with adaptiveDefense
+    // off (or a manual side) no coverage is chosen and the tactic's own
+    // switch/drop modifiers are the whole story, exactly as pre-AC7. null =
+    // derive like adaptiveDefense (CPU coach may choose; your side only
+    // while autoDefense), false = off everywhere (no dice drawn — coverage
+    // choice is deterministic), { home, away } = explicit (online both
+    // false, fast sims both true). A standing tactic coverage
+    // (switch_all/zone_drop), a named scheme (focus/double/bump) and a
+    // manual defFocus lock on either PnR defender all win over the choice.
+    this.adaptiveCoverage = adaptiveCoverage === false
+      ? false
+      : adaptiveCoverage && typeof adaptiveCoverage === "object"
+        ? { home: !!adaptiveCoverage.home, away: !!adaptiveCoverage.away }
         : null;
     this._manageCd = 0;
     this._manageLastTo = -999;
@@ -489,6 +508,71 @@ export class GameSim {
   }
 
   /**
+   * AC7: may this side's coach choose a PnR coverage? Mirrors
+   * adaptiveDefenseEnabled (defence switch): the CPU coach always may; your
+   * side only while defence is managed. The choice rides the AC3 per-side
+   * plan, so this flag alone never enables defence planning — a manual side
+   * (or adaptiveDefense off) gets no chosen coverage whatever this says.
+   */
+  adaptiveCoverageEnabled(side) {
+    if (this.adaptiveCoverage === false) return false;
+    if (this.adaptiveCoverage) return !!this.adaptiveCoverage[side];
+    return side !== this.youSide || !!this.autoDefense;
+  }
+
+  /**
+   * AC7 coverage pacing, AC5's rules applied to the coverage channel: the
+   * first coverage a side computes is its pregame plan and stands; changing
+   * it needs the same evidence threshold and cooldown as a cross-match set
+   * change (both are defensive-plan changes, and AC6 personality scales the
+   * same constants), and adopting a set coverage mid-game needs the PnR
+   * handler to have produced — dropping to none needs no production gate.
+   * Personnel is not thrash: a held coverage whose handler/screener threat
+   * has left the floor replans immediately. Read-only refreshes show the
+   * held coverage without adopting or changing anything. Deterministic, no
+   * dice: discipline off applies the target exactly, coverage off never
+   * reaches here.
+   */
+  applyCoverageDiscipline(target, def, off, side, { advance, prefs = null }) {
+    const discipline = prefs?.discipline || ADAPTATION_DISCIPLINE;
+    const state = this.adaptation[side];
+    const offSide = side === "home" ? "away" : "home";
+    const defPoss = this.tally[offSide]?.poss || 0;
+    const deficit = this.score[offSide] - this.score[side];
+    const held = state.coverageHeld;
+    if (!held) {
+      if (advance) {
+        state.coverageHeld = { ...target };
+        state.coverageCooldownUntil = defPoss + discipline.crossCooldownDefPoss;
+      }
+      return target;
+    }
+    const offIds = new Set(off.onCourt.map((p) => p.id));
+    if (!offIds.has(held.handlerId) || !offIds.has(held.screenerId)) {
+      if (advance) {
+        state.coverageHeld = { ...target };
+        state.coverageCooldownUntil = defPoss + discipline.crossCooldownDefPoss;
+      }
+      return target;
+    }
+    if (held.coverage === target.coverage && held.handlerId === target.handlerId && held.screenerId === target.screenerId) {
+      if (advance) state.coverageHeld = { ...target };
+      return target;
+    }
+    const handlerPts = target.coverage
+      ? [off.onCourt.find((p) => p.id === target.handlerId)?.stats?.pts || 0]
+      : [];
+    if (advance && crossChangeAllowed({ defPoss, cooldownUntil: state.coverageCooldownUntil, deficit, newThreatPoints: handlerPts, discipline })) {
+      state.coverageHeld = { ...target };
+      state.coverageCooldownUntil = defPoss + discipline.crossCooldownDefPoss;
+      const tally = this.tally[side];
+      tally.coverageChanges = (tally.coverageChanges || 0) + 1;
+      return target;
+    }
+    return held;
+  }
+
+  /**
    * AC3: this side's defence plan for the five actually on the floor.
    *
    * A manual side keeps the pre-AC3 behaviour exactly: the designated side's
@@ -536,6 +620,22 @@ export class GameSim {
       crossMatch: Object.fromEntries(applied.crossMatches.map((c) => [c.attackerId, c.defenderId])),
       crossMatches: applied.crossMatches,
     };
+    // AC7: the coach's PnR coverage for this floor, on the plan so the shot
+    // model reads it beside the scheme. Null unless coverage is on for this
+    // side AND nothing human/system-chosen already answers the PnR: a
+    // standing switch_all/zone_drop tactic coverage stands, a named scheme
+    // (focus/double/bump) stands, and planPnrCoverage itself returns none
+    // when either PnR defender carries a manual defFocus lock.
+    plan.pnrCoverage = null;
+    plan.pnrCoveragePlan = null;
+    if (this.adaptiveCoverageEnabled(side) && !base.scheme && !coverageOf(def.tactic)) {
+      const target = planPnrCoverage(off.onCourt, def.onCourt, { assignments: applied.assignments, lockedDefenderIds, prefs });
+      const held = this.adaptiveDisciplineEnabled(side)
+        ? this.applyCoverageDiscipline(target, def, off, side, { advance, prefs })
+        : target;
+      plan.pnrCoverage = held.coverage || null;
+      plan.pnrCoveragePlan = held;
+    }
     this.defensePlans[side] = plan;
     // Under autoDefense the coach-owned table on defensePlan stays truthful for
     // the board/save; scheme and focus fields are not touched. While defence
@@ -628,6 +728,8 @@ export class GameSim {
       crossHeld: state.crossHeld ? state.crossHeld.map((c) => ({ ...c })) : null,
       crossCooldownUntil: state.crossCooldownUntil,
       tacticCooldownUntil: state.tacticCooldownUntil,
+      coverageHeld: state.coverageHeld ? { ...state.coverageHeld } : null,
+      coverageCooldownUntil: state.coverageCooldownUntil,
       personality: this.adaptivePreferencesFor(side)?.style || null, // AC6 style labels, for AC9/display
     };
   }
@@ -734,6 +836,7 @@ export class GameSim {
       adaptiveTactics: this.adaptiveTactics === false ? false : this.adaptiveTactics ? { ...this.adaptiveTactics } : null,
       adaptiveDiscipline: this.adaptiveDiscipline === false ? false : this.adaptiveDiscipline ? { ...this.adaptiveDiscipline } : null,
       adaptivePersonality: this.adaptivePersonality === false ? false : this.adaptivePersonality ? { ...this.adaptivePersonality } : null,
+      adaptiveCoverage: this.adaptiveCoverage === false ? false : this.adaptiveCoverage ? { ...this.adaptiveCoverage } : null,
       adaptation: clone(this.adaptation),
       tacticsPlanned: { ...this._tacticsPlanned },
       timeoutTier: this.timeoutTier || "balanced",
@@ -864,6 +967,13 @@ export class GameSim {
       ? false
       : data.adaptivePersonality && typeof data.adaptivePersonality === "object"
         ? { home: !!data.adaptivePersonality.home, away: !!data.adaptivePersonality.away }
+        : null;
+    // AC7: an older save has no coverage flag — null re-derives like
+    // adaptiveDefense; the held coverage rides the adaptation state below.
+    sim.adaptiveCoverage = data.adaptiveCoverage === false
+      ? false
+      : data.adaptiveCoverage && typeof data.adaptiveCoverage === "object"
+        ? { home: !!data.adaptiveCoverage.home, away: !!data.adaptiveCoverage.away }
         : null;
     // B27: old saves carry no tier — normalizeTimeoutTier falls back to balanced.
     sim.timeoutTier = normalizeTimeoutTier(data.timeoutTier);
@@ -1453,6 +1563,10 @@ export class GameSim {
     const offTally = this.tally[off === this.home ? "home" : "away"];
     const defTally = this.tally[off === this.home ? "away" : "home"];
     if (plan?.crossMatches?.length) defTally.crossMatchPoss = (defTally.crossMatchPoss || 0) + 1;
+    if (plan?.pnrCoverage) {
+      defTally.coveragePoss = defTally.coveragePoss || {};
+      defTally.coveragePoss[plan.pnrCoverage] = (defTally.coveragePoss[plan.pnrCoverage] || 0) + 1;
+    }
     const tacticId = off.tactic?.id || "balanced";
     offTally.poss += 1;
     offTally.tactics[tacticId] = (offTally.tactics[tacticId] || 0) + 1;
@@ -1532,8 +1646,13 @@ export class GameSim {
     const pnrKick = pnrKickChanceBonus(pnrPlay);
     const ghostScheme = pnrPlay?.spacing ? "drive_kick" : null; // a ghost nulls the scheme unless its man is a real threat (engine/pnrPlan.js `spacing`)
     const ballAgg = aggressionLevel(baller);
+    // AC7 blitz: both defenders jump the PnR handler — priced by the exact
+    // double-team mechanics below (kick appetite, lone-wolf, open/make and
+    // the leak to everyone else), never a free version. A slip/ghost is not
+    // a screen and cannot be blitzed.
+    const blitzed = !!baller && plan?.pnrCoverage === "blitz" && initAction === "pnr" && pnrPlay?.realScreen !== false;
     const doubled =
-      !!baller && plan?.scheme === "double" && plan?.targetId === baller.id;
+      !!baller && ((plan?.scheme === "double" && plan?.targetId === baller.id) || blitzed);
     if (doubled) defTally.doubles += 1;
     // 挡拆 / 突破分球 / 组织：常分给弱侧射手或顺下点
     // 低攻击欲 / 专注防守：即使不是组织者也会优先先传导
@@ -1763,7 +1882,8 @@ export class GameSim {
     // 低攻击欲不会「被迫乱砍」——宁可传球也不会被球队抓机会拖下水
     const forcedHunt =
       hunt >= 0.5 && playerOffenseSkill(baller) < 74 && aggressionLevel(baller) >= 0.45;
-    const stillDoubled = plan?.scheme === "double" && plan?.targetId === baller.id;
+    const stillDoubled = (plan?.scheme === "double" && plan?.targetId === baller.id)
+      || (plan?.pnrCoverage === "blitz" && sideCtx.scheme === "pnr" && !sideCtx.kickedOut);
     const wrapTov = skillDefenderTovBonus(defender);
     // Big handling the ball himself: a center/power forward who dribbles the
     // possession up (no kick-out, not a putback) pays a dribbling tax that
@@ -1959,7 +2079,7 @@ export class GameSim {
           skillBonus: skillBlockBonus(blocker, shot, def.onCourt),
           sigBoost: (sigBlk?.blockBoost || 0) + (rimming?.blockBoost || 0),
           packPaint: def.tactic?.packPaint,
-          coverageMult: blockMult(coverageOf(def.tactic), coverageCtx(sideCtx), shot.zone),
+          coverageMult: blockMult(coverageOf(def.tactic) || plan?.pnrCoverage || null, coverageCtx(sideCtx), shot.zone),
         }) * skillBlockResist(baller);
     if (rnd() < blkChance) {
       noteMakeStreak(baller, false); // B183 slice 12: a blocked shot is a missed attempt; the streak ends
@@ -3717,7 +3837,7 @@ const SHOTS_PER_GAME_AT_PACE_1 = 76.5;
 const MASHUP_SHARE = 0.7;
 /** AC5 pacing state for one side: pregame usage snapshot, applied (ramped) multipliers, held cross-match set, cooldown clocks in possessions. */
 function freshAdaptation() {
-  return { usageBase: null, usageApplied: {}, crossHeld: null, crossCooldownUntil: 0, tacticCooldownUntil: 0 };
+  return { usageBase: null, usageApplied: {}, crossHeld: null, crossCooldownUntil: 0, tacticCooldownUntil: 0, coverageHeld: null, coverageCooldownUntil: 0 };
 }
 
 /** Sanitise one side's saved AC5 state; anything malformed re-derives fresh rather than breaking the resume. */
@@ -3736,6 +3856,13 @@ function restoreAdaptation(raw) {
   }
   if (Number.isFinite(raw.crossCooldownUntil)) state.crossCooldownUntil = Math.max(0, raw.crossCooldownUntil);
   if (Number.isFinite(raw.tacticCooldownUntil)) state.tacticCooldownUntil = Math.max(0, raw.tacticCooldownUntil);
+  // AC7 held coverage: only a known coverage (or none) with named threats survives a resume.
+  if (raw.coverageHeld && typeof raw.coverageHeld === "object"
+    && [null, "switch", "drop", "hedge", "blitz"].includes(raw.coverageHeld.coverage ?? null)
+    && typeof raw.coverageHeld.handlerId === "string" && typeof raw.coverageHeld.screenerId === "string") {
+    state.coverageHeld = { ...raw.coverageHeld };
+  }
+  if (Number.isFinite(raw.coverageCooldownUntil)) state.coverageCooldownUntil = Math.max(0, raw.coverageCooldownUntil);
   return state;
 }
 
@@ -5731,7 +5858,7 @@ export function calcOpenness(baller, defender, off, def, plan, sideCtx = null, s
   const hunt = offenseHuntLevel(off.coach, baller, off);
   const perimDef = perimeterDefenseRating(defender, shot?.zone);
   // switch_all / zone_drop answer the action they face (defenseCoverage.js); `keep` is 1 for every other defense, so the sums below are unchanged.
-  const coverage = coverageOf(def.tactic);
+  const coverage = coverageOf(def.tactic) || plan?.pnrCoverage || null; // AC7: coach-chosen coverage when the tactic carries none
   const cov = coverageCtx(sideCtx);
   const keep = screenKeep(coverage, cov);
   let open =
@@ -5834,6 +5961,10 @@ export function calcOpenness(baller, defender, off, def, plan, sideCtx = null, s
   if (hunt >= 0.5 && share >= 0.55 && playerOffenseSkill(baller) >= 80) {
     open += hunt * share * 0.045;
   }
+  // AC7 blitz pays the double-team price exactly: handler -0.14 open, the
+  // man the second defender left leaks open scaled by his offence.
+  const blitzTarget = plan?.pnrCoverage === "blitz" && cov.scheme === "pnr" && cov.screenReal && !cov.kickedOut;
+  const blitzLeak = plan?.pnrCoverage === "blitz" && cov.scheme === "pnr" && cov.screenReal && cov.kickedOut;
   if (plan?.targetId === baller.id) {
     if (plan.scheme === "focus") open -= 0.07;
     if (plan.scheme === "double") open -= 0.14;
@@ -5841,6 +5972,8 @@ export function calcOpenness(baller, defender, off, def, plan, sideCtx = null, s
   } else if (plan?.scheme === "double") {
     open += DOUBLE_TEAM.leakOpen * doubleLeakScale(baller); // he is doubling someone else: this man is left alone
   }
+  if (blitzTarget && plan?.scheme !== "double") open -= 0.14;
+  else if (blitzLeak && plan?.scheme !== "double") open += DOUBLE_TEAM.leakOpen * doubleLeakScale(baller);
   return clamp(open, 0.08, 0.92);
 }
 
@@ -5866,7 +5999,7 @@ export function paintCrowdPenalty(onCourt, zone) {
 }
 
 export function calcMakeProb(baller, shot, open, off, def, defender, plan, momentum = null, gameCtx = {}) {
-  const coverage = coverageOf(def.tactic); // defenseCoverage.js: identity for every defense but switch_all / zone_drop
+  const coverage = coverageOf(def.tactic) || plan?.pnrCoverage || null; // AC7: coach-chosen coverage when the tactic carries none
   const keepMk = screenKeep(coverage, gameCtx.cov);
   // Start from zone FG% with a slight haircut — raw season % already assumes real contests
   let base =
@@ -6020,11 +6153,15 @@ export function calcMakeProb(baller, shot, open, off, def, defender, plan, momen
       baller._bumpCold = true;
     }
   }
-  if (plan?.scheme === "double" && plan?.targetId === baller.id) {
+  // AC7 blitz: the same double-team make price and leak, on the PnR handler
+  // and the man his second defender left (see calcOpenness).
+  const blitzTargetMk = plan?.pnrCoverage === "blitz" && gameCtx.cov?.scheme === "pnr" && gameCtx.cov.screenReal && !gameCtx.cov.kickedOut;
+  const blitzLeakMk = plan?.pnrCoverage === "blitz" && gameCtx.cov?.scheme === "pnr" && gameCtx.cov.screenReal && gameCtx.cov.kickedOut;
+  if ((plan?.scheme === "double" && plan?.targetId === baller.id) || (blitzTargetMk && plan?.scheme !== "double")) {
     base -= 0.03;
     // 独狼硬解包夹：额外掉准，仍不愿传球
     if ((baller.skills || []).includes("lone_wolf")) base -= 0.04;
-  } else if (plan?.scheme === "double") {
+  } else if (plan?.scheme === "double" || blitzLeakMk) {
     base += DOUBLE_TEAM.leakMake * doubleLeakScale(baller); // the double left this shooter alone
   }
   base += coverageMake(coverage, gameCtx.cov, { zone: shot.zone, baller, defender });

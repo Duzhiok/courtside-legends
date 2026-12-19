@@ -80,8 +80,9 @@ pregame-vs-switch separation, paired measurement).
   guard-on-roll-man paint make +0.03) and `zone_drop` (handler mid openness
   +0.05, kick three +0.03, paint make −0.03, paint block ×1.1). These are
   tactic-level modifiers, not identity-tracking defender exchanges.
-- No distinct hedge/blitz team-coverage lever exists. A future "blitz" must
-  reuse the double-team cost model above.
+- No distinct hedge/blitz team-coverage lever exists yet at audit time. A
+  future "blitz" must reuse the double-team cost model above. (AC7 below
+  ships both, blitz priced by exactly that model.)
 
 ### Auto tactics, personality, rotation, fatigue, fouls
 
@@ -425,6 +426,80 @@ orders: post/iso/PnR/spot/organize shift channel weights).
   need recorded evidence — AC9 territory); balance of the axis weights is
   AC10's, not tuned to the measurement below.
 
+## AC7 — PnR coverage/help
+
+- **Choice** (`planPnrCoverage` in `adaptiveCoaching.js`, pure,
+  deterministic, no RNG, no name rules, no invented fields): the coach-run
+  defence reads the opponent's likely PnR handler (handle / off-dribble /
+  pull-up shooting / speed / scoring, a named `pnr` action counts), his
+  likely screener (roll: paint/speed/strength; pop: catch-and-shoot/mid),
+  the kick-out shooter a blitz or hedge would leave, the handler's passing
+  (a great passer punishes a blitz), and the two defenders who would have
+  to execute it. Each coverage is scored benefit-minus-cost — switch cancels
+  the screen paid in mismatches, drop protects the rim paid in the pull-up
+  and kick-out, hedge delays the handler paid in the screener's roll/pop
+  window, blitz forces the ball out paid at the double-team price — and the
+  best must clear a margin over regular defence, so a weak PnR threat gets
+  no set coverage (`none`) and no coverage is free. AC6 personality enters
+  only as a bounded willingness shift (±0.03 utility) for hedge/blitz from
+  the coach's crossWillingness axis; a neutral profile shifts nothing.
+- **Levers.** Switch/drop keep their exact `defenseCoverage.js` meaning
+  whether they come from the tactic or the choice. **Hedge** is new there:
+  show-and-recover delays the screen (`screenKeep` 0.7, between switch 0.5
+  and none 1), pressures the handler's own look (open −0.04), and is paid
+  for through the same channels — kicked-out roll/pop/kick-out openness
+  +0.045, kicked paint make +0.02, recovering-big block ×0.92 (×1.05 on the
+  handler's own drive). A slip/ghost keeps its bonuses, as against a
+  switch. **Blitz** has no lever in `defenseCoverage.js` at all: sim.js
+  prices it with the exact double-team mechanics — handler open −0.14 /
+  make −0.03 (lone-wolf extra included), every other shooter leaks
+  `DOUBLE_TEAM` open/make scaled by his offence, and the doubled flag
+  drives the same kick appetite and tunnel-vision turnover reads. A blitz
+  is never a free double, and it only answers a real screen on a PnR
+  possession. No direct make-probability bonus beyond these existing
+  coverage/double channels.
+- **Control ownership** parallels AC3 through `adaptiveCoverage` (same
+  derivation, defence switch): `null` derives (CPU coach may choose; your
+  side only while `autoDefense` is on), `false` is off everywhere, and
+  `{ home, away }` is explicit. A parallel flag rather than reusing
+  `adaptiveDefense` because the measurement must toggle coverage alone; it
+  never enables a channel by itself — the choice rides the AC3 per-side
+  defence plan, so with `adaptiveDefense` off or a manual side no coverage
+  is chosen and the tactic's own switch/drop modifiers are the whole story.
+  Two-human online passes both `false`; season fast sims, half-court 3v3
+  and hometown challenge pass both `true`. Saved in the existing sim save
+  object (no new storage key); an older save re-derives the flag and the
+  held coverage. Coverage-off reproduces the pre-AC7 game exactly
+  (verified 20/20 profiled-coach games against pre-AC7 hashes, both off
+  spellings; choice consumes no dice at all).
+- **Manual/system choices win.** A standing `switch_all`/`zone_drop` tactic
+  coverage stands (no chosen coverage on top), a named scheme
+  (focus/double/bump) stands, and a manual `defFocus` lock on either PnR
+  defender vetoes the choice entirely — the human's order is never moved
+  by a coverage. The chosen coverage rides the per-side plan
+  (`plan.pnrCoverage`) beside the scheme; tally counts coverage possessions
+  and changes per side for AC9.
+- **Pacing (AC5/AC6 apply).** The first coverage a side computes is its
+  pregame plan and stands; changing it needs the same evidence threshold
+  and cooldown as a cross-match set change (both are defensive-plan
+  changes, and AC6 speed/crossWillingness scale the same constants), and
+  adopting a set coverage mid-game needs the PnR handler to have produced
+  (dropping to none needs no production gate). Personnel is not thrash: a
+  held coverage whose handler/screener threat leaves the floor replans
+  immediately. Held state rides the existing adaptation state in the sim
+  save, sanitised on restore. Discipline off applies the target exactly.
+- **Visible surface:** the scout panel shows their coach's chosen PnR
+  coverage against our saved five (same pure planner, his willingness
+  included; a standing switch/drop system of his stands instead), the
+  handler/screener threat it answers, and the control boundary, bilingual
+  with no Chinese in the English line. No coach-feed lines.
+- **Scoped out, explicitly:** no identity-tracking defender exchange in the
+  PnR path (pregame primary identity stays AC3's, coverage stays a
+  modifier — the AC3 separation); no coverage choice against non-PnR
+  actions (drive-kick keeps only the tactic drop modifier it already had);
+  no per-handler coverage table (one coverage per side per floor, paced);
+  balance of the utility weights is AC10's, not tuned to the measurement.
+
 ## Measurement
 
 `scripts/measure/adaptive-coaching-usage.mjs` — paired seeds, same lineups,
@@ -542,9 +617,28 @@ conservative coach's reluctance costs coverage (−2.36pp live share, answers
 later), and every style's win-rate point estimate sits ~1 SE above zero on
 three strong focal teams, which is not a league-wide balance claim.
 
+AC7: `scripts/measure/adaptive-coverage.mjs` — same three pairs, 1500
+paired seeds/arm, AC2–AC6 on for both sides in every arm, designated side
+away with the assistant off, auto-rotation on, only coverage choice toggles
+(off / focal-only / both). Output in `scripts/measure/adaptive-coverage.txt`;
+no parameter was tuned to them. A set coverage is live on **37.6%** of focal
+defensive possessions (blitz 17.5%, switch 8.5%, drop 7.2%, hedge 4.5%; the
+rest is regular defence, a standing switch/drop tactic, or a named scheme),
+changing **0.60 times/game** under AC5 pacing. Focal-only vs off (mean ±
+SE): opponent points **−0.17 ± 0.12**, margin **+0.17 ± 0.14**, win rate
+−0.20pp ± 0.52 — small and neutral-leaning, no unconditional defensive
+inflation. The honest limit: the pregame PnR handler's and screener's points
+are unmoved (+0.00 ± 0.07 / +0.00 ± 0.06) and the displaced cost reads
+−0.18 ± 0.10, because a set coverage only prices possessions that actually
+run as a PnR scheme — the lever is real and honoured (blitz pays the exact
+double-team price in unit tests) but its scoring footprint at current
+bounds is small. Both-coaches vs off: margin −0.06 ± 0.17, win rate
+−1.40pp ± 0.66 — symmetric coverage roughly cancels on margin. Whether the
+utility margin should sit lower (more coverage, more blitz) is a balance
+decision for AC10 measurement, not something tuned to this run.
+
 ## Roadmap after this slice
 
-AC7 PnR coverage/help (switch/drop exist as modifiers;
-hedge/blitz need real levers, blitz reuses double-team cost) → AC8 targeted
+AC8 targeted
 rotation → AC9 suggestions/postgame review from recorded facts only →
 AC10 all-mode integration and long-term balance.

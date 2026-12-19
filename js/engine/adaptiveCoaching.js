@@ -551,3 +551,104 @@ export function adaptivePreferences(profile) {
     },
   };
 }
+
+/**
+ * AC7 PnR coverage choice: which coverage a coach-run defence plays against
+ * this opponent's pick-and-roll threat — switch / drop / hedge / blitz, or
+ * none (regular man defence, no set coverage). Pure and deterministic, no
+ * RNG, no name rules, no invented fields: the read is the opponent's likely
+ * handler (handle / off-dribble / pull-up shooting / speed / scoring, a named
+ * pnr action counts), his likely screener (roll: paint/speed/strength; pop:
+ * catch-and-shoot/mid), the kick-out shooter a blitz or hedge would leave,
+ * the handler's passing (a great passer punishes a blitz), and the two
+ * defenders who would have to execute it (the screener's man switching onto
+ * a guard, showing and recovering, or sinking to the rim; the handler's man
+ * ending on the roll man). Each coverage is scored benefit-minus-cost in the
+ * same rough units; the best must clear a margin over doing nothing, so a
+ * weak PnR threat gets no set coverage and no coverage is free:
+ *
+ * - switch cancels the screen, paid in mismatches (slow big on the handler,
+ *   small handler-defender on the roll man);
+ * - drop protects the rim, paid in the pull-up and kick-out it concedes;
+ * - hedge delays the handler, paid in the screener's roll/pop window;
+ * - blitz forces the ball out, paid at the exact double-team price sim.js
+ *   charges (leak to the other shooters) — the choice model prices that
+ *   leak through the kick-out/screener/passer reads, it does not waive it.
+ *
+ * A defender carrying a manual defFocus order (`lockedDefenderIds`) is never
+ * moved by a coverage: if either PnR defender is locked, the answer is none
+ * and the human's order stands. AC6 personality enters only as a bounded
+ * willingness shift for the aggressive coverages (hedge/blitz) from the
+ * coach's crossWillingness axis; a neutral profile shifts nothing.
+ */
+export const PNR_COVERAGE = Object.freeze({
+  minUtility: 0.035, // a set coverage must beat regular defence by this margin
+  personalityShift: 0.03, // max utility shift from AC6 crossWillingness, hedge/blitz only
+});
+
+export function planPnrCoverage(offFive, defFive, { assignments = null, lockedDefenderIds = new Set(), prefs = null } = {}) {
+  const offence = (offFive || []).filter(Boolean).slice(0, 5);
+  const defence = (defFive || []).filter(Boolean).slice(0, 5);
+  const none = { coverage: null, handlerId: null, screenerId: null, utilities: { switch: 0, drop: 0, hedge: 0, blitz: 0 }, reason: "no-threat" };
+  if (offence.length < 2 || !defence.length) return none;
+  const table = assignments || buildSamePosMatchups(defence, offence, {});
+  const defById = new Map(defence.map((p) => [p.id, p]));
+
+  const handlerScore = (p) => 0.3 * num(p, "handle") + 0.25 * num(p, "offDribble", num(p, "handle"))
+    + 0.2 * Math.max(num(p, "three"), num(p, "mid")) + 0.15 * num(p, "speed") + 0.1 * num(p, "scoring")
+    + (p.orders?.action === "pnr" ? 6 : 0) - (isBig(p) ? 10 : 0);
+  const rollScore = (p) => 0.55 * num(p, "paint") + 0.25 * num(p, "speed") + 0.2 * num(p, "strength");
+  const popScore = (p) => 0.7 * num(p, "catchShoot", num(p, "three")) + 0.3 * num(p, "mid");
+  const screenerScore = (p) => Math.max(rollScore(p), popScore(p)) + (isBig(p) ? 6 : -4);
+
+  const handler = [...offence].sort((a, b) => handlerScore(b) - handlerScore(a))[0];
+  const screener = offence.filter((p) => p.id !== handler.id)
+    .sort((a, b) => screenerScore(b) - screenerScore(a))[0];
+  if (!handler || !screener) return none;
+  const handlerDef = defById.get(table[handler.id]) || defence[0];
+  const screenerDef = defById.get(table[screener.id]) || defence[0];
+
+  // Threat reads, centred so 0 is a rotation-level threat and 1 is elite.
+  const pullUp = (Math.max(num(handler, "three"), num(handler, "mid")) - 70) / 30;
+  const drive = ((0.4 * num(handler, "speed") + 0.3 * num(handler, "handle") + 0.3 * num(handler, "paint")) - 70) / 30;
+  const handlerScoring = (num(handler, "scoring") - 70) / 30;
+  const handlerPass = (num(handler, "pass") - 70) / 30;
+  const roll = (rollScore(screener) - 70) / 30;
+  const pop = (popScore(screener) - 70) / 30;
+  const screenerThreat = Math.max(roll, pop);
+  const kickShooter = offence.filter((p) => p.id !== handler.id && p.id !== screener.id)
+    .reduce((best, p) => Math.max(best, num(p, "catchShoot", num(p, "three"))), 0);
+  const kick = (kickShooter - 72) / 30;
+  const pos = (v) => Math.max(0, v);
+
+  // Execution reads for the two defenders who would play the coverage.
+  const switchFit = ((perimDefOf(screenerDef) + num(screenerDef, "speed")) / 2 - 68) / 30;
+  const rimFit = ((interiorDefOf(screenerDef) + num(screenerDef, "block", 40)) / 2 - 66) / 30;
+  const hedgeFit = ((num(screenerDef, "speed") + perimDefOf(screenerDef)) / 2 - 68) / 30;
+  const blitzFit = (((num(handlerDef, "steal", 50) + perimDefOf(handlerDef)) / 2
+    + (num(screenerDef, "steal", 50) + perimDefOf(screenerDef)) / 2) / 2 - 66) / 30;
+  const bigOnGuardCost = pos((78 - num(screenerDef, "speed")) / 30); // even a mobile big gives up a step to a real handler
+  const guardOnRollCost = pos((70 - num(handlerDef, "strength")) / 30);
+
+  const willing = clamp(Number(prefs?.axes?.crossWillingness) || 0, -1, 1) * PNR_COVERAGE.personalityShift;
+  const utilities = {
+    switch: 0.11 * pos(Math.max(pullUp, drive)) + 0.05 * switchFit
+      - 0.1 * pos(pullUp) * bigOnGuardCost - 0.08 * pos(roll) * guardOnRollCost - 0.05 * pos(pop) * guardOnRollCost,
+    drop: 0.1 * pos(roll) + 0.06 * pos(drive) + 0.05 * rimFit
+      - 0.12 * pos(pullUp) - 0.05 * pos(kick) - 0.05 * pos(pop),
+    hedge: 0.11 * pos(pullUp) + 0.08 * pos(drive) + 0.05 * hedgeFit + willing
+      - 0.09 * pos(screenerThreat) - 0.04 * pos(kick),
+    blitz: 0.15 * pos(handlerScoring) + 0.07 * pos(pullUp) + 0.04 * blitzFit + willing
+      - 0.11 * pos(kick) - 0.09 * pos(screenerThreat) - 0.08 * pos(handlerPass),
+  };
+  const base = {
+    handlerId: handler.id, screenerId: screener.id, utilities,
+    reads: { pullUp, drive, handlerScoring, handlerPass, roll, pop, kick },
+  };
+  if (lockedDefenderIds.has(handlerDef.id) || lockedDefenderIds.has(screenerDef.id)) {
+    return { ...base, coverage: null, reason: "locked-defender" };
+  }
+  const best = Object.entries(utilities).sort((a, b) => b[1] - a[1])[0];
+  if (!best || best[1] <= PNR_COVERAGE.minUtility) return { ...base, coverage: null, reason: "no-threat" };
+  return { ...base, coverage: best[0], reason: "threat" };
+}

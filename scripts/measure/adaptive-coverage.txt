@@ -1,0 +1,9 @@
+B240 adaptive PnR coverage — 1500 paired seeds/arm, pairs GSW 2016 vs LAL 2000 (pregame coverage none); ORL 1995 vs CHI 1996 (pregame coverage blitz); MIA 2013 vs SAS 2014 (pregame coverage none)
+AC2 usage + AC3 defence + AC4 tactics + AC5 discipline + AC6 personality on for both sides in every arm; only PnR coverage choice toggles. Designated side away, assistant off, auto-rotation on.
+arm    covSwitchShare covDropShare covHedgeShare covBlitzShare covAnyShare coverageChanges handlerPts screenerPts displacedPts poss pts oppPts margin won
+off                0.0000 0.0000 0.0000 0.0000 0.0000 0.00 28.05 19.53 52.45 101.39 104.47 100.03 4.44 0.6040
+focal              0.0847 0.0723 0.0447 0.1746 0.3763 0.60 28.05 19.54 52.27 101.42 104.47 99.85 4.61 0.6020
+both               0.0846 0.0721 0.0446 0.1742 0.3754 0.60 28.07 19.63 52.31 101.48 104.39 100.01 4.38 0.5900
+paired focal minus off (mean±SE): covSwitchShare +0.0847±0.0033SE  covDropShare +0.0723±0.0028SE  covHedgeShare +0.0447±0.0016SE  covBlitzShare +0.1746±0.0055SE  covAnyShare +0.3763±0.0071SE  coverageChanges +0.60±0.02SE  handlerPts +0.00±0.07SE  screenerPts +0.00±0.06SE  displacedPts -0.18±0.10SE  poss +0.03±0.06SE  pts -0.00±0.11SE  oppPts -0.17±0.12SE  margin +0.17±0.14SE  won -0.0020±0.0052SE
+paired both minus off (mean±SE): covSwitchShare +0.0846±0.0033SE  covDropShare +0.0721±0.0028SE  covHedgeShare +0.0446±0.0016SE  covBlitzShare +0.1742±0.0055SE  covAnyShare +0.3754±0.0071SE  coverageChanges +0.60±0.02SE  handlerPts +0.02±0.08SE  screenerPts +0.10±0.07SE  displacedPts -0.14±0.11SE  poss +0.09±0.07SE  pts -0.08±0.13SE  oppPts -0.02±0.14SE  margin -0.06±0.17SE  won -0.0140±0.0066SE
+cov*Share is the share of focal defensive possessions with that coverage set (a standing switch/drop tactic or named scheme leaves the chosen coverage unset); handler/screener are the pregame PnR threat read, displacedPts is everyone else on that team. No parameter was tuned to these numbers.

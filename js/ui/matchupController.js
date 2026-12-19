@@ -7,7 +7,8 @@ import { scoutOpponent } from "../myteam/opponentScouting.js";
 import { counterStrategies } from "../myteam/counterStrategy.js";
 import { applyCounterPlan, clearMatchupPlan } from "../myteam/applyPlan.js";
 import { matchupPlanHtml } from "./matchupPlanView.js";
-import { adaptivePreferences, analyzeLineupMatchups, planCrossMatch } from "../engine/adaptiveCoaching.js";
+import { adaptivePreferences, analyzeLineupMatchups, planCrossMatch, planPnrCoverage } from "../engine/adaptiveCoaching.js";
+import { coverageOf } from "../engine/defenseCoverage.js";
 import { coachStyleFor } from "../data/coachStyle.js";
 import { AUTOPILOT_SWAPPABLE_GROUPS, neutralTacticChoice } from "../engine/tacticChoice.js";
 import { lineupFit } from "../engine/chemistry.js";
@@ -115,7 +116,21 @@ export function createMatchupController({ box, getLang, allow = () => true, comm
       const curGroup = TACTICS[current]?.group;
       oppOpening = { tacticId: want === current || (curGroup && AUTOPILOT_SWAPPABLE_GROUPS.has(curGroup)) ? want : current, signatureId: current };
     }
-    const value = scout && strategy ? { scout, strategy, cards: mine.players, series, adaptive, crossMatch, oppOpening, oppStyle: oppPrefs.style } : null;
+    // AC7 read-out: the PnR coverage their coach would choose against our
+    // saved five (same pure planner GameSim runs per possession, his AC6
+    // willingness included). A standing switch/drop system of his stands
+    // instead of a chosen coverage, exactly as in the engine.
+    let oppCoverage = null;
+    if (myFive.length === 5 && oppFive.length === 5) {
+      const planned = planPnrCoverage(myFive, oppFive, { prefs: oppPrefs });
+      oppCoverage = {
+        coverage: coverageOf(oppOpening?.tacticId) || planned.coverage,
+        fromTactic: !!coverageOf(oppOpening?.tacticId),
+        handlerName: myFive.find((p) => p.id === planned.handlerId)?.name || null,
+        screenerName: myFive.find((p) => p.id === planned.screenerId)?.name || null,
+      };
+    }
+    const value = scout && strategy ? { scout, strategy, cards: mine.players, series, adaptive, crossMatch, oppOpening, oppStyle: oppPrefs.style, oppCoverage } : null;
     cache = { key: k.key, value };
     return value;
   }

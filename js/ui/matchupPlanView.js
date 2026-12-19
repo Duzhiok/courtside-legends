@@ -38,7 +38,12 @@ const STYLE = {
   stickiness: { sticky: ["体系黏性强", "sticks with his system"], restless: ["体系换得勤", "restless with systems"], balanced: ["体系黏性适中", "balanced system stickiness"] },
 };
 
-export function matchupPlanHtml({ scout, strategy, cards, selected, lang = "zh", applied = false, series = null, adaptive = [], crossMatch = [], oppOpening = null, oppStyle = null }) {
+const COVERAGE = {
+  switch: ["换防", "switch"], drop: ["沉退护框", "drop"], hedge: ["上抢延误", "hedge"],
+  blitz: ["夹击持球人", "blitz"], none: ["常规盯防（不设专门覆盖）", "regular man defence (no set coverage)"],
+};
+
+export function matchupPlanHtml({ scout, strategy, cards, selected, lang = "zh", applied = false, series = null, adaptive = [], crossMatch = [], oppOpening = null, oppStyle = null, oppCoverage = null }) {
   const pick = (pair) => (lang === "en" ? pair[1] : pair[0]);
   if (!scout || !strategy) return "";
   const nm = (id) => esc(cards.find((c) => c.id === id)?.name || id);
@@ -98,6 +103,10 @@ export function matchupPlanHtml({ scout, strategy, cards, selected, lang = "zh",
     pick(STYLE.stickiness[oppStyle.stickiness] || STYLE.stickiness.balanced),
   ].join(TL(lang, "、", ", "))}${TL(lang, "。", ".")}</p>
       <p class="mti-note">${TL(lang, "个性只在既有上限内缩放调整的速度与幅度；手动指挥的一方不被改写，命中率不直接加成。", "Personality only scales how fast and how far he adjusts, inside the existing caps; a manually coached side is never rewritten and make probability gets no direct bonus.")}</p>` : "";
+  // AC7: their coach's chosen PnR coverage against our saved five, with the
+  // threat it answers and the control boundary. No causal win claim.
+  const coverageHtml = oppCoverage ? `<p><b>${TL(lang, "对方挡拆覆盖", "Their pick-and-roll coverage")}</b>${TL(lang, "：", ": ")}${pick(COVERAGE[oppCoverage.coverage] || COVERAGE.none)}${oppCoverage.handlerName && oppCoverage.screenerName ? TL(lang, `（针对 ${esc(oppCoverage.handlerName)} 与 ${esc(oppCoverage.screenerName)} 的挡拆）`, ` (against the ${esc(oppCoverage.handlerName)} / ${esc(oppCoverage.screenerName)} pick-and-roll)`) : ""}${TL(lang, "。", ".")}</p>
+      <p class="mti-note">${TL(lang, "按首发赛前计算；对方教练比赛中随阵容、体能与产出调整覆盖（有冷却，不会每回合翻），夹击按包夹的同一代价计（放空其他射手）。你手动指挥的防守、体系与对位不被改写。", "Computed pregame from the starters; their coach adjusts coverage in-game with the floor, fatigue and production (paced by a cooldown, never flipping possession to possession), and a blitz pays the same price as a double-team (the other shooters are left). A defence, system or matchup you call yourself is never rewritten.")}</p>` : "";
   const disciplineHtml = (adaptiveHtml || crossHtml || openingHtml)
     ? `<p class="mti-note">${TL(lang, "局内调整有纪律：赛前计划先站住，调整要等比赛样本（回合/比分/对方产出），两次调整之间有冷却，球权偏移逐步到位，不会每回合来回翻。", "In-game adjustments are paced: the pregame plan stands first, changes wait for in-game evidence (possessions, score, opponent production), a cooldown separates successive changes, and usage shifts ramp in gradually instead of flipping possession to possession.")}</p>`
     : "";
@@ -113,6 +122,7 @@ export function matchupPlanHtml({ scout, strategy, cards, selected, lang = "zh",
       ${adaptiveHtml}
       ${crossHtml}
       ${openingHtml}
+      ${coverageHtml}
       ${styleHtml}
       ${disciplineHtml}
       <div class="msc-chips">${chips}</div>
