@@ -14,7 +14,7 @@ import { completeProspectCard } from "../data/prospectCard.js";
 import { lineupFit, personalityOnPlay, teamChemistry } from "./chemistry.js";
 import { AUTOPILOT_SWAPPABLE_GROUPS, chooseTactic, neutralTacticChoice } from "./tacticChoice.js";
 import { buildSamePosMatchups } from "./matchups.js";
-import { ADAPTATION_DISCIPLINE, ADAPTIVE_USAGE, adaptiveUsageMultiplier, analyzeLineupMatchups, crossChangeAllowed, planCrossMatch, rampMultiplier, tacticSwitchAllowed, usageEvidence } from "./adaptiveCoaching.js";
+import { ADAPTATION_DISCIPLINE, ADAPTIVE_USAGE, adaptivePreferences, adaptiveUsageMultiplier, analyzeLineupMatchups, crossChangeAllowed, planCrossMatch, rampMultiplier, tacticSwitchAllowed, usageEvidence } from "./adaptiveCoaching.js";
 import { classifyClutchRole, deliveryOf } from "./clutchRole.js";
 import { normalizeTimeoutTier, timeoutTierLabel, timeoutTierParams } from "./timeoutTiers.js";
 import { applyLineupPositionEffects, inGameInjuryChance, systemFitScore } from "../data/intangibles.js";
@@ -159,6 +159,7 @@ export class GameSim {
     adaptiveDefense = null,
     adaptiveTactics = null,
     adaptiveDiscipline = null,
+    adaptivePersonality = null,
   }) {
     /** Feed/UI language for THIS game (T7): "en" or "zh"; defaults to the app language. */
     this.lang = lang === "en" || lang === "zh" ? lang : getLang();
@@ -304,6 +305,24 @@ export class GameSim {
     // (no new storage key); an older save re-derives it from the current
     // plan on the next possession, so resuming never jumps a plan.
     this.adaptation = { home: freshAdaptation(), away: freshAdaptation() };
+    // AC6 control ownership: adaptive personality preferences derived from
+    // the coach's Personality 2.0 profile, scaling the AC2 usage shift, AC3
+    // cross-match thresholds, AC4 tactic stickiness and AC5 pacing inside
+    // their existing bounds. A parallel flag rather than reusing a channel
+    // flag because preferences span all four channels and the measurement
+    // must toggle personality alone (off = pre-AC6 trajectory). It never
+    // enables a channel: each channel's own flag still decides who may
+    // adapt, so a manual side is never rewritten and two-human online is
+    // untouched (it also passes both false explicitly); season fast sims,
+    // half-court 3v3 and hometown challenge pass both true. A coach with
+    // no profile derives the neutral preferences = the AC2-AC5 baseline.
+    // null = preferences on wherever a channel is on, false = off
+    // everywhere, { home, away } = explicit.
+    this.adaptivePersonality = adaptivePersonality === false
+      ? false
+      : adaptivePersonality && typeof adaptivePersonality === "object"
+        ? { home: !!adaptivePersonality.home, away: !!adaptivePersonality.away }
+        : null;
     this._manageCd = 0;
     this._manageLastTo = -999;
     // Apply your side's pre-game matchup gameplan only
@@ -357,6 +376,26 @@ export class GameSim {
   }
 
   /**
+   * AC6: are this side's adaptive preferences personality-shaped? Like
+   * discipline, preferences never enable a channel by themselves — the
+   * AC2/AC3/AC4 flags (and the managed assistant's autoOffense gate) still
+   * decide who may adapt — they only scale movement inside a channel that
+   * is already on, so the derivation is on-unless-explicitly-off and a
+   * manual side stays manual.
+   */
+  adaptivePersonalityEnabled(side) {
+    if (this.adaptivePersonality === false) return false;
+    if (this.adaptivePersonality) return !!this.adaptivePersonality[side];
+    return true;
+  }
+
+  /** AC6 preferences for a side from its coach's 2.0 profile (null when preferences are off for the side). */
+  adaptivePreferencesFor(side) {
+    if (!this.adaptivePersonalityEnabled(side)) return null;
+    return adaptivePreferences(this.sideByKey(side)?.profile || null);
+  }
+
+  /**
    * Recompute one side's matchup/usage plan from the five actually on the floor.
    * Manual standing orders, a named offence focus, the Reborn hero and a
    * tactical-status core are protected at multiplier 1: adaptive coaching moves
@@ -379,8 +418,10 @@ export class GameSim {
     const protectedIds = new Set(off.onCourt
       .filter((p) => p.ordersManual || p.rebornClone || p.statusTilt || p.id === focusId)
       .map((p) => p.id));
-    const plan = analyzeLineupMatchups(off.onCourt, def.onCourt, { protectedIds });
-    if (this.adaptiveDisciplineEnabled(side)) this.applyUsageDiscipline(plan, side, advance);
+    const prefs = this.adaptivePreferencesFor(side);
+    const plan = analyzeLineupMatchups(off.onCourt, def.onCourt, { protectedIds, usageScale: prefs?.usageScale ?? 1 });
+    if (prefs) plan.personality = prefs.style;
+    if (this.adaptiveDisciplineEnabled(side)) this.applyUsageDiscipline(plan, side, advance, prefs);
     off._adaptivePlan = plan;
     this.adaptivePlans[side] = plan;
     return plan;
@@ -396,9 +437,9 @@ export class GameSim {
    * adjustment), and the ability gate caps the applied value just as it caps
    * the target, so a mid-game order change cannot be ramped around.
    */
-  applyUsageDiscipline(plan, side, advance) {
+  applyUsageDiscipline(plan, side, advance, prefs = null) {
     const state = this.adaptation[side];
-    const d = ADAPTATION_DISCIPLINE;
+    const d = prefs?.discipline || ADAPTATION_DISCIPLINE; // AC6: this coach's pacing constants
     const deficit = this.score[side === "home" ? "away" : "home"] - this.score[side];
     const evidence = usageEvidence(this.tally[side]?.poss || 0, deficit);
     const unlocked = evidence >= d.usageEvidencePoss;
@@ -415,7 +456,7 @@ export class GameSim {
       else if (!unlocked) applied = state.usageBase[row.attackerId] ?? target; // entrant in the pregame period: personnel, full plan
       else {
         const start = state.usageApplied[row.attackerId] ?? (1 + (target - 1) * d.entrantShare);
-        applied = advance ? rampMultiplier(start, target) : start;
+        applied = advance ? rampMultiplier(start, target, d.usageRampStep) : start;
       }
       const gatedCap = 1 + ADAPTIVE_USAGE.maxPositiveShift * row.abilityGate;
       applied = Math.min(Math.max(applied, ADAPTIVE_USAGE.minMultiplier), Math.min(ADAPTIVE_USAGE.maxMultiplier, gatedCap));
@@ -482,11 +523,12 @@ export class GameSim {
     const lockedDefenderIds = new Set(def.onCourt
       .filter((p) => p.ordersManual && p.orders?.defFocus && p.orders.defFocus !== "auto")
       .map((p) => p.id));
-    const planned = planCrossMatch(off.onCourt, def.onCourt, { lockedAssignments, lockedDefenderIds });
+    const prefs = this.adaptivePreferencesFor(side);
+    const planned = planCrossMatch(off.onCourt, def.onCourt, { lockedAssignments, lockedDefenderIds, crossPrefs: prefs?.cross || null });
     // AC5: the planner's set is the target; the held set is what is applied.
     // Discipline off applies the target exactly as pre-AC5.
     const applied = this.adaptiveDisciplineEnabled(side)
-      ? this.applyCrossDiscipline(planned, def, off, side, { advance, lockedAssignments, lockedDefenderIds })
+      ? this.applyCrossDiscipline(planned, def, off, side, { advance, lockedAssignments, lockedDefenderIds, prefs })
       : planned;
     const plan = {
       ...base,
@@ -517,7 +559,8 @@ export class GameSim {
    * justification. Read-only refreshes (`advance` false) show the held set
    * without adopting or changing anything.
    */
-  applyCrossDiscipline(planned, def, off, side, { advance, lockedAssignments, lockedDefenderIds }) {
+  applyCrossDiscipline(planned, def, off, side, { advance, lockedAssignments, lockedDefenderIds, prefs = null }) {
+    const discipline = prefs?.discipline || ADAPTATION_DISCIPLINE; // AC6: this coach's pacing constants
     const state = this.adaptation[side];
     const offSide = side === "home" ? "away" : "home";
     const defPoss = this.tally[offSide]?.poss || 0;
@@ -534,7 +577,7 @@ export class GameSim {
       // on the first real possession, not on a display refresh.
       if (advance) {
         state.crossHeld = planned.crossMatches.map((c) => ({ ...c }));
-        state.crossCooldownUntil = defPoss + ADAPTATION_DISCIPLINE.crossCooldownDefPoss;
+        state.crossCooldownUntil = defPoss + discipline.crossCooldownDefPoss;
       }
       return planned;
     }
@@ -546,9 +589,9 @@ export class GameSim {
     const newThreatPoints = planned.crossMatches
       .filter((c) => !heldAttackers.has(c.attackerId))
       .map((c) => off.onCourt.find((p) => p.id === c.attackerId)?.stats?.pts || 0);
-    if (advance && crossChangeAllowed({ defPoss, cooldownUntil: state.crossCooldownUntil, deficit, newThreatPoints })) {
+    if (advance && crossChangeAllowed({ defPoss, cooldownUntil: state.crossCooldownUntil, deficit, newThreatPoints, discipline })) {
       state.crossHeld = planned.crossMatches.map((c) => ({ ...c }));
-      state.crossCooldownUntil = defPoss + ADAPTATION_DISCIPLINE.crossCooldownDefPoss;
+      state.crossCooldownUntil = defPoss + discipline.crossCooldownDefPoss;
       const tally = this.tally[side];
       tally.crossMatchChanges = (tally.crossMatchChanges || 0) + 1;
       return planned;
@@ -585,6 +628,7 @@ export class GameSim {
       crossHeld: state.crossHeld ? state.crossHeld.map((c) => ({ ...c })) : null,
       crossCooldownUntil: state.crossCooldownUntil,
       tacticCooldownUntil: state.tacticCooldownUntil,
+      personality: this.adaptivePreferencesFor(side)?.style || null, // AC6 style labels, for AC9/display
     };
   }
 
@@ -689,6 +733,7 @@ export class GameSim {
       adaptiveDefense: this.adaptiveDefense === false ? false : this.adaptiveDefense ? { ...this.adaptiveDefense } : null,
       adaptiveTactics: this.adaptiveTactics === false ? false : this.adaptiveTactics ? { ...this.adaptiveTactics } : null,
       adaptiveDiscipline: this.adaptiveDiscipline === false ? false : this.adaptiveDiscipline ? { ...this.adaptiveDiscipline } : null,
+      adaptivePersonality: this.adaptivePersonality === false ? false : this.adaptivePersonality ? { ...this.adaptivePersonality } : null,
       adaptation: clone(this.adaptation),
       tacticsPlanned: { ...this._tacticsPlanned },
       timeoutTier: this.timeoutTier || "balanced",
@@ -812,6 +857,14 @@ export class GameSim {
         ? { home: !!data.adaptiveDiscipline.home, away: !!data.adaptiveDiscipline.away }
         : null;
     sim.adaptation = { home: restoreAdaptation(data.adaptation?.home), away: restoreAdaptation(data.adaptation?.away) };
+    // AC6: an older save has no personality flag — null re-derives (on
+    // wherever a channel is on); the preferences themselves re-derive from
+    // the coach's profile, so nothing else needs storing.
+    sim.adaptivePersonality = data.adaptivePersonality === false
+      ? false
+      : data.adaptivePersonality && typeof data.adaptivePersonality === "object"
+        ? { home: !!data.adaptivePersonality.home, away: !!data.adaptivePersonality.away }
+        : null;
     // B27: old saves carry no tier — normalizeTimeoutTier falls back to balanced.
     sim.timeoutTier = normalizeTimeoutTier(data.timeoutTier);
     sim._manageCd = data._manageCd || 0;
@@ -2826,7 +2879,10 @@ export class GameSim {
     // The situation lists the systems that suit it, best first; tacticChoice.js picks among them with the coach's own taste, whether these five can run
     // it, the opponent's weak spots and a little stickiness (A5 a). The pool is still the coach's own tactics plus balanced.
     const fitOf = (id) => lineupFit(you.onCourt, you.coach, TACTICS[id] || TACTICS.balanced, this.ballOpts(you));
-    const pick = (...cands) => chooseTactic(cands, { pool: ids, coach: you.coach, five: you.onCourt, oppFive: opp?.onCourt, current: you.tactic?.id, fitOf });
+    // AC6: this coach's stickiness with his standing system (null prefs =
+    // the pre-AC6 STAY_BONUS). A manual side never reaches this plan.
+    const prefs = this.adaptivePreferencesFor(you.side);
+    const pick = (...cands) => chooseTactic(cands, { pool: ids, coach: you.coach, five: you.onCourt, oppFive: opp?.onCourt, current: you.tactic?.id, fitOf, stayBonus: prefs?.tacticStayBonus });
 
     const shooters = you.onCourt.filter((p) => (p.three || 50) >= 72).length;
     const bigs = you.onCourt.filter((p) => ["C", "PF"].includes(p.playPos || p.pos)).length;
@@ -2916,7 +2972,7 @@ export class GameSim {
     } else {
       // Neutral score: the list follows the five (shooters space, bigs go
       // inside); shared with the scout panel via tacticChoice.js.
-      want = neutralTacticChoice({ pool: ids, coach: you.coach, five: you.onCourt, oppFive: opp?.onCourt, current: you.tactic?.id, fitOf });
+      want = neutralTacticChoice({ pool: ids, coach: you.coach, five: you.onCourt, oppFive: opp?.onCourt, current: you.tactic?.id, fitOf, stayBonus: prefs?.tacticStayBonus });
       if (shooters < 3 && bigs >= 2 && !light && rnd() < 0.35) focus = "post_up";
     }
 
@@ -2951,10 +3007,11 @@ export class GameSim {
     // Full dead-ball plans are never blocked; any plan-driven switch
     // resets the cooldown. Focus and ball focus below still adjust.
     const discipline = this.adaptiveDisciplineEnabled(you.side) ? this.adaptation[you.side] : null;
+    const pacing = prefs?.discipline || ADAPTATION_DISCIPLINE; // AC6: this coach's pacing constants
     const ownPoss = this.tally[you.side]?.poss || 0;
     let wantSystem = want;
     if (discipline && light && cur?.id !== want && cur && AUTOPILOT_SWAPPABLE_GROUPS.has(cur.group)
-      && !tacticSwitchAllowed({ poss: ownPoss, cooldownUntil: discipline.tacticCooldownUntil, deficit })) {
+      && !tacticSwitchAllowed({ poss: ownPoss, cooldownUntil: discipline.tacticCooldownUntil, deficit, discipline: pacing })) {
       wantSystem = cur.id;
       const sideTally = this.tally[you.side];
       if (sideTally) sideTally.planTacticSuppressed = (sideTally.planTacticSuppressed || 0) + 1;
@@ -2963,7 +3020,7 @@ export class GameSim {
       this.setTactic(wantSystem, you.side);
       const sideTally = this.tally[you.side];
       if (sideTally) sideTally.planTacticChanges = (sideTally.planTacticChanges || 0) + 1;
-      if (discipline) discipline.tacticCooldownUntil = ownPoss + ADAPTATION_DISCIPLINE.tacticCooldownPoss;
+      if (discipline) discipline.tacticCooldownUntil = ownPoss + pacing.tacticCooldownPoss;
     }
     if (focus) {
       if (isYou) {

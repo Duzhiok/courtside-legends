@@ -158,7 +158,7 @@ export function analyzeMatchup(attacker, defender) {
  * Multipliers are normalised around their geometric mean before clamping, so
  * the coach redistributes a fixed pool of touches instead of inflating the team.
  */
-export function analyzeLineupMatchups(offFive, defFive, { assignments = null, protectedIds = new Set() } = {}) {
+export function analyzeLineupMatchups(offFive, defFive, { assignments = null, protectedIds = new Set(), usageScale = 1 } = {}) {
   const offence = (offFive || []).filter(Boolean).slice(0, 5);
   const defence = (defFive || []).filter(Boolean).slice(0, 5);
   if (!offence.length || !defence.length) return { rows: [], multipliers: {} };
@@ -180,9 +180,16 @@ export function analyzeLineupMatchups(offFive, defFive, { assignments = null, pr
     // Normalisation must not smuggle a boost past the ability gate: a gated-out
     // hustle man can lose weight to a bad matchup, but never gain scorer weight.
     const gatedCap = 1 + ADAPTIVE_USAGE.maxPositiveShift * row.abilityGate;
-    row.usageMultiplier = row.protected
+    const base = row.protected
       ? 1
       : clamp(row.rawMultiplier / geoMean, ADAPTIVE_USAGE.minMultiplier, Math.min(ADAPTIVE_USAGE.maxMultiplier, gatedCap));
+    // AC6: a coach's personality scales the shift inside the same caps — the
+    // ability gate and the [0.82, 1.28] clamp still bind after scaling, and a
+    // protected man stays at exactly 1. Scale 1 is the pre-AC6 value bit-for-bit.
+    const scale = Number.isFinite(usageScale) ? clamp(usageScale, 0.8, 1.2) : 1;
+    row.usageMultiplier = row.protected || scale === 1
+      ? base
+      : clamp(1 + (base - 1) * scale, ADAPTIVE_USAGE.minMultiplier, Math.min(ADAPTIVE_USAGE.maxMultiplier, gatedCap));
     multipliers[row.attackerId] = row.usageMultiplier;
   }
   return { rows, multipliers, assignments: { ...table } };
@@ -212,6 +219,26 @@ export const CROSS_MATCH = Object.freeze({
   maxDisplacedEdgeAfter: 0.38, // never leave the displaced man in a rout, however negative he was before
 });
 
+/**
+ * AC6 cross-match thresholds for one coach, sanitised into safe bounds around
+ * the AC3 baseline. Personality may ask for a clearer or a smaller edge, but
+ * the hard safety caps never move: at most CROSS_MATCH.maxCrossMatches, the
+ * threat gate stays, and the displaced man's new edge never exceeds the AC3
+ * rout cap (0.38) however eager the coach is. No prefs = the AC3 baseline.
+ */
+export function crossThresholds(prefs = null) {
+  const p = prefs || {};
+  const bounded = (value, fallback, lo, hi) => (Number.isFinite(value) ? clamp(value, lo, hi) : fallback);
+  return {
+    maxCrossMatches: CROSS_MATCH.maxCrossMatches,
+    minThreatGate: CROSS_MATCH.minThreatGate,
+    minNominalEdge: bounded(p.minNominalEdge, CROSS_MATCH.minNominalEdge, 0.04, 0.12),
+    minImprovement: bounded(p.minImprovement, CROSS_MATCH.minImprovement, 0.1, 0.18),
+    minNetGain: bounded(p.minNetGain, CROSS_MATCH.minNetGain, 0.03, 0.07),
+    maxDisplacedEdgeAfter: bounded(p.maxDisplacedEdgeAfter, CROSS_MATCH.maxDisplacedEdgeAfter, 0.3, CROSS_MATCH.maxDisplacedEdgeAfter),
+  };
+}
+
 /** How much of the offence this attacker plausibly carries; weights both sides of a swap. */
 export function threatWeight(attacker) {
   return 0.3 + usageAbilityGate(attacker) + clamp((num(attacker, "scoring") - 60) / 120, 0, 0.3);
@@ -229,7 +256,8 @@ export function threatWeight(attacker) {
  * channel that justifies it and the displaced matchup's before/after edges,
  * so the surface and the measurement report real computed values only.
  */
-export function planCrossMatch(offFive, defFive, { lockedAssignments = {}, lockedDefenderIds = new Set() } = {}) {
+export function planCrossMatch(offFive, defFive, { lockedAssignments = {}, lockedDefenderIds = new Set(), crossPrefs = null } = {}) {
+  const bounds = crossThresholds(crossPrefs);
   const offence = (offFive || []).filter(Boolean).slice(0, 5);
   const defence = (defFive || []).filter(Boolean).slice(0, 5);
   if (!offence.length || !defence.length) return { assignments: {}, crossMatches: [] };
@@ -256,16 +284,16 @@ export function planCrossMatch(offFive, defFive, { lockedAssignments = {}, locke
 
   const crossMatches = [];
   const crossedAttackers = new Set();
-  for (let round = 0; round < CROSS_MATCH.maxCrossMatches; round += 1) {
+  for (let round = 0; round < bounds.maxCrossMatches; round += 1) {
     let best = null;
     for (const threat of offence) {
       if (locked[threat.id] || crossedAttackers.has(threat.id)) continue;
-      if (usageAbilityGate(threat) < CROSS_MATCH.minThreatGate) continue;
+      if (usageAbilityGate(threat) < bounds.minThreatGate) continue;
       const nominalId = assignments[threat.id];
       const nominal = defById.get(nominalId);
       if (!nominal || lockedDefenderIds.has(nominalId)) continue;
       const edgeBefore = edge(threat, nominalId);
-      if (edgeBefore < CROSS_MATCH.minNominalEdge) continue;
+      if (edgeBefore < bounds.minNominalEdge) continue;
       for (const displaced of offence) {
         if (displaced.id === threat.id || locked[displaced.id]) continue;
         const candidateId = assignments[displaced.id];
@@ -274,15 +302,15 @@ export function planCrossMatch(offFive, defFive, { lockedAssignments = {}, locke
         if (posOf(candidate) === posOf(threat)) continue; // same-position is the table's job, not a cross-match
         const edgeAfter = edge(threat, candidateId);
         const improvement = edgeBefore - edgeAfter;
-        if (improvement < CROSS_MATCH.minImprovement) continue;
+        if (improvement < bounds.minImprovement) continue;
         const displacedBefore = edge(displaced, candidateId);
         const displacedAfter = edge(displaced, nominalId);
         const displacedRise = displacedAfter - displacedBefore;
-        if (displacedAfter > CROSS_MATCH.maxDisplacedEdgeAfter) continue;
+        if (displacedAfter > bounds.maxDisplacedEdgeAfter) continue;
         const gain = threatWeight(threat) * improvement;
         const cost = threatWeight(displaced) * displacedRise;
         const net = gain - cost;
-        if (net < CROSS_MATCH.minNetGain) continue;
+        if (net < bounds.minNetGain) continue;
         if (!best || net > best.net) {
           // The channel that does the work: largest weighted channel cut on the threat.
           const beforeRow = rowFor(threat).get(nominalId);
@@ -358,6 +386,8 @@ export const ADAPTATION_DISCIPLINE = Object.freeze({
   crossProductionFreeDefPoss: 24, // by here the sample itself is the evidence
   tacticEvidencePoss: 10, // own possessions before a light check may switch the system
   tacticCooldownPoss: 14, // min own possessions between plan-driven system switches (light checks)
+  crossDeficit: 10, // deficit that is itself evidence for a cross-match change
+  tacticDeficit: 12, // deficit that is itself evidence for a light system switch
 });
 
 /**
@@ -386,11 +416,11 @@ export function rampMultiplier(applied, target, step = ADAPTATION_DISCIPLINE.usa
  * held cross-match or swapping the defender on an already-held threat
  * needs no production gate — that threat already evidenced himself.
  */
-export function crossChangeAllowed({ defPoss = 0, cooldownUntil = 0, deficit = 0, newThreatPoints = [] } = {}) {
-  const d = ADAPTATION_DISCIPLINE;
+export function crossChangeAllowed({ defPoss = 0, cooldownUntil = 0, deficit = 0, newThreatPoints = [], discipline = null } = {}) {
+  const d = discipline || ADAPTATION_DISCIPLINE; // AC6: a coach's own pacing constants, same gate shape
   if (defPoss < d.crossEvidenceDefPoss) return false;
   if (defPoss < cooldownUntil) return false;
-  if (defPoss >= d.crossProductionFreeDefPoss || deficit >= 10) return true;
+  if (defPoss >= d.crossProductionFreeDefPoss || deficit >= (d.crossDeficit ?? 10)) return true;
   return newThreatPoints.every((pts) => (pts || 0) >= d.crossThreatPoints);
 }
 
@@ -400,9 +430,124 @@ export function crossChangeAllowed({ defPoss = 0, cooldownUntil = 0, deficit = 0
  * (unless the deficit is already a rout, which is its own evidence) and
  * the cooldown since the last plan-driven switch.
  */
-export function tacticSwitchAllowed({ poss = 0, cooldownUntil = 0, deficit = 0 } = {}) {
-  const d = ADAPTATION_DISCIPLINE;
+export function tacticSwitchAllowed({ poss = 0, cooldownUntil = 0, deficit = 0, discipline = null } = {}) {
+  const d = discipline || ADAPTATION_DISCIPLINE; // AC6: a coach's own pacing constants, same gate shape
   if (poss < cooldownUntil) return false;
   if (poss >= d.tacticEvidencePoss) return true;
-  return deficit >= 12;
+  return deficit >= (d.tacticDeficit ?? 12);
+}
+
+/**
+ * AC6 adaptive personality preferences: how THIS coach adapts, derived only
+ * from his Personality 2.0 profile (js/data/coachStyle.js — coreLoad, depth,
+ * fatigueTolerance, foulCaution, rookieTrust, garbageMargin plus the inferred
+ * tempoLean/defenseAggression). No new dials: four axes are read off the
+ * existing fields, and each axis scales one existing AC2–AC5 lever inside
+ * hard bounds. A neutral or missing profile returns the AC2–AC5 baseline
+ * exactly (usage scale 1, AC3 thresholds, STAY_BONUS stickiness, AC5 pacing),
+ * so a coach without a profile plays the pre-AC6 game.
+ *
+ * - speed — how fast he moves once the game gives evidence. A fast-leaning,
+ *   defence-aggressive coach who trusts the young and is not foul-cautious
+ *   unlocks earlier, ramps quicker and cools down shorter; a slow, cautious
+ *   coach waits for a bigger sample. Scales the AC5 evidence thresholds,
+ *   cooldowns, ramp step and entrant share.
+ * - magnitude — how big the AC2 usage shift is. Leaning on his core
+ *   (coreLoad), a short rotation (low depth), pace and low caution make the
+ *   redistribution bolder; spreading minutes makes it gentler. Scales the
+ *   shift inside the unchanged [0.82, 1.28] clamp and ability gate.
+ * - crossWillingness — how readily he cross-matches (AC3). Defence
+ *   aggression is the main read, low foul caution and trusting another man
+ *   with the assignment (depth) help; a cautious, passive coach needs a
+ *   clearer edge and a bigger net before he swaps. Thresholds move inside
+ *   crossThresholds' bounds; the displaced rout cap never rises.
+ * - stickiness — how hard he holds his standing system (AC4 chooseTactic
+ *   stay bonus, and the tactic pacing constants). Foul caution, a slow lean
+ *   and riding tired men hold the system; trusting rookies and clearing the
+ *   starters early (garbageMargin) make him restless with it.
+ *
+ * The rookie archetypes are distinct, not just weaker: high rookieTrust and
+ * depth with a low coreLoad give a coach who adjusts FAST (speed axis) and
+ * is restless with systems (stickiness), but with SMALLER usage shifts
+ * (magnitude) and only selective cross-matching — he experiments early and
+ * often, in small doses, rather than committing big. An aggressive veteran
+ * is fast AND big AND eager to cross-match; a conservative coach is slow,
+ * small, reluctant and sticky. Pure and deterministic, no RNG: personality
+ * consumes no dice, so preferences-off reproduces the pre-AC6 game.
+ */
+export const ADAPTIVE_PERSONALITY_BOUNDS = Object.freeze({
+  usageScale: [0.8, 1.2],
+  tacticStayBonus: [0.06, 0.18],
+  usageEvidencePoss: [7, 13],
+  usageRampStep: [0.02, 0.04],
+  entrantShare: [0.35, 0.65],
+  crossEvidenceDefPoss: [6, 10],
+  crossCooldownDefPoss: [8, 16],
+  crossThreatPoints: [5, 11],
+  crossProductionFreeDefPoss: [18, 30],
+  tacticEvidencePoss: [7, 13],
+  tacticCooldownPoss: [10, 18],
+  crossDeficit: [7, 13],
+  tacticDeficit: [9, 15],
+});
+
+const profileDial = (profile, dimension) => {
+  const value = Number(profile?.[dimension]);
+  return Number.isFinite(value) ? clamp((value - 50) / 50, -1, 1) : 0;
+};
+const boundedInt = (value, [lo, hi]) => Math.round(clamp(value, lo, hi));
+const boundedNum = (value, [lo, hi]) => clamp(value, lo, hi);
+
+export function adaptivePreferences(profile) {
+  const core = profileDial(profile, "coreLoad");
+  const depth = profileDial(profile, "depth");
+  const fatigue = profileDial(profile, "fatigueTolerance");
+  const foul = profileDial(profile, "foulCaution");
+  const rookie = profileDial(profile, "rookieTrust");
+  const garbage = profileDial(profile, "garbageMargin");
+  const tempo = profileDial(profile, "tempoLean");
+  const defence = profileDial(profile, "defenseAggression");
+
+  const speed = clamp(0.35 * tempo + 0.25 * rookie - 0.2 * foul + 0.2 * defence, -1, 1);
+  const magnitude = clamp(0.55 * core - 0.2 * depth + 0.15 * tempo - 0.1 * foul, -1, 1);
+  const crossWillingness = clamp(0.55 * defence - 0.2 * foul + 0.15 * depth + 0.1 * tempo, -1, 1);
+  const stickiness = clamp(0.35 * foul - 0.25 * tempo + 0.2 * fatigue - 0.3 * rookie - 0.1 * garbage, -1, 1);
+
+  const b = ADAPTIVE_PERSONALITY_BOUNDS;
+  const d = ADAPTATION_DISCIPLINE;
+  const usageScale = boundedNum(1 + 0.2 * magnitude, b.usageScale);
+  return {
+    axes: { speed, magnitude, crossWillingness, stickiness },
+    usageScale,
+    cross: crossThresholds({
+      minNominalEdge: CROSS_MATCH.minNominalEdge - 0.03 * crossWillingness,
+      minImprovement: CROSS_MATCH.minImprovement - 0.035 * crossWillingness,
+      minNetGain: CROSS_MATCH.minNetGain - 0.018 * crossWillingness,
+      // Eager coaches accept up to the AC3 cap; reluctant ones keep the
+      // displaced man safer. The cap itself is never raised.
+      maxDisplacedEdgeAfter: CROSS_MATCH.maxDisplacedEdgeAfter + 0.05 * Math.min(0, crossWillingness),
+    }),
+    // Mirrors tacticChoice STAY_BONUS (0.12) at a neutral profile.
+    tacticStayBonus: boundedNum(0.12 + 0.06 * stickiness, b.tacticStayBonus),
+    discipline: {
+      usageEvidencePoss: boundedInt(d.usageEvidencePoss - 3 * speed, b.usageEvidencePoss),
+      usageRampStep: boundedNum(d.usageRampStep * (1 + 0.33 * speed), b.usageRampStep),
+      entrantShare: boundedNum(d.entrantShare + 0.15 * speed, b.entrantShare),
+      crossEvidenceDefPoss: boundedInt(d.crossEvidenceDefPoss - 2 * speed - crossWillingness, b.crossEvidenceDefPoss),
+      crossCooldownDefPoss: boundedInt(d.crossCooldownDefPoss - 4 * speed - 2 * crossWillingness, b.crossCooldownDefPoss),
+      crossThreatPoints: boundedInt(d.crossThreatPoints - 3 * speed - 2 * crossWillingness, b.crossThreatPoints),
+      crossProductionFreeDefPoss: boundedInt(d.crossProductionFreeDefPoss - 6 * speed - 4 * crossWillingness, b.crossProductionFreeDefPoss),
+      tacticEvidencePoss: boundedInt(d.tacticEvidencePoss - 3 * speed + 2 * stickiness, b.tacticEvidencePoss),
+      tacticCooldownPoss: boundedInt(d.tacticCooldownPoss - 4 * speed + 3 * stickiness, b.tacticCooldownPoss),
+      crossDeficit: boundedInt(d.crossDeficit - 2 * speed - 2 * crossWillingness, b.crossDeficit),
+      tacticDeficit: boundedInt(d.tacticDeficit - 2 * speed, b.tacticDeficit),
+    },
+    // Scout-surface labels, from the same axes the engine reads.
+    style: {
+      speed: speed >= 0.15 ? "fast" : speed <= -0.15 ? "patient" : "measured",
+      magnitude: usageScale >= 1.04 ? "big" : usageScale <= 0.97 ? "small" : "standard",
+      cross: crossWillingness >= 0.15 ? "eager" : crossWillingness <= -0.15 ? "reluctant" : "selective",
+      stickiness: stickiness >= 0.15 ? "sticky" : stickiness <= -0.15 ? "restless" : "balanced",
+    },
+  };
 }

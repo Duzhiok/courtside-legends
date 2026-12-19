@@ -31,7 +31,14 @@ const CHANNEL = {
   foulRisk: ["犯规风险", "foul risk"],
 };
 
-export function matchupPlanHtml({ scout, strategy, cards, selected, lang = "zh", applied = false, series = null, adaptive = [], crossMatch = [], oppOpening = null }) {
+const STYLE = {
+  speed: { fast: ["调整快", "adjusts fast"], patient: ["调整耐心", "adjusts patiently"], measured: ["调整节奏适中", "adjusts at a measured pace"] },
+  magnitude: { big: ["球权偏移大", "big usage shifts"], small: ["球权偏移小", "small usage shifts"], standard: ["球权偏移适中", "standard usage shifts"] },
+  cross: { eager: ["乐于错位主防", "eager to cross-match"], reluctant: ["不轻易错位主防", "reluctant to cross-match"], selective: ["选择性错位主防", "selective cross-matching"] },
+  stickiness: { sticky: ["体系黏性强", "sticks with his system"], restless: ["体系换得勤", "restless with systems"], balanced: ["体系黏性适中", "balanced system stickiness"] },
+};
+
+export function matchupPlanHtml({ scout, strategy, cards, selected, lang = "zh", applied = false, series = null, adaptive = [], crossMatch = [], oppOpening = null, oppStyle = null }) {
   const pick = (pair) => (lang === "en" ? pair[1] : pair[0]);
   if (!scout || !strategy) return "";
   const nm = (id) => esc(cards.find((c) => c.id === id)?.name || id);
@@ -81,6 +88,16 @@ export function matchupPlanHtml({ scout, strategy, cards, selected, lang = "zh",
   // AC5: adaptation discipline, stated once when any adaptive section shows.
   // The pregame plan stands; in-game changes wait for evidence, respect a
   // cooldown, and move in bounded steps — no possession-to-possession thrash.
+  // AC6: their coach's adaptive style, from the same preference axes the
+  // engine reads. Personality scales inside the existing bounds; it never
+  // rewrites a manual side and gives no direct make-probability bonus.
+  const styleHtml = oppStyle ? `<p><b>${TL(lang, "对方教练适应风格", "Their coach's adaptive style")}</b>${TL(lang, "：", ": ")}${[
+    pick(STYLE.speed[oppStyle.speed] || STYLE.speed.measured),
+    pick(STYLE.magnitude[oppStyle.magnitude] || STYLE.magnitude.standard),
+    pick(STYLE.cross[oppStyle.cross] || STYLE.cross.selective),
+    pick(STYLE.stickiness[oppStyle.stickiness] || STYLE.stickiness.balanced),
+  ].join(TL(lang, "、", ", "))}${TL(lang, "。", ".")}</p>
+      <p class="mti-note">${TL(lang, "个性只在既有上限内缩放调整的速度与幅度；手动指挥的一方不被改写，命中率不直接加成。", "Personality only scales how fast and how far he adjusts, inside the existing caps; a manually coached side is never rewritten and make probability gets no direct bonus.")}</p>` : "";
   const disciplineHtml = (adaptiveHtml || crossHtml || openingHtml)
     ? `<p class="mti-note">${TL(lang, "局内调整有纪律：赛前计划先站住，调整要等比赛样本（回合/比分/对方产出），两次调整之间有冷却，球权偏移逐步到位，不会每回合来回翻。", "In-game adjustments are paced: the pregame plan stands first, changes wait for in-game evidence (possessions, score, opponent production), a cooldown separates successive changes, and usage shifts ramp in gradually instead of flipping possession to possession.")}</p>`
     : "";
@@ -96,6 +113,7 @@ export function matchupPlanHtml({ scout, strategy, cards, selected, lang = "zh",
       ${adaptiveHtml}
       ${crossHtml}
       ${openingHtml}
+      ${styleHtml}
       ${disciplineHtml}
       <div class="msc-chips">${chips}</div>
       ${cant}${gain}${loss}${stars}

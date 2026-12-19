@@ -368,6 +368,63 @@ orders: post/iso/PnR/spot/organize shift channel weights).
   beyond possessions/score/production (opponent shot quality vs
   expectation needs recorded shot-quality facts AC9 can supply).
 
+## AC6 — adaptive personality preferences
+
+- **No new dials.** `adaptivePreferences(profile)` in `adaptiveCoaching.js`
+  derives four axes from the existing Personality 2.0 fields only
+  (coreLoad/depth/fatigueTolerance/foulCaution/rookieTrust/garbageMargin +
+  inferred tempoLean/defenseAggression), and each axis scales one existing
+  lever inside hard bounds (`ADAPTIVE_PERSONALITY_BOUNDS`). A neutral or
+  missing profile returns the AC2–AC5 baseline exactly (usage scale 1, AC3
+  thresholds, `STAY_BONUS` stickiness, AC5 pacing constants), and preferences
+  consume no dice, so preferences-off reproduces the pre-AC6 game (verified
+  20/20 profiled-coach games, both off spellings, against pre-AC6 hashes;
+  the coachless golden fixture is unchanged with preferences on).
+  - **Speed** (tempoLean, rookieTrust, low foulCaution, defenseAggression)
+    scales the AC5 pacing: evidence thresholds, cooldowns, ramp step
+    (0.02–0.04/possession), entrant share, production/deficit gates.
+  - **Magnitude** (coreLoad, short rotation, tempoLean, low foulCaution)
+    scales the AC2 usage shift by 0.80–1.20, applied before the unchanged
+    [0.82, 1.28] clamp and ability gate; protected men stay at exactly 1.
+  - **Cross-match willingness** (defenseAggression, low foulCaution, depth,
+    tempoLean) moves the AC3 thresholds inside `crossThresholds` bounds
+    (nominal edge 0.04–0.12, improvement 0.10–0.18, net gain 0.03–0.07);
+    the hard safety caps never move — at most 2 cross-matches, the threat
+    gate stays, and the displaced man's new edge never exceeds the AC3
+    rout cap 0.38 (a reluctant coach keeps him safer, an eager one only
+    reaches the cap).
+  - **Stickiness** (foulCaution, slow tempoLean, fatigueTolerance, low
+    rookieTrust/garbageMargin) scales the AC4 `chooseTactic` stay bonus
+    (0.06–0.18 around the 0.12 baseline) and the tactic pacing constants.
+- **Rookie archetypes are distinct, not just weaker.** High rookieTrust and
+  depth with a low coreLoad derive fast speed and restless stickiness but
+  small usage shifts and only selective cross-matching: the shipped
+  rookie/gleague templates read fast/small/selective/restless — he
+  experiments early and often, in small doses, instead of committing big.
+  An aggressive veteran profile is fast/big/eager; a conservative one is
+  patient/small/reluctant/sticky. Thibs reads measured/big/eager/sticky,
+  Phil (2000) patient/big/selective/sticky, Kerr fast/standard/selective/
+  restless — the axes separate coaches the single "strength" dial would not.
+- **Control ownership** parallels AC5 through `adaptivePersonality`: it
+  never enables a channel (AC2/AC3/AC4 flags and the managed assistant's
+  `autoOffense` gate still decide who may adapt), so a manual side is never
+  rewritten; two-human online passes both `false`; season fast sims,
+  half-court 3v3 and hometown challenge pass both `true`. Saved in the
+  existing sim save object (no new storage key); the preferences themselves
+  re-derive from the coach profile, and an older save re-derives the flag.
+  No direct hit-rate/openness bonus anywhere; no invented player fields.
+- **Visible surface:** the scout panel shows their coach's adaptive style
+  (speed/magnitude/cross-matching/stickiness labels from the same axes the
+  engine reads), bilingual with no Chinese in the English line, and the
+  panel's usage/cross-match/opening-system read-outs now use each coach's
+  own preferences, so they stay the plans the engine would run.
+- **Scoped out, explicitly:** no personality effect on managed-defence
+  scheme choice beyond the existing 2.0 `defenseAggression` levers
+  (bumpRate/doubleThresholds already read it); no per-player personality;
+  no learning/adaptation of the profile itself over a season (that would
+  need recorded evidence — AC9 territory); balance of the axis weights is
+  AC10's, not tuned to the measurement below.
+
 ## Measurement
 
 `scripts/measure/adaptive-coaching-usage.mjs` — paired seeds, same lineups,
@@ -455,10 +512,39 @@ and points unmoved. Whether the coverage cost is worth the discipline —
 or the production threshold should sit lower — is a balance decision
 for AC10 measurement, not something tuned to this run.
 
+AC6: `scripts/measure/adaptive-personality.mjs` — same three pairs, 1500
+paired seeds/arm, AC2+AC3+AC4+AC5 on for both sides in every arm, designated
+side away with the assistant off, auto-rotation on. The focal coach is an
+ablated-profile clone of the era coach (same tactics pool and buffs;
+aggressive / conservative / rookie 2.0 profiles), so his 2.0 minute-shaping
+is identical in the off and on arms and only the AC6 preference scaling
+toggles (away preferences off throughout). Output in
+`scripts/measure/adaptive-personality.txt`; no parameter was tuned to them.
+Differentiation is real and signed as designed. Paired on−off: aggressive
+usage shift **+0.0041 ± 0.0001SE** (mean applied |multiplier−1| 0.0494 →
+0.0535), cross-match live share **+2.90pp ± 0.21**, set changes +1.34/game,
+first change 1.25 defensive possessions earlier, tactic switches +0.12/game;
+conservative usage shift **−0.0025 ± 0.0001**, cross live share
+**−2.36pp ± 0.18**, set changes −1.34/game, first change 1.43 later, tactic
+switches −0.08/game; rookie usage shift −0.0019 (small doses) but usage
+jumps +0.0008, cross live share +1.20pp, set changes +0.54/game, first
+change 0.66 earlier and the most tactic switches (+0.19/game) — fast and
+restless without big shifts, the distinct shape. Aggressive-minus-
+conservative differentiation: usage shift +0.0066 ± 0.0002, cross live
+share +5.27pp ± 0.27, set changes +2.67 ± 0.08/game, first change
+−2.68 ± 0.15 possessions. Margin is neutral-ish in every arm (aggressive
++0.11 ± 0.40SE, conservative +0.32 ± 0.38, rookie +0.31 ± 0.36; win rate
++1.2–1.5pp ± ~1.3 each) and the differentiation margin is −0.22 ± 0.55 —
+personality changes how a coach adapts, with no unconditional strength
+inflation for any style. Honest costs for AC10: the aggressive coach churns
+his cross-match set more (+1.34 changes/game, bigger usage jumps), the
+conservative coach's reluctance costs coverage (−2.36pp live share, answers
+later), and every style's win-rate point estimate sits ~1 SE above zero on
+three strong focal teams, which is not a league-wide balance claim.
+
 ## Roadmap after this slice
 
-AC6 adaptive personality preferences (reuse 2.0 fields first; rookie archetypes distinct,
-not just weaker) → AC7 PnR coverage/help (switch/drop exist as modifiers;
+AC7 PnR coverage/help (switch/drop exist as modifiers;
 hedge/blitz need real levers, blitz reuses double-team cost) → AC8 targeted
 rotation → AC9 suggestions/postgame review from recorded facts only →
 AC10 all-mode integration and long-term balance.

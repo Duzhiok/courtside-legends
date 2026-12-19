@@ -296,6 +296,7 @@ export function playHalfCourtGame({ home, away, seed = "3v3", lang = "zh", rules
     adaptiveDefense: { home: true, away: true }, // ...and plan cross-match defence
     adaptiveTactics: { home: true, away: true }, // ...and pick systems against each other
     adaptiveDiscipline: { home: true, away: true }, // AC5 pacing on all three channels
+    adaptivePersonality: { home: true, away: true }, // AC6 personality-shaped preferences
     onEvent: (e) => events.push(e),
   });
   // GameSim's own CPU coach never gets a timeout (it would pause between possessions); the

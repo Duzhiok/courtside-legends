@@ -77,10 +77,11 @@ export function matchupPush(id, oppFive) {
 /**
  * Pick the standing system among `cands` (the situation's list, best first).
  * @param {string[]} cands tactic ids
- * @param {{ pool: Set<string>, coach: object, five: object[], oppFive?: object[], current?: string|null, fitOf: (id:string)=>number }} ctx
+ * @param {{ pool: Set<string>, coach: object, five: object[], oppFive?: object[], current?: string|null, fitOf: (id:string)=>number, stayBonus?: number }} ctx
+ *        stayBonus (AC6) scales the standing-system stickiness inside [0.06, 0.18]; omitted = STAY_BONUS, the pre-AC6 choice.
  * @returns {string} always a candidate in the pool, or "balanced"
  */
-export function chooseTactic(cands, { pool, coach, five, oppFive = null, current = null, fitOf }) {
+export function chooseTactic(cands, { pool, coach, five, oppFive = null, current = null, fitOf, stayBonus = STAY_BONUS }) {
   const own = coach?.specialTactics || [];
   const base = fitOf("balanced");
   let best = "balanced";
@@ -95,7 +96,7 @@ export function chooseTactic(cands, { pool, coach, five, oppFive = null, current
     if (own.includes(id)) score += OWN_BONUS + (own[0] === id ? FIRST_OWN_BONUS : 0);
     score += clamp((fitOf(id) - base) / FIT_SPAN, -FIT_CAP, FIT_CAP);
     score += matchupPush(id, oppFive);
-    if (id === current) score += STAY_BONUS;
+    if (id === current) score += Number.isFinite(stayBonus) ? clamp(stayBonus, 0.06, 0.18) : STAY_BONUS;
     if (score > bestScore) { best = id; bestScore = score; }
   });
   return best;
@@ -109,7 +110,7 @@ export function chooseTactic(cands, { pool, coach, five, oppFive = null, current
  * by GameSim.offensePlanFor and the season scout panel, so the system the
  * panel says the opposing coach will open with is the one the engine picks.
  */
-export function neutralTacticChoice({ pool, coach, five, oppFive = null, current = null, fitOf }) {
+export function neutralTacticChoice({ pool, coach, five, oppFive = null, current = null, fitOf, stayBonus }) {
   const shooters = (five || []).filter((p) => (p.three || 50) >= 72).length;
   const bigs = (five || []).filter((p) => ["C", "PF"].includes(p.playPos || p.pos)).length;
   const cands = shooters >= 3
@@ -117,5 +118,5 @@ export function neutralTacticChoice({ pool, coach, five, oppFive = null, current
     : bigs >= 2
       ? ["triangle", "grind", "horns", "princeton", "twin_towers", "post_up", "paint_attack", "balanced"]
       : ["motion", "pnr_spam", "balanced", "horns", "corner", "transition", "paint_attack", "post_up", "flex"];
-  return chooseTactic(cands, { pool, coach, five, oppFive, current, fitOf });
+  return chooseTactic(cands, { pool, coach, five, oppFive, current, fitOf, stayBonus });
 }

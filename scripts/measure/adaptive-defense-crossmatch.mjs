@@ -45,6 +45,7 @@ function play(seed, pair, adaptiveDefense) {
     injuries: false, speed: 3,
     adaptiveCoaching: { home: true, away: true }, adaptiveDefense,
     adaptiveTactics: false, // AC4 pinned off so this script keeps measuring AC3 alone
+    adaptivePersonality: false, // AC6 pinned off for the same reason
     rng: seededStream(hashSeed(`adaptive-defense|${seed}|${home.name}|${away.name}`)),
     onEvent: () => {}, onTick: () => {}, onEnd: () => {},
   });

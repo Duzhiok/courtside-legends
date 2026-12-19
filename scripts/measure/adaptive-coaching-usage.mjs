@@ -42,7 +42,7 @@ function play(seed, pair, adaptiveCoaching) {
     home: structuredClone(home), away: structuredClone(away), youSide: "home",
     injuries: false, speed: 3, adaptiveCoaching,
     // Later slices pinned off so this script keeps measuring AC2 alone.
-    adaptiveDefense: false, adaptiveTactics: false,
+    adaptiveDefense: false, adaptiveTactics: false, adaptivePersonality: false, // AC6 pinned off so this script keeps measuring AC2 alone
     rng: seededStream(hashSeed(`adaptive|${seed}|${home.name}|${away.name}`)),
     onEvent: () => {}, onTick: () => {}, onEnd: () => {},
   });

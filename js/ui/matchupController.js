@@ -7,7 +7,8 @@ import { scoutOpponent } from "../myteam/opponentScouting.js";
 import { counterStrategies } from "../myteam/counterStrategy.js";
 import { applyCounterPlan, clearMatchupPlan } from "../myteam/applyPlan.js";
 import { matchupPlanHtml } from "./matchupPlanView.js";
-import { analyzeLineupMatchups, planCrossMatch } from "../engine/adaptiveCoaching.js";
+import { adaptivePreferences, analyzeLineupMatchups, planCrossMatch } from "../engine/adaptiveCoaching.js";
+import { coachStyleFor } from "../data/coachStyle.js";
 import { AUTOPILOT_SWAPPABLE_GROUPS, neutralTacticChoice } from "../engine/tacticChoice.js";
 import { lineupFit } from "../engine/chemistry.js";
 import { coachTactics, TACTICS } from "../data/coaches.js";
@@ -53,7 +54,7 @@ export function createMatchupController({ box, getLang, allow = () => true, comm
     // The series state is part of the key: after a playoff game the opponent
     // and starters may be unchanged, but the game number and series score move.
     const seriesKey = series ? [series.gameNumber, series.myWins, series.theirWins].join(":") : "";
-    return { oppId, mine, you, series, key: [oppId, (you.starterIds || []).join(), you.coach?.specialTactics?.[0], mine.players.length, seriesKey].join("|") };
+    return { oppId, mine, you, series, key: [oppId, (you.starterIds || []).join(), you.coach?.id, you.coach?.specialTactics?.[0], st.teams[oppId].coach?.id, mine.players.length, seriesKey].join("|") };
   }
 
   function compute(st) {
@@ -70,10 +71,16 @@ export function createMatchupController({ box, getLang, allow = () => true, comm
     // GameSim runs when the coach controls offence. Display only here; applying a
     // counter-plan above still sets starters/system and nothing else.
     const fiveOf = (players, ids) => (ids || []).map((id) => players.find((p) => p.id === id)).filter(Boolean).slice(0, 5);
+    // AC6: each coach's adaptive preferences from his 2.0 profile, so the
+    // read-outs below are the plans the engine would actually run (our
+    // usage/cross-match shaped by our coach, their opening system and style
+    // by theirs). No profile = the neutral baseline.
+    const myPrefs = adaptivePreferences(coachStyleFor(mine.coach));
+    const oppPrefs = adaptivePreferences(coachStyleFor(opp.coach));
     const myFive = fiveOf(mine.players, you.starterIds);
     const oppFive = fiveOf(opp.players, st.teams[oppId].starterIds);
     const adaptive = myFive.length === 5 && oppFive.length === 5
-      ? analyzeLineupMatchups(myFive, oppFive, { protectedIds: new Set(myFive.filter((p) => p.ordersManual).map((p) => p.id)) }).rows
+      ? analyzeLineupMatchups(myFive, oppFive, { protectedIds: new Set(myFive.filter((p) => p.ordersManual).map((p) => p.id)), usageScale: myPrefs.usageScale }).rows
         .map((row) => ({
           ...row,
           attackerName: myFive.find((p) => p.id === row.attackerId)?.name || row.attackerId,
@@ -84,7 +91,7 @@ export function createMatchupController({ box, getLang, allow = () => true, comm
     // defending their starters (same pure planner GameSim runs per possession).
     // Display only; it takes effect when defence is coach-run, never manual.
     const crossMatch = myFive.length === 5 && oppFive.length === 5
-      ? planCrossMatch(oppFive, myFive).crossMatches.map((c) => ({
+      ? planCrossMatch(oppFive, myFive, { crossPrefs: myPrefs.cross }).crossMatches.map((c) => ({
           ...c,
           attackerName: oppFive.find((p) => p.id === c.attackerId)?.name || c.attackerId,
           defenderName: myFive.find((p) => p.id === c.defenderId)?.name || c.defenderId,
@@ -103,11 +110,12 @@ export function createMatchupController({ box, getLang, allow = () => true, comm
       const want = neutralTacticChoice({
         pool, coach: opp.coach, five: oppFive, oppFive: myFive, current,
         fitOf: (id) => lineupFit(oppFive, opp.coach, TACTICS[id] || TACTICS.balanced, {}),
+        stayBonus: oppPrefs.tacticStayBonus,
       });
       const curGroup = TACTICS[current]?.group;
       oppOpening = { tacticId: want === current || (curGroup && AUTOPILOT_SWAPPABLE_GROUPS.has(curGroup)) ? want : current, signatureId: current };
     }
-    const value = scout && strategy ? { scout, strategy, cards: mine.players, series, adaptive, crossMatch, oppOpening } : null;
+    const value = scout && strategy ? { scout, strategy, cards: mine.players, series, adaptive, crossMatch, oppOpening, oppStyle: oppPrefs.style } : null;
     cache = { key: k.key, value };
     return value;
   }

@@ -1,0 +1,15 @@
+B240 adaptive personality — 1500 paired seeds/arm, pairs GSW 2016 vs LAL 2000; ORL 1995 vs CHI 1996; MIA 2013 vs SAS 2014
+AC2 usage + AC3 defence + AC4 tactics + AC5 discipline on for both sides in every arm; only the focal coach's AC6 preferences toggle (away off). Focal coach is an ablated-profile clone of the era coach, so 2.0 minute-shaping is identical off/on. autoOffense off.
+arm    usageShift usageJump crossLiveShare crossChanges crossFirstChange tacticChanges tacticSuppressed poss pts oppPts margin won
+aggressive-off     0.0494 0.0192 0.3332 8.72 24.65 0.99 0.31 101.35 104.76 99.90 4.85 0.6027
+aggressive-on      0.0535 0.0211 0.3622 10.05 23.39 1.11 0.40 101.42 104.74 99.78 4.96 0.6173
+conservative-off   0.0488 0.0195 0.2997 8.66 22.74 1.04 0.33 101.22 103.38 100.39 2.99 0.5587
+conservative-on    0.0463 0.0179 0.2761 7.33 24.17 0.96 0.30 101.23 103.71 100.40 3.31 0.5740
+rookie-off         0.0490 0.0191 0.3101 8.31 23.31 1.00 0.38 101.23 103.95 99.94 4.01 0.5987
+rookie-on          0.0472 0.0199 0.3221 8.85 22.65 1.19 0.44 101.23 104.22 99.90 4.32 0.6107
+paired aggressive on-off (mean±SE): usageShift +0.0041±0.0001SE  usageJump +0.0019±0.0001SE  crossLiveShare +0.0290±0.0021SE  crossChanges +1.34±0.06SE  crossFirstChange -1.25±0.09SE  tacticChanges +0.12±0.02SE  tacticSuppressed +0.09±0.02SE  poss +0.07±0.12SE  pts -0.02±0.30SE  oppPts -0.13±0.31SE  margin +0.11±0.40SE  won +0.0147±0.0128SE
+paired conservative on-off (mean±SE): usageShift -0.0025±0.0001SE  usageJump -0.0016±0.0000SE  crossLiveShare -0.0236±0.0018SE  crossChanges -1.34±0.05SE  crossFirstChange +1.43±0.10SE  tacticChanges -0.08±0.02SE  tacticSuppressed -0.03±0.02SE  poss +0.01±0.11SE  pts +0.33±0.30SE  oppPts +0.01±0.30SE  margin +0.32±0.38SE  won +0.0153±0.0131SE
+paired rookie on-off (mean±SE): usageShift -0.0019±0.0001SE  usageJump +0.0008±0.0000SE  crossLiveShare +0.0120±0.0016SE  crossChanges +0.54±0.05SE  crossFirstChange -0.66±0.08SE  tacticChanges +0.19±0.02SE  tacticSuppressed +0.06±0.03SE  poss -0.00±0.10SE  pts +0.27±0.27SE  oppPts -0.04±0.26SE  margin +0.31±0.36SE  won +0.0120±0.0122SE
+differentiation aggressive minus conservative (paired on-off effects, mean±SE): usageShift +0.0066±0.0002SE  usageJump +0.0035±0.0001SE  crossLiveShare +0.0527±0.0027SE  crossChanges +2.67±0.08SE  crossFirstChange -2.68±0.15SE  tacticChanges +0.20±0.03SE  tacticSuppressed +0.12±0.03SE  poss +0.06±0.16SE  pts -0.35±0.42SE  oppPts -0.13±0.43SE  margin -0.22±0.55SE  won -0.0007±0.0179SE
+differentiation rookie minus conservative (paired on-off effects, mean±SE): usageShift +0.0006±0.0001SE  usageJump +0.0024±0.0001SE  crossLiveShare +0.0356±0.0022SE  crossChanges +1.87±0.07SE  crossFirstChange -2.09±0.13SE  tacticChanges +0.26±0.03SE  tacticSuppressed +0.09±0.04SE  poss -0.01±0.15SE  pts -0.06±0.38SE  oppPts -0.05±0.39SE  margin -0.02±0.49SE  won -0.0033±0.0174SE
+usageShift is the mean applied |multiplier-1| on the focal side; crossChanges/crossFirstChange read off the applied focal cross-match set per defensive possession. No parameter was tuned to these numbers.

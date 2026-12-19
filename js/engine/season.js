@@ -927,6 +927,7 @@ export function simScheduledGame(st, game, { youSide = null, recordStandings = t
     adaptiveDefense: { home: true, away: true },
     adaptiveTactics: { home: true, away: true },
     adaptiveDiscipline: { home: true, away: true }, // AC5: adjustments wait for evidence, then move in bounded steps
+    adaptivePersonality: { home: true, away: true }, // AC6: each coach adapts in his own style
   });
   const snap = sim.runFast();
   // The coach report on the result page (B212): only the user's own game, counted by the engine; two CPU teams have nobody reading it.
