@@ -127,23 +127,14 @@ function rollBand(rng) {
   return eligible.at(-1);
 }
 
-/** Cards in the band; empty band → nearest lower band, then nearest higher. */
-function cardsNearBand(pool, band, ovrOf) {
+/** Band indices to try for a rolled band: itself, nearest lower, then higher. */
+function bandOrder(band) {
   const index = RATE_TABLE.indexOf(band);
-  const order = [
+  return [
     index,
     ...RATE_TABLE.slice(index + 1).map((_, i) => index + 1 + i),
     ...RATE_TABLE.slice(0, index).map((_, i) => index - 1 - i),
   ];
-  for (const i of order) {
-    const target = RATE_TABLE[i];
-    const cards = pool.filter((p) => {
-      const ovr = ovrOf(p);
-      return ovr >= target.min && ovr < target.max;
-    });
-    if (cards.length) return cards;
-  }
-  return pool;
 }
 
 function pickOne(list, rng) {
@@ -176,7 +167,7 @@ function production(card) {
  * by OVR alone would drop a whole tie group into one band and leave other bands
  * with 3 cards that get pulled constantly. Ties are broken by production.
  */
-export function relativeRater(pool, source, ovrOf) {
+function buildRatedMap(pool, source, ovrOf) {
   const global = globalSortedOvr(pool, ovrOf);
   const ranked = source
     .map((card) => ({ card, ovr: ovrOf(card), prod: production(card) }))
@@ -186,7 +177,85 @@ export function relativeRater(pool, source, ovrOf) {
     const q = (i + 0.5) / ranked.length;
     rated.set(card.id, global[Math.min(global.length - 1, Math.floor(q * global.length))]);
   });
-  return (card) => rated.get(card.id) ?? global.at(-1);
+  return { rated, fallback: global.at(-1) };
+}
+
+export function relativeRater(pool, source, ovrOf) {
+  const { rated, fallback } = buildRatedMap(pool, source, ovrOf);
+  return (card) => rated.get(card.id) ?? fallback;
+}
+
+/**
+ * Prepared pull pool (B254): banner source + per-band candidate buckets +
+ * relative-rating map, cached per pool array. A pull used to re-filter the
+ * 23,448-card pool and re-rate every card on every draw (~9ms standard,
+ * ~1.5-2.3ms era/team on the real roster), so a 10-pull or pack grant paid
+ * that ten times for unchanged data. Keyed by pool identity, then ovrOf
+ * identity, then banner descriptor; an entry is reused only while the pool
+ * length and its first/middle/last cards (identity and sampled OVR) are
+ * unchanged — appends, truncations, end/middle swaps and in-place OVR edits
+ * of a sampled card rebuild. Pool cards are otherwise treated as static,
+ * the same assumption globalSortedOvr above already makes; PLAYERS is
+ * replaced wholesale on load, never mutated card-by-card.
+ */
+const pullPoolCache = new WeakMap();
+
+function bannerKey(banner) {
+  if (!banner || banner.kind === "standard") return "standard";
+  if (banner.kind === "era") return `era:${banner.decade}`;
+  return `codes:${(banner.codes || []).join(",")}`;
+}
+
+function sampleOf(pool, ovrOf) {
+  if (!pool.length) return [];
+  const mid = pool[Math.floor(pool.length / 2)];
+  return [pool[0], mid, pool[pool.length - 1]].map((card) => ({ card, ovr: ovrOf(card) }));
+}
+
+function buildPullPool(pool, banner, ovrOf) {
+  const bannerPool = pool.filter(bannerFilter(banner));
+  const source = bannerPool.length ? bannerPool : pool;
+  const relative = !!banner && banner.kind !== "standard" && source !== pool;
+  const { rated, fallback } = relative
+    ? buildRatedMap(pool, source, ovrOf)
+    : { rated: null, fallback: null };
+  const rate = relative ? (card) => rated.get(card.id) ?? fallback : ovrOf;
+  const buckets = RATE_TABLE.map(() => []);
+  for (const card of source) {
+    const value = rate(card);
+    const index = RATE_TABLE.findIndex((band) => value >= band.min && value < band.max);
+    if (index >= 0) buckets[index].push(card);
+  }
+  return {
+    size: pool.length,
+    sample: sampleOf(pool, ovrOf),
+    source,
+    relative,
+    rate,
+    buckets,
+  };
+}
+
+function pullPool(pool, banner, ovrOf) {
+  let byOvr = pullPoolCache.get(pool);
+  if (!byOvr) pullPoolCache.set(pool, (byOvr = new WeakMap()));
+  let byBanner = byOvr.get(ovrOf);
+  if (!byBanner) byOvr.set(ovrOf, (byBanner = new Map()));
+  const key = bannerKey(banner);
+  const hit = byBanner.get(key);
+  if (
+    hit &&
+    hit.size === pool.length &&
+    hit.sample.every(({ card, ovr }, i) => {
+      const current = [pool[0], pool[Math.floor(pool.length / 2)], pool[pool.length - 1]][i];
+      return current === card && ovrOf(card) === ovr;
+    })
+  ) {
+    return hit;
+  }
+  const entry = buildPullPool(pool, banner, ovrOf);
+  byBanner.set(key, entry);
+  return entry;
 }
 
 /**
@@ -195,14 +264,20 @@ export function relativeRater(pool, source, ovrOf) {
  * pity, no forced upgrades.
  */
 export function pullCard({ pool, gacha = freshGachaState(), banner = null, rng = Math.random, ovrOf }) {
-  const bannerPool = pool.filter(bannerFilter(banner));
-  const source = bannerPool.length ? bannerPool : pool;
+  const prepared = pullPool(pool, banner, ovrOf);
+  const { source, relative, rate } = prepared;
   if (!source.length) throw new Error("卡池为空，无法抽卡");
-  const relative = !!banner && banner.kind !== "standard" && source !== pool;
-  const rate = relative ? relativeRater(pool, source, ovrOf) : ovrOf;
 
   const band = rollBand(rng);
-  const candidates = cardsNearBand(source, band, rate);
+  // Cards in the rolled band; empty band → nearest lower, then higher;
+  // no band holds any card → the whole source (pre-B254 cardsNearBand).
+  let candidates = source;
+  for (const i of bandOrder(band)) {
+    if (prepared.buckets[i].length) {
+      candidates = prepared.buckets[i];
+      break;
+    }
+  }
 
   const wish = gacha.wishlist;
   const wishCards = wish ? candidates.filter((p) => p.bref === wish) : [];
