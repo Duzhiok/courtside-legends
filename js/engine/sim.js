@@ -3850,8 +3850,40 @@ export class GameSim {
 
   refreshMeters() {
     for (const side of [this.home, this.away]) {
-      side.chem = teamChemistry(side.onCourt, this.ballOpts(side));
-      side.fit = lineupFit(side.onCourt, side.coach, side.tactic, this.ballOpts(side));
+      // chem/fit are pure functions of the lineup, each man's playPos and
+      // orders, the coach, the tactic and the designated primary — none of
+      // which move between possessions (ratings/personality/intangibles are
+      // static in-game; fatigue and fouls are not read). This runs every
+      // possession, so reuse the last result while every input is identical
+      // (B241: the recompute was ~12% of a fast-forwarded game). Any input
+      // change — sub, playPos swap, orders, tactic, coach, primary — misses
+      // the snapshot compare and recomputes exactly as before.
+      const primaryId = this.ballOpts(side).primaryId;
+      const prev = side._meterInputs;
+      const court = side.onCourt;
+      let same = !!prev && prev[0] === side.coach && prev[1] === side.tactic && prev[2] === primaryId
+        && prev.length === 3 + court.length * 6;
+      if (same) {
+        for (let i = 0; i < court.length; i += 1) {
+          const p = court[i];
+          const o = p.orders || {};
+          const at = 3 + i * 6;
+          if (prev[at] !== p || prev[at + 1] !== p.playPos || prev[at + 2] !== o.usage
+            || prev[at + 3] !== o.action || prev[at + 4] !== o.attack || prev[at + 5] !== o.aggression) {
+            same = false;
+            break;
+          }
+        }
+      }
+      if (same) continue;
+      const inputs = [side.coach, side.tactic, primaryId];
+      for (const p of court) {
+        const o = p.orders || {};
+        inputs.push(p, p.playPos, o.usage, o.action, o.attack, o.aggression);
+      }
+      side._meterInputs = inputs;
+      side.chem = teamChemistry(court, { primaryId });
+      side.fit = lineupFit(court, side.coach, side.tactic, { primaryId });
     }
   }
 

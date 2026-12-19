@@ -23,7 +23,11 @@ export const ADAPTIVE_USAGE = Object.freeze({
   edgeScale: 0.38,
 });
 
-const num = (p, key, fallback = 50) => (Number.isFinite(Number(p?.[key])) ? Number(p[key]) : fallback);
+// One conversion, not two: this reads ~20 fields per man per possession (B241).
+const num = (p, key, fallback = 50) => {
+  const v = Number(p?.[key]);
+  return Number.isFinite(v) ? v : fallback;
+};
 const posOf = (p) => p?.playPos || p?.pos || "SF";
 const isBig = (p) => ["C", "PF"].includes(posOf(p));
 const heightOf = (p) => num(p, "heightCm", { PG: 188, SG: 196, SF: 203, PF: 208, C: 213 }[posOf(p)] || 198);
