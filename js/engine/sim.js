@@ -5126,8 +5126,36 @@ function playerOffenseSkill(p) {
   return (p.scoring || 50) * 0.55 + shoot * 0.25 + (p.iq || 50) * 0.1 + (p.clutch || 50) * 0.1;
 }
 
-/** Effective fatigue resistance — elite motors (Westbrook) shrug off press. */
+/**
+ * Effective fatigue resistance — elite motors (Westbrook) shrug off press.
+ * Pure function of static card fields (stamina/intangibles/raw/name/bref/
+ * skills), but fatiguePerfMult reads it several times per possession and the
+ * name string + regex checks made it ~3.6% of a fast-forwarded game (B242).
+ * Cache per player object against an input snapshot: any input change —
+ * including an in-place skills push — misses and recomputes exactly as before.
+ */
+const fatigueResistCache = new WeakMap();
 export function fatigueResist(p) {
+  if (!p || typeof p !== "object") return computeFatigueResist(p);
+  const iron = (p.skills || []).includes("iron_lungs");
+  const motorEngine = (p.skills || []).includes("motor_engine");
+  const prev = fatigueResistCache.get(p);
+  if (prev
+    && prev[0] === p.stamina && prev[1] === p.intangibles?.motor
+    && prev[2] === p.intangibles?.toughness && prev[3] === p.raw?.spg
+    && prev[4] === p.raw?.apg && prev[5] === p.nameEn && prev[6] === p.name
+    && prev[7] === p.bref && prev[8] === iron && prev[9] === motorEngine) {
+    return prev[10];
+  }
+  const value = computeFatigueResist(p);
+  fatigueResistCache.set(p, [
+    p.stamina, p.intangibles?.motor, p.intangibles?.toughness, p.raw?.spg,
+    p.raw?.apg, p.nameEn, p.name, p.bref, iron, motorEngine, value,
+  ]);
+  return value;
+}
+
+function computeFatigueResist(p) {
   let r =
     (p.stamina || 70) * 0.5 +
     (p.intangibles?.motor || 50) * 0.35 +
