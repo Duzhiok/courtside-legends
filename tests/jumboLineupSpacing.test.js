@@ -145,7 +145,12 @@ test("five real centers playing their best defense cannot blow out a comparable 
   // floor 117-155 by a defense that is five true centers and nothing else. "Comparable" matters --
   // this isn't claiming a jumbo lineup can never lose badly, only that the loss has to come from
   // being out-talented, not from a spacing exploit the game never modeled.
-  const { winRate, avgMargin } = playFullGames(SPACING_TEAM, QUINT_TOWER, "five_out", "twin_towers", 80);
+  // 160 games, not 80: after B240 AC4 (CPU coach picks his system/focus against the
+  // opposing five) the first 80 seeds read 27/80 = 34% and tripped the >35% line, but
+  // the same stream at 160 reads 76/160 = 47.5% (margin -1.4) and at 320 reads 47.8%
+  // (margin -2.0), vs 44.1% over 320 with adaptiveTactics off -- AC4 is not helping
+  // the five centers, the 80-game sample was thin. Line unchanged.
+  const { winRate, avgMargin } = playFullGames(SPACING_TEAM, QUINT_TOWER, "five_out", "twin_towers", 160);
   assert.ok(winRate > 0.35, `expected the shooting team to win more than 35% of the time, got ${(winRate * 100).toFixed(0)}% -- five centers are still steamrolling five-out`);
   assert.ok(avgMargin > -15, `expected an average margin no worse than -15, got ${avgMargin.toFixed(1)} -- still a blowout-level exploit`);
 });

@@ -101,7 +101,15 @@ test("QA handoff: earn-then-spend over a real multi-week run (no rigged earnings
   }
   assert.ok(earned >= 3, `at least 3 standouts in 8 weeks, enough to buy something below (the exact count is whatever this run's real games pay: ${earned})`);
   assert.equal(fragmentLedger(reborn).balance, earned, "the ledger holds exactly what the real games paid");
-  assert.equal(fragmentLedger(reborn).history.length, paidGameIds.size, "one history entry per paying game");
+  // One history entry per paying game, capped at the most recent 12 (HISTORY in
+  // js/reborn/fragments.js: the idempotency window + what the card shows). After B240
+  // AC4 moved the trajectory this run pays in 13 games, so the oldest entry rotates
+  // out; the balance above still reconciles to the full 13.
+  assert.deepEqual(
+    fragmentLedger(reborn).history.map((h) => h.gameId),
+    [...paidGameIds].slice(-12),
+    "history is the most recent paying games, capped at 12",
+  );
 
   // Week 9: fork the same state — spend the earned balance on intensive
   // in one branch, not the other — and play the same 4 games in both.
