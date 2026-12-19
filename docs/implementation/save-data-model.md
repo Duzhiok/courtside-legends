@@ -162,13 +162,13 @@ and what corrupt/partial JSON does. Audited from code at `7a4b2c47`.
 |---|---|---|---|---|---|
 | root `cls_root_v3` (+`_tmp`/`_backup`) | `schemaVersion: 4` on every write (`saveRoot.js:649,971`) | min readable 3; v3 migrated, `_backup` kept until read-back verifies | **refused** — validate/migrate throw "newer game version"; ownership guard also arms (D-P1-1) | unreadable bytes kept, entry downgraded to unassociated, overwrite blocked | **explicit** `saveMigration.migrateRoot` v3→v4 (stamp+clone today) |
 | accounts `cls_accounts_v1` | `version: 1` stamped in `saveStore` (absent = 0, pre-field stores) | absent/0/1 read as-is; per-account fields defaulted by each subsystem's normalize | read-only: `loadStore` flags `newer`, `trySaveAccount` refuses | **quarantined** to `cls_accounts_v1_corrupt`, writes refused until explicit discard (backup kept) | implicit (additive fields); no envelope migrator yet |
-| live/parked slots `cls_savegame_v1[:mode]` | `v: 1` in payload | `v !== 1` = no save | same "no save", but bytes protected: boot stamp downgrades owner entry to unassociated so writers refuse (D-P1-1) — **primary slot only, see finding ③** | parse fail = no save, same ownership protection; parked unreadable stays put (`saveSlots.js`) | implicit additive fields (`matchEvents`, `flowId` added without bumping `v`); legacy slot move is explicit + verified (`migrateLegacySlot`) |
+| live/parked slots `cls_savegame_v1[:mode]` | `v: 1` in payload | `v !== 1` = no save | same "no save", but bytes protected: boot stamp downgrades owner entry to unassociated so writers refuse (D-P1-1) — primary and parked slots alike (B253) | parse fail = no save, same ownership protection; parked unreadable stays put (`saveSlots.js`) | implicit additive fields (`matchEvents`, `flowId` added without bumping `v`); legacy slot move is explicit + verified (`migrateLegacySlot`) |
 | quick season `cls_season_v1` | `v: 2` | v1 still readable via `prepareSeasonState` (fills league/market) | `v ∉ {1,2}` = no save; ownership guard as above | parse/name-validation fail = no save, bytes guarded | implicit prepare/normalize |
 | My Team `cls_myteam_season_v1` | `myTeam.schema: 1` + `seasonId` signature | schema ≠ 1 = no save | same; ownership guard by seasonId | shape/name gate fail = no save, bytes guarded | implicit (`prepareSeasonState` shared with quick season) |
 | honours (guest key / `account.honours`) | `v: 1` | missing/invalid reseeded from archive (idempotent by runId) | **not refused** — `v > 1` normalizes to null, reseeds from the capped archive, next record/delete overwrites the newer ledger (finding ①) | same reseed path; titles beyond the archive cap are lost | implicit reseed |
 | challenge archive (guest key / `account.challengeArchive`) | **none** (bare array) | legacy rows without runId read; row-wise normalize drops junk rows | indistinguishable from corrupt (finding ②) | guest: parse fail = `[]`, next record overwrites the bytes | implicit row normalize |
 | challenge-rewards ledger (guest key / `account.challengeRewards`) | **none** (`{settled, daily}`) | missing fields default; daily resets by day | indistinguishable from corrupt (finding ②) | guest: parse fail = empty ledger → settled keys forgotten (guest gold/souls are not banked and XP is key-idempotent, so replay exposure is small; the account ledger sits inside the quarantined store) | implicit normalize + prune to 100 |
-| ownership `cls_save_owners_v1` | none (map slot → `{owner, sig}`) | missing entry re-stamped unassociated at boot for the 4 primary slots | n/a | parse fail = `{}` → boot re-stamps primary slots; **parked-slot entries are not re-stamped** (finding ③) | implicit |
+| ownership `cls_save_owners_v1` | none (map slot → `{owner, sig}`) | missing entry re-stamped unassociated at boot for the 4 primary slots and the parked `session:<mode>` slots (B253) | n/a | parse fail = `{}` → boot re-stamps primary and parked slots (B253) | implicit |
 | guest axp / profile / avatar / hometown, duel record, online record, network stores | none (network: `v1` in key prefix) | sanitize/default on read | unknown fields dropped on next write (spread kept in duel record only) | parse fail = defaults; next write overwrites the bytes — no quarantine (finding ④) | implicit sanitize |
 | backup file | `formatVersion: 1` + `appSchema {root, accounts}` + checksum | older root warns, migrates on import | format/root/accounts newer all refused at inspect | checksum/shape fail = refused, nothing written; restore is snapshot → write → read-back → rollback | explicit inspect + root migrator |
 | roster cache (IndexedDB + Cache) | `ROSTER_SCHEMA = 74`, DB v2, schema in cache key | mismatch = rebuild from `roster.json` | mismatch = rebuild (it is a cache, never progress) | rebuild | explicit schema bump per derivation change |
@@ -204,11 +204,16 @@ and what corrupt/partial JSON does. Audited from code at `7a4b2c47`.
   (`{v:1, settled, daily}`) is additive-safe; the archive is a bare array — wrapping it
   breaks older builds (they read `[]` and overwrite), so it needs an envelope migration
   design, not a stamp. Owner/design call on timing.
-- ③ **Parked slots escape the D-P1-1 boot stamp.** `stampLegacySaves` covers
-  career/session/season/myteam primaries; `session:<mode>` parked saves whose owner entry
-  is lost (owners map corrupt/cleared) are never re-stamped unassociated, and
-  `slotLockReason` returns null with no entry — so `writeSave` may silently delete a
-  same-mode parked save of any identity. Engineering follow-up, no owner decision needed.
+- ③ **Parked slots escape the D-P1-1 boot stamp — FIXED in B253.** `stampLegacySaves` now
+  covers the parked `session:<mode>` slots with the same rules as the primaries: bytes with no
+  entry are stamped unassociated, unreadable (newer/corrupt) bytes downgrade a recorded owner
+  to unassociated, and a stale entry with no bytes is cleaned up. `writeSave` therefore refuses
+  a same-mode run over an unassociated/unreadable parked save instead of silently deleting it;
+  the escape is explicit — the same-mode replace gate now asks about unreadable parked saves
+  too, and a confirmed replace discards the parked slot via `discardParkedSave(mode,
+  { release: true })` (another player's parked save is never confirmable or discardable).
+  Readable parked saves keep their recorded owner, and an unstamped old parked save still
+  loads via explicit choose/Continue — no format change, no new storage key.
 - ④ **Small guest stores default-and-overwrite on corrupt** (axp/profile/duel/online/
   network). Bounded loss, no quarantine; acceptable unless owner wants uniform quarantine.
 

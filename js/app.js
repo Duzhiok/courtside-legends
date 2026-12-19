@@ -185,6 +185,7 @@ import { clearRosterCache } from "./data/rosterCache.js";
 import { createFlowGuard } from "./data/flowGuard.js";
 import {
   chooseParkedSave,
+  discardParkedSave,
   clearSave as clearSessionSlot,
   formatSaveLabel,
   listParkedSaves,
@@ -2016,11 +2017,18 @@ function beginFlow() {
 async function confirmSameModeReplace(...slotModes) {
   const risks = sameModeReplaceRisks(slotModes);
   if (!risks.length) return true;
-  const lines = risks.map((r) => L(`${slotModeName(r.mode, "zh")}：${formatSaveLabel(r, "zh")}`, `${slotModeName(r.mode, "en")}: ${formatSaveLabel(r, "en")}`));
-  return confirmAction(
+  const lines = risks.map((r) => (r.unreadable
+    ? L(`${slotModeName(r.mode, "zh")}：无法读取的存档`, `${slotModeName(r.mode, "en")}: unreadable save`)
+    : L(`${slotModeName(r.mode, "zh")}：${formatSaveLabel(r, "zh")}`, `${slotModeName(r.mode, "en")}: ${formatSaveLabel(r, "en")}`)));
+  const ok = await confirmAction(
     L(`开始新的一局会替换下面未完成的进度，此操作无法撤销。\n${lines.join("\n")}`, `Starting a new run replaces the unfinished progress below. This can't be undone.\n${lines.join("\n")}`),
     { title: L("替换未完成的进度？", "Replace unfinished progress?"), acceptLabel: L("开始新局", "Start new run") },
   );
+  // B253: a confirmed replace is the explicit release for a parked save the boot stamp armed
+  // unassociated (or unreadable bytes) — writeSave alone would refuse it forever. A readable
+  // parked save of the player's own is left for writeSave to replace as before.
+  if (ok) for (const r of risks) if (r.where === "parked" && (r.unreadable || r.state === "unassociated")) discardParkedSave(r.mode, { release: true });
+  return ok;
 }
 /** Which flows are over for persistence (their save was cleared on purpose): the unload hook must not write them back. */
 const flowGuard = createFlowGuard();

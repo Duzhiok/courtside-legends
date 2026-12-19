@@ -4,7 +4,7 @@
  */
 
 import { clearSaveOwner, hiddenFromMe, keyHasData, moveSaveOwner, recordSaveWrite, saveVisibility, sessionSig, slotLockReason, slotLocked } from "./saveOwnership.js";
-import { listParkedRaw, modeOfPayload, parkRaw, promoteParked, slotKey, swapParked } from "./saveSlots.js";
+import { SLOT_MODES, listParkedRaw, modeOfPayload, parkRaw, promoteParked, slotKey, swapParked } from "./saveSlots.js";
 
 const SAVE_KEY = "cls_savegame_v1";
 const SAVE_VERSION = 1;
@@ -98,6 +98,24 @@ export function chooseParkedSave(mode) {
 }
 
 /**
+ * B253: explicitly discard a parked save — the escape hatch for a parked slot the boot stamp
+ * armed as unassociated (owners map lost, or unreadable newer/corrupt bytes). Another player's
+ * parked save is never discarded here; an unassociated one needs `release` (the player confirmed
+ * replacing/discarding it), exactly like clearSave({ release }) for the primary.
+ */
+export function discardParkedSave(mode, { release = false } = {}) {
+  try {
+    if (!SLOT_MODES.includes(mode)) return false;
+    if (slotLockReason(parkedSlot(mode), keyHasData(slotKey(mode)), { release })) return false;
+    localStorage.removeItem(slotKey(mode));
+    clearSaveOwner(parkedSlot(mode));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
  * B230 A4 pure gate decision: which existing unfinished saves would a NEW run of these slot modes replace?
  * [{ mode, where: "primary"|"parked", label, savedAt }] — empty means start without asking (a different
  * mode's save parks safely under A3, and another player's save is refused by the writers, never replaced).
@@ -115,7 +133,15 @@ export function sameModeReplaceRisks(slotModes, currentFlowId = null) {
         risks.push({ mode, where: "primary", label: primary.label || "", savedAt: Number(primary.savedAt) || 0 });
       }
       const p = parked.find((x) => x.mode === mode);
-      if (p) risks.push({ mode, where: "parked", label: p.label, savedAt: p.savedAt });
+      if (p) risks.push({ mode, where: "parked", label: p.label, savedAt: p.savedAt, state: p.state });
+      // B253: unreadable parked bytes (newer schema / corrupt) are a replace risk too — the boot
+      // stamp arms them unassociated, so without asking here the new run would just be refused by
+      // writeSave with no way out. Another player's (or the guest's) unreadable slot stays hidden
+      // and unconfirmable: the writers refuse it, nobody confirms over it.
+      else if (getItemSafe(slotKey(mode)) != null && !listParkedRaw(localStorage).some((x) => x.mode === mode)) {
+        const state = saveVisibility(parkedSlot(mode), "session");
+        if (!hiddenFromMe(state)) risks.push({ mode, where: "parked", label: "", savedAt: 0, state, unreadable: true });
+      }
     }
   } catch { /* unreadable storage: the writers fail loudly on their own */ }
   return risks;

@@ -25,6 +25,7 @@
  * here is server-checked or synced across devices.
  */
 import { ACCOUNTS_KEY, ACTIVE_ACCOUNT_KEY } from "./accountKeys.js";
+import { SLOT_MODES, modeOfPayload, slotKey } from "./saveSlots.js";
 
 export const OWNERS_KEY = "cls_save_owners_v1";
 export const GUEST = "guest";
@@ -194,8 +195,46 @@ export function stampLegacySaves({ career = null, session = null, season = null,
       }
     }
   }
+  // B253: parked per-mode slots (`session:<mode>`, B230 A3) get the same boot stamp as the
+  // primaries. They used to escape it: with the owners map lost/corrupt their entry was never
+  // re-stamped unassociated, slotLockReason returned null with no entry, and writeSave silently
+  // deleted a same-mode parked save of any identity. Readable parked saves keep their recorded
+  // owner; unreadable bytes (newer schema / corrupt) downgrade to unassociated exactly like
+  // D-P1-1 above, so even the recorded owner cannot silently delete them — the explicit
+  // confirmed discard (discardParkedSave with release) is the way out, never a silent overwrite.
+  for (const mode of SLOT_MODES) {
+    const slot = `session:${mode}`;
+    let raw;
+    try {
+      raw = store(storage)?.getItem(slotKey(mode));
+    } catch {
+      continue; // unreadable storage: leave the entry exactly as it is
+    }
+    if (raw == null) {
+      if (all[slot]) {
+        delete all[slot]; // stale entry, no bytes left: same cleanup as the primaries
+        changed = true;
+      }
+    } else if (!all[slot]) {
+      all[slot] = { owner: null, sig: "session" };
+      changed = true;
+    } else if (all[slot].owner != null && !readableParked(raw, mode)) {
+      all[slot] = { ...all[slot], owner: null };
+      changed = true;
+    }
+  }
   if (changed) writeAll(all, storage);
   ready = true;
+}
+
+/** A parked slot's bytes are a save this build can read (same test listParkedRaw uses). */
+function readableParked(raw, mode) {
+  try {
+    const d = JSON.parse(raw);
+    return Boolean(d && d.v === 1 && modeOfPayload(d) === mode);
+  } catch {
+    return false;
+  }
 }
 
 export function markSlotResumed(slot) {
