@@ -71,6 +71,17 @@ test("2. the tracker adds only what happened in possessions that STARTED decided
   assert.equal(r.gameScore, Math.round(gameScore({ min: 1, pts: 3, fgm: 1, fga: 2, tov: 1, oreb: 1, dreb: 2, ast: 1, blk: 1 }) * 10) / 10, "the decided Game Score is the Game Score of the decided counts");
 });
 
+test("2b. decided minutes never exceed the line's whole minutes: a 3.18-minute night, nearly all decided, reports 3 of 3, not 3.2 of 3", () => {
+  const { sim, hero } = fakeSim([
+    { quarter: 4, score: { home: 60, away: 90 }, gain: { min: 3.18 } }, // starts decided, and it is nearly his whole night
+  ]);
+  sim.quarter = 4; sim.score = { home: 60, away: 90 }; // already decided when the possession starts
+  const t = createDecidedTracker(sim, "h");
+  step(sim, t);
+  hero.stats.min = Math.round(hero.stats.min); // sim finish() rounds the line's minutes whole
+  assert.equal(t.result().minutes, 3, "the part is capped at the whole line it is a part of");
+});
+
 test("3. a game with no decided time is judged EXACTLY as before: updateTrust with and without a `decided` of null are identical", () => {
   for (const role of ["dnp", "garbage", "bench", "rotation", "starter"]) {
     for (const gs of [-6, 0, 3, 8, 15, 30]) {

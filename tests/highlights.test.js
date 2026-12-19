@@ -495,10 +495,11 @@ test("27. the counter: real seeded games' counts match a possession-by-possessio
   // points, and only the crossing basket of a sequence counts. Adaptive coaching + defence (B240
   // AC2/AC3) are off for the same reason as test 21: the counter is pure recording, pinned to a known
   // trajectory; with AC2 on these seeds have no late go-ahead baskets left to count (CI 50413804615),
-  // and AC3 cross-matches move them again.
+  // and AC3 cross-matches move them again. AC8 targeted rotation is off too: with it on, seed 12's
+  // late go-ahead baskets are gone again (0 counted; 10 with it off, CI 50483811230).
   const kinds = new Set();
   for (const seed of [11, 12]) {
-    const sim = new GameSim({ home: realTeam("CHI", 1996), away: realTeam("SEA", 1996), youSide: "home", injuries: false, speed: 3, adaptiveCoaching: false, adaptiveDefense: false, rng: seededStream(seed), onEvent: () => {}, onTick: () => {}, onEnd: () => {} });
+    const sim = new GameSim({ home: realTeam("CHI", 1996), away: realTeam("SEA", 1996), youSide: "home", injuries: false, speed: 3, adaptiveCoaching: false, adaptiveDefense: false, adaptiveRotation: false, rng: seededStream(seed), onEvent: () => {}, onTick: () => {}, onEnd: () => {} });
     const mid = sim.snapshot();
     assert.equal("goAhead" in mid.home.roster[0], false, "mid-game snapshots (every event/tick) are byte-for-byte what they were");
     sim.autoOffense = sim.autoDefense = sim.autoRotation = true;

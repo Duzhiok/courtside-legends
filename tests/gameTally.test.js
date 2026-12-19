@@ -20,11 +20,15 @@ test("every counted possession names its tactic, the sides alternate, and counti
 });
 
 test("under the player's own control one tactic is all that is ever counted; handed to a coach, the choices are recorded as made", () => {
-  const manual = playGolden(13, { coach: dantonio, autopilot: false });
+  // adaptiveRotation off (B240 AC8): the tally counting is pinned to a known trajectory. With
+  // targeted rotation on, the managed coach answers the matchup with a substitution instead and
+  // never needs to change the offence in this seed (pace_space all 106 possessions, CI
+  // 50483811230) — the premise moved, not the counting.
+  const manual = playGolden(13, { coach: dantonio, autopilot: false, adaptiveRotation: false });
   assert.deepEqual(Object.keys(manual.tally.home.tactics), ["pace_space"], "nobody changed it: D'Antoni's own tactic the whole game");
   assert.equal(sum(manual.tally.home.schemes), 0, "and no defence scheme was asked for");
 
-  const managed = playGolden(13, { coach: dantonio, autopilot: true });
+  const managed = playGolden(13, { coach: dantonio, autopilot: true, adaptiveRotation: false });
   const t = managed.tally.home;
   assert.equal(sum(t.tactics), t.poss, "every possession still counted once");
   assert.ok(Object.keys(t.tactics).length >= 2, `the coach changed the offence during the game (${JSON.stringify(t.tactics)})`);

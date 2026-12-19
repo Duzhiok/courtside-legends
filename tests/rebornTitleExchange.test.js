@@ -12,7 +12,7 @@ import { findPlayoffRun, unsettled } from "./helpers/rebornPlayoffRuns.js";
 
 /**
  * A real GameSim playoff run that wins the title with him on court AND leaves exactly one keepsake offer for a rival he has met before (found by what it is, not by
- * a seed: see helpers/rebornPlayoffRuns.js; "tx-89" is only the hint that saves the scan, re-found 2026-12-18 after B240 adaptive coaching moved every trajectory — tx-17 before it, which now wins the title with him on the bench). Returns the state just before the title game, the title game's report and the final state.
+ * a seed: see helpers/rebornPlayoffRuns.js; "tx-151" is only the hint that saves the scan, re-found 2026-12-19 after B240 AC8 targeted rotation moved every trajectory — tx-89 before it, which is now eliminated, and no clean run exists in tx-1..tx-150, so the scan budget alone could not find one; tx-151 is champion with him playing 17 title-game minutes and exactly one offer). Returns the state just before the title game, the title game's report and the final state.
  */
 const keepsakeOffers = (before, report) => {
   const { state } = withRival(before, report);
@@ -24,7 +24,7 @@ const cleanTitle = (r) => {
   try { return r.reborn.playoffs.status === "champion" && !!r.title && r.title.report.line.min > 0 && keepsakeOffers(r.title.before, r.title.report) === 1; } catch { return false; }
 };
 async function realTitleRun() {
-  const r = await findPlayoffRun("title", { hint: "tx-89", accept: cleanTitle });
+  const r = await findPlayoffRun("title", { hint: "tx-151", accept: cleanTitle });
   return { before: r.title.before, report: r.title.report, reborn: r.reborn };
 }
 

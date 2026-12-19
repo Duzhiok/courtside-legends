@@ -221,8 +221,16 @@ test("13. the ball is really his on every surge possession, and every one of the
   let taps = [];
   let lastPoss = -1;
   let firstSurge = null;
+  let putbackSpent = 0;
   GameSim.prototype.step = function tapped(...a) {
+    const surgeBefore = this.surge;
+    const leftBefore = surgeBefore?.left;
     const r = orig.apply(this, a);
+    // A crash put-back stays a put-back (sim.js): the surge possession is spent (left drops) but
+    // the ball never goes to the star, so no tap fires for it. Count those spends explicitly so
+    // taps + putbackSpent still accounts for every surge possession exactly.
+    if (surgeBefore && this.surge === surgeBefore && this.surge.left < leftBefore && !this._surgeLive
+      && (!firstSurge || surgeBefore === firstSurge)) putbackSpent += 1;
     const poss = this.tally.home.poss + this.tally.away.poss;
     // only a step that played a possession counts: the one at a quarter break plays none, and the break gives him his rest back.
     // Only the FIRST surge's taps: uses[0] is what is asserted below, and a game can surge twice
@@ -241,6 +249,7 @@ test("13. the ball is really his on every surge possession, and every one of the
       taps = [];
       lastPoss = -1;
       firstSurge = null;
+      putbackSpent = 0;
       const out = await heroGame(seed, { surge: { onSurge: async ({ sim }) => (sim.quarter >= 3 ? "surge" : "hold"), startLevel: SURGE_FULL, kind: "scoring" } });
       const use = out.report.surge.uses[0];
       if (!use) continue; // no chance to surge came up in this game: nothing to check in it
@@ -251,10 +260,14 @@ test("13. the ball is really his on every surge possession, and every one of the
       // surge possessions share one tap (surge-t1 after B240 AC3 moved its trajectory: Q3 2:09 -> Q4,
       // 4 taps for 5 possessions; 11 of 12 seeds scanned tap exactly 5, and with adaptiveDefense off
       // surge-t1 taps 5 inside Q3 — a counting edge at the break, not a lost surge possession, since
-      // use.possessions above still reads the whole surge).
+      // use.possessions above still reads the whole surge). A crash put-back likewise spends a
+      // surge possession without a tap (surge-t1 after B240 AC8 moved its trajectory: Divac's
+      // put-back spends the third possession, 4 taps all in Q3, left 3 -> 2 with no _surgeLive —
+      // verified in the step trace, not a lost or doubled possession), so putbackSpent is added
+      // back into the same exact accounting.
       const crossesBreak = taps.some((t, k) => k > 0 && t.q !== taps[k - 1].q);
-      assert.ok(taps.length === SURGE_POSSESSIONS || (crossesBreak && taps.length === SURGE_POSSESSIONS - 1),
-        `${seed}: one tap per surge possession (${taps.length} taps, quarters ${taps.map((t) => t.q).join("/")})`);
+      assert.ok(taps.length + putbackSpent === SURGE_POSSESSIONS || (crossesBreak && taps.length + putbackSpent === SURGE_POSSESSIONS - 1),
+        `${seed}: one tap per surge possession (${taps.length} taps + ${putbackSpent} putback-spent, quarters ${taps.map((t) => t.q).join("/")})`);
       for (let k = 1; k < taps.length; k++) {
         if (taps[k].q !== taps[k - 1].q) continue; // across a quarter break he rests: the cost is per possession within a quarter
         if (taps[k].to !== taps[k - 1].to) continue; // a timeout between possessions gives fatigue back (surge-t20 netted +3): the exact charge is 13b's paired proof

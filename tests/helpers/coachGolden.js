@@ -14,7 +14,7 @@ if (!PLAYERS.some((p) => p.season === YEAR)) PLAYERS.push(...ROWS.filter((r) => 
 const TEAMS = historicalSeason(YEAR).teams;
 
 /** One quiet game; `coach(game)` returns the home coach object (or null). Returns the finished sim. */
-export function playGolden(game, { coach = () => null, awayCoach = () => null, autopilot = true } = {}) {
+export function playGolden(game, { coach = () => null, awayCoach = () => null, autopilot = true, adaptiveRotation = null } = {}) {
   const rng = seededStream(hashSeed(`coach-golden|${game}`));
   const a = TEAMS[game % TEAMS.length];
   const b = TEAMS[(game * 7 + 3) % TEAMS.length === game % TEAMS.length ? (game + 1) % TEAMS.length : (game * 7 + 3) % TEAMS.length];
@@ -23,7 +23,7 @@ export function playGolden(game, { coach = () => null, awayCoach = () => null, a
   const away = buildCpuTeamForYear(YEAR, b, new Set());
   home.coach = coach(game); home.assistant = null;
   away.coach = awayCoach(game); away.assistant = null;
-  const sim = new GameSim({ home, away, youSide: "home", injuries: false, speed: 3, rng });
+  const sim = new GameSim({ home, away, youSide: "home", injuries: false, speed: 3, rng, adaptiveRotation });
   if (autopilot) sim.autoOffense = sim.autoDefense = sim.autoRotation = true;
   sim.runFast();
   return sim;

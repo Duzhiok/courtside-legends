@@ -63,7 +63,11 @@ export function createDecidedTracker(sim, playerId) {
     },
     /** `{ minutes, gameScore, counts }` of the decided part, or null when he was not on the floor for any of it. */
     result() {
-      const minutes = round1(decided.min);
+      // The decided minutes are a part of his line, never more than it: the tracker sums raw
+      // fractional minutes, but the finished line's minutes are whole (sim finish() rounds
+      // stats.min), so a 3.18-minute night that was nearly all decided would otherwise report
+      // 3.2 decided minutes of a 3-minute line. Cap at the line's own minutes as they stand.
+      const minutes = Math.min(round1(decided.min), round1(Number(me()?.stats?.min) || 0));
       if (!(minutes > 0)) return null; // a sliver that rounds to nothing is not a stretch
       const counts = { blk: decided.blk, reb: decided.oreb + decided.dreb, ast: decided.ast, tov: decided.tov, createdAtt: decided.created };
       for (const z of ZONES) {

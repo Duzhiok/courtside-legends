@@ -134,10 +134,10 @@ test("acceptanceChance: the doc's sketch value is unchanged with no status, and 
 
 // --------------------------------------------------------------------------- engine tilt
 
-function pippenSim(seed, tilt = null, build = "scorer") {
+function pippenSim(seed, tilt = null, build = "scorer", adaptiveRotation = null) {
   const home = realTeam("CHI", 1996);
   const away = realTeam("SEA", 1996);
-  const sim = new GameSim({ home, away, youSide: "home", injuries: false, speed: 3, rng: seededStream(hashSeed(seed)), onEvent() {}, onTick() {}, onEnd() {} });
+  const sim = new GameSim({ home, away, youSide: "home", injuries: false, speed: 3, rng: seededStream(hashSeed(seed)), adaptiveRotation, onEvent() {}, onTick() {}, onEnd() {} });
   Object.assign(sim, { autoOffense: true, autoDefense: true, autoRotation: true });
   const id = sim.home.roster.find((p) => p.name === "Scottie Pippen")?.id;
   if (tilt) sim.applyStatusTilt(id, build, tilt);
@@ -164,12 +164,16 @@ test("applyStatusTilt: the core's orders become his Build's duties, and they sur
 
 test("the tilt is real: a core scorer takes ~5 more shots and holds the focus most of his minutes (48 paired games)", async () => {
   // 48 paired games since B240 AC4: at 16 the paired diff read +1.13 FGA (thin-sample noise — over 48 it is +2.81 with AC4 on, +2.52 with adaptiveTactics off, so the CPU coach's system choice is not eating the tilt; the bar stays 2.5).
+  // adaptiveRotation off since B240 AC8: targeted rotation answers the core scorer with a bench
+  // defender by design, which genuinely dilutes the measured tilt (gap 2.33 at 48 paired games,
+  // 2.25 at 96 — not thin-sample noise, CI 50483811230); off, the same 48 read gap 2.88 and a
+  // 3.3pp share gap. The tilt mechanism is what is measured here; the bars are unchanged.
   const GAMES = 48;
   const run = async (tilt) => {
     const rs = [];
     for (let g = 0; g < GAMES; g++) {
       // seed prefix st-tilt-g-: 16 paired games are a thin sample against the 2.5-shot bar (st-tilt-d- misses it even on the code before the 2026-12-04 block-skill gate change), so the prefix is a pick, not the design. 2026-12-15 (B174 V1 dropped the duo chemistry copy of these Bulls): st-tilt-b- slipped from +2.69 to +2.44 FGA, which is sampling noise, not a weaker tilt: over 80 paired games the tilt is +4.11 before and +4.09 after. g gives +4.75 before / +5.06 after.
-      const { sim, id } = pippenSim(`st-tilt-g-${g}`, tilt);
+      const { sim, id } = pippenSim(`st-tilt-g-${g}`, tilt, "scorer", false);
       sim._quiet = true;
       sim.running = true;
       sim.paused = false;

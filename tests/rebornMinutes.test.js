@@ -113,7 +113,11 @@ test("7. in the real engine the budget shifts who pays: with it the bigs stop pa
     const cards = arm === "budget" ? reallocateMinutes(mine, hero, 30, base).cards : mine;
     const total = {};
     for (let g = 0; g < GAMES; g++) {
-      const sim = new GameSim({ home: { name: "CHH", players: cards, starterIds: bestFive(cards) }, away: { name: "CHI", players: theirs, starterIds: bestFive(theirs) }, youSide: "home", injuries: false, speed: 3, rng: seededStream(hashSeed(`mmb${g}`)), onEvent() {}, onTick() {}, onEnd() {} });
+      // adaptiveRotation off (B240 AC8): the budget attribution is pinned to the minute brain.
+      // Targeted rotation moves minutes by matchup need, so with it on his position's men pay
+      // only 2.3 of the 3-minute bar (135.1 -> 132.8, CI 50483811230); off they pay 3.9 and the
+      // bigs get 5.2 back. The bars below are unchanged.
+      const sim = new GameSim({ home: { name: "CHH", players: cards, starterIds: bestFive(cards) }, away: { name: "CHI", players: theirs, starterIds: bestFive(theirs) }, youSide: "home", injuries: false, speed: 3, rng: seededStream(hashSeed(`mmb${g}`)), adaptiveRotation: false, onEvent() {}, onTick() {}, onEnd() {} });
       sim.autoOffense = sim.autoDefense = sim.autoRotation = true;
       sim._quiet = true;
       sim.garbageTimeQuiet = true;

@@ -247,6 +247,12 @@ function eggSim({ homeTeam = "CHI", awayTeam = "NYK", enforcer = "rodmade01", ri
     youSide: "home",
     injuries: false,
     speed: 3,
+    // adaptiveRotation off (B240 AC8): the foul-edge comparison is pinned to a known trajectory.
+    // The targeted-rotation planner legitimately reads a man's fouls (foulRisk repricing, a
+    // 5-foul man refused as the answer), so with it on the egg's extra foul changes a coach's
+    // substitution and the two games diverge through the rotation, not through the dice
+    // (egg-ab-4: 83-80 vs 78-98 on, identical 88-97 with exactly one extra foul off).
+    adaptiveRotation: false,
     rng: seededStream(hashSeed(seed)),
     onEvent: () => {},
     onTick: () => {},
@@ -287,7 +293,7 @@ test("driveGame: under six fouls the foul edge is one foul on the egg's own dice
 });
 
 test("driveGame: at six fouls he sits when a teammate can still play", async () => {
-  const { simA, simB, a } = await findRun("egg reaches six", { hint: "egg-ab-1", seedOf: eggSeed, play: eggRun, accept: (run) => run.reachedSix });
+  const { simA, simB, a } = await findRun("egg reaches six", { hint: "egg-ab-2", seedOf: eggSeed, play: eggRun, accept: (run) => run.reachedSix });
   assert.equal(a.egg.edge, "foul");
   for (const sim of [simA, simB]) {
     for (const side of [sim.home, sim.away]) {
