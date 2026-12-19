@@ -157,7 +157,13 @@ export function createEconomyStore({
       const listing = state.listings.find((l) => l.id === listingId);
       if (!listing) return { ok: false, reason: "这张牌已不在市场上" };
       if (listing.seller !== name) return { ok: false, reason: "只能撤自己的挂牌" };
-      ensurePlayer(name).roster.push(listing.cardId);
+      const p = ensurePlayer(name);
+      // Escrowed cards are outside the roster, so buying up to the cap and then cancelling
+      // every listing used to push the roster past ROSTER_CAP (up to cap + MAX_LISTINGS_PER_PLAYER).
+      if (p.roster.length >= ROSTER_CAP) {
+        return { ok: false, reason: `阵容已满 ${ROSTER_CAP} 人，先挂出或卖掉一张再撤牌` };
+      }
+      p.roster.push(listing.cardId);
       state.listings = state.listings.filter((l) => l.id !== listingId);
       save();
       return { ok: true };
