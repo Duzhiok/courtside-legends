@@ -15,7 +15,7 @@
  *    card can be a 妖人, so we warn before recycling a good roll.
  */
 import { overall, PLAYERS } from "./players.js";
-import { poolById, resolvePlayers, saveAccount, uniqueByPerson } from "./account.js";
+import { resolvePlayers, saveAccount, uniqueByPerson } from "./account.js";
 import { isInTraining } from "./trainingCamp.js";
 import { bandOf } from "./gacha.js";
 import {
@@ -143,13 +143,65 @@ export function learnableSkills(card) {
     .sort((a, b) => a.cost - b.cost || a.name.localeCompare(b.name, "zh"));
 }
 
+/**
+ * Per-pool index for codexProgress, cached like poolById (B250): the old
+ * body rebuilt the distinct-person Set over all 23,448 cards and rescanned
+ * the whole pool (running overall() on every card of an owned person) on
+ * every collection render — ~5.1ms a call with a realistic binder. The
+ * index keeps the pool-static facts (distinct-person total, cards grouped
+ * by id) and is revalidated against length plus first/middle/last element
+ * identity, so appends, truncations and end replacements rebuild. Cards
+ * stay grouped (not last-wins) so duplicate-id pools keep the old scan's
+ * exact semantics; overall() is still computed fresh per ever-owned card.
+ */
+const _codexIndex = new WeakMap();
+function codexIndex(pool) {
+  const list = pool || [];
+  const hit = _codexIndex.get(list);
+  if (
+    hit &&
+    hit.length === list.length &&
+    hit.first === list[0] &&
+    hit.mid === list[list.length >> 1] &&
+    hit.last === list[list.length - 1]
+  ) {
+    return hit;
+  }
+  const cardsById = new Map();
+  const people = new Set();
+  for (const p of list) {
+    people.add(p.bref);
+    const group = cardsById.get(p.id);
+    if (group) group.push(p);
+    else cardsById.set(p.id, [p]);
+  }
+  const index = {
+    length: list.length,
+    first: list[0],
+    mid: list[list.length >> 1],
+    last: list[list.length - 1],
+    total: people.size,
+    cardsById,
+  };
+  _codexIndex.set(list, index);
+  return index;
+}
+
 /** 图鉴: persons ever owned (recycling never removes them) vs the whole pool. */
 export function codexProgress(account, pool = PLAYERS) {
-  const byId = poolById(pool);
+  const { total, cardsById } = codexIndex(pool);
   const ever = new Set([...(account.codex || []), ...(account.playerIds || [])]);
   const owned = new Set();
-  for (const id of ever) if (byId.has(id)) owned.add(byId.get(id).bref);
-  const total = new Set(pool.map((p) => p.bref)).size;
-  const stars = new Set(pool.filter((p) => owned.has(p.bref) && ever.has(p.id) && overall(p) >= 90).map((p) => p.bref));
+  // poolById semantics: for a duplicated id the last card names the person.
+  for (const id of ever) {
+    const group = cardsById.get(id);
+    if (group) owned.add(group[group.length - 1].bref);
+  }
+  const stars = new Set();
+  for (const id of ever) {
+    for (const p of cardsById.get(id) || []) {
+      if (owned.has(p.bref) && overall(p) >= 90) stars.add(p.bref);
+    }
+  }
   return { people: owned.size, total, cards: ever.size, superstars: stars.size };
 }
