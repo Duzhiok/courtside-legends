@@ -39,11 +39,18 @@ export function matchupPosOf(p) {
 }
 
 export function sortByMatchupPos(list) {
-  return [...(list || [])].sort((a, b) => {
-    const da = MATCHUP_POS_ORDER.indexOf(matchupPosOf(a));
-    const db = MATCHUP_POS_ORDER.indexOf(matchupPosOf(b));
-    return (da < 0 ? 99 : da) - (db < 0 ? 99 : db) || (b.defense || 0) - (a.defense || 0);
-  });
+  // B246: decorate once instead of re-normalizing both positions (String +
+  // toUpperCase + includes + indexOf) on every comparator call. Same keys,
+  // same stable-sort tie behaviour, so the order is identical; this runs
+  // several times per possession (adaptive plan, cross-match plan, managed
+  // defence) on the same two fives.
+  return [...(list || [])]
+    .map((p) => {
+      const d = MATCHUP_POS_ORDER.indexOf(matchupPosOf(p));
+      return { p, pos: d < 0 ? 99 : d, defense: p.defense || 0 };
+    })
+    .sort((a, b) => a.pos - b.pos || b.defense - a.defense)
+    .map((row) => row.p);
 }
 
 /** 同位置优先互防；同位置多人取防守更高者；再邻位，最后才随便补 */
@@ -68,31 +75,54 @@ export function buildSamePosMatchups(youPool, oppPool, saved = {}) {
     claim(op.id, sid);
   }
 
-  const pickBest = (op, pred) => {
-    const cands = you
-      .filter((p) => !used.has(p.id) && pred(p))
-      .sort((a, b) => (b.defense || 0) - (a.defense || 0) || overall(b) - overall(a));
-    return cands[0] || null;
+  // B246: positions are normalized once per man per call, and pickBest is a
+  // linear scan instead of filter+sort (whose comparator re-ran overall()
+  // per comparison). The scan keeps the first man with the strictly best
+  // (defense, overall) pair in `you` order — exactly the head of the old
+  // stable sort. overall() is memoized lazily so men who are never
+  // candidates are never priced, as before.
+  const youPos = new Map(you.map((p) => [p, matchupPosOf(p)]));
+  const ovrMemo = new Map();
+  const ovrOf = (p) => {
+    if (!ovrMemo.has(p)) ovrMemo.set(p, overall(p));
+    return ovrMemo.get(p);
+  };
+  const pickBest = (pred) => {
+    let best = null;
+    let bestDef = 0;
+    let bestOvr = 0;
+    for (const p of you) {
+      if (used.has(p.id) || !pred(p)) continue;
+      const def = p.defense || 0;
+      if (best && def < bestDef) continue;
+      const ovr = ovrOf(p);
+      if (!best || def > bestDef || ovr > bestOvr) {
+        best = p;
+        bestDef = def;
+        bestOvr = ovr;
+      }
+    }
+    return best;
   };
 
   // 1) 同位置
   for (const op of opp) {
     if (assignments[op.id]) continue;
     const bp = matchupPosOf(op);
-    const hit = pickBest(op, (p) => matchupPosOf(p) === bp);
+    const hit = pickBest((p) => youPos.get(p) === bp);
     if (hit) claim(op.id, hit.id);
   }
   // 2) 邻位
   for (const op of opp) {
     if (assignments[op.id]) continue;
     const near = MATCHUP_NEAR_POS[matchupPosOf(op)] || [];
-    const hit = pickBest(op, (p) => near.includes(matchupPosOf(p)));
+    const hit = pickBest((p) => near.includes(youPos.get(p)));
     if (hit) claim(op.id, hit.id);
   }
   // 3) 剩余
   for (const op of opp) {
     if (assignments[op.id]) continue;
-    const hit = pickBest(op, () => true);
+    const hit = pickBest(() => true);
     if (hit) claim(op.id, hit.id);
   }
   return assignments;

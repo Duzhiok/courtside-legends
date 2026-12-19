@@ -103,3 +103,27 @@ test("MATCHUP_POS_ORDER and MATCHUP_NEAR_POS: every position has a near-list, an
     for (const near of MATCHUP_NEAR_POS[pos]) assert.ok(MATCHUP_POS_ORDER.includes(near), `${pos}'s near-list has invalid position ${near}`);
   }
 });
+
+// B246: pickBest became a linear scan and sortByMatchupPos decorates its keys
+// once. These pin the exact tie behaviour of the old filter+stable-sort:
+// defense first, then overall, then earliest in the sorted pool order.
+test("buildSamePosMatchups B246: equal defense falls to overall, even for the later man in pool order", () => {
+  const weak = { ...p("you-pg-weak-ovr", "PG", 70), scoring: 40, three: 30, mid: 30, paint: 30 };
+  const strong = { ...p("you-pg-strong-ovr", "PG", 70), scoring: 95, three: 90, mid: 90, paint: 90 };
+  const assign = buildSamePosMatchups([weak, strong], [p("opp-pg", "PG", 50)]);
+  assert.equal(assign["opp-pg"], "you-pg-strong-ovr");
+});
+
+test("buildSamePosMatchups B246: fully tied defenders keep the earliest in sorted pool order", () => {
+  const first = p("you-pg-first", "PG", 70);
+  const second = p("you-pg-second", "PG", 70);
+  const assign = buildSamePosMatchups([first, second], [p("opp-pg", "PG", 50)]);
+  assert.equal(assign["opp-pg"], "you-pg-first");
+  const flipped = buildSamePosMatchups([second, first], [p("opp-pg", "PG", 50)]);
+  assert.equal(flipped["opp-pg"], "you-pg-second", "tie follows pool order, not id");
+});
+
+test("sortByMatchupPos B246: equal position and defense keep input order; compound labels still normalize", () => {
+  const list = [p("c1", "C", 60), p("g1", "PG-SG", 50), p("g2", "PG", 50), p("f1", "F-C", 99)];
+  assert.deepEqual(sortByMatchupPos(list).map((x) => x.id), ["g1", "g2", "f1", "c1"]);
+});
