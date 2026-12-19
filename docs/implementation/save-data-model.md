@@ -151,3 +151,76 @@ guests need it) instead of minting `cls_<thing>_v1:<accountId>` families.
   product decision, not a schema detail).
 - Standing economy/design decisions (B115/B174/B205/B219/B238/B239 multiplier & soul cap,
   B240 balance) — data-model work must not smuggle these in.
+
+## 8. Versioning & migration audit (B252, 2026-12-19)
+
+Second data-model slice: for every persisted store, where the version is written, how load
+handles missing / older / newer, whether migration is explicit or implicit field-defaulting,
+and what corrupt/partial JSON does. Audited from code at `7a4b2c47`.
+
+| store | version written | missing / older | newer than build | corrupt / partial | migration kind |
+|---|---|---|---|---|---|
+| root `cls_root_v3` (+`_tmp`/`_backup`) | `schemaVersion: 4` on every write (`saveRoot.js:649,971`) | min readable 3; v3 migrated, `_backup` kept until read-back verifies | **refused** — validate/migrate throw "newer game version"; ownership guard also arms (D-P1-1) | unreadable bytes kept, entry downgraded to unassociated, overwrite blocked | **explicit** `saveMigration.migrateRoot` v3→v4 (stamp+clone today) |
+| accounts `cls_accounts_v1` | `version: 1` stamped in `saveStore` (absent = 0, pre-field stores) | absent/0/1 read as-is; per-account fields defaulted by each subsystem's normalize | read-only: `loadStore` flags `newer`, `trySaveAccount` refuses | **quarantined** to `cls_accounts_v1_corrupt`, writes refused until explicit discard (backup kept) | implicit (additive fields); no envelope migrator yet |
+| live/parked slots `cls_savegame_v1[:mode]` | `v: 1` in payload | `v !== 1` = no save | same "no save", but bytes protected: boot stamp downgrades owner entry to unassociated so writers refuse (D-P1-1) — **primary slot only, see finding ③** | parse fail = no save, same ownership protection; parked unreadable stays put (`saveSlots.js`) | implicit additive fields (`matchEvents`, `flowId` added without bumping `v`); legacy slot move is explicit + verified (`migrateLegacySlot`) |
+| quick season `cls_season_v1` | `v: 2` | v1 still readable via `prepareSeasonState` (fills league/market) | `v ∉ {1,2}` = no save; ownership guard as above | parse/name-validation fail = no save, bytes guarded | implicit prepare/normalize |
+| My Team `cls_myteam_season_v1` | `myTeam.schema: 1` + `seasonId` signature | schema ≠ 1 = no save | same; ownership guard by seasonId | shape/name gate fail = no save, bytes guarded | implicit (`prepareSeasonState` shared with quick season) |
+| honours (guest key / `account.honours`) | `v: 1` | missing/invalid reseeded from archive (idempotent by runId) | **not refused** — `v > 1` normalizes to null, reseeds from the capped archive, next record/delete overwrites the newer ledger (finding ①) | same reseed path; titles beyond the archive cap are lost | implicit reseed |
+| challenge archive (guest key / `account.challengeArchive`) | **none** (bare array) | legacy rows without runId read; row-wise normalize drops junk rows | indistinguishable from corrupt (finding ②) | guest: parse fail = `[]`, next record overwrites the bytes | implicit row normalize |
+| challenge-rewards ledger (guest key / `account.challengeRewards`) | **none** (`{settled, daily}`) | missing fields default; daily resets by day | indistinguishable from corrupt (finding ②) | guest: parse fail = empty ledger → settled keys forgotten (guest gold/souls are not banked and XP is key-idempotent, so replay exposure is small; the account ledger sits inside the quarantined store) | implicit normalize + prune to 100 |
+| ownership `cls_save_owners_v1` | none (map slot → `{owner, sig}`) | missing entry re-stamped unassociated at boot for the 4 primary slots | n/a | parse fail = `{}` → boot re-stamps primary slots; **parked-slot entries are not re-stamped** (finding ③) | implicit |
+| guest axp / profile / avatar / hometown, duel record, online record, network stores | none (network: `v1` in key prefix) | sanitize/default on read | unknown fields dropped on next write (spread kept in duel record only) | parse fail = defaults; next write overwrites the bytes — no quarantine (finding ④) | implicit sanitize |
+| backup file | `formatVersion: 1` + `appSchema {root, accounts}` + checksum | older root warns, migrates on import | format/root/accounts newer all refused at inspect | checksum/shape fail = refused, nothing written; restore is snapshot → write → read-back → rollback | explicit inspect + root migrator |
+| roster cache (IndexedDB + Cache) | `ROSTER_SCHEMA = 74`, DB v2, schema in cache key | mismatch = rebuild from `roster.json` | mismatch = rebuild (it is a cache, never progress) | rebuild | explicit schema bump per derivation change |
+| radio / feedback IndexedDB, preferences, secrets, session flags | DB v1 / none | defaults | n/a (device-local, additive) | defaults; radio tracks are user files — DB loss is data loss, stated device-only in §2.3 | implicit |
+
+### Rules for future shape changes (derived from the audit)
+
+1. **Refuse-newer is per-writer, not per-reader.** Every code path that writes a versioned
+   store must check the version it read — including secondary writers (delete, online-page
+   helpers) that bypass the main save function. B252 fixed the two account-store bypasses.
+2. **Internal load flags never persist.** `corrupt`/`newer`-style signals are stripped at the
+   write boundary (`saveStore`), so an envelope on disk only ever carries real fields.
+3. **A version constant lives with the keys** (`accountKeys.js`), so light modules that
+   cannot import the heavy owner module can still refuse newer data instead of guessing.
+4. **Additive = no bump; breaking = bump + migrator + refuse-newer in the same commit.**
+   Additive optional fields (the `matchEvents`/`flowId` precedent) keep old readers working.
+   The first breaking change to a normalize-only store must add its version field then —
+   today it cannot tell "old shape" from "damaged" (§3).
+5. **Unreadable ≠ absent.** For progress stores, corrupt/newer bytes stay put and block
+   overwrite (quarantine or ownership guard) until the player explicitly discards/restores.
+   Default-and-overwrite is only acceptable for preferences and rebuildable caches.
+6. **Embedded ledgers inherit the envelope's protection only if the envelope version moves
+   with them.** Bumping a sub-ledger's `v` without bumping the account envelope leaves older
+   builds free to reseed/overwrite it (finding ①).
+
+### B252 findings recorded, not fixed here
+
+- ① **Honours newer-version reseed-overwrite** (above). Fix shape: refuse persist when the
+  stored ledger's `v` is newer (guest + account paths), mirroring accounts — but then
+  record/delete silently no-op, which needs an honest UI state; or rule that honours bumps
+  must bump the account envelope too. Owner/design call.
+- ② **Archive + rewards ledger have no version field.** Stamping the ledger object
+  (`{v:1, settled, daily}`) is additive-safe; the archive is a bare array — wrapping it
+  breaks older builds (they read `[]` and overwrite), so it needs an envelope migration
+  design, not a stamp. Owner/design call on timing.
+- ③ **Parked slots escape the D-P1-1 boot stamp.** `stampLegacySaves` covers
+  career/session/season/myteam primaries; `session:<mode>` parked saves whose owner entry
+  is lost (owners map corrupt/cleared) are never re-stamped unassociated, and
+  `slotLockReason` returns null with no entry — so `writeSave` may silently delete a
+  same-mode parked save of any identity. Engineering follow-up, no owner decision needed.
+- ④ **Small guest stores default-and-overwrite on corrupt** (axp/profile/duel/online/
+  network). Bounded loss, no quarantine; acceptable unless owner wants uniform quarantine.
+
+### What B252 shipped
+
+- `deleteAccount` refuses a newer-version account store (was: rewrote the envelope at v1,
+  silently downgrading it and persisting the in-memory `newer` flag — probe-verified).
+- `accountLevelOnline.awardFriendMatchXp` refuses a newer store (was: rewrote it, dropping
+  unknown `axp` fields); no guest fallback, returns null.
+- `saveStore` strips internal `corrupt`/`newer` flags at the write boundary.
+- `createAccount` only sets the active pointer when the write persisted (no phantom sign-in
+  over a corrupt/newer store).
+- `ACCOUNT_STORE_VERSION` moved to `accountKeys.js`, re-exported from `account.js`.
+- Regression tests in `tests/accountStoreCorrupt.test.js` (3 fail pre-fix). No new storage
+  key, no format change, old saves untouched.

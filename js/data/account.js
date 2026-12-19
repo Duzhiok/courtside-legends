@@ -11,11 +11,11 @@ import { MAX_STARS } from "./gacha.js";
 import { applyGrowth } from "./growthPaths.js";
 import { applyTrainingBonus } from "./trainingRules.js";
 import { followRatings } from "./prospectCard.js";
-import { ACCOUNTS_KEY, ACTIVE_ACCOUNT_KEY as ACTIVE_KEY, CORRUPT_ACCOUNTS_KEY } from "./accountKeys.js";
+import { ACCOUNT_STORE_VERSION, ACCOUNTS_KEY, ACTIVE_ACCOUNT_KEY as ACTIVE_KEY, CORRUPT_ACCOUNTS_KEY } from "./accountKeys.js";
 import { rand } from "../core/rng.js";
 
-/** Version of the account store envelope. Absent = 0 (every store written before this field existed). */
-export const ACCOUNT_STORE_VERSION = 1;
+/** Version of the account store envelope (defined in accountKeys.js; re-exported for existing importers). */
+export { ACCOUNT_STORE_VERSION };
 const STORE_KEY = ACCOUNTS_KEY;
 
 // rarityLabel(ovr) used to live here (pure-OVR tag text). It is now data/playerLegacy.js's
@@ -138,7 +138,10 @@ export function discardCorruptAccountStore() {
  */
 function saveStore(store) {
   try {
-    localStorage.setItem(STORE_KEY, JSON.stringify({ ...store, version: ACCOUNT_STORE_VERSION }));
+    // loadStore's corrupt/newer flags are in-memory signals, never envelope fields (B252: a
+    // delete over a newer store once persisted "newer":true alongside a downgraded version).
+    const { corrupt: _corrupt, newer: _newer, ...envelope } = store;
+    localStorage.setItem(STORE_KEY, JSON.stringify({ ...envelope, version: ACCOUNT_STORE_VERSION }));
     return true;
   } catch (err) {
     console.error(
@@ -233,8 +236,9 @@ export function createAccount(name) {
     rankedLosses: 0,
     onboardingDone: false,
   };
-  saveAccount(account);
-  setActiveAccountId(account.id);
+  // B252: only sign in to an account that actually persisted — over a corrupt/newer store the
+  // write is refused, and pointing ACTIVE at a phantom id left the UI signed in to nobody.
+  if (trySaveAccount(account)) setActiveAccountId(account.id);
   return account;
 }
 
@@ -244,6 +248,13 @@ export function deleteAccount(id) {
     // D-P1-2: same as saveAccount — deleting from a corrupt store would write an empty
     // store over the only copy of every account. Refuse; the account screen offers repair.
     console.error("[account] refusing to delete from a corrupt account store; the raw bytes are preserved under " + CORRUPT_ACCOUNTS_KEY);
+    return;
+  }
+  if (store.newer) {
+    // B252: same refuse-newer rule as trySaveAccount — deleting here rewrote the envelope at
+    // this build's version, silently downgrading a newer build's store (and persisting the
+    // in-memory newer flag). The account stays; a newer build can delete it.
+    console.error("[account] refusing to delete: the account store was written by a newer game version");
     return;
   }
   store.accounts = store.accounts.filter((a) => a.id !== id);

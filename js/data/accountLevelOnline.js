@@ -10,7 +10,7 @@
  * (js/data/accountKeys.js) and the `axp` shape with accountLevel.js, which is
  * the source of truth for the level math — this file only increments totalXp.
  */
-import { ACCOUNTS_KEY, ACTIVE_ACCOUNT_KEY, GUEST_AXP_KEY } from "./accountKeys.js";
+import { ACCOUNT_STORE_VERSION, ACCOUNTS_KEY, ACTIVE_ACCOUNT_KEY, GUEST_AXP_KEY } from "./accountKeys.js";
 
 const FRIEND_MATCH_XP = 20;
 
@@ -67,6 +67,12 @@ export function awardFriendMatchXp(storage) {
   const accountsStore = readJson(store, ACCOUNTS_KEY);
   const accounts = Array.isArray(accountsStore?.accounts) ? accountsStore.accounts : [];
   const account = activeId ? accounts.find((a) => a?.id === activeId) : null;
+  if (account && Number.isInteger(accountsStore?.version) && accountsStore.version > ACCOUNT_STORE_VERSION) {
+    // B252: refuse-newer, same as account.js — this writer bypassed it, rewriting a newer
+    // build's store (bump() also drops axp fields this build does not know). No guest fallback:
+    // the XP belongs to the signed-in account, and crediting the guest would misattribute it.
+    return null;
+  }
   if (account) {
     account.axp = bump(account.axp);
     writeJson(store, ACCOUNTS_KEY, { ...accountsStore, accounts });
