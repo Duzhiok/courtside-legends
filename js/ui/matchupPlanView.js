@@ -78,6 +78,12 @@ export function matchupPlanHtml({ scout, strategy, cards, selected, lang = "zh",
   // breaks and when the score demands it; your own system is never touched.
   const openingHtml = oppOpening?.tacticId ? `<p><b>${TL(lang, "对方开场体系", "Their opening system")}</b>：${esc(TACTICS[oppOpening.tacticId] ? tacticName(TACTICS[oppOpening.tacticId], lang) : oppOpening.tacticId)}${oppOpening.tacticId !== oppOpening.signatureId ? TL(lang, `（针对我们的首发，从招牌「${esc(TACTICS[oppOpening.signatureId] ? tacticName(TACTICS[oppOpening.signatureId], lang) : oppOpening.signatureId)}」调整）`, ` (adjusted from his signature "${esc(TACTICS[oppOpening.signatureId] ? tacticName(TACTICS[oppOpening.signatureId], lang) : oppOpening.signatureId)}" for our starters)`) : ""}。</p>
       <p class="mti-note">${TL(lang, "对方教练会按我们的阵容与比分在节间/暂停调整体系；你手动指挥的体系不被改写。", "Their coach re-plans his system against our lineup and the score at breaks and timeouts; a system you call yourself is never rewritten.")}</p>` : "";
+  // AC5: adaptation discipline, stated once when any adaptive section shows.
+  // The pregame plan stands; in-game changes wait for evidence, respect a
+  // cooldown, and move in bounded steps — no possession-to-possession thrash.
+  const disciplineHtml = (adaptiveHtml || crossHtml || openingHtml)
+    ? `<p class="mti-note">${TL(lang, "局内调整有纪律：赛前计划先站住，调整要等比赛样本（回合/比分/对方产出），两次调整之间有冷却，球权偏移逐步到位，不会每回合来回翻。", "In-game adjustments are paced: the pregame plan stands first, changes wait for in-game evidence (possessions, score, opponent production), a cooldown separates successive changes, and usage shifts ramp in gradually instead of flipping possession to possession.")}</p>`
+    : "";
   return `<details class="msc"><summary>${TL(lang, "对手球探 · 比赛方案", "Opponent scouting · game plans")} <small>${esc(scout.name)}</small></summary>
     ${seriesLine}
     <ul class="msc-threats">${threats}</ul>
@@ -90,6 +96,7 @@ export function matchupPlanHtml({ scout, strategy, cards, selected, lang = "zh",
       ${adaptiveHtml}
       ${crossHtml}
       ${openingHtml}
+      ${disciplineHtml}
       <div class="msc-chips">${chips}</div>
       ${cant}${gain}${loss}${stars}
       <p class="mti-note">${TL(lang, "代价", "Price")}：${pick(SACRIFICE[plan.id])}</p>

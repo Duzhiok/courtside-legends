@@ -310,3 +310,99 @@ export function planCrossMatch(offFive, defFive, { lockedAssignments = {}, locke
   }
   return { assignments, baselineAssignments, crossMatches, totalEdgeBefore, totalEdgeAfter: totalEdge() };
 }
+
+/**
+ * AC5 adaptation discipline: thresholds, cooldowns and bounded gradual
+ * movement for the three adaptive channels (AC2 usage, AC3 cross-match,
+ * AC4 tactic choice). Before AC5 every channel recomputed at full strength
+ * every possession/dead ball: usage multipliers jumped with substitutions
+ * and foul trouble, the cross-match set flipped ~5 times per side per game
+ * as fatigue moved edges across the planner's thresholds, and a light
+ * tactic check could switch the standing system a possession after the
+ * last switch. AC5 does not change what the plans want — the targets above
+ * are untouched — it paces how the applied plan may move toward them:
+ *
+ * - Evidence thresholds. The pregame (scouting) plan stands as computed.
+ *   In-game movement beyond it only engages after enough possessions have
+ *   been played for the game itself to be evidence, not tip-off noise; a
+ *   widening deficit is itself evidence and unlocks movement earlier. A
+ *   brand-new cross-match adopted mid-game additionally needs the threat
+ *   to have actually produced (points), unless the sample is already long
+ *   or the score demands an answer.
+ * - Cooldowns. A minimum gap, in possessions, between successive changes
+ *   of the cross-match set and between plan-driven standing-system
+ *   switches on light checks. Dead-ball full plans (quarter breaks,
+ *   timeouts) are the coach's right and are never blocked; they reset the
+ *   tactic cooldown instead of competing with it — AC5 integrates with
+ *   AC4's cadence rather than adding a second one.
+ * - Bounded gradual movement. Applied usage multipliers ramp toward their
+ *   target by at most `usageRampStep` per own offensive possession, so a
+ *   substitution or a second foul bends the plan over the next few trips
+ *   instead of teleporting it. A man entering after the evidence threshold
+ *   starts halfway to his target (the coach scouted him too) and ramps
+ *   the rest of the way.
+ *
+ * Pure and deterministic, no RNG (AC2/AC3 precedent): pacing consumes no
+ * dice, so with discipline off the pre-AC5 trajectory reproduces exactly.
+ * Personnel impossibilities are not thrash and are never held: a held
+ * cross-match whose man leaves the floor, or whom a human lock now covers,
+ * drops immediately; a player who becomes protected snaps to multiplier 1.
+ */
+export const ADAPTATION_DISCIPLINE = Object.freeze({
+  usageEvidencePoss: 10, // own offensive possessions before usage may move past the pregame plan
+  usageRampStep: 0.03, // max multiplier movement per own offensive possession once unlocked
+  entrantShare: 0.5, // a post-threshold entrant starts this share of the way to his target
+  crossEvidenceDefPoss: 8, // defensive possessions before the cross-match set may change at all
+  crossCooldownDefPoss: 12, // min defensive possessions between cross-match set changes
+  crossThreatPoints: 8, // production evidence for adopting a NEW cross-match mid-game
+  crossProductionFreeDefPoss: 24, // by here the sample itself is the evidence
+  tacticEvidencePoss: 10, // own possessions before a light check may switch the system
+  tacticCooldownPoss: 14, // min own possessions between plan-driven system switches (light checks)
+});
+
+/**
+ * Evidence clock for usage movement: possessions played, plus score state.
+ * Trailing by more than 8 is the game telling the coach something, so each
+ * further point of deficit counts as a possession of evidence. Leading
+ * never unlocks early — a working plan is left alone.
+ */
+export function usageEvidence(poss, deficit) {
+  return Math.max(0, poss || 0) + Math.max(0, (deficit || 0) - 8);
+}
+
+/** One bounded step of an applied multiplier toward its target. */
+export function rampMultiplier(applied, target, step = ADAPTATION_DISCIPLINE.usageRampStep) {
+  if (!Number.isFinite(applied)) return target;
+  const delta = target - applied;
+  if (Math.abs(delta) <= step) return target;
+  return applied + Math.sign(delta) * step;
+}
+
+/**
+ * May the held cross-match set change to the planner's new set now?
+ * `newThreatPoints` lists the current points of attackers who would gain a
+ * cross-match they do not already hold; each needs production evidence
+ * unless the sample is long or the deficit demands an answer. Dropping a
+ * held cross-match or swapping the defender on an already-held threat
+ * needs no production gate — that threat already evidenced himself.
+ */
+export function crossChangeAllowed({ defPoss = 0, cooldownUntil = 0, deficit = 0, newThreatPoints = [] } = {}) {
+  const d = ADAPTATION_DISCIPLINE;
+  if (defPoss < d.crossEvidenceDefPoss) return false;
+  if (defPoss < cooldownUntil) return false;
+  if (defPoss >= d.crossProductionFreeDefPoss || deficit >= 10) return true;
+  return newThreatPoints.every((pts) => (pts || 0) >= d.crossThreatPoints);
+}
+
+/**
+ * May a light tactic check switch the standing system now? Full dead-ball
+ * plans never call this. A light switch needs the evidence threshold
+ * (unless the deficit is already a rout, which is its own evidence) and
+ * the cooldown since the last plan-driven switch.
+ */
+export function tacticSwitchAllowed({ poss = 0, cooldownUntil = 0, deficit = 0 } = {}) {
+  const d = ADAPTATION_DISCIPLINE;
+  if (poss < cooldownUntil) return false;
+  if (poss >= d.tacticEvidencePoss) return true;
+  return deficit >= 12;
+}

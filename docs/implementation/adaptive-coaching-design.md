@@ -292,6 +292,82 @@ orders: post/iso/PnR/spot/organize shift channel weights).
   at the first dead ball, B34 included, bilingual, with the control
   boundary stated. No causal win claim.
 
+## AC5 — in-game adaptation thresholds/cooldown
+
+- **What was thrashing.** Before AC5 every channel recomputed at full
+  strength every possession/dead ball. Measured on the AC4 pairs with
+  auto-rotation on (the measurement setup below): the applied cross-match
+  set changed **20.2 times/game** on the focal side (personnel churn plus
+  planner flip-flop as fatigue/fouls moved edges across thresholds), the
+  largest applied usage-multiplier jump averaged 0.042/possession with a
+  >0.05 jump on **32%** of possessions (substitutions and foul trouble
+  teleporting the plan), and a light tactic check could switch the
+  standing system a possession after the last switch. AC5 does not change
+  what the plans want — AC2/AC3/AC4 targets are untouched — it paces how
+  the applied plan may move toward them. Pure helpers and constants live
+  in `adaptiveCoaching.js` (`ADAPTATION_DISCIPLINE`); per-side pacing
+  state lives in the sim (`sim.adaptation`), saved inside the existing
+  sim save object (no new storage key), sanitised on restore, and an
+  older save re-derives it from the current plan so resuming never jumps.
+- **Control ownership** parallels AC2/AC3/AC4 through `adaptiveDiscipline`.
+  A parallel flag rather than reusing a channel flag because discipline
+  spans all three channels, which have separate switches, and the
+  measurement must toggle pacing alone. It never enables a channel: each
+  channel's own flag still decides who may adapt, so a manual side is
+  never rewritten and two-human online is untouched (it also passes both
+  `false` explicitly); season fast sims, half-court 3v3 and hometown
+  challenge pass both `true`. `null` derives on-wherever-a-channel-is-on,
+  `false` is off everywhere and draws no dice — discipline-off reproduces
+  the pre-AC5 golden games exactly (20/20, both spellings).
+- **Usage (AC2): evidence threshold + bounded ramp.** The first plan a
+  side computes is its pregame snapshot and stands at full strength.
+  Movement past it waits for an evidence clock of 10 own offensive
+  possessions, where a deficit beyond 8 adds a possession of evidence per
+  point (the score is evidence; leading never unlocks early). Past the
+  threshold each applied multiplier moves at most **0.03/possession**
+  toward its target; a post-threshold entrant starts halfway to his
+  target (the coach scouted him too) and ramps the rest. A protected man
+  snaps to 1 immediately and the ability gate caps the applied value just
+  as it caps the target, so pacing cannot be ramped around a human order.
+  Applied multipliers are not re-normalised mid-ramp; the deviation is
+  bounded by the ramp itself.
+- **Cross-match (AC3): held set, evidence + cooldown + production.** The
+  first set a side computes is its pregame plan and stands. Changing the
+  held set needs ≥8 defensive possessions, ≥12 defensive possessions
+  since the last change, and — for a threat who would gain a cross-match
+  he does not already hold — production evidence: he has scored ≥8, or
+  24 defensive possessions have passed (the sample is the evidence), or
+  the deficit is ≥10. Dropping a held cross-match or swapping the
+  defender on an already-held threat needs no production gate. Personnel
+  is not thrash: a held pair whose man leaves the floor or whom a human
+  lock now covers drops immediately. Held records keep their
+  adoption-time channel/edges, so the surface reports why the coach
+  moved, not a re-priced justification. Changes are tallied per side
+  (`tally.crossMatchChanges`).
+- **Tactics (AC4): integrated with the existing cadence, no second one.**
+  Full dead-ball plans (first dead ball, quarter breaks, CPU timeouts,
+  managed breaks) are never blocked — adjusting at a dead ball is the
+  coach's right — and any plan-driven switch resets a 14-possession
+  cooldown. A light check (the existing 12% check, which itself only
+  engages when the score or a jumbo opponent demands it) may switch the
+  standing system only past 10 own possessions (unless the deficit is
+  already ≥12, its own evidence) and outside the cooldown. Focus play
+  and ball focus still adjust on light checks (ttl/situation-bounded
+  already); B34, the tempo/pace-focus exclusion, philosophy dials and
+  the hero lock are untouched. Suppressed light switches are tallied
+  (`tally.planTacticSuppressed`). The managed assistant's light checks
+  are paced the same way; its full break plans are not.
+- **Visible surface:** the scout panel states the pacing rule bilingually
+  alongside the AC2/AC3/AC4 sections. No coach-feed lines: pacing is
+  silent by design, and `sim.adaptationStateFor(side)` exposes the state
+  read-only for AC9's postgame review. No causal win claim.
+- **Scoped out, explicitly:** no per-coach pacing personality (AC6 owns
+  that, reusing 2.0 fields); no pacing of managed-defence scheme changes
+  (`managedDefense` focus/double/bump — a different lever with its own
+  cadence, revisit if AC9 evidence shows thrash); no evidence model
+  beyond possessions/score/production (opponent shot quality vs
+  expectation needs recorded shot-quality facts AC9 can supply).
+
 ## Measurement
 
 `scripts/measure/adaptive-coaching-usage.mjs` — paired seeds, same lineups,
@@ -357,11 +433,31 @@ holds its calibrated band with the exclusion in); the switch/off-signature
 cadence numbers stand. Re-measuring the margin arms post-exclusion is AC10
 work, not tuned to here.
 
+AC5: `scripts/measure/adaptive-discipline.mjs` — same three pairs with
+era coaches, 1500 paired seeds/arm, AC2+AC3+AC4 on for both sides in
+every arm, designated side away with the assistant off, auto-rotation on
+(as AC4), only pacing toggles. Output in
+`scripts/measure/adaptive-discipline.txt`; no parameter was tuned to
+them. Thrash falls hard: applied cross-match set changes on the focal
+side **20.24 → 8.78/game** (paired −11.46 ± 0.19SE; the count includes
+personnel drops, which discipline deliberately does not hold, so the
+remainder is mostly rotation), first change later (21.3 → 23.5 defensive
+possessions), mean largest applied usage jump **0.0419 → 0.0195** per
+possession and >0.05 jumps **32.3% → 2.2%** of possessions, plan tactic
+switches 1.14 → 1.04/game with 0.32 suppressed light switches/game. The
+honest cost: cross-match live share falls **40.2% → 31.3%** of focal
+defensive possessions (−8.98pp ± 0.28) — the production gate and
+cooldown hold an empty or stale set longer, so the coach answers some
+threats later or not at all. Net effect is neutral at these bounds:
+focal-only margin **+0.07 ± 0.44SE**, win rate −0.73pp ± 1.46;
+both-coaches margin +0.27 ± 0.50, win rate +1.20pp ± 1.56; possessions
+and points unmoved. Whether the coverage cost is worth the discipline —
+or the production threshold should sit lower — is a balance decision
+for AC10 measurement, not something tuned to this run.
+
 ## Roadmap after this slice
 
-AC5 in-game adaptation with thresholds/cooldown (AC4 opponent tactics
-shipped) → AC6 adaptive
-personality preferences (reuse 2.0 fields first; rookie archetypes distinct,
+AC6 adaptive personality preferences (reuse 2.0 fields first; rookie archetypes distinct,
 not just weaker) → AC7 PnR coverage/help (switch/drop exist as modifiers;
 hedge/blitz need real levers, blitz reuses double-team cost) → AC8 targeted
 rotation → AC9 suggestions/postgame review from recorded facts only →

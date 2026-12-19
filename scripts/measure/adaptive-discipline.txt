@@ -1,0 +1,9 @@
+B240 adaptation discipline — 1500 paired seeds/arm, pairs GSW 2016 vs LAL 2000; ORL 1995 vs CHI 1996; MIA 2013 vs SAS 2014
+AC2 usage + AC3 defence + AC4 tactics on for both sides in every arm; only AC5 pacing toggles. autoOffense off.
+arm    crossChanges crossFirstChange crossEarlyShare crossLiveShare tacticChanges tacticSuppressed usageJump usageBigShare poss pts oppPts margin won
+off    20.24 21.31 0.0512 0.4022 1.14 0.00 0.0419 0.3232 101.22 102.99 100.00 2.99 0.5647
+focal  8.78 23.46 0.0639 0.3125 1.04 0.32 0.0195 0.0221 101.36 103.34 100.27 3.06 0.5573
+both   8.71 23.42 0.0667 0.3135 1.02 0.35 0.0194 0.0215 101.29 103.09 99.82 3.27 0.5767
+paired focal-off (mean±SE): crossChanges -11.46±0.19SE  crossFirstChange +2.15±0.11SE  crossEarlyShare +0.0127±0.0016SE  crossLiveShare -0.0898±0.0028SE  tacticChanges -0.10±0.02SE  tacticSuppressed +0.32±0.03SE  usageJump -0.0223±0.0003SE  usageBigShare -0.3011±0.0025SE  poss +0.15±0.12SE  pts +0.35±0.34SE  oppPts +0.27±0.34SE  margin +0.07±0.44SE  won -0.0073±0.0146SE
+paired both-off (mean±SE): crossChanges -11.53±0.20SE  crossFirstChange +2.11±0.13SE  crossEarlyShare +0.0155±0.0023SE  crossLiveShare -0.0888±0.0029SE  tacticChanges -0.12±0.02SE  tacticSuppressed +0.35±0.03SE  usageJump -0.0225±0.0003SE  usageBigShare -0.3017±0.0025SE  poss +0.07±0.13SE  pts +0.10±0.39SE  oppPts -0.18±0.37SE  margin +0.27±0.50SE  won +0.0120±0.0156SE
+crossChanges/crossFirstChange/crossEarlyShare read off the applied focal cross-match set per defensive possession; usageJump is the mean per-possession max |applied multiplier change| on the focal side. No parameter was tuned to these numbers.

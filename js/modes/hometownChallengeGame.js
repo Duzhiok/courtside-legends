@@ -19,6 +19,7 @@ export function playChallengeGame({ home, away, seed = 1, maxSteps = 4000 } = {}
     adaptiveCoaching: { home: true, away: true }, // auto-played challenge: both coaches may hunt matchups
     adaptiveDefense: { home: true, away: true }, // ...and plan cross-match defence
     adaptiveTactics: { home: true, away: true }, // ...and pick systems against each other
+    adaptiveDiscipline: { home: true, away: true }, // AC5 pacing on all three channels
     rng: seededStream(seed),
     onEvent: () => {},
     onTick: () => {},

@@ -281,6 +281,7 @@ export function createOnlineServer({
       adaptiveCoaching: { home: false, away: false },
       adaptiveDefense: { home: false, away: false },
       adaptiveTactics: { home: false, away: false },
+      adaptiveDiscipline: { home: false, away: false }, // AC5 pacing never enables a channel; explicit for symmetry
       speed: ONLINE_SPEED,
       lang: "zh",
       onEvent: (payload) => {

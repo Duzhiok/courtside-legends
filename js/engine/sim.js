@@ -14,7 +14,7 @@ import { completeProspectCard } from "../data/prospectCard.js";
 import { lineupFit, personalityOnPlay, teamChemistry } from "./chemistry.js";
 import { AUTOPILOT_SWAPPABLE_GROUPS, chooseTactic, neutralTacticChoice } from "./tacticChoice.js";
 import { buildSamePosMatchups } from "./matchups.js";
-import { adaptiveUsageMultiplier, analyzeLineupMatchups, planCrossMatch } from "./adaptiveCoaching.js";
+import { ADAPTATION_DISCIPLINE, ADAPTIVE_USAGE, adaptiveUsageMultiplier, analyzeLineupMatchups, crossChangeAllowed, planCrossMatch, rampMultiplier, tacticSwitchAllowed, usageEvidence } from "./adaptiveCoaching.js";
 import { classifyClutchRole, deliveryOf } from "./clutchRole.js";
 import { normalizeTimeoutTier, timeoutTierLabel, timeoutTierParams } from "./timeoutTiers.js";
 import { applyLineupPositionEffects, inGameInjuryChance, systemFitScore } from "../data/intangibles.js";
@@ -158,6 +158,7 @@ export class GameSim {
     adaptiveCoaching = null,
     adaptiveDefense = null,
     adaptiveTactics = null,
+    adaptiveDiscipline = null,
   }) {
     /** Feed/UI language for THIS game (T7): "en" or "zh"; defaults to the app language. */
     this.lang = lang === "en" || lang === "zh" ? lang : getLang();
@@ -198,7 +199,7 @@ export class GameSim {
     /** Your defensive focus: { scheme: 'focus'|'double'|'bump'|null, targetId, defenderId? } */
     this.defensePlan = { scheme: null, targetId: null, defenderId: null };
     /** What each side actually did, counted as it happened (no randomness, no log): offensive possessions, the offence tactic each one ran, and the defence scheme asked for on the opponent's. */
-    this.tally = { home: { poss: 0, tactics: {}, schemes: {}, doubles: 0, adaptivePoss: 0, crossMatchPoss: 0, crossTargetPicks: 0, crossHonoured: 0, planTacticChanges: 0 }, away: { poss: 0, tactics: {}, schemes: {}, doubles: 0, adaptivePoss: 0, crossMatchPoss: 0, crossTargetPicks: 0, crossHonoured: 0, planTacticChanges: 0 } };
+    this.tally = { home: { poss: 0, tactics: {}, schemes: {}, doubles: 0, adaptivePoss: 0, crossMatchPoss: 0, crossTargetPicks: 0, crossHonoured: 0, planTacticChanges: 0, crossMatchChanges: 0, planTacticSuppressed: 0 }, away: { poss: 0, tactics: {}, schemes: {}, doubles: 0, adaptivePoss: 0, crossMatchPoss: 0, crossTargetPicks: 0, crossHonoured: 0, planTacticChanges: 0, crossMatchChanges: 0, planTacticSuppressed: 0 } };
     /** Scoring run momentum: { side, points, possessions } */
     this.momentum = { side: null, points: 0, streak: 0 };
     /** Timeout possession focus: { id, ttl, label } */
@@ -283,6 +284,26 @@ export class GameSim {
     // dead ball (tip-off), then breaks/timeouts + light checks. Saved with
     // the game so a resume does not re-plan; an older save counts as planned.
     this._tacticsPlanned = { home: false, away: false };
+    // AC5 control ownership: adaptation discipline (evidence thresholds,
+    // cooldowns, bounded ramp) pacing the AC2/AC3/AC4 channels. A parallel
+    // flag rather than reusing a channel flag because discipline spans all
+    // three channels, which have separate switches, and the measurement
+    // must toggle pacing alone (discipline off = pre-AC5 trajectory). It
+    // never enables a channel: each channel's own flag still decides who
+    // may adapt, so a manual side is never rewritten and two-human online
+    // (all channels off) is untouched even before its explicit false here.
+    // null = discipline on wherever a channel is on, false = off
+    // everywhere, { home, away } = explicit (online both false, fast sims
+    // both true).
+    this.adaptiveDiscipline = adaptiveDiscipline === false
+      ? false
+      : adaptiveDiscipline && typeof adaptiveDiscipline === "object"
+        ? { home: !!adaptiveDiscipline.home, away: !!adaptiveDiscipline.away }
+        : null;
+    // AC5 per-side pacing state, saved inside the existing sim save object
+    // (no new storage key); an older save re-derives it from the current
+    // plan on the next possession, so resuming never jumps a plan.
+    this.adaptation = { home: freshAdaptation(), away: freshAdaptation() };
     this._manageCd = 0;
     this._manageLastTo = -999;
     // Apply your side's pre-game matchup gameplan only
@@ -324,12 +345,30 @@ export class GameSim {
   }
 
   /**
+   * AC5: is adaptation pacing on for this side? Discipline never enables a
+   * channel by itself — AC2/AC3/AC4 flags still decide who may adapt — it
+   * only paces movement inside a channel that is already on, so the
+   * derivation is on-unless-explicitly-off and a manual side stays manual.
+   */
+  adaptiveDisciplineEnabled(side) {
+    if (this.adaptiveDiscipline === false) return false;
+    if (this.adaptiveDiscipline) return !!this.adaptiveDiscipline[side];
+    return true;
+  }
+
+  /**
    * Recompute one side's matchup/usage plan from the five actually on the floor.
    * Manual standing orders, a named offence focus, the Reborn hero and a
    * tactical-status core are protected at multiplier 1: adaptive coaching moves
    * the other touches around them, it does not countermand a human/hero choice.
+   *
+   * AC5: the computed plan is the target. With discipline on, the applied
+   * multipliers are the pregame snapshot until the evidence threshold, then
+   * ramp toward the target in bounded steps (`advance` marks a real
+   * possession; a read-only refresh for display never moves the state).
+   * Discipline off applies the target exactly as pre-AC5, drawing no dice.
    */
-  refreshAdaptivePlan(off, def) {
+  refreshAdaptivePlan(off, def, { advance = false } = {}) {
     const side = off === this.home ? "home" : "away";
     if (!this.adaptiveOffenseEnabled(side) || !off?.onCourt?.length || !def?.onCourt?.length) {
       off._adaptivePlan = null;
@@ -341,8 +380,50 @@ export class GameSim {
       .filter((p) => p.ordersManual || p.rebornClone || p.statusTilt || p.id === focusId)
       .map((p) => p.id));
     const plan = analyzeLineupMatchups(off.onCourt, def.onCourt, { protectedIds });
+    if (this.adaptiveDisciplineEnabled(side)) this.applyUsageDiscipline(plan, side, advance);
     off._adaptivePlan = plan;
     this.adaptivePlans[side] = plan;
+    return plan;
+  }
+
+  /**
+   * AC5 usage pacing, in place on the freshly computed target plan: rows keep
+   * `targetMultiplier`, `usageMultiplier` becomes what is actually applied.
+   * The first plan a side computes is its pregame snapshot and stands at full
+   * strength; movement past it waits for the evidence threshold, then each
+   * applied multiplier moves at most one ramp step per own possession. A
+   * protected man snaps to 1 immediately (protection is a hard rule, not an
+   * adjustment), and the ability gate caps the applied value just as it caps
+   * the target, so a mid-game order change cannot be ramped around.
+   */
+  applyUsageDiscipline(plan, side, advance) {
+    const state = this.adaptation[side];
+    const d = ADAPTATION_DISCIPLINE;
+    const deficit = this.score[side === "home" ? "away" : "home"] - this.score[side];
+    const evidence = usageEvidence(this.tally[side]?.poss || 0, deficit);
+    const unlocked = evidence >= d.usageEvidencePoss;
+    if (!state.usageBase && advance) {
+      state.usageBase = { ...plan.multipliers };
+      state.usageApplied = { ...plan.multipliers };
+    }
+    for (const row of plan.rows) {
+      const target = row.usageMultiplier;
+      row.targetMultiplier = target;
+      let applied;
+      if (row.protected) applied = 1;
+      else if (!state.usageBase) applied = target; // pregame plan, not yet adopted into state
+      else if (!unlocked) applied = state.usageBase[row.attackerId] ?? target; // entrant in the pregame period: personnel, full plan
+      else {
+        const start = state.usageApplied[row.attackerId] ?? (1 + (target - 1) * d.entrantShare);
+        applied = advance ? rampMultiplier(start, target) : start;
+      }
+      const gatedCap = 1 + ADAPTIVE_USAGE.maxPositiveShift * row.abilityGate;
+      applied = Math.min(Math.max(applied, ADAPTIVE_USAGE.minMultiplier), Math.min(ADAPTIVE_USAGE.maxMultiplier, gatedCap));
+      row.usageMultiplier = applied;
+      plan.multipliers[row.attackerId] = applied;
+      if (advance) state.usageApplied[row.attackerId] = applied;
+    }
+    plan.discipline = { evidence, unlocked };
     return plan;
   }
 
@@ -383,7 +464,7 @@ export class GameSim {
    * (focus/double/bump) is never touched here — that stays the human's or
    * managedDefense's call, and the double-team cost model is unchanged.
    */
-  refreshDefensePlan(def, off) {
+  refreshDefensePlan(def, off, { advance = false } = {}) {
     const side = def === this.home ? "home" : "away";
     if (!this.adaptiveDefenseEnabled(side) || !def?.onCourt?.length || !off?.onCourt?.length) {
       this.defensePlans[side] = null;
@@ -402,20 +483,109 @@ export class GameSim {
       .filter((p) => p.ordersManual && p.orders?.defFocus && p.orders.defFocus !== "auto")
       .map((p) => p.id));
     const planned = planCrossMatch(off.onCourt, def.onCourt, { lockedAssignments, lockedDefenderIds });
+    // AC5: the planner's set is the target; the held set is what is applied.
+    // Discipline off applies the target exactly as pre-AC5.
+    const applied = this.adaptiveDisciplineEnabled(side)
+      ? this.applyCrossDiscipline(planned, def, off, side, { advance, lockedAssignments, lockedDefenderIds })
+      : planned;
     const plan = {
       ...base,
-      assignments: planned.assignments,
-      crossMatch: Object.fromEntries(planned.crossMatches.map((c) => [c.attackerId, c.defenderId])),
-      crossMatches: planned.crossMatches,
+      assignments: applied.assignments,
+      crossMatch: Object.fromEntries(applied.crossMatches.map((c) => [c.attackerId, c.defenderId])),
+      crossMatches: applied.crossMatches,
     };
     this.defensePlans[side] = plan;
     // Under autoDefense the coach-owned table on defensePlan stays truthful for
     // the board/save; scheme and focus fields are not touched. While defence
     // is manual the merged plan is transient and defensePlan is never written.
     if (def === this.you() && this.autoDefense) {
-      this.defensePlan = { ...(this.defensePlan || {}), assignments: planned.assignments };
+      this.defensePlan = { ...(this.defensePlan || {}), assignments: applied.assignments };
     }
     return plan;
+  }
+
+  /**
+   * AC5 cross-match pacing: the planner recomputes its ideal set every
+   * possession, but the applied set is held. The first set a side computes
+   * is its pregame plan and stands; changing it needs the evidence
+   * threshold, the cooldown since the last change, and — for a threat who
+   * would gain a cross-match he does not already hold — production evidence
+   * (see crossChangeAllowed). A held pair whose man leaves the floor or
+   * whom a human lock now covers drops immediately: personnel and human
+   * choices are not thrash. Held records keep their adoption-time channel
+   * and edges, so the surface reports why the coach moved, not a re-priced
+   * justification. Read-only refreshes (`advance` false) show the held set
+   * without adopting or changing anything.
+   */
+  applyCrossDiscipline(planned, def, off, side, { advance, lockedAssignments, lockedDefenderIds }) {
+    const state = this.adaptation[side];
+    const offSide = side === "home" ? "away" : "home";
+    const defPoss = this.tally[offSide]?.poss || 0;
+    const deficit = this.score[offSide] - this.score[side];
+    const offIds = new Set(off.onCourt.map((p) => p.id));
+    const defIds = new Set(def.onCourt.map((p) => p.id));
+    const held = (state.crossHeld || []).filter((c) =>
+      offIds.has(c.attackerId) && defIds.has(c.defenderId)
+      && !lockedDefenderIds.has(c.defenderId)
+      && (!lockedAssignments[c.attackerId] || lockedAssignments[c.attackerId] === c.defenderId));
+    const keyOf = (list) => list.map((c) => `${c.attackerId}>${c.defenderId}`).sort().join("|");
+    if (state.crossHeld === null) {
+      // Pregame plan stands as computed; adoption (and its cooldown) happens
+      // on the first real possession, not on a display refresh.
+      if (advance) {
+        state.crossHeld = planned.crossMatches.map((c) => ({ ...c }));
+        state.crossCooldownUntil = defPoss + ADAPTATION_DISCIPLINE.crossCooldownDefPoss;
+      }
+      return planned;
+    }
+    if (keyOf(held) === keyOf(planned.crossMatches)) {
+      if (advance) state.crossHeld = held;
+      return { assignments: planned.assignments, crossMatches: held };
+    }
+    const heldAttackers = new Set(held.map((c) => c.attackerId));
+    const newThreatPoints = planned.crossMatches
+      .filter((c) => !heldAttackers.has(c.attackerId))
+      .map((c) => off.onCourt.find((p) => p.id === c.attackerId)?.stats?.pts || 0);
+    if (advance && crossChangeAllowed({ defPoss, cooldownUntil: state.crossCooldownUntil, deficit, newThreatPoints })) {
+      state.crossHeld = planned.crossMatches.map((c) => ({ ...c }));
+      state.crossCooldownUntil = defPoss + ADAPTATION_DISCIPLINE.crossCooldownDefPoss;
+      const tally = this.tally[side];
+      tally.crossMatchChanges = (tally.crossMatchChanges || 0) + 1;
+      return planned;
+    }
+    // Hold: rebuild the table from the planner's baseline plus the held
+    // swaps. A swap whose displaced man is now human-locked cannot be
+    // honoured and drops; the rest of the held set stands.
+    const assignments = { ...planned.baselineAssignments };
+    const appliedHeld = [];
+    for (const c of held) {
+      const displacedId = Object.keys(assignments).find((aId) => assignments[aId] === c.defenderId);
+      if (!displacedId || displacedId === c.attackerId) {
+        if (assignments[c.attackerId] === c.defenderId) appliedHeld.push(c);
+        continue;
+      }
+      if (lockedAssignments[displacedId]) continue;
+      assignments[displacedId] = assignments[c.attackerId];
+      assignments[c.attackerId] = c.defenderId;
+      appliedHeld.push(c);
+    }
+    if (advance) state.crossHeld = appliedHeld;
+    return { assignments, crossMatches: appliedHeld };
+  }
+
+  /** AC5 pacing state for a side, read-only copy for display/tests (null when discipline is off for the side). */
+  adaptationStateFor(side = this.youSide) {
+    if (!this.adaptiveDisciplineEnabled(side)) return null;
+    const state = this.adaptation[side];
+    const deficit = this.score[side === "home" ? "away" : "home"] - this.score[side];
+    return {
+      evidence: usageEvidence(this.tally[side]?.poss || 0, deficit),
+      usageBase: state.usageBase ? { ...state.usageBase } : null,
+      usageApplied: { ...state.usageApplied },
+      crossHeld: state.crossHeld ? state.crossHeld.map((c) => ({ ...c })) : null,
+      crossCooldownUntil: state.crossCooldownUntil,
+      tacticCooldownUntil: state.tacticCooldownUntil,
+    };
   }
 
   /** The current AC3 defence plan for a side, refreshed from the floor (manual side: its own plan / null). */
@@ -518,6 +688,8 @@ export class GameSim {
       adaptiveCoaching: this.adaptiveCoaching === false ? false : this.adaptiveCoaching ? { ...this.adaptiveCoaching } : null,
       adaptiveDefense: this.adaptiveDefense === false ? false : this.adaptiveDefense ? { ...this.adaptiveDefense } : null,
       adaptiveTactics: this.adaptiveTactics === false ? false : this.adaptiveTactics ? { ...this.adaptiveTactics } : null,
+      adaptiveDiscipline: this.adaptiveDiscipline === false ? false : this.adaptiveDiscipline ? { ...this.adaptiveDiscipline } : null,
+      adaptation: clone(this.adaptation),
       tacticsPlanned: { ...this._tacticsPlanned },
       timeoutTier: this.timeoutTier || "balanced",
       _manageCd: this._manageCd || 0,
@@ -630,6 +802,16 @@ export class GameSim {
     sim._tacticsPlanned = data.tacticsPlanned && typeof data.tacticsPlanned === "object"
       ? { home: !!data.tacticsPlanned.home, away: !!data.tacticsPlanned.away }
       : { home: true, away: true };
+    // AC5: an older save has no discipline flag/state — the flag re-derives
+    // (on wherever a channel is on) and the pacing state re-derives from
+    // the current plan on the next possession, so resuming an old game
+    // adopts the plan as it stands instead of jumping it.
+    sim.adaptiveDiscipline = data.adaptiveDiscipline === false
+      ? false
+      : data.adaptiveDiscipline && typeof data.adaptiveDiscipline === "object"
+        ? { home: !!data.adaptiveDiscipline.home, away: !!data.adaptiveDiscipline.away }
+        : null;
+    sim.adaptation = { home: restoreAdaptation(data.adaptation?.home), away: restoreAdaptation(data.adaptation?.away) };
     // B27: old saves carry no tier — normalizeTimeoutTier falls back to balanced.
     sim.timeoutTier = normalizeTimeoutTier(data.timeoutTier);
     sim._manageCd = data._manageCd || 0;
@@ -1214,7 +1396,7 @@ export class GameSim {
     // AC3: each side defends with its own plan. A manual side returns exactly
     // the pre-AC3 plan (designated side's defensePlan, CPU null); a coach-run
     // side gets its per-side table + bounded cross-matches for this floor.
-    const plan = this.refreshDefensePlan(def, off);
+    const plan = this.refreshDefensePlan(def, off, { advance: true });
     const offTally = this.tally[off === this.home ? "home" : "away"];
     const defTally = this.tally[off === this.home ? "away" : "home"];
     if (plan?.crossMatches?.length) defTally.crossMatchPoss = (defTally.crossMatchPoss || 0) + 1;
@@ -1223,7 +1405,7 @@ export class GameSim {
     offTally.tactics[tacticId] = (offTally.tactics[tacticId] || 0) + 1;
     // AC1/AC2: analyse the five on the floor now (subs, fatigue and fouls included).
     // This draws no dice; pickBallHandler/kickToTeammate only multiply existing weights.
-    if (this.refreshAdaptivePlan(off, def)) offTally.adaptivePoss = (offTally.adaptivePoss || 0) + 1;
+    if (this.refreshAdaptivePlan(off, def, { advance: true })) offTally.adaptivePoss = (offTally.adaptivePoss || 0) + 1;
     if (plan?.scheme) defTally.schemes[plan.scheme] = (defTally.schemes[plan.scheme] || 0) + 1;
     // 冲板二次：进攻篮板后优先给抢板人补篮
     let putbackId = null;
@@ -2761,10 +2943,27 @@ export class GameSim {
     // is the player's call: leave it alone — including a CPU coach whose signature system is one of those.
     // Play focus, ball focus and the coaching dials below still adjust.
     const cur = you.tactic;
-    if (cur?.id !== want && (!cur || AUTOPILOT_SWAPPABLE_GROUPS.has(cur.group))) {
-      this.setTactic(want, you.side);
+    // AC5: a light check may only switch the standing system past the
+    // evidence threshold and outside the cooldown since the last
+    // plan-driven switch — AC4's cadence (first dead ball, breaks,
+    // timeouts full; 12% light) stays the only cadence, discipline just
+    // stops light checks thrashing the system possession to possession.
+    // Full dead-ball plans are never blocked; any plan-driven switch
+    // resets the cooldown. Focus and ball focus below still adjust.
+    const discipline = this.adaptiveDisciplineEnabled(you.side) ? this.adaptation[you.side] : null;
+    const ownPoss = this.tally[you.side]?.poss || 0;
+    let wantSystem = want;
+    if (discipline && light && cur?.id !== want && cur && AUTOPILOT_SWAPPABLE_GROUPS.has(cur.group)
+      && !tacticSwitchAllowed({ poss: ownPoss, cooldownUntil: discipline.tacticCooldownUntil, deficit })) {
+      wantSystem = cur.id;
+      const sideTally = this.tally[you.side];
+      if (sideTally) sideTally.planTacticSuppressed = (sideTally.planTacticSuppressed || 0) + 1;
+    }
+    if (cur?.id !== wantSystem && (!cur || AUTOPILOT_SWAPPABLE_GROUPS.has(cur.group))) {
+      this.setTactic(wantSystem, you.side);
       const sideTally = this.tally[you.side];
       if (sideTally) sideTally.planTacticChanges = (sideTally.planTacticChanges || 0) + 1;
+      if (discipline) discipline.tacticCooldownUntil = ownPoss + ADAPTATION_DISCIPLINE.tacticCooldownPoss;
     }
     if (focus) {
       if (isYou) {
@@ -3459,6 +3658,30 @@ const SHOTS_PER_GAME_AT_PACE_1 = 76.5;
  * single team-season holds MASHUP_SHARE of its rows; rows without a team and season (custom players) never make it one, so nothing else changes.
  */
 const MASHUP_SHARE = 0.7;
+/** AC5 pacing state for one side: pregame usage snapshot, applied (ramped) multipliers, held cross-match set, cooldown clocks in possessions. */
+function freshAdaptation() {
+  return { usageBase: null, usageApplied: {}, crossHeld: null, crossCooldownUntil: 0, tacticCooldownUntil: 0 };
+}
+
+/** Sanitise one side's saved AC5 state; anything malformed re-derives fresh rather than breaking the resume. */
+function restoreAdaptation(raw) {
+  const state = freshAdaptation();
+  if (!raw || typeof raw !== "object") return state;
+  const multMap = (m) => (m && typeof m === "object"
+    ? Object.fromEntries(Object.entries(m).filter(([, v]) => Number.isFinite(v)).map(([k, v]) => [k, Math.min(1.28, Math.max(0.82, v))]))
+    : null);
+  state.usageBase = multMap(raw.usageBase);
+  state.usageApplied = multMap(raw.usageApplied) || {};
+  if (Array.isArray(raw.crossHeld)) {
+    state.crossHeld = raw.crossHeld
+      .filter((c) => c && typeof c.attackerId === "string" && typeof c.defenderId === "string")
+      .map((c) => ({ ...c }));
+  }
+  if (Number.isFinite(raw.crossCooldownUntil)) state.crossCooldownUntil = Math.max(0, raw.crossCooldownUntil);
+  if (Number.isFinite(raw.tacticCooldownUntil)) state.tacticCooldownUntil = Math.max(0, raw.tacticCooldownUntil);
+  return state;
+}
+
 function isMashupRoster(rows) {
   const keyed = rows.filter((p) => p.team && p.season);
   if (keyed.length < 5) return false;
