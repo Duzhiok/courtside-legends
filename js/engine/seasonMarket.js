@@ -420,6 +420,18 @@ export function staffMarketLabel(staff, lang = "zh") {
     : `${staff.style || "主帅"} · ${coachSpecialtyLabel(staff, lang)}${book ? ` · ${book}` : ""}`;
 }
 
+/** B258(2): a trade listing (listedPlayerIds + listingPrefs, owned by
+ * tradeProposals/tradeListing) belongs to a player ON the user roster.
+ * When he leaves -- traded or cut -- clear both, or reacquiring him later
+ * silently revives the old listing and sale preference with no user action.
+ * Plain-field cleanup here: importing tradeProposals would be a cycle. */
+function clearTradeListing(st, playerIds) {
+  if (Array.isArray(st.listedPlayerIds)) {
+    st.listedPlayerIds = st.listedPlayerIds.filter((id) => !playerIds.includes(id));
+  }
+  if (st.listingPrefs) for (const id of playerIds) delete st.listingPrefs[id];
+}
+
 /** Cut / waive — salary off books, player joins FA. Cutting a player is
  * the GM's job (ADR-006 R4; G-P1-4): the operation itself refuses here,
  * before any validation or mutation. A missing career/root reads as the
@@ -439,6 +451,7 @@ export function cutPlayer(st, playerId, lang = "zh", { career, root } = {}) {
   const idx = team.players.findIndex((p) => p.id === playerId);
   if (idx < 0) return { ok: false, reason: en ? "That player isn't on the roster" : "阵容中没有该球员" };
   const [cut] = team.players.splice(idx, 1);
+  clearTradeListing(st, [cut.id]);
   ensurePlayerSalary(cut);
   st.freeAgents = st.freeAgents || [];
   if (!st.freeAgents.some((p) => p.id === cut.id)) st.freeAgents.unshift(cut);
@@ -625,6 +638,7 @@ export function executeTrade(
 
   // Execute
   you.players = you.players.filter((p) => !giveIds.includes(p.id)).concat(want.map((p) => clonePlayer(p)));
+  clearTradeListing(st, giveIds);
   cpu.players = cpu.players.filter((p) => !wantIds.includes(p.id)).concat(give.map((p) => clonePlayer(p)));
   for (const p of you.players) ensurePlayerSalary(p);
   for (const p of cpu.players) ensurePlayerSalary(p);
@@ -752,6 +766,7 @@ export function executeThreeTeamTrade(
   if (!a3.ok) return a3;
 
   you.players = you.players.filter((p) => !giveIds.includes(p.id)).concat(p3.map((p) => clonePlayer(p)));
+  clearTradeListing(st, giveIds);
   t2.players = t2.players.filter((p) => !team2PlayerIds.includes(p.id)).concat(give.map((p) => clonePlayer(p)));
   t3.players = t3.players.filter((p) => !team3PlayerIds.includes(p.id)).concat(p2.map((p) => clonePlayer(p)));
   for (const p of you.players) ensurePlayerSalary(p);
