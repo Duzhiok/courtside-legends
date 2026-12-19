@@ -229,3 +229,72 @@ and what corrupt/partial JSON does. Audited from code at `7a4b2c47`.
 - `ACCOUNT_STORE_VERSION` moved to `accountKeys.js`, re-exported from `account.js`.
 - Regression tests in `tests/accountStoreCorrupt.test.js` (3 fail pre-fix). No new storage
   key, no format change, old saves untouched.
+
+## 9. Import/restore consistency & atomicity audit (B256, 2026-12-19)
+
+Third data-model slice: the import/restore path only — partial failure, write ordering,
+cross-store consistency of a half-restored state, duplicate/unknown keys, and whether
+validation happens before any write. Audited from `js/data/backup.js` + `js/ui/backupPanel.js`
+at `27088a61`, with quota-fake probes against the real module.
+
+### What already held (evidence)
+
+- **Validate-then-write at the UI boundary.** The only restore caller inspects first
+  (`backupPanel.onFile` → `inspectBackup`, confirm → `restoreBackup(verdict.envelope)`).
+  Inspect writes nothing (test-pinned) and refuses: non-JSON, wrong format, newer
+  `formatVersion`, empty entries, bad checksum, any non-progress key (secret/preference/
+  unknown, even with a recomputed checksum), non-string entries, invalid/newer/duplicate-id
+  account store, invalid/newer root (via the game's own `migrateRoot`+`validateRoot`),
+  non-object ownership map.
+- **Cross-store pointers warn, never strand.** Active pointer / root owner / ownership
+  entries naming a missing account are warnings, not blocks (a deleted account legitimately
+  leaves an unassociated save); after restore an unknown active id reads as signed out, and
+  orphaned slots fall under the D-P1-1 ownership guard rather than being silently replaced.
+- **Secrets/preferences are never overwritten** by a file that passed inspect (allow-list),
+  and `RESTORE_CLEARS` write-ahead copies are snapshotted, removed, and restored on rollback
+  so a stale `_tmp` cannot resurrect old progress.
+- **Snapshot → clear → write → read-back → rollback**, with `isRestoring()` arming only on
+  full success so the page cannot save stale in-memory state over a fresh restore.
+- **Duplicate keys in the file text** collapse last-wins in `JSON.parse` before the checksum
+  is computed over the parsed entries — a duplicated key cannot smuggle a second value past
+  the checksum; the surviving value is the one summarized and restored.
+
+### What B256 fixed: write ordering could quota-fail both directions
+
+Writes ran in file order. Growing one key before shrinking another peaks above **both**
+the before and after totals, so (probe-verified) a backup whose before/after both fit the
+quota was refused mid-write — and the rollback, re-adding a cleared 4000-char key while a
+grown key still held 4500 incoming chars, quota-failed itself and stranded a half-restored
+mix (archive gone, season from the backup, My Team from before; `rolledBack: false`).
+Fix: both directions write **shrink-first** (ordered by size delta vs the snapshot/current
+bytes), so the running total never exceeds max(before, incoming) and ordering alone cannot
+quota-fail either direction when both totals fit. Rollback also attempts every key instead
+of aborting at the first failure. The read-back verify now also checks removed keys are
+actually gone (a silently-dropped removal previously mixed a stale key into the restored
+state and reported success). Three regression tests, all failing pre-fix.
+
+### Findings recorded, not fixed here
+
+- ① **Inspect validates only root/accounts/ownership.** Corrupt or newer-version bytes in
+  the other progress stores (season `v:99`, live slot `v:2`, My Team, honours `v:9`,
+  challenge archive — all probe-verified `ok: true`) pass inspect and overwrite the current
+  good bytes; the ownership guard then treats them as unreadable/unassociated, but the
+  pre-import data is already replaced. Fix shape: per-store validators in inspect (parse +
+  version gates mirroring each reader), deciding block-vs-warn per store — a backup from a
+  newer build whose root/accounts schemas did not move is exactly the case this catches.
+  Owner/design call on block-vs-warn.
+- ② **`restoreBackup` trusts its envelope.** Called directly it writes secret/unknown keys
+  (probe-verified); safety rests entirely on the sole caller inspecting first. Cheap
+  defense-in-depth: re-check the progress allow-list + string entries inside restore and
+  refuse before writing. Engineering follow-up, no owner decision needed.
+- ③ **No crash journal.** Clear-then-write is atomic only against thrown errors, not
+  power loss / tab kill mid-restore: a crash after clear loses cleared keys with the
+  incoming not yet written (the save-first download is the mitigation). A journal would
+  need a new internal key classified in the manifest + boot recovery — design call.
+- ④ **`lossesOf` under-reports.** It names accounts/Reborn/Career/live-game only; a device
+  holding only a My Team season / guest data / challenge archive that the file lacks is
+  told "importing will not remove any progress" while those keys are removed (the
+  save-first step is still offered). Fix shape: compare summary groups and name the rest.
+- ⑤ **Cross-tab race.** `isRestoring()` guards only this page; another tab's autosave
+  during/after restore can resurrect pre-restore keys. Needs a storage-event / lock design
+  if multi-tab play is supported — owner call.

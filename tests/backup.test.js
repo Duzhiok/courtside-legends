@@ -7,10 +7,11 @@ import { createRootState } from "../js/data/saveRoot.js";
 
 /** localStorage stand-in. `quota` = max total chars (throws like the browser); `dropKey` = setItem silently does nothing. */
 class FakeStorage {
-  constructor(init = {}, { quota = Infinity, dropKey = null } = {}) {
+  constructor(init = {}, { quota = Infinity, dropKey = null, removeDropKey = null } = {}) {
     this.m = new Map(Object.entries(init));
     this.quota = quota;
     this.dropKey = dropKey;
+    this.removeDropKey = removeDropKey;
     this.writes = 0;
   }
   get length() { return this.m.size; }
@@ -23,7 +24,7 @@ class FakeStorage {
     if (used + k.length + String(v).length > this.quota) throw Object.assign(new Error("full"), { name: "QuotaExceededError" });
     this.m.set(k, String(v));
   }
-  removeItem(k) { this.m.delete(k); }
+  removeItem(k) { if (k !== this.removeDropKey) this.m.delete(k); }
   dump() { return Object.fromEntries([...this.m].sort()); }
 }
 
@@ -153,6 +154,48 @@ test("a storage that silently drops a write is caught by the read-back and rolle
   const before = target.dump();
   const res = restoreBackup(target, envelope);
   assert.deepEqual([res.ok, res.stage, res.rolledBack], [false, "verify", true]);
+  assert.deepEqual(target.dump(), before);
+  assert.equal(isRestoring(), false);
+});
+
+test("B256: a restore whose before and after both fit the quota is not failed by write ordering", () => {
+  // Grow-before-shrink ordering peaks above BOTH totals: season grows 10->4000 while myteam
+  // still holds its old 4000, so a backup that fits is refused with QuotaExceededError.
+  resetRestoringForTests();
+  const before = { cls_season_v1: "x".repeat(10), cls_myteam_season_v1: "y".repeat(4000) };
+  const incoming = { cls_season_v1: "x".repeat(4000), cls_myteam_season_v1: "y".repeat(10) };
+  const size = (o) => Object.entries(o).reduce((n, [k, v]) => n + k.length + v.length, 0);
+  const target = new FakeStorage(before, { quota: Math.max(size(before), size(incoming)) + 50 });
+  const res = restoreBackup(target, { entries: incoming });
+  assert.equal(res.ok, true, "shrink-first ordering never peaks above either total");
+  assert.deepEqual(target.dump(), incoming);
+  resetRestoringForTests();
+});
+
+test("B256: rollback re-adds cleared keys only after shrinking grown ones, so it cannot quota-fail into a half-restore", () => {
+  // Clear removes the 4000-char archive, season grows to 4500, myteam growth then fails quota.
+  // Old rollback re-added the archive while season still held 4500 -> rollback itself failed
+  // and left a mixed state (archive gone, season from the backup, myteam from before).
+  resetRestoringForTests();
+  const before = { cls_challenge_archive_v1: "g".repeat(4000), cls_season_v1: "a".repeat(10), cls_myteam_season_v1: "b".repeat(10) };
+  const incoming = { cls_season_v1: "a".repeat(4500), cls_myteam_season_v1: "b".repeat(9000) };
+  const target = new FakeStorage(before, { quota: 4600 });
+  const res = restoreBackup(target, { entries: incoming });
+  assert.deepEqual([res.ok, res.stage, res.rolledBack], [false, "write", true]);
+  assert.deepEqual(target.dump(), before, "the device is exactly as it was, not half-restored");
+  assert.equal(isRestoring(), false);
+});
+
+test("B256: a removal that silently does not happen is caught by the read-back and rolled back", () => {
+  resetRestoringForTests();
+  const { envelope } = collectBackup(device());
+  const target = new FakeStorage(
+    { cls_accounts_v1: accountsJson([acct("keep")]), cls_savegame_v1: "{\"stale\":1}" },
+    { removeDropKey: "cls_savegame_v1" },
+  );
+  const before = target.dump();
+  const res = restoreBackup(target, envelope);
+  assert.deepEqual([res.ok, res.stage, res.rolledBack], [false, "verify", true], "a stale key the backup lacks must not mix into the restored state");
   assert.deepEqual(target.dump(), before);
   assert.equal(isRestoring(), false);
 });

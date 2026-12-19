@@ -221,12 +221,24 @@ export function restoreBackup(storage, envelope) {
   for (const k of RESTORE_CLEARS) { const raw = s.getItem(k); if (raw !== null) before[k] = raw; }
   const touched = new Set([...Object.keys(before), ...Object.keys(incoming)]);
 
+  // B256: write shrink-first in both directions. Growing one key before shrinking another peaks
+  // above BOTH the before and after totals, so a backup that fits the quota could still fail
+  // mid-write — and, worse, the rollback could quota-fail re-adding a cleared key while a grown
+  // key still held its incoming bytes, stranding a half-restored mix. Ordered by size delta,
+  // the running total never exceeds max(before, incoming), so if both fit, neither direction
+  // can quota-fail on ordering alone.
+  const shrinkFirst = (target, currentLen) =>
+    Object.entries(target)
+      .map(([k, raw]) => [k, raw, raw.length - currentLen(k)])
+      .sort((a, b) => a[2] - b[2]);
+
   const rollback = () => {
-    try {
-      for (const k of touched) if (!(k in before)) s.removeItem(k);
-      for (const [k, raw] of Object.entries(before)) s.setItem(k, raw);
-      return true;
-    } catch { return false; }
+    let ok = true;
+    for (const k of touched) if (!(k in before)) { try { s.removeItem(k); } catch { ok = false; } }
+    for (const [k, raw] of shrinkFirst(before, (key) => s.getItem(key)?.length ?? 0)) {
+      try { s.setItem(k, raw); } catch { ok = false; }
+    }
+    return ok;
   };
   let stage = "clear";
   try {
@@ -234,9 +246,11 @@ export function restoreBackup(storage, envelope) {
     // Clearing first frees room, and nothing a restore could leave behind may be stale: old keys the file lacks are removed.
     for (const k of Object.keys(before)) if (!(k in incoming)) { s.removeItem(k); removed += 1; }
     stage = "write";
-    for (const [k, raw] of Object.entries(incoming)) s.setItem(k, raw);
+    for (const [k, raw] of shrinkFirst(incoming, (key) => before[key]?.length ?? 0)) s.setItem(k, raw);
     stage = "verify";
     for (const [k, raw] of Object.entries(incoming)) if (s.getItem(k) !== raw) throw new Error(`read-back mismatch: ${k}`);
+    // A removal that silently did not happen would mix a stale key into the restored state.
+    for (const k of Object.keys(before)) if (!(k in incoming) && s.getItem(k) !== null) throw new Error(`read-back mismatch: ${k} not removed`);
     restoring = true;
     return { ok: true, written: Object.keys(incoming).length, removed };
   } catch (e) {
