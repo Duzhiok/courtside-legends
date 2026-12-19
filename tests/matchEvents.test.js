@@ -366,7 +366,10 @@ test("reload mid-game with a decision open: the restored session reshows it, kee
       sim.step();
     }
   };
-  const sim = new GameSim({ home: realTeam("CHI", 1996), away: realTeam("SEA", 1996), youSide: "home", injuries: false, speed: 1, rng: seededStream(7) });
+  // adaptiveDefense off (B240 AC3): this pins the session's reload behaviour to a known trajectory;
+  // with cross-matches on, the restored game reaches a clutch decision instead of the 2nd-half takeover
+  // ids below. The flag rides exportState/fromSave, so the restored sim keeps it.
+  const sim = new GameSim({ home: realTeam("CHI", 1996), away: realTeam("SEA", 1996), youSide: "home", injuries: false, speed: 1, adaptiveDefense: false, rng: seededStream(7) });
   const first = wire(sim, null);
   play(sim, first, () => first.session.state.history.length >= 1 && first.session.state.pending); // leave with #2 open
   const openId = first.session.state.pending.id;

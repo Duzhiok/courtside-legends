@@ -1,0 +1,9 @@
+B240 adaptive defence cross-match — 1500 paired seeds/arm, pairs GSW 2016 vs LAL 2000; ORL 1995 vs CHI 1996; MIA 2013 vs SAS 2014
+AC2 usage on for both sides in every arm; only the defence planner toggles.
+arm    pregameCross crossFreq honourRate crossPicks threatPts threatFGA% displacedPts displacedFGA%  pts   opp   margin win%
+off           0.667     0.000        n/a        0.0      17.4      0.202          6.0         0.084 100.4  89.6   10.84  74.0
+focal         0.667     0.426      1.000       14.5      17.4      0.201          6.1         0.084 100.6  89.9   10.76  73.6
+both          0.667     0.421      1.000       14.1      16.7      0.197          6.1         0.086 100.1  88.8   11.26  75.4
+paired focal-off (mean±SE): threatPts -0.01±0.27SE (n=1000)  threatFgaShare -0.0005±0.0018SE (n=1000)  displacedPts +0.13±0.16SE (n=1000)  displacedFgaShare -0.0002±0.0014SE (n=1000)  pts +0.23±0.40SE (n=1500)  oppPts +0.31±0.62SE (n=1500)  margin -0.08±0.58SE (n=1500)  won -0.0040±0.0145SE (n=1500)  pf +0.03±0.13SE (n=1500)  oppPf +0.06±0.12SE (n=1500)
+paired both-off (mean±SE): threatPts -0.70±0.26SE (n=1000)  threatFgaShare -0.0042±0.0019SE (n=1000)  displacedPts +0.10±0.16SE (n=1000)  displacedFgaShare +0.0024±0.0014SE (n=1000)  pts -0.34±0.42SE (n=1500)  oppPts -0.76±0.67SE (n=1500)  margin +0.42±0.60SE (n=1500)  won +0.0140±0.0153SE (n=1500)  pf -0.17±0.14SE (n=1500)  oppPf -0.03±0.13SE (n=1500)
+Threat/displaced are the pregame focal cross-match pair where one exists; honour rate is per defender pick on the cross-matched threat. No parameter was tuned to these numbers.

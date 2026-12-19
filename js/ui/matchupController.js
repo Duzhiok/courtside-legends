@@ -7,7 +7,7 @@ import { scoutOpponent } from "../myteam/opponentScouting.js";
 import { counterStrategies } from "../myteam/counterStrategy.js";
 import { applyCounterPlan, clearMatchupPlan } from "../myteam/applyPlan.js";
 import { matchupPlanHtml } from "./matchupPlanView.js";
-import { analyzeLineupMatchups } from "../engine/adaptiveCoaching.js";
+import { analyzeLineupMatchups, planCrossMatch } from "../engine/adaptiveCoaching.js";
 
 function nextOpponentId(st) {
   const g = st.phase === "regular" ? nextUserGame(st)?.game : st.phase === "playoffs" ? nextUserPlayoffGame(st) : null;
@@ -77,7 +77,19 @@ export function createMatchupController({ box, getLang, allow = () => true, comm
           defenderName: oppFive.find((p) => p.id === row.defenderId)?.name || row.defenderId,
         }))
       : [];
-    const value = scout && strategy ? { scout, strategy, cards: mine.players, series, adaptive } : null;
+    // AC3 read-out: the cross-match our coach would plan with the saved five
+    // defending their starters (same pure planner GameSim runs per possession).
+    // Display only; it takes effect when defence is coach-run, never manual.
+    const crossMatch = myFive.length === 5 && oppFive.length === 5
+      ? planCrossMatch(oppFive, myFive).crossMatches.map((c) => ({
+          ...c,
+          attackerName: oppFive.find((p) => p.id === c.attackerId)?.name || c.attackerId,
+          defenderName: myFive.find((p) => p.id === c.defenderId)?.name || c.defenderId,
+          nominalDefenderName: myFive.find((p) => p.id === c.nominalDefenderId)?.name || c.nominalDefenderId,
+          displacedAttackerName: oppFive.find((p) => p.id === c.displacedAttackerId)?.name || c.displacedAttackerId,
+        }))
+      : [];
+    const value = scout && strategy ? { scout, strategy, cards: mine.players, series, adaptive, crossMatch } : null;
     cache = { key: k.key, value };
     return value;
   }

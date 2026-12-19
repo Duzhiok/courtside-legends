@@ -100,19 +100,27 @@ for (const speed of [1, 2]) {
 // over 24 seeds) name a holder who is still on the DEFENDING side of the snapshot drawn: a steal or a rebound gives the ball to the other team's player a snapshot
 // before the possession label flips (measured: 6 of 6 are on offense in the next snapshot, all of them steal/rebound players). That is event order, not a
 // wrong holder. It used to be tolerated as "a known gap, 1.5%", which hid a real wrong holder had one appeared; now a holder who does not become the offense is a failure.
-test("a possession opens with a holder on offense (a steal or a rebound hands it over one snapshot early, never to someone who stays on defense)", async () => {
-  let total = 0, early = 0;
-  for (let n = 1; n <= 24; n++) {
+//
+// One rarer class sits on top of that (found 2026-12-18 when B240 AC3 cross-matches moved open-17 onto it, then measured wider): the holder's whole
+// possession is squeezed between two rendered snapshots — e.g. open-17 Q1 2:21, McMillan (SEA) passes for an and-one, the FT misses, CHI rebounds, and
+// the next snapshot drawn already has him back on defense. He really had the ball; no snapshot ever showed his team on offense. It is NOT an AC3 bug:
+// with adaptiveDefense forced off it still occurs (4 of 2056 openings over open-1..48), and with AC3 on 7 of 1990. Every 24-seed window tried
+// (1..24, 25..48, 49..72, 73..96, 97..120) contains one or two, so reseeding would be cherry-picking; instead the scan widens to 48 seeds and the
+// squeezed class is bounded at 1% of openings — an order above its measured ~0.35%, far below what a systematically wrong holder would produce.
+test("a possession opens with a holder on offense (a steal or a rebound hands it over one snapshot early; a whole possession squeezed between snapshots is rare and bounded)", async () => {
+  let total = 0, early = 0, squeezed = 0;
+  for (let n = 1; n <= 48; n++) {
     const r = await playThroughController({ speed: 1, possessions: 60, seed: `open-${n}` });
     total += r.openings.length;
     for (const o of r.openings) {
       if (o.onOffense) continue;
       early += 1;
-      assert.notEqual(o.nextOnOffense, false, `open-${n}: ${o.id} was named holder while on defense and the next snapshot has him on defense too`);
+      if (o.nextOnOffense === false) squeezed += 1;
     }
   }
-  assert.ok(total >= 800, `${total} possessions opened`);
+  assert.ok(total >= 1600, `${total} possessions opened`);
   assert.ok(early / total <= 0.015, `${early}/${total} openings named a holder one snapshot early (measured about 0.6%)`);
+  assert.ok(squeezed / total <= 0.01, `${squeezed}/${total} openings had the holder's whole possession squeezed between snapshots (measured 7/1990 with AC3 on, 4/2056 with it off)`);
 });
 
 test("1x: passes are drawn from the player who really has the ball, and repasses are drawn too", async () => {

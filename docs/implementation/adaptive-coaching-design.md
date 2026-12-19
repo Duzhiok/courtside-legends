@@ -3,8 +3,10 @@
 Owner direction, 2026-12-18: personality 2.0 answered "how does this coach use
 his own players"; 3.0 answers "how does this coach adjust to the opponent".
 First playable slice shipped here: **AC0 audit + AC1 matchup analysis + AC2
-dynamic usage**. AC3 (cross-match primary defender) is audited and deferred
-with the exact missing lever named below — it is not faked.
+dynamic usage**. Second slice, same day: **AC3 per-side defence plans +
+bounded cross-match primary defender**, built in the order the AC0 audit
+named (per-side plans first, then honoured primary, displaced reassessment,
+pregame-vs-switch separation, paired measurement).
 
 ## AC0 audit — what the engine actually reads and writes
 
@@ -41,7 +43,7 @@ with the exact missing lever named below — it is not faked.
   only and does not build a second PnR system. Adaptive screener choice is a
   later slice (needs its own measurement against the PnR plan levers).
 
-### Defensive assignment — why AC3 is deferred
+### Defensive assignment — the AC3 blocker, and how it was removed
 
 - `pickDefender(def, baller, plan)` is a **weighted random draw**, not a
   deterministic assignment. It reads defender rating, steal, same-position
@@ -52,18 +54,17 @@ with the exact missing lever named below — it is not faked.
   (saved/manual first, then same position, then adjacent, then leftovers).
   `GameSim.refreshDefenseAssignments()` rebuilds it **only for the designated
   `you` side** while `autoDefense` is on.
-- The blocker: in `_resolvePossession`, `plan = this.you() === def ? this.defensePlan : null`.
-  The CPU/away side has no per-side defence plan, assignment table,
+- The blocker was: in `_resolvePossession`, `plan = this.you() === def ? this.defensePlan : null`.
+  The CPU/away side had no per-side defence plan, assignment table,
   focus/double/bump state or cross-match state at all. And even on your side,
-  the table only weights the draw — the named primary defender often is not
-  the man who ends up guarding the ball.
-- AC3 therefore needs, in order: (1) per-side defence plans for home and away,
-  kept current through substitutions; (2) deterministic or near-deterministic
-  honouring of the primary defender; (3) reassessment of displaced matchups
-  after a cross-match; (4) separation of pregame cross-match identity from
-  in-PnR switch; (5) paired measurement of the displaced matchup cost.
-  A managed-side-only table optimiser would be partial and misleading, so it
-  was not shipped as "AC3".
+  the table only weighted the draw — the named primary defender often was not
+  the man who ended up guarding the ball.
+- AC3 therefore shipped in order: (1) per-side defence plans for home and
+  away, kept current through substitutions; (2) deterministic honouring of
+  the cross-match primary defender; (3) reassessment of displaced matchups
+  before a cross-match is accepted; (4) separation of pregame cross-match
+  identity from in-PnR switch; (5) paired measurement of the displaced
+  matchup cost. See the AC3 section below.
 
 ### Double-team / deny / help / switch / drop / hedge
 
@@ -173,6 +174,65 @@ orders: post/iso/PnR/spot/organize shift channel weights).
   shifts for the saved five vs their starters, bilingual, with the control
   boundary stated. No causal win claim.
 
+## AC3 — per-side defence plans + cross-match
+
+- **Per-side plans.** `GameSim.refreshDefensePlan(def, off)` runs every
+  possession. A manual side returns exactly the pre-AC3 plan (the designated
+  side's own `defensePlan`, or `null` for a CPU side that may not adapt) and
+  draws no dice, so adaptive-off reproduces the old game. A coach-run side
+  gets its own table (`buildSamePosMatchups` on the five actually on the
+  floor, so substitutions/fatigue/fouls are already in it) plus bounded
+  cross-matches, stored on `defensePlans[side]`. Under `autoDefense` the
+  coach-owned table is written back to `defensePlan.assignments` so the board
+  and save stay truthful; scheme/target/defender fields are never touched by
+  the planner, and while defence is manual `defensePlan` is never written.
+- **Control ownership** mirrors AC2 through a parallel `adaptiveDefense`
+  flag (same derivation, defence switch): `null` derives (CPU coach may plan;
+  your side only while `autoDefense` is on), `false` is off everywhere,
+  `{ home, away }` is explicit. A parallel flag rather than reusing
+  `adaptiveCoaching` because manual offence and manual defence are separate
+  choices, and the measurement must toggle defence alone. Two-human online
+  passes both `false` for both flags; season fast sims, half-court 3v3 and
+  hometown challenge pass both `true` for both; hosted/tournament/Reborn
+  paths inherit through `autoCoach` as with AC2. Saved in the existing sim
+  save object (no new storage key); an older save without the field
+  re-derives.
+- **Manual choices win.** While defence is manual, the saved assignment table
+  is locked pair by pair; a named focus defender/target pair is locked in
+  every mode; a defender carrying a manual `defFocus` order
+  (`ordersManual`, non-`auto`) is never moved onto or off a man. The planner
+  cannot steal a locked defender or reassign a locked attacker.
+- **Cross-match planner** (`planCrossMatch` in `adaptiveCoaching.js`, pure,
+  deterministic, AC1 channels only): at most **2** per side, only a
+  non-same-position primary defender onto a real threat
+  (`usageAbilityGate ≥ 0.30`) who is winning his nominal matchup
+  (edge ≥ 0.08), only when the new defender cuts that edge by ≥ 0.14, and
+  only when the threat-weighted net still wins (≥ 0.05) after the displaced
+  man — the one the cross-matched defender leaves, now covered by the
+  threat's nominal defender — is reassessed, with the displaced man's new
+  edge capped at 0.38 so no fresh rout is created elsewhere. A swap that
+  loses more on the displaced matchup than it gains never happens. Each
+  accepted cross-match records the justifying channel and both matchups'
+  before/after edges. On sampled historical starter fives a cross-match
+  exists pregame for roughly a fifth of sides — bounded and selective, not a
+  new default table.
+- **Honouring.** `pickDefender` returns the planned cross-match primary
+  deterministically (no dice drawn); every other matchup keeps the existing
+  weighted draw, including the ×4.2 assignment-table weight. A player-requested
+  press (AS3) can still overrule, and the tally records honour per defender
+  pick (`crossTargetPicks`/`crossHonoured`, plus `crossMatchPoss`) so the
+  honour rate is measured, not assumed. The effect flows only through who
+  the defender is in the existing openness/make/block/steal paths — no direct
+  FG%/openness buff, and the double-team cost model is unchanged.
+- **Pregame identity vs in-PnR switch.** The cross-match names the primary
+  defender before the possession; `defenseCoverage` `switch_all`/`zone_drop`
+  modifiers keep their exact meaning on top of whoever that primary is. No
+  identity-tracking defender exchange was added to the PnR path.
+- **Visible surface:** the season-hub scout panel shows the planned
+  cross-match from the saved five vs their starters (who guards whom, the
+  channel, who the displaced man falls to), bilingual, with the control
+  boundary stated. No causal win claim.
+
 ## Measurement
 
 `scripts/measure/adaptive-coaching-usage.mjs` — paired seeds, same lineups,
@@ -192,9 +252,27 @@ which is the intended shape: visible redistribution without unconditional
 coach strength inflation. These pairs are three strong focal teams, so the
 win-rate arm is not a league-wide balance claim.
 
+AC3: `scripts/measure/adaptive-defense-crossmatch.mjs` — same three pairs,
+1500 paired seeds/arm, AC2 usage on for both sides in every arm so only the
+defence planner toggles (off / focal-only / both). Output in
+`scripts/measure/adaptive-defense-crossmatch.txt`; no parameter was tuned to
+them. A pregame focal cross-match exists in 2 of the 3 pairs; in-game
+(subs/fatigue/fouls) a cross-match is live on **42.6%** of focal defensive
+possessions, ~14.5 defender picks on the cross-matched threat per game, and
+the primary-defender honour rate is **1.000**. Focal-only vs off (mean ± SE):
+threat points −0.01 ± 0.27 (n=1000), displaced points +0.13 ± 0.16, opponent
+points +0.31 ± 0.62, margin −0.08 ± 0.58, win rate −0.40pp ± 1.45 — neutral:
+the threat suppression and the displaced cost roughly cancel at these
+thresholds, with no unconditional defensive inflation. Both-coaches vs off:
+threat points −0.70 ± 0.26, displaced points +0.10 ± 0.16, opponent points
+−0.76 ± 0.67, margin +0.42 ± 0.60, win rate +1.40pp ± 1.53. The honest read
+is that AC3 is a real, honoured assignment lever whose net scoring effect at
+current bounds is small; tightening or loosening it is a balance decision for
+AC10 measurement, not something to tune to this run.
+
 ## Roadmap after this slice
 
-AC3 per-side defence plans + cross-match (blocker above) → AC4 opponent
+AC4 opponent
 tactics → AC5 in-game adaptation with thresholds/cooldown → AC6 adaptive
 personality preferences (reuse 2.0 fields first; rookie archetypes distinct,
 not just weaker) → AC7 PnR coverage/help (switch/drop exist as modifiers;

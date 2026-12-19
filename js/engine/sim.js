@@ -14,7 +14,7 @@ import { completeProspectCard } from "../data/prospectCard.js";
 import { lineupFit, personalityOnPlay, teamChemistry } from "./chemistry.js";
 import { chooseTactic } from "./tacticChoice.js";
 import { buildSamePosMatchups } from "./matchups.js";
-import { adaptiveUsageMultiplier, analyzeLineupMatchups } from "./adaptiveCoaching.js";
+import { adaptiveUsageMultiplier, analyzeLineupMatchups, planCrossMatch } from "./adaptiveCoaching.js";
 import { classifyClutchRole, deliveryOf } from "./clutchRole.js";
 import { normalizeTimeoutTier, timeoutTierLabel, timeoutTierParams } from "./timeoutTiers.js";
 import { applyLineupPositionEffects, inGameInjuryChance, systemFitScore } from "../data/intangibles.js";
@@ -159,6 +159,7 @@ export class GameSim {
     speed = 1,
     lang = null,
     adaptiveCoaching = null,
+    adaptiveDefense = null,
   }) {
     /** Feed/UI language for THIS game (T7): "en" or "zh"; defaults to the app language. */
     this.lang = lang === "en" || lang === "zh" ? lang : getLang();
@@ -199,7 +200,7 @@ export class GameSim {
     /** Your defensive focus: { scheme: 'focus'|'double'|'bump'|null, targetId, defenderId? } */
     this.defensePlan = { scheme: null, targetId: null, defenderId: null };
     /** What each side actually did, counted as it happened (no randomness, no log): offensive possessions, the offence tactic each one ran, and the defence scheme asked for on the opponent's. */
-    this.tally = { home: { poss: 0, tactics: {}, schemes: {}, doubles: 0, adaptivePoss: 0 }, away: { poss: 0, tactics: {}, schemes: {}, doubles: 0, adaptivePoss: 0 } };
+    this.tally = { home: { poss: 0, tactics: {}, schemes: {}, doubles: 0, adaptivePoss: 0, crossMatchPoss: 0, crossTargetPicks: 0, crossHonoured: 0 }, away: { poss: 0, tactics: {}, schemes: {}, doubles: 0, adaptivePoss: 0, crossMatchPoss: 0, crossTargetPicks: 0, crossHonoured: 0 } };
     /** Scoring run momentum: { side, points, possessions } */
     this.momentum = { side: null, points: 0, streak: 0 };
     /** Timeout possession focus: { id, ttl, label } */
@@ -252,6 +253,20 @@ export class GameSim {
         ? { home: !!adaptiveCoaching.home, away: !!adaptiveCoaching.away }
         : null;
     this.adaptivePlans = { home: null, away: null };
+    // AC3 control ownership, parallel to AC2 with the defence switch: a separate
+    // flag (same derivation) so manual defence and manual offence stay separate
+    // choices, and the cross-match measurement can toggle defence alone.
+    // null = derive (CPU side on; your side only with autoDefense), false = off
+    // everywhere, { home, away } = explicit (online both false, fast sims both true).
+    this.adaptiveDefense = adaptiveDefense === false
+      ? false
+      : adaptiveDefense && typeof adaptiveDefense === "object"
+        ? { home: !!adaptiveDefense.home, away: !!adaptiveDefense.away }
+        : null;
+    // Per-side defence plans (AC3), recomputed from the floor each possession
+    // for a side whose coach may adapt; null for a manual side, whose plan
+    // stays exactly the designated side's defensePlan / no plan for the CPU.
+    this.defensePlans = { home: null, away: null };
     this._manageCd = 0;
     this._manageLastTo = -999;
     // Apply your side's pre-game matchup gameplan only
@@ -323,6 +338,78 @@ export class GameSim {
   }
 
   /**
+   * AC3: may this side's coach plan its defence adaptively (per-side table +
+   * bounded cross-match)? Mirrors adaptiveOffenseEnabled with the defence
+   * switch: the CPU coach always may; your side only while defence is managed.
+   * An explicit per-side config wins (two-human online sets both false, so a
+   * remote human's manual defence is never quietly rewritten).
+   */
+  adaptiveDefenseEnabled(side) {
+    if (this.adaptiveDefense === false) return false;
+    if (this.adaptiveDefense) return !!this.adaptiveDefense[side];
+    return side !== this.youSide || !!this.autoDefense;
+  }
+
+  /**
+   * AC3: this side's defence plan for the five actually on the floor.
+   *
+   * A manual side keeps the pre-AC3 behaviour exactly: the designated side's
+   * own defensePlan (saved table, scheme, focus defender — all human-set), or
+   * no plan at all for a CPU side whose coach may not adapt. No dice are drawn
+   * either way, so adaptive-off reproduces the old game.
+   *
+   * A coach-run side gets a per-side table (same-position first) with bounded
+   * cross-matches from planCrossMatch, recomputed every possession so
+   * substitutions, fatigue and fouls are already in it. Explicit human choices
+   * win over the planner: while defence is manual the saved assignment table
+   * is locked pair by pair, a named focus defender/target pair is locked, and
+   * a defender carrying a manual defFocus order is never moved. The scheme
+   * (focus/double/bump) is never touched here — that stays the human's or
+   * managedDefense's call, and the double-team cost model is unchanged.
+   */
+  refreshDefensePlan(def, off) {
+    const side = def === this.home ? "home" : "away";
+    if (!this.adaptiveDefenseEnabled(side) || !def?.onCourt?.length || !off?.onCourt?.length) {
+      this.defensePlans[side] = null;
+      return def === this.you() ? this.defensePlan : null;
+    }
+    const base = def === this.you()
+      ? this.defensePlan || { scheme: null, targetId: null, defenderId: null }
+      : { scheme: null, targetId: null, defenderId: null };
+    const lockedAssignments = {};
+    // The table is the human's while defence is manual; under autoDefense the
+    // coach owns it (refreshDefenseAssignments already rebuilds it), so only
+    // the named focus pair stays locked there.
+    if (def === this.you() && !this.autoDefense) Object.assign(lockedAssignments, base.assignments || {});
+    if (base.defenderId && base.targetId) lockedAssignments[base.targetId] = base.defenderId;
+    const lockedDefenderIds = new Set(def.onCourt
+      .filter((p) => p.ordersManual && p.orders?.defFocus && p.orders.defFocus !== "auto")
+      .map((p) => p.id));
+    const planned = planCrossMatch(off.onCourt, def.onCourt, { lockedAssignments, lockedDefenderIds });
+    const plan = {
+      ...base,
+      assignments: planned.assignments,
+      crossMatch: Object.fromEntries(planned.crossMatches.map((c) => [c.attackerId, c.defenderId])),
+      crossMatches: planned.crossMatches,
+    };
+    this.defensePlans[side] = plan;
+    // Under autoDefense the coach-owned table on defensePlan stays truthful for
+    // the board/save; scheme and focus fields are not touched. While defence
+    // is manual the merged plan is transient and defensePlan is never written.
+    if (def === this.you() && this.autoDefense) {
+      this.defensePlan = { ...(this.defensePlan || {}), assignments: planned.assignments };
+    }
+    return plan;
+  }
+
+  /** The current AC3 defence plan for a side, refreshed from the floor (manual side: its own plan / null). */
+  defensePlanFor(side = this.youSide) {
+    const def = side === "away" ? this.away : this.home;
+    const off = side === "away" ? this.home : this.away;
+    return this.refreshDefensePlan(def, off);
+  }
+
+  /**
    * Snapshot mutable sim state for localStorage (no timers / callbacks).
    * Restore via GameSim.fromSave(...).
    */
@@ -361,6 +448,7 @@ export class GameSim {
       autoDefense: !!this.autoDefense,
       autoRotation: !!this.autoRotation,
       adaptiveCoaching: this.adaptiveCoaching === false ? false : this.adaptiveCoaching ? { ...this.adaptiveCoaching } : null,
+      adaptiveDefense: this.adaptiveDefense === false ? false : this.adaptiveDefense ? { ...this.adaptiveDefense } : null,
       timeoutTier: this.timeoutTier || "balanced",
       _manageCd: this._manageCd || 0,
       _manageLastTo: this._manageLastTo ?? -999,
@@ -454,6 +542,13 @@ export class GameSim {
         ? { home: !!data.adaptiveCoaching.home, away: !!data.adaptiveCoaching.away }
         : null;
     sim.adaptivePlans = { home: null, away: null };
+    // An older save has no adaptiveDefense: null re-derives from who coaches each side.
+    sim.adaptiveDefense = data.adaptiveDefense === false
+      ? false
+      : data.adaptiveDefense && typeof data.adaptiveDefense === "object"
+        ? { home: !!data.adaptiveDefense.home, away: !!data.adaptiveDefense.away }
+        : null;
+    sim.defensePlans = { home: null, away: null };
     // B27: old saves carry no tier — normalizeTimeoutTier falls back to balanced.
     sim.timeoutTier = normalizeTimeoutTier(data.timeoutTier);
     sim._manageCd = data._manageCd || 0;
@@ -1023,9 +1118,13 @@ export class GameSim {
         focus = { id: "pace_three", label: this.S("终场抢攻三分", "Late-Game Three Hunt"), ttl: 99 };
       }
     }
-    const plan = this.you() === def ? this.defensePlan : null;
+    // AC3: each side defends with its own plan. A manual side returns exactly
+    // the pre-AC3 plan (designated side's defensePlan, CPU null); a coach-run
+    // side gets its per-side table + bounded cross-matches for this floor.
+    const plan = this.refreshDefensePlan(def, off);
     const offTally = this.tally[off === this.home ? "home" : "away"];
     const defTally = this.tally[off === this.home ? "away" : "home"];
+    if (plan?.crossMatches?.length) defTally.crossMatchPoss = (defTally.crossMatchPoss || 0) + 1;
     const tacticId = off.tactic?.id || "balanced";
     offTally.poss += 1;
     offTally.tactics[tacticId] = (offTally.tactics[tacticId] || 0) + 1;
@@ -2632,7 +2731,16 @@ export class GameSim {
   _defenderFor(def, baller, plan) {
     const ask = this.requestedDefense;
     const asked = ask?.id === "press" ? def.onCourt.find((p) => p.id === ask.playerId) : null;
-    return asked || pickDefender(def, baller, plan);
+    const chosen = asked || pickDefender(def, baller, plan);
+    // AC3 honour accounting: a planned cross-match primary either is the man
+    // who picks the ball up or he is not (a press request can still overrule).
+    const plannedId = plan?.crossMatch?.[baller?.id];
+    if (plannedId && chosen) {
+      const tally = this.tally[def === this.home ? "home" : "away"];
+      tally.crossTargetPicks = (tally.crossTargetPicks || 0) + 1;
+      if (chosen.id === plannedId) tally.crossHonoured = (tally.crossHonoured || 0) + 1;
+    }
+    return chosen;
   }
 
   _burnIdle(sec) {
@@ -4651,6 +4759,18 @@ function pickBallHandler(off, focusPlay = null, offenseFocusId = null) {
 }
 
 function pickDefender(def, baller, plan) {
+  // AC3: a planned cross-match primary defender is honoured, not weighted.
+  // The coach named this man for this threat before the possession; the draw
+  // below still decides every other matchup. This is pregame/possession
+  // identity only — in-PnR switch/drop modifiers (defenseCoverage) keep their
+  // own meaning on top of whoever the primary is. No dice are drawn here, and
+  // with no crossMatch in the plan (manual defence, adaptive off) the draw
+  // below is byte-for-byte the old one.
+  const primaryId = plan?.crossMatch?.[baller?.id];
+  if (primaryId) {
+    const primary = def.onCourt.find((p) => p.id === primaryId);
+    if (primary) return primary;
+  }
   return weighted(def.onCourt, (p) => {
     const bp = baller.playPos || baller.pos;
     const dp = p.playPos || p.pos;

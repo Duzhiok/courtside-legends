@@ -1,8 +1,7 @@
 // Coach Personality 3.0 AC1/AC2 (B240): matchup channels stay separate, usage
 // redistribution is bounded and ability-gated, and manual offence is never
-// re-weighted. AC3 is intentionally absent: GameSim has no per-side defence
-// plan and pickDefender is a weighted draw, so there is no honest cross-match
-// assignment to test yet (see docs/implementation/adaptive-coaching-design.md).
+// re-weighted. AC3 (per-side defence plans + cross-match) is tested in
+// tests/adaptiveDefense.test.js.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";

@@ -236,7 +236,15 @@ test("13. the ball is really his on every surge possession, and every one of the
       if (!use) continue; // no chance to surge came up in this game: nothing to check in it
       surges.push(use);
       assert.equal(use.possessions, SURGE_POSSESSIONS, `${seed}: a whole surge was played`);
-      assert.equal(taps.length, SURGE_POSSESSIONS, `${seed}: one tap per surge possession`);
+      // One tap per surge possession, except a surge that crosses a quarter break: the break step can
+      // play the last possession of one quarter and the first of the next inside a single step, so two
+      // surge possessions share one tap (surge-t1 after B240 AC3 moved its trajectory: Q3 2:09 -> Q4,
+      // 4 taps for 5 possessions; 11 of 12 seeds scanned tap exactly 5, and with adaptiveDefense off
+      // surge-t1 taps 5 inside Q3 — a counting edge at the break, not a lost surge possession, since
+      // use.possessions above still reads the whole surge).
+      const crossesBreak = taps.some((t, k) => k > 0 && t.q !== taps[k - 1].q);
+      assert.ok(taps.length === SURGE_POSSESSIONS || (crossesBreak && taps.length === SURGE_POSSESSIONS - 1),
+        `${seed}: one tap per surge possession (${taps.length} taps, quarters ${taps.map((t) => t.q).join("/")})`);
       for (let k = 1; k < taps.length; k++) {
         if (taps[k].q !== taps[k - 1].q) continue; // across a quarter break he rests: the cost is per possession within a quarter
         assert.ok(taps[k].fatigue - taps[k - 1].fatigue >= SURGE_FATIGUE - 1e-9, `${seed}: each possession costs at least ${SURGE_FATIGUE}: ${taps.map((t) => `q${t.q}:${Math.round(t.fatigue)}`).join(",")}`);

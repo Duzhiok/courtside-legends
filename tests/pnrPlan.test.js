@@ -161,7 +161,10 @@ test("a real plan changes the game, and the same plan gives the same game twice"
 // "Wired" is an existence claim: the screener only shows a choice when the dice put him in play (he touches the ball in a minority of possessions), so two choices can coincide on
 // a given seed and part on the next. So it is read over seeds, lazily: the first seed where the two plans part is the proof, and the scan costs nothing when it is early. A seed
 // picked by hand to make them part (the old "Seed 3, re-picked 2026-11-24") says nothing more than this, and goes stale with the next GameSim change (B214).
-const SEEDS = 12;
+// 24, not 12 (2026-12-18, B240 AC3): cross-matches moved every trajectory and Longley's pop now first
+// parts from no-plan at seed 18 (seed 6 with adaptiveDefense off). The scan is lazy, so the wider cap
+// only costs the pairs that genuinely coincide for a long run.
+const SEEDS = 24;
 const boxCache = new Map();
 const boxOf = (i, pnr) => {
   const key = `${i}|${JSON.stringify(pnr)}`;

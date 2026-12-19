@@ -61,7 +61,11 @@ test("the title is what unlocks the keepsake: the same real game, a man he has m
   const { before, report } = await realTitleRun();
   const { state, opp } = withRival(before, report);
   const ledger0 = rivalryLedger(state);
-  const respect = respectFromRival(ledger0.rivals[0]);
+  // The man with three earlier meetings is `opp`, whom withRival appends — not necessarily rivals[0]:
+  // the run may already carry earlier rivals (after B240 AC3 moved the tx-89 trajectory it does, and
+  // rivals[0] never played in the title game, so his reason reads NOT_A_PARTICIPANT, not LOW_RESPECT).
+  const rival = ledger0.rivals.find((r) => r.bref === opp.bref);
+  const respect = respectFromRival(rival);
   assert.ok(respect >= EXCHANGE_RULES.RESPECT_FLOOR && respect < EXCHANGE_RULES.MIN_RESPECT, `respect ${respect}: enough to be asked, not enough on its own`);
 
   const asOf = (rep) => { const rivalry = recordRivalryMeetings(ledger0, rep); return offersForGame(jerseyState(state), { report: rep, ledger: rivalry.ledger, rivalry }); };
@@ -78,7 +82,7 @@ test("the title is what unlocks the keepsake: the same real game, a man he has m
 
   const withoutTitle = asOf({ ...report, isChampionship: false });
   assert.equal(withoutTitle.created.length, 0, "a regular win over the same man at the same respect offers nothing");
-  assert.equal(evaluateExchangeCandidate({ opponent: ledger0.rivals[0], game: { ...gameEvidenceFromReport(report, ledger0), isChampionship: false }, respect, meetings: 4 }).reason, "LOW_RESPECT");
+  assert.equal(evaluateExchangeCandidate({ opponent: rival, game: { ...gameEvidenceFromReport(report, ledger0), isChampionship: false }, respect, meetings: 4 }).reason, "LOW_RESPECT");
 
   // accepting it: the jersey carries its provenance (game, player, season, result, reason)
   const accepted = acceptJerseyExchange(withTitle.state, offer.id);

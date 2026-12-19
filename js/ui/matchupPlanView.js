@@ -31,7 +31,7 @@ const CHANNEL = {
   foulRisk: ["犯规风险", "foul risk"],
 };
 
-export function matchupPlanHtml({ scout, strategy, cards, selected, lang = "zh", applied = false, series = null, adaptive = [] }) {
+export function matchupPlanHtml({ scout, strategy, cards, selected, lang = "zh", applied = false, series = null, adaptive = [], crossMatch = [] }) {
   const pick = (pair) => (lang === "en" ? pair[1] : pair[0]);
   if (!scout || !strategy) return "";
   const nm = (id) => esc(cards.find((c) => c.id === id)?.name || id);
@@ -63,6 +63,16 @@ export function matchupPlanHtml({ scout, strategy, cards, selected, lang = "zh",
       `${esc(r.attackerName)} vs ${esc(r.defenderName)} (${channel}) usage weight ${pct > 0 ? "+" : ""}${pct}%`);
   }).join(TL(lang, "；", "; "))}。</p>
       <p class="mti-note">${TL(lang, "进攻交给教练托管（或快速模拟）时按对位在现有球权权重内重新分配；手动进攻不改，命中率不直接加成。", "When the coach runs the offence (or in fast sims), touches are redistributed inside the existing usage weights; manual offence is untouched and make probability gets no direct bonus.")}</p>` : "";
+  // AC3: the planned cross-match from the saved five vs their starters, with
+  // the channel that justifies it and who the displaced man falls to. Real
+  // computed values only; no causal win claim.
+  const crossHtml = (crossMatch || []).length ? `<p><b>${TL(lang, "错位主防", "Cross-match")}</b>：${crossMatch.map((c) => {
+    const channel = pick(CHANNEL[c.channel] || CHANNEL.perimeter);
+    return TL(lang,
+      `${esc(c.defenderName)} 主防 ${esc(c.attackerName)}（${channel}，原对位 ${esc(c.nominalDefenderName)} 改防 ${esc(c.displacedAttackerName)}）`,
+      `${esc(c.defenderName)} takes ${esc(c.attackerName)} (${channel}; ${esc(c.nominalDefenderName)} shifts to ${esc(c.displacedAttackerName)})`);
+  }).join(TL(lang, "；", "; "))}。</p>
+      <p class="mti-note">${TL(lang, "按首发赛前计算；防守交给教练托管（或快速模拟）时比赛中随阵容与体能重算，手动防守与你指定的对位不改。", "Computed pregame from the starters; when the coach runs the defence (or in fast sims) it is recomputed in-game from the floor and fatigue, and manual defence plus your named matchups are never rewritten.")}</p>` : "";
   return `<details class="msc"><summary>${TL(lang, "对手球探 · 比赛方案", "Opponent scouting · game plans")} <small>${esc(scout.name)}</small></summary>
     ${seriesLine}
     <ul class="msc-threats">${threats}</ul>
@@ -73,6 +83,7 @@ export function matchupPlanHtml({ scout, strategy, cards, selected, lang = "zh",
       <p><b>${TL(lang, "体系", "System")}</b>：${esc(sys)}${plan.native ? "" : ` <small>(${TL(lang, "非教练专长", "not the coach's specialty")})</small>`}</p>
       <p>${pick(FOCUS[plan.id])}</p>
       ${adaptiveHtml}
+      ${crossHtml}
       <div class="msc-chips">${chips}</div>
       ${cant}${gain}${loss}${stars}
       <p class="mti-note">${TL(lang, "代价", "Price")}：${pick(SACRIFICE[plan.id])}</p>

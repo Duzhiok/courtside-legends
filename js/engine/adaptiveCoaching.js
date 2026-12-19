@@ -193,3 +193,120 @@ export function adaptiveUsageMultiplier(plan, playerId) {
   const value = plan?.multipliers?.[playerId];
   return Number.isFinite(value) ? clamp(value, ADAPTIVE_USAGE.minMultiplier, ADAPTIVE_USAGE.maxMultiplier) : 1;
 }
+
+/**
+ * AC3 cross-match bounds. A cross-match is a deliberate, bounded exception to
+ * the same-position table: at most two per side, only onto a real threat who
+ * is winning his nominal matchup, only when the new primary defender cuts his
+ * edge by a clear margin, and only when the threat-weighted gain still wins
+ * after the displaced man (the one the cross-matched defender leaves, now
+ * covered by the threat's nominal defender) is reassessed. A swap that loses
+ * more on the displaced matchup than it gains on the threat never happens.
+ */
+export const CROSS_MATCH = Object.freeze({
+  maxCrossMatches: 2,
+  minThreatGate: 0.3, // usageAbilityGate floor: he must be a real scoring threat
+  minNominalEdge: 0.08, // he is actually winning the nominal matchup
+  minImprovement: 0.14, // edge cut on the threat himself
+  minNetGain: 0.05, // threat-weighted net after the displaced matchup
+  maxDisplacedEdgeAfter: 0.38, // never leave the displaced man in a rout, however negative he was before
+});
+
+/** How much of the offence this attacker plausibly carries; weights both sides of a swap. */
+export function threatWeight(attacker) {
+  return 0.3 + usageAbilityGate(attacker) + clamp((num(attacker, "scoring") - 60) / 120, 0, 0.3);
+}
+
+/**
+ * Plan one side's man-to-man table against the five on the floor, with bounded
+ * cross-matches. `lockedAssignments` (attackerId -> defenderId) are explicit
+ * human choices — a saved/manual table or a named focus defender — and are
+ * never rewritten or stolen from; `lockedDefenderIds` are defenders carrying
+ * an explicit manual defFocus order, who are not moved onto or off a man.
+ * Pure and deterministic, same AC1 channels, no RNG, no name rules.
+ *
+ * Returns the full assignment table plus each accepted cross-match with the
+ * channel that justifies it and the displaced matchup's before/after edges,
+ * so the surface and the measurement report real computed values only.
+ */
+export function planCrossMatch(offFive, defFive, { lockedAssignments = {}, lockedDefenderIds = new Set() } = {}) {
+  const offence = (offFive || []).filter(Boolean).slice(0, 5);
+  const defence = (defFive || []).filter(Boolean).slice(0, 5);
+  if (!offence.length || !defence.length) return { assignments: {}, crossMatches: [] };
+  const offById = new Map(offence.map((p) => [p.id, p]));
+  const defById = new Map(defence.map((p) => [p.id, p]));
+  const locked = {};
+  for (const [aId, dId] of Object.entries(lockedAssignments || {})) {
+    if (offById.has(aId) && defById.has(dId) && !Object.values(locked).includes(dId)) locked[aId] = dId;
+  }
+  const assignments = buildSamePosMatchups(defence, offence, locked);
+  const baselineAssignments = { ...assignments };
+
+  // Edge matrix, computed lazily: only threat rows and displaced rows are read.
+  const rows = new Map();
+  const rowFor = (attacker) => {
+    if (!rows.has(attacker.id)) {
+      rows.set(attacker.id, new Map(defence.map((d) => [d.id, analyzeMatchup(attacker, d)])));
+    }
+    return rows.get(attacker.id);
+  };
+  const edge = (attacker, defenderId) => rowFor(attacker).get(defenderId)?.edge ?? 0;
+  const totalEdge = () => offence.reduce((s, a) => s + threatWeight(a) * edge(a, assignments[a.id]), 0);
+  const totalEdgeBefore = totalEdge();
+
+  const crossMatches = [];
+  const crossedAttackers = new Set();
+  for (let round = 0; round < CROSS_MATCH.maxCrossMatches; round += 1) {
+    let best = null;
+    for (const threat of offence) {
+      if (locked[threat.id] || crossedAttackers.has(threat.id)) continue;
+      if (usageAbilityGate(threat) < CROSS_MATCH.minThreatGate) continue;
+      const nominalId = assignments[threat.id];
+      const nominal = defById.get(nominalId);
+      if (!nominal || lockedDefenderIds.has(nominalId)) continue;
+      const edgeBefore = edge(threat, nominalId);
+      if (edgeBefore < CROSS_MATCH.minNominalEdge) continue;
+      for (const displaced of offence) {
+        if (displaced.id === threat.id || locked[displaced.id]) continue;
+        const candidateId = assignments[displaced.id];
+        const candidate = defById.get(candidateId);
+        if (!candidate || lockedDefenderIds.has(candidateId)) continue;
+        if (posOf(candidate) === posOf(threat)) continue; // same-position is the table's job, not a cross-match
+        const edgeAfter = edge(threat, candidateId);
+        const improvement = edgeBefore - edgeAfter;
+        if (improvement < CROSS_MATCH.minImprovement) continue;
+        const displacedBefore = edge(displaced, candidateId);
+        const displacedAfter = edge(displaced, nominalId);
+        const displacedRise = displacedAfter - displacedBefore;
+        if (displacedAfter > CROSS_MATCH.maxDisplacedEdgeAfter) continue;
+        const gain = threatWeight(threat) * improvement;
+        const cost = threatWeight(displaced) * displacedRise;
+        const net = gain - cost;
+        if (net < CROSS_MATCH.minNetGain) continue;
+        if (!best || net > best.net) {
+          // The channel that does the work: largest weighted channel cut on the threat.
+          const beforeRow = rowFor(threat).get(nominalId);
+          const afterRow = rowFor(threat).get(candidateId);
+          let channel = "perimeter";
+          let channelCut = -Infinity;
+          for (const key of CHANNEL_KEYS) {
+            const cut = (beforeRow.channels[key] - afterRow.channels[key]) * beforeRow.weights[key];
+            if (cut > channelCut) { channelCut = cut; channel = key; }
+          }
+          best = {
+            attackerId: threat.id, defenderId: candidateId, nominalDefenderId: nominalId,
+            displacedAttackerId: displaced.id, displacedDefenderId: nominalId,
+            channel, gain, cost, net, edgeBefore, edgeAfter,
+            displacedEdgeBefore: displacedBefore, displacedEdgeAfter: displacedAfter,
+          };
+        }
+      }
+    }
+    if (!best) break;
+    assignments[best.attackerId] = best.defenderId;
+    assignments[best.displacedAttackerId] = best.displacedDefenderId;
+    crossedAttackers.add(best.attackerId);
+    crossMatches.push(best);
+  }
+  return { assignments, baselineAssignments, crossMatches, totalEdgeBefore, totalEdgeAfter: totalEdge() };
+}
