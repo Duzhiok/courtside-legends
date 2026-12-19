@@ -337,22 +337,29 @@ export function rollScoutPackOffer(c, reason = "round") {
  *  - duel:   the BUYER (`side` "A" | "B") pays from `goldA` / `goldB`, and only the buyer, exactly once. The report is
  *            then visible to both players (they share one market on one device), recorded in `c.scoutBuyer`.
  * Only the challenge budget is touched, never the account's lifestyle gold.
- * Returns { ok: true, cost, buyer } or { ok: false, reason: "none" | "bought" | "side" | "funds", cost? }.
+ * Returns { ok: true, cost, buyer } or { ok: false, reason: "none" | "bought" | "side" | "funds" | "bad-cost" | "bad-gold", cost? }.
  */
 export function chargeScoutPack(c, side = null) {
   const offer = c?.scoutOffer;
   if (!offer) return { ok: false, reason: "none" };
   if (offer.bought) return { ok: false, reason: "bought" };
+  // B259: scoutOffer persists in the save; a corrupted negative/non-numeric
+  // cost (or non-finite balance) makes every `gold < cost` check false, so
+  // the charge minted coins or bricked the balance to NaN. Missing/zero
+  // cost keeps the legacy floor price; anything else must be finite positive.
   const cost = offer.cost || SCOUT_PACK_COST_MIN;
+  if (!Number.isFinite(cost) || cost <= 0) return { ok: false, reason: "bad-cost" };
   if (c.kind === "career") {
+    if (!Number.isFinite(c.gold || 0)) return { ok: false, reason: "bad-gold", cost };
     if ((c.gold || 0) < cost) return { ok: false, reason: "funds", cost };
-    c.gold -= cost;
+    c.gold = (c.gold || 0) - cost;
     side = null;
   } else {
     if (side !== "A" && side !== "B") return { ok: false, reason: "side", cost };
     const key = side === "A" ? "goldA" : "goldB";
+    if (!Number.isFinite(c[key] || 0)) return { ok: false, reason: "bad-gold", cost };
     if ((c[key] || 0) < cost) return { ok: false, reason: "funds", cost };
-    c[key] -= cost;
+    c[key] = (c[key] || 0) - cost;
   }
   offer.bought = true;
   c.scoutActive = true;

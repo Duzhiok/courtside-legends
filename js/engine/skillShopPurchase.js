@@ -12,8 +12,14 @@ export function buySkillOffer(career, skillId, { offer: given = null } = {}) {
   const offer = given || (career.skillShop || []).find((x) => x.id === skillId);
   if (!offer) return { ok: false, reason: "not-on-shelf" };
   if (SKILL_PACKS[skillId]?.duo || SKILL_PACKS[skillId]?.exclusive) return { ok: false, reason: "not-purchasable" };
+  // B259: the shelf persists in the save, so a corrupted/imported offer can
+  // carry a negative or non-numeric cost — `gold < cost` is then always
+  // false and the buy mints coins or bricks gold to NaN. Missing/zero cost
+  // keeps the legacy default price; anything else must be finite positive.
   const cost = offer.cost || 99;
+  if (!Number.isFinite(cost) || cost <= 0) return { ok: false, reason: "bad-cost", offer };
   const gold = career.gold || 0;
+  if (!Number.isFinite(gold)) return { ok: false, reason: "bad-gold", cost, offer };
   if (gold < cost) return { ok: false, reason: "short", cost, gold, offer };
   if (!Array.isArray(career.skillInventory)) career.skillInventory = [];
   career.gold = gold - cost;
