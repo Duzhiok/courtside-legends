@@ -2,14 +2,23 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { simScheduledGame, simUserNextGame } from "../js/engine/season.js";
+import { withRng } from "../js/core/rng.js";
 import { historicalSeasonState } from "./helpers/historicalSeasonState.js";
+
+// Seeded rng: simScheduledGame otherwise rolls Math.random, and an extreme
+// tail game (poss 141, CI 50509747553) broke the believable-pace bound below
+// on a run where nothing about the report had changed.
+const lcg = (seed) => { let s = seed >>> 0; return () => ((s = (Math.imul(s, 1664525) + 1013904223) >>> 0) / 4294967296); };
 
 /** Sim only the games this file reads (a whole league night is ~15 games a night for nothing): the user's first `userGames` and the first `cpuGames` of two CPU teams. */
 function simSample(userGames, cpuGames) {
-  const st = historicalSeasonState(1996, 1);
+  const rng = lcg(19961219);
+  // State creation rolls each club's coach too; seed that as well or the
+  // seeded games still differ run to run.
+  const st = withRng(rng, () => historicalSeasonState(1996, 1));
   const all = st.schedule.flat();
   const isMine = (g) => g.homeId === st.userTeamId || g.awayId === st.userTeamId;
-  const games = [...all.filter(isMine).slice(0, userGames), ...all.filter((g) => !isMine(g)).slice(0, cpuGames)].map((g) => ({ g, snap: simScheduledGame(st, g) }));
+  const games = [...all.filter(isMine).slice(0, userGames), ...all.filter((g) => !isMine(g)).slice(0, cpuGames)].map((g) => ({ g, snap: simScheduledGame(st, g, { rng }) }));
   return { st, games };
 }
 const minsOf = (side) => side.roster.map((p) => Math.round((p.stats?.min || 0) * 10) / 10).filter((m) => m > 0);
@@ -40,8 +49,9 @@ test("a game already played is not replayed, and its report is the one it had", 
 });
 
 test("the door the batch buttons use (sim my next game) hands out the same report, and spreading it into a batch entry keeps it", () => {
-  const st = historicalSeasonState(1996, 1);
-  const r = simUserNextGame(st);
+  const rng = lcg(19961219);
+  const st = withRng(rng, () => historicalSeasonState(1996, 1));
+  const r = simUserNextGame(st, { rng });
   assert.ok(r?.snap?.style?.poss > 60, "the next game of his carries the report");
   const youSide = r.game.homeId === st.userTeamId ? "home" : "away";
   const entry = { ...r.snap, youSide }; // what the quick-sim loops push into resultBatch

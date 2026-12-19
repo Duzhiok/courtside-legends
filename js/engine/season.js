@@ -33,6 +33,7 @@ import { GameSim, fatigueResist } from "./sim.js";
 import { styleOfSide } from "./tally.js";
 import { adaptiveReviewFactsOf } from "./adaptiveReview.js"; // B240 AC10: fast-sim snapshots carry the AC9 review facts too
 import { hashSeed, seededStream, shuffle } from "../core/seededRandom.js";
+import { withRng } from "../core/rng.js";
 import { absenceGames, injuryHazard, settleLoad, startFatigue } from "./workload.js";
 import { gameMemoryOf, recordTeamHighlights } from "./highlights.js";
 import { prunePickLedger } from "./pickLedger.js";
@@ -902,8 +903,12 @@ export function liveTeam(st, teamId, { opponentId = null } = {}) {
   return out;
 }
 
-/** Instant-sim one scheduled game; returns snapshot. */
-export function simScheduledGame(st, game, { youSide = null, recordStandings = true } = {}) {
+/** Instant-sim one scheduled game; returns snapshot. An injected `rng` covers the whole call — liveTeam's staff roll included, not just GameSim — so a seeded caller gets a reproducible game. */
+export function simScheduledGame(st, game, opts = {}) {
+  return withRng(opts.rng, () => simScheduledGameInner(st, game, opts));
+}
+
+function simScheduledGameInner(st, game, { youSide = null, recordStandings = true, rng = null } = {}) {
   // 已赛场次绝不重打，否则统计会翻倍（场均六七十分）
   if (game.played) return game._lastSnap || null;
   const home = liveTeam(st, game.homeId, { opponentId: game.awayId });
@@ -919,6 +924,8 @@ export function simScheduledGame(st, game, { youSide = null, recordStandings = t
     onTick: () => {},
     onEnd: () => {},
     speed: 3,
+    // Optional seeded rng (tests): omitted, GameSim rolls Math.random as before.
+    ...(typeof rng === "function" ? { rng } : {}),
     injuries: seasonHasWorkload(st),
     // Nobody is calling plays in a fast sim: both coaches may redistribute usage
     // by matchup (AC2), plan cross-match defence (AC3) and pick their system
@@ -1000,7 +1007,7 @@ export function advanceToUserGame(st, { stopBeforeUser = true } = {}) {
 }
 
 /** Sim user's next game instantly + surrounding CPU games that night. */
-export function simUserNextGame(st) {
+export function simUserNextGame(st, { rng = null } = {}) {
   advanceToUserGame(st, { stopBeforeUser: true });
   const info = nextUserGame(st);
   if (!info) {
@@ -1016,12 +1023,12 @@ export function simUserNextGame(st) {
   for (const g of night) {
     if (g.played) continue;
     if (g === info.game) continue;
-    simScheduledGame(st, g);
+    simScheduledGame(st, g, { rng });
   }
-  const snap = simScheduledGame(st, info.game);
+  const snap = simScheduledGame(st, info.game, { rng });
   // Finish rest of night if any
   for (const g of night) {
-    if (!g.played) simScheduledGame(st, g);
+    if (!g.played) simScheduledGame(st, g, { rng });
   }
   st.dayIndex = info.day + 1;
   const allDone = st.schedule.every((n) => n.every((g) => g.played));
