@@ -68,7 +68,7 @@ const sideHtml = (id, lang, role) => `<div class="lc-side">
   <small>${role}</small><strong>${esc(teamLabel(defOf(id), lang))}</strong><span class="tiny">${stars(id)}</span></div>`;
 
 /** The cup page: your next game up front, results folded below. `m` = pendingMatch(t) or null. */
-export function hubHtml(t, { m, status, finished, champId, outRound }, lang = "zh") {
+export function hubHtml(t, { m, status, finished, champId, outRound, rewardNote = "" }, lang = "zh") {
   const size = t.cup.size;
   const stage = m ? roundName(size, m.round, lang) : "";
   const head = `<p class="lc-kicker">COURTSIDE LEGENDS / ${T(lang, "传奇杯", "LEGENDS CUP")}</p>
@@ -84,7 +84,7 @@ export function hubHtml(t, { m, status, finished, champId, outRound }, lang = "z
       status === "champion"
         ? T(lang, `你的 ${esc(teamLabel(defOf(t.userId), lang))} 夺得传奇杯冠军！`, `Your ${esc(teamLabel(defOf(t.userId), lang))} won the Legends Cup!`)
         : T(lang, `止步于${esc(outRound || "")}。冠军：${esc(champ)}`, `Knocked out in the ${esc(outRound || "")}. Champion: ${esc(champ)}`)
-    }</p><div class="actions"><button type="button" class="btn primary" data-lc-quit>${T(lang, "结束赛事", "Finish the cup")}</button></div></div>`;
+    }</p>${rewardNote ? `<p class="tiny lc-reward">${esc(rewardNote)}</p>` : ""}<div class="actions"><button type="button" class="btn primary" data-lc-quit>${T(lang, "结束赛事", "Finish the cup")}</button></div></div>`;
   } else {
     main = "";
   }

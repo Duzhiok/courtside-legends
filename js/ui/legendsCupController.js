@@ -8,6 +8,7 @@ import {
 } from "../modes/legendsCup.js";
 import { pickerHtml, hubHtml } from "./legendsCupView.js";
 import { isPlayersReady, playersReady } from "../data/players.js";
+import { challengeRewardNote } from "../data/challengeRewards.js";
 
 /**
  * @param {object} deps
@@ -18,8 +19,11 @@ import { isPlayersReady, playersReady } from "../data/players.js";
  * @param {(screen: string) => void} deps.show
  * @param {() => void} deps.save         persist the cup (silent)
  * @param {() => void} deps.clearSave    drop the cup's save (the cup is over)
+ * @param {(t: any) => any} [deps.settleReward]  B239: settle a finished cup's progress rewards
+ *        through the shared challenge module (app owns the account); idempotent, returns the
+ *        settlement result or null while the cup is still being played
  */
-export function createLegendsCupController({ $, state, getLang, openSetup, show, save, clearSave, confirmStart }) {
+export function createLegendsCupController({ $, state, getLang, openSetup, show, save, clearSave, confirmStart, settleReward }) {
   const pick = { teamId: DEFAULT_TEAM_ID, size: DEFAULT_SIZE, mode: DEFAULT_MODE, rivals: [] };
   /** After any change: keep the pick inside what the mode can really field (a champions cup only has champions and 4 teams). */
   function settle() {
@@ -46,8 +50,12 @@ export function createLegendsCupController({ $, state, getLang, openSetup, show,
       return;
     }
     const lang = getLang();
+    // B239: a finished cup settles its progress rewards here too, so a cup restored already
+    // finished (or one whose result-screen settlement failed to save) still pays exactly once;
+    // the shared ledger makes every later paint a duplicate read, never a second payout.
+    const reward = t && settleReward ? settleReward(t) : null;
     el.innerHTML = t
-      ? hubHtml(t, { m: pendingMatch(t), status: statusOf(t), finished: finished(t), champId: championId(t), outRound: outRoundName(t, lang) }, lang)
+      ? hubHtml(t, { m: pendingMatch(t), status: statusOf(t), finished: finished(t), champId: championId(t), outRound: outRoundName(t, lang), rewardNote: reward ? challengeRewardNote(reward, lang) : "" }, lang)
       : pickerHtml(pick, lang);
   }
 
@@ -70,6 +78,12 @@ export function createLegendsCupController({ $, state, getLang, openSetup, show,
   }
 
   function quit() {
+    const t = legends();
+    // B239: never drop a finished cup whose rewards could not be saved; the same button retries.
+    if (t && settleReward) {
+      const reward = settleReward(t);
+      if (reward && !reward.ok) { paint(); return; }
+    }
     state.tournament = null;
     clearSave();
     paint();
@@ -83,6 +97,13 @@ export function createLegendsCupController({ $, state, getLang, openSetup, show,
     const r = applyGame(t, m.id, snap);
     if (!r.settled) return;
     state.tournament = r.t;
+    // B239: the game that ends the cup (title or elimination) settles progress rewards on the
+    // result screen itself, like the Gold ladder; paint() below re-reads the same record.
+    const reward = settleReward ? settleReward(r.t) : null;
+    if (reward) {
+      const summary = $("#result-summary");
+      if (summary) summary.textContent += ` ${challengeRewardNote(reward, getLang())}`;
+    }
     paint();
     save();
     const lang = getLang();

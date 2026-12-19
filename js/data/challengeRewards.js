@@ -1,6 +1,7 @@
 /**
  * Challenge progress rewards (B239): a finished Gold League / Historical Playoff /
- * Historical Champions / custom budget run pays account progress even when it ends
+ * Historical Champions / custom budget run -- and, since the Legends Cup seam closed, a
+ * finished Legends Cup (tier "legends") -- pays account progress even when it ends
  * in elimination. This is deliberately separate from `c.gold`, which is only the
  * in-run challenge budget spent in that run's market.
  *
@@ -46,6 +47,13 @@ export { STANDOUT_HIGHLIGHT_TYPES };
 const TIER = Object.freeze({
   gold: { multiplier: 1, soulCap: 4 },
   custom: { multiplier: 1, soulCap: 4 },
+  // Legends Cup (reversible default, flagged for the owner): a 2-4 win single-elimination
+  // cup with a full historical team of your own and a freely chosen field is priced like the
+  // Gold/custom tier, not playoff15/champ7 -- those pay more for a drafted roster climbing
+  // fixed historical fields. A 16-team title (4 wins + finals) pays 205 XP / 185 gold, under
+  // a Gold title's 235/185; the soul cap binds the same way (formula cap 3 for a 4-team
+  // title, 4 for 8/16). Raise the multiplier here if the owner wants the cup priced up.
+  legends: { multiplier: 1, soulCap: 4 },
   playoff15: { multiplier: 1.5, soulCap: 5 },
   champ7: { multiplier: 2, soulCap: 6 },
 });
@@ -332,6 +340,9 @@ export function settleChallengeReward({ account = null, career, outcome, today =
   const xp = Math.max(1, Math.floor(base.xp * taper));
   const gold = account ? Math.max(1, Math.floor(base.gold * taper)) : 0;
   const tickets = challengeStandoutTickets(career);
+  // A cup restored from a save that predates evidence recording has games whose standout
+  // evidence is unknown, not none: the outcome says so instead of claiming a quiet run.
+  const evidenceComplete = career.evidenceComplete !== false;
   const standoutPeople = new Set(tickets.map((ticket) => ticket.bref)).size;
   const excluded = new Set(Object.entries(ledger.daily.soulBrefs)
     .filter(([, n]) => int(n) >= CHALLENGE_REWARD_DAILY_PERSON_SOUL_CAP)
@@ -340,11 +351,11 @@ export function settleChallengeReward({ account = null, career, outcome, today =
   let souls = [];
   let soulOutcome;
   if (!tickets.length) {
-    soulOutcome = { status: "no-standout", tickets: 0, standoutPeople: 0, chance: CHALLENGE_STANDOUT_SOUL_CHANCE };
+    soulOutcome = { status: "no-standout", tickets: 0, standoutPeople: 0, evidenceComplete, chance: CHALLENGE_STANDOUT_SOUL_CHANCE };
   } else if (!account) {
-    soulOutcome = { status: "guest", tickets: tickets.length, standoutPeople, chance: CHALLENGE_STANDOUT_SOUL_CHANCE };
+    soulOutcome = { status: "guest", tickets: tickets.length, standoutPeople, evidenceComplete, chance: CHALLENGE_STANDOUT_SOUL_CHANCE };
   } else if (prior >= 3 || dailyRemaining <= 0) {
-    soulOutcome = { status: "daily-cap", tickets: tickets.length, standoutPeople, chance: CHALLENGE_STANDOUT_SOUL_CHANCE };
+    soulOutcome = { status: "daily-cap", tickets: tickets.length, standoutPeople, evidenceComplete, chance: CHALLENGE_STANDOUT_SOUL_CHANCE };
   } else {
     const rolled = rollChallengeSouls(tickets, {
       runId: entry.runId,
@@ -361,6 +372,7 @@ export function settleChallengeReward({ account = null, career, outcome, today =
       standoutPeople,
       hitPeople: rolled.hitPeople,
       cappedHits: rolled.cappedHits,
+      evidenceComplete,
       chance: CHALLENGE_STANDOUT_SOUL_CHANCE,
     };
   }
@@ -421,6 +433,55 @@ export function settleChallengeReward({ account = null, career, outcome, today =
   return resultFromRecord(record, false);
 }
 
+
+/**
+ * Settle a finished Legends Cup through the same module/ledger as the Gold ladder (B239 seam).
+ * The cup is duck-typed ({ userId, cup: { rounds, championId }, reward }) so this module does
+ * not import the cup mode; `players` is the user's historical roster (for bref/name lookup --
+ * appearance rows are the fallback). Wins/losses/finals are read from the bracket itself, so
+ * an old save with no recorded evidence still pays XP/gold honestly; only soul tickets come
+ * from recorded standout evidence, and games played before recording existed are reported as
+ * unknown evidence, never as "no standout". The settlement record is written back onto
+ * `cup.reward.settlement`, which the cup save persists; the shared ledger key
+ * (runId + "legends" + outcome) makes re-fire/refresh/archive-retry idempotent and the
+ * seeded rolls cannot be re-drawn. Returns null while the cup is still being played.
+ */
+export function settleLegendsCupReward({ account = null, cup: t, players = null, today = todayKey(), now = Date.now(), storage } = {}) {
+  if (!t?.cup?.rounds || !t.userId) return null;
+  const mine = t.cup.rounds.flat().filter((m) => m.winner && (m.a === t.userId || m.b === t.userId));
+  const champion = t.cup.championId === t.userId;
+  const eliminated = mine.some((m) => m.winner !== t.userId);
+  if (!champion && !eliminated) return null;
+  if (!mine.length) return null;
+  const reward = t.reward && typeof t.reward === "object" ? t.reward : (t.reward = {});
+  const runId = typeof reward.runId === "string" && reward.runId ? reward.runId : t.cup.id;
+  const roster = Array.isArray(players) && players.length
+    ? players
+    : Object.values(reward.appearance || {}).map((row) => ({
+        id: row.playerId, bref: row.bref, name: row.name, nameEn: row.nameEn,
+      }));
+  const finalsRound = t.cup.rounds.length;
+  const career = {
+    runId,
+    challengeTier: "legends",
+    finals: mine.some((m) => m.round === finalsRound),
+    team: { name: t.userId, players: roster },
+    bracketLog: [{ matches: mine.map((m) => ({
+      yours: true, done: true,
+      winner: { bracketId: m.winner === t.userId ? "you" : m.winner },
+      loser: { bracketId: m.winner === t.userId ? (m.a === t.userId ? m.b : m.a) : "you" },
+    })) }],
+    challengeStandoutEvidence: Array.isArray(reward.evidence) ? reward.evidence : [],
+    challengeRewardSettlement: reward.settlement || null,
+    evidenceComplete: !(Number(reward.unrecordedGames) > 0),
+  };
+  const result = settleChallengeReward({
+    account, career, outcome: champion ? "champion" : "eliminated", today, now, storage,
+  });
+  if (career.challengeRewardSettlement) reward.settlement = career.challengeRewardSettlement;
+  return result;
+}
+
 /** Bilingual result-screen line. Only amounts actually granted are named. */
 export function challengeRewardNote(result, lang = "zh") {
   if (!result) return "";
@@ -442,7 +503,11 @@ export function challengeRewardNote(result, lang = "zh") {
     ? en ? `Challenge settlement: ${parts.join(" · ")}.` : `挑战结算：${parts.join(" · ")}。`
     : en ? "Challenge settlement recorded." : "挑战结算已记录。";
   const soulOutcome = result.soulOutcome;
-  if (!granted.souls?.length && soulOutcome?.status === "no-standout") {
+  if (!granted.souls?.length && soulOutcome?.status === "no-standout" && soulOutcome.evidenceComplete === false) {
+    note += en
+      ? " No headline standout performance was recorded in the games on record, so no soul chance was earned; games played before recording existed cannot be counted."
+      : " 有记录的比赛里没有头条级精彩表现，因此没有获得球魂机会；记录功能上线前已打的比赛无法追溯。";
+  } else if (!granted.souls?.length && soulOutcome?.status === "no-standout") {
     note += en
       ? " No headline standout performance this run, so no soul chance was earned."
       : " 本次没有头条级精彩表现，因此没有获得球魂机会。";

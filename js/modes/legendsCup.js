@@ -8,7 +8,12 @@
  *   - the user is the only human: the engine plays every game that does not involve them, so right after each of
  *     your games (and at the start) the next game in the bracket is always yours, and when you are out the rest is
  *     played at once and the champion is known
- *   - no rewards of any kind: the cup is for playing, there is no economy to double-pay
+ *   - B239: finishing the cup (champion or knocked out) settles the same challenge progress
+ *     rewards as the Gold ladder (js/data/challengeRewards.js, tier "legends"). The cup save
+ *     therefore carries a `reward` block: per-player appearance/production accumulation, the
+ *     whole-cup standout evidence (headline performances only -- souls are a chance on those,
+ *     never a deterministic payout for minutes/production), games that predate recording
+ *     (`unrecordedGames`, unknown is not "none"), and the settlement record once paid.
  * Format v1: single game (BO1). Sizes 4 / 8 / 16.
  */
 import { HISTORICAL_CHAMPION_CHALLENGERS, HISTORICAL_PLAYOFF_CHALLENGERS } from "../data/careerChallenges.js";
@@ -20,6 +25,7 @@ import {
 } from "./tournamentCore.js";
 import { createCupSimulator, settleFromGame } from "./tournamentSim.js";
 import { restoreCup } from "./tournamentFlow.js";
+import { highlightOf, standoutTypesOfHighlight, STANDOUT_HIGHLIGHT_TYPES } from "../engine/highlights.js";
 
 export const LEGENDS_VERSION = 1;
 export const SIZES = [4, 8, 16];
@@ -79,6 +85,149 @@ export function starsOf(id, n = 3) {
   return [...(team?.players || [])].sort((a, b) => (b.ovr || 0) - (a.ovr || 0)).slice(0, n).map((p) => p.name);
 }
 
+
+// ---- B239 reward recording: appearance/production + standout evidence, inside the cup save ----
+// No new storage key: the block rides in the existing tournament save slot, so the backup
+// manifest classification of that slot already covers it.
+const num = (v) => (Number.isFinite(Number(v)) ? Number(v) : 0);
+const userGamesPlayed = (cup, userId) => cup.rounds.flat()
+  .filter((m) => m.winner && (m.a === userId || m.b === userId)).length;
+
+/** A fresh reward block. `unrecordedGames` counts your games played before recording existed. */
+export function newCupReward(cup, userId, unrecordedGames = 0) {
+  return {
+    runId: cup.id,
+    recordedMatchIds: [],
+    appearance: {},
+    evidence: [],
+    unrecordedGames: Math.max(0, Math.floor(num(unrecordedGames))),
+    settlement: null,
+  };
+}
+
+const cleanAppearanceRow = (row) => {
+  if (!row || typeof row !== "object" || typeof row.playerId !== "string" || !row.playerId) return null;
+  return {
+    playerId: row.playerId.slice(0, 80),
+    bref: typeof row.bref === "string" && row.bref ? row.bref.slice(0, 20) : null,
+    name: typeof row.name === "string" && row.name ? row.name.slice(0, 60) : row.playerId,
+    nameEn: typeof row.nameEn === "string" && row.nameEn ? row.nameEn.slice(0, 60) : (typeof row.name === "string" && row.name ? row.name.slice(0, 60) : row.playerId),
+    games: Math.max(0, Math.floor(num(row.games))),
+    min: Math.max(0, num(row.min)), pts: Math.max(0, num(row.pts)), reb: Math.max(0, num(row.reb)),
+    ast: Math.max(0, num(row.ast)), stl: Math.max(0, num(row.stl)), blk: Math.max(0, num(row.blk)),
+  };
+};
+
+const cleanEvidenceRow = (row, runId) => {
+  if (!row || typeof row !== "object" || typeof row.playerId !== "string" || !row.playerId) return null;
+  if (typeof row.gameId !== "string" || !row.gameId.startsWith(`${runId}:`)) return null;
+  const types = [...new Set((Array.isArray(row.types) ? row.types : [])
+    .filter((type) => STANDOUT_HIGHLIGHT_TYPES.includes(type)))];
+  if (!types.length || !(num(row.min) > 0)) return null;
+  return {
+    gameId: row.gameId.slice(0, 120),
+    seq: Math.max(0, Math.floor(num(row.seq))),
+    playerId: row.playerId.slice(0, 80),
+    bref: typeof row.bref === "string" && row.bref ? row.bref.slice(0, 20) : null,
+    name: typeof row.name === "string" && row.name ? row.name.slice(0, 60) : row.playerId,
+    nameEn: typeof row.nameEn === "string" && row.nameEn ? row.nameEn.slice(0, 60) : (typeof row.name === "string" && row.name ? row.name.slice(0, 60) : row.playerId),
+    types,
+    facts: Array.isArray(row.facts) ? row.facts.filter((f) => f && typeof f.k === "string").slice(0, 5) : [],
+    opp: typeof row.opp === "string" && row.opp ? row.opp.slice(0, 60) : null,
+    won: !!row.won,
+    min: num(row.min),
+  };
+};
+
+/**
+ * The reward block of a restored cup. An old save (no block) restores and plays normally:
+ * games already in the bracket are `unrecordedGames` -- their standout evidence is unknown,
+ * never fabricated as none -- and recording starts with the next game. A corrupt block is
+ * cleaned row by row rather than refusing the whole cup.
+ */
+export function restoreCupReward(raw, cup, userId) {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
+    return newCupReward(cup, userId, userGamesPlayed(cup, userId));
+  }
+  const runId = typeof raw.runId === "string" && raw.runId ? raw.runId.slice(0, 80) : cup.id;
+  const appearance = {};
+  for (const row of Object.values(raw.appearance && typeof raw.appearance === "object" ? raw.appearance : {})) {
+    const clean = cleanAppearanceRow(row);
+    if (clean) appearance[clean.playerId] = clean;
+  }
+  const seen = new Set();
+  const evidence = [];
+  for (const row of Array.isArray(raw.evidence) ? raw.evidence : []) {
+    const clean = cleanEvidenceRow(row, runId);
+    if (!clean || seen.has(`${clean.gameId}:${clean.playerId}`)) continue;
+    seen.add(`${clean.gameId}:${clean.playerId}`);
+    evidence.push(clean);
+  }
+  return {
+    runId,
+    recordedMatchIds: [...new Set((Array.isArray(raw.recordedMatchIds) ? raw.recordedMatchIds : [])
+      .filter((id) => typeof id === "string" && id).map((id) => id.slice(0, 120)))].slice(0, 8),
+    appearance,
+    evidence: evidence.slice(0, 64),
+    unrecordedGames: Math.max(0, Math.floor(num(raw.unrecordedGames))),
+    settlement: raw.settlement && typeof raw.settlement === "object" && typeof raw.settlement.key === "string"
+      ? raw.settlement : null,
+  };
+}
+
+/**
+ * Record one settled game of yours onto the reward block: appearance/production for everyone
+ * who actually played, plus one standout-evidence ticket per player whose night the shared
+ * highlight classifier calls headline (the same types the Gold ladder pays soul chances on).
+ * Idempotent per match; a score-only snapshot records nothing and counts the game unrecorded
+ * rather than inventing a quiet night. Mutates and returns the block.
+ */
+export function recordCupGameReward(t, match, snap) {
+  const reward = t.reward || (t.reward = newCupReward(t.cup, t.userId, userGamesPlayed(t.cup, t.userId)));
+  if (!match || reward.recordedMatchIds.includes(match.id)) return reward;
+  reward.recordedMatchIds.push(match.id);
+  const youHome = match.a === t.userId;
+  const roster = snap?.[youHome ? "home" : "away"]?.roster;
+  if (!Array.isArray(roster) || !roster.length) {
+    reward.unrecordedGames += 1;
+    return reward;
+  }
+  const cards = new Map((teamOf(t.userId)?.players || []).map((p) => [p.id, p]));
+  const oppId = youHome ? match.b : match.a;
+  const won = (youHome ? snap.score?.home > snap.score?.away : snap.score?.away > snap.score?.home);
+  const gameId = `${reward.runId}:r${match.round}`;
+  const seen = new Set(reward.evidence.map((row) => `${row.gameId}:${row.playerId}`));
+  for (const entry of roster) {
+    const stats = entry?.stats || {};
+    if (!entry?.id || !(num(stats.min) > 0)) continue; // DNP: no appearance, no ticket
+    const card = cards.get(entry.id) || entry;
+    const row = reward.appearance[entry.id] || (reward.appearance[entry.id] = {
+      playerId: entry.id, bref: card.bref || entry.bref || null,
+      name: card.name || entry.name || entry.id, nameEn: card.nameEn || card.name || entry.name || entry.id,
+      games: 0, min: 0, pts: 0, reb: 0, ast: 0, stl: 0, blk: 0,
+    });
+    row.games += 1;
+    for (const k of ["min", "pts", "reb", "ast", "stl", "blk"]) row[k] += Math.max(0, num(stats[k]));
+    const highlight = highlightOf(card, {
+      ...stats,
+      qpts: entry.qpts ?? stats.qpts, sigMoments: entry.sigMoments ?? stats.sigMoments,
+      goAhead: entry.goAhead ?? stats.goAhead, makeStreak: entry.makeStreak ?? stats.makeStreak,
+      gameId, opp: oppId, won,
+    });
+    const types = standoutTypesOfHighlight(highlight);
+    if (!types.length || seen.has(`${gameId}:${entry.id}`)) continue;
+    reward.evidence.push({
+      gameId, seq: match.round, playerId: entry.id,
+      bref: card.bref || entry.bref || null,
+      name: card.name || entry.name || entry.id,
+      nameEn: card.nameEn || card.name || entry.name || entry.id,
+      types, facts: highlight.facts, opp: oppId, won, min: num(stats.min),
+    });
+    seen.add(`${gameId}:${entry.id}`);
+  }
+  return reward;
+}
+
 const simulator = () => createCupSimulator((id) => teamOf(id));
 
 /** The engine plays every game that is ready and has no human in it. */
@@ -97,7 +246,7 @@ export function newLegendsCup({ userId, size = DEFAULT_SIZE, seed, mode = DEFAUL
   const rivalIds = mode === "custom" ? [...rivals] : shuffle(teamsFor(mode).filter((d) => d.id !== userId), rng).slice(0, size - 1).map((d) => d.id);
   const entrants = [userId, ...rivalIds].map((id) => ({ id, name: defOf(id).label, kind: id === userId ? "human" : "cpu" }));
   const cup = createTournament({ id: `legends-${seed}`, seed: String(seed), entrants });
-  return advance({ v: LEGENDS_VERSION, kind: "legends", userId, cup });
+  return advance({ v: LEGENDS_VERSION, kind: "legends", userId, cup, reward: newCupReward(cup, userId) });
 }
 
 /** Your next game, or null (finished, or you are out and the engine has played the rest). */
@@ -123,7 +272,9 @@ export function applyGame(t, matchId, snap) {
   if (!m) return { t, settled: false };
   const r = settleFromGame(t.cup, matchId, { homeId: m.a, homeScore: snap?.score?.home, awayScore: snap?.score?.away, gameId: `${matchId}:live` });
   if (!r.settled) return { t, settled: false };
-  return { t: advance({ ...t, cup: r.state }), settled: true };
+  const next = advance({ ...t, cup: r.state, reward: t.reward ? structuredClone(t.reward) : undefined });
+  recordCupGameReward(next, m, snap); // B239: appearance + standout evidence ride in the cup save
+  return { t: next, settled: true };
 }
 
 /** "playing" | "champion" (you) | "out" (you lost; the cup is over and has a winner). */
@@ -181,7 +332,10 @@ export function pathSteps(t, lang = "zh") {
 }
 
 // ---- save ----
-export const exportLegendsCup = (t) => ({ v: t.v, kind: t.kind, userId: t.userId, cup: exportTournament(t.cup) });
+export const exportLegendsCup = (t) => ({
+  v: t.v, kind: t.kind, userId: t.userId, cup: exportTournament(t.cup),
+  reward: t.reward ? structuredClone(t.reward) : newCupReward(t.cup, t.userId, userGamesPlayed(t.cup, t.userId)),
+});
 
 export function restoreLegendsCup(raw) {
   if (!raw || raw.v !== LEGENDS_VERSION || raw.kind !== "legends" || !defOf(raw.userId)) return null;
@@ -189,7 +343,7 @@ export function restoreLegendsCup(raw) {
   if (!cup || !SIZES.includes(cup.size)) return null;
   const ok = cup.entrants.every((e) => defOf(e.id) && (e.kind === "human") === (e.id === raw.userId));
   if (!ok || !cup.entrants.some((e) => e.id === raw.userId)) return null;
-  return { v: LEGENDS_VERSION, kind: "legends", userId: raw.userId, cup };
+  return { v: LEGENDS_VERSION, kind: "legends", userId: raw.userId, cup, reward: restoreCupReward(raw.reward, cup, raw.userId) };
 }
 
 /** Whatever the save holds under `tournament`: a Legends Cup or a multi-player cup (null for anything else, old formats included). */

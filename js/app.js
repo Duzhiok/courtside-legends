@@ -334,7 +334,7 @@ import {
   challengeTierName,
 } from "./data/careerChallenges.js";
 import { challengeArchiveEntry, duelArchiveEntry, makeRunId, readChallengeArchive, recordChallengeArchive } from "./data/challengeArchive.js";
-import { challengeRewardNote, settleChallengeReward } from "./data/challengeRewards.js";
+import { challengeRewardNote, settleChallengeReward, settleLegendsCupReward } from "./data/challengeRewards.js";
 import { historicalLadder, historicalUpsideHint } from "./engine/develop.js";
 import {
   HISTORICAL_YEARS,
@@ -444,7 +444,7 @@ import {
   freshFamilySide,
 } from "./modes/familyDuel.js";
 import { createLegendsCupController } from "./ui/legendsCupController.js";
-import { restoreAnyCup, isLegends } from "./modes/legendsCup.js";
+import { restoreAnyCup, isLegends, teamOf as legendsTeamOf } from "./modes/legendsCup.js";
 import { confirmAction } from "./ui/confirmModal.js";
 import { myTeamSig, careerSig, foreignOwnerOf, ForeignSaveError, GUEST, hiddenFromMe, keyHasData, markSessionResumed, markSlotResumed, saveVisibility, seasonSig, sessionSig, slotLockReason, stampLegacySaves } from "./data/saveOwnership.js";
 import { buildMyTeamSeason } from "./myteam/mySeason.js";
@@ -12042,6 +12042,15 @@ const legendsCup = createLegendsCupController({
   openSetup,
   show,
   save: () => autosaveSafe(),
+  // B239: Legends Cup progress rewards settle through the same module/ledger as the Gold ladder.
+  settleReward: (t) => {
+    const result = settleLegendsCupReward({ account: activeAccount(), cup: t, players: legendsTeamOf(t.userId)?.players || [] });
+    if (result?.ok && !result.duplicate) {
+      celebrateAccountLevelUp(result.levelBefore, result.levelAfter);
+      refreshAccountHomeBar();
+    }
+    return result;
+  },
   confirmStart: () => confirmSameModeReplace("cup"), // B230 A4
   clearSave: () => {
     if (sessionSaveIsCurrentFlow()) clearSave();
