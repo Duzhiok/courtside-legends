@@ -126,7 +126,10 @@ test("3. the glass on a real floor: charged only when a miss really met it, grad
   const sets = [];
   let fat = me.fatigue || 0;
   Object.defineProperty(me, "fatigue", { configurable: true, get: () => fat, set: (x) => { sets.push(x); fat = x; } });
-  for (let i = 0; i < 400 && sim.running && (used < 4 || idle < 4); i++) {
+  // Sample 20 used, not 4: at a ~25% offensive-board rate "his side secured at least one" over a
+  // handful of misses is a coin flip against any trajectory shift (0 of 7 after B240 AC5 pacing,
+  // CI 50462403339; discipline-off reproduced the pre-AC5 2 of 9 exactly). The line is unchanged.
+  for (let i = 0; i < 400 && sim.running && (used < 20 || idle < 4); i++) {
     toOurPossession(sim);
     if (!sim.running) break;
     const cooldowns = createCooldowns();
@@ -148,7 +151,7 @@ test("3. the glass on a real floor: charged only when a miss really met it, grad
     }
     sim.step(); // their possession: play on
   }
-  assert.ok(used >= 4 && idle >= 4, `both cases happened (${used} used, ${idle} idle)`);
+  assert.ok(used >= 20 && idle >= 4, `both cases happened (${used} used, ${idle} idle)`);
   assert.ok(mine >= 1, "his side secured at least one of them");
 });
 

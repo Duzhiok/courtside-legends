@@ -159,10 +159,13 @@ test("9. a played stretch is recorded with its kind and the evidence of its kind
 test("10. driven for real: a perimeter stretch in a real game is armed only on their possessions, cleared after every step, and played to its length", async () => {
   const home = realTeam("SEA", 1996);
   const away = realTeam("CHI", 1996);
-  // Adaptive coaching (B240) off: this pins the stretch's arming/counting to a known real-game
-  // trajectory. With AC2 usage on, the second stretch starts too late to play to its length
-  // (armed 6 of 10, CI 50413804615) — a trajectory change, not a stretch-mechanics change.
-  const sim = new GameSim({ home, away, youSide: "home", injuries: false, speed: 3, adaptiveCoaching: false, rng: seededStream(hashSeed("as7-real")), onEvent() {}, onTick() {}, onEnd() {} });
+  // Adaptive coaching (B240) usage + discipline off: this pins the stretch's arming/counting to a
+  // known real-game trajectory. With AC2 usage on, the second stretch starts too late to play to
+  // its length (armed 6 of 10, CI 50413804615); with AC5 pacing on, the second activation lands
+  // in a Q4 rotation window and Payton is subbed off before it can arm (uses 5+1, armed 6 of 10,
+  // CI 50462403339) — leaving the floor ends a stretch by design (test 8), so both are trajectory
+  // changes, not stretch-mechanics changes. Discipline-off reproduces the pre-AC5 game exactly.
+  const sim = new GameSim({ home, away, youSide: "home", injuries: false, speed: 3, adaptiveCoaching: false, adaptiveDiscipline: false, rng: seededStream(hashSeed("as7-real")), onEvent() {}, onTick() {}, onEnd() {} });
   Object.assign(sim, { autoOffense: true, autoDefense: true, autoRotation: true });
   const gary = sim.home.roster.find((p) => p.name.includes("Payton"));
   const armedOn = [];
