@@ -158,3 +158,26 @@ test("report table keeps the minutes column droppable on phones and says playoff
   assert.equal((html.match(/class="mtr-min"/g) || []).length, 2, "header + one row cell");
   assert.match(html, /球员数据含季后赛/);
 });
+
+test("B251: eliminated in round 1/2, the playoff gold and finish survive the reseed (history-only series)", () => {
+  // advancePlayoffs replaces each conference's series when it reseeds and keeps
+  // finished rounds only in playoffs.history. A bulk sim of the whole playoffs
+  // settles after that, so madePlayoffs must look there too -- otherwise the
+  // playoff bonus, the playoff objective and the "playoffs" finish all vanish.
+  const playoffs = {
+    east: { round: 3, series: [{ high: { id: "A" }, low: { id: "B" } }] },
+    west: { round: 3, series: [{ high: { id: "C" }, low: { id: "D" } }] },
+    finals: { high: { id: "A" }, low: { id: "C" } },
+    championId: "A",
+    history: [{ conf: "east", round: 1, high: { id: "A" }, low: { id: ME }, winnerId: "A" }],
+  };
+  const st = season({ w: 12, l: 8, phase: "done", playoffs });
+  assert.equal(seasonFinish(st), "playoffs");
+  assert.equal(goldEntitlement(st).playoffs, MY_TEAM_GOLD.quick.playoffs);
+  const obj = Object.fromEntries(seasonObjectives(st).map((o) => [o.id, o.status]));
+  assert.equal(obj.playoffs, "done");
+  const b = bank("acc_a");
+  const paid = grantSeasonGold(st, b);
+  assert.equal(paid.parts.playoffs, MY_TEAM_GOLD.quick.playoffs);
+  assert.equal(grantSeasonGold(st, b).gained, 0, "still idempotent on re-settle");
+});

@@ -204,3 +204,15 @@ test("trophy room lists title seasons with opponent, score, FMVP and roster, nam
   assert.match(enBox.innerHTML, /Finals MVP: Michael Jordan/);
   assert.match(enBox.innerHTML, /Championship roster: Michael Jordan/);
 });
+
+test("B251: an R1/R2 exit still summarizes as playoffs (finished rounds live in playoffs.history)", () => {
+  const st = fakeSeason({
+    championId: "OPP",
+    finals: { high: { id: "OPP" }, low: { id: "WEST" }, winsHigh: 4, winsLow: 1, winnerId: "OPP" },
+  });
+  // advancePlayoffs replaced the conference series on reseed; the user's lost
+  // first-round series survives only in history.
+  st.playoffs.east = { round: 3, series: [{ high: { id: "OPP" }, low: { id: "EAST2" } }] };
+  st.playoffs.history = [{ conf: "east", round: 1, high: { id: "OPP" }, low: { id: "YOU" }, winnerId: "OPP" }];
+  assert.equal(annualSummary(st).finish, "playoffs");
+});

@@ -195,6 +195,8 @@ test("madePlayoffs: only when the user's team is in a series or the finals", () 
   assert.equal(madePlayoffs(st("d", "a")), true);
   assert.equal(madePlayoffs(st("a", "a")).valueOf(), true);
   assert.equal(madePlayoffs({ userTeamId: "a", playoffs: { east: { series: [{ high: { id: "b" }, low: { id: "c" } }] }, west: { series: [] }, finals: { championId: "b" } } }), false);
+  // B251: finished rounds live only in playoffs.history after a reseed.
+  assert.equal(madePlayoffs({ userTeamId: "a", playoffs: { east: { series: [{ high: { id: "b" }, low: { id: "c" } }] }, west: { series: [] }, finals: null, history: [{ high: { id: "b" }, low: { id: "a" } }] } }), true);
   assert.equal(madePlayoffs({ userTeamId: "a", playoffs: null }), false);
   assert.equal(madePlayoffs(null), false);
 });

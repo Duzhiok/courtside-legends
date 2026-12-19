@@ -299,11 +299,17 @@ export function levelSnapshot(account, lang = "zh", storage) {
   };
 }
 
-/** Did this season's user team reach the playoffs? Scans every playoff series for the user team. */
+/**
+ * Did this season's user team reach the playoffs? Scans every playoff series for the user team,
+ * including finished rounds: advancePlayoffs replaces a conference's series when it reseeds and
+ * keeps the old round only in `po.history`, so a team eliminated in round 1/2 is in no current
+ * series by the time the season settles (B251: its playoff gold/XP and "playoffs" finish were
+ * silently lost whenever no save/grant happened before the reseed).
+ */
 export function madePlayoffs(st) {
   const po = st?.playoffs;
   if (!po || !st?.userTeamId) return false;
-  const blocks = [po.east, po.west, po.finals ? { series: [po.finals] } : null].filter(Boolean);
+  const blocks = [po.east, po.west, po.finals ? { series: [po.finals] } : null, { series: po.history }].filter(Boolean);
   for (const block of blocks) {
     for (const series of block.series || []) {
       if (series?.high?.id === st.userTeamId || series?.low?.id === st.userTeamId) return true;

@@ -286,7 +286,9 @@ function compactAward(entry) {
 }
 
 function userReachedPlayoffs(season, teamId) {
-  const conferences = [season.playoffs?.east, season.playoffs?.west];
+  // Finished rounds live only in playoffs.history once a conference reseeds (see madePlayoffs
+  // in data/accountLevel.js, B251): without it an R1/R2 exit summarized as "lottery".
+  const conferences = [season.playoffs?.east, season.playoffs?.west, { series: season.playoffs?.history }];
   return conferences.some((conference) =>
     (conference?.series || []).some(
       (series) => series?.high?.id === teamId || series?.low?.id === teamId,
