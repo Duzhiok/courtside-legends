@@ -626,9 +626,67 @@ box-score production already tracked, and nothing else:
   same-seed test). There is no new storage key: the facts ride the result
   snapshot (`snap.adaptiveReview`, set beside `snap.style` at both `onEnd`
   sites in `js/app.js`) and render in the result screen's postgame section
-  under the coach report. Season fast-sim snapshots do not carry the review
-  yet — attaching it there is AC10 integration scope, not a silent gap in
-  the live result path.
+  under the coach report. Season fast-sim snapshots carry it too since
+  AC10 (attached in `simScheduledGame`, user's game only).
+
+## AC10 — all-mode integration and long-term balance
+
+The closing slice: audit every mode's derivation/protection of the seven
+control flags, attach the AC9 review to season fast-sim snapshots, and
+re-measure the whole stack. No engine parameter moved.
+
+**Mode matrix (audited, now pinned in `tests/adaptiveModes.test.js`).**
+Every `new GameSim` site in `js/` + `server/` was checked:
+
+- **Manual designated side** (live game, clutch): derivation — each channel
+  follows its own switch (`autoOffense` → usage+tactics, `autoDefense` →
+  defence+coverage, `autoRotation` → targeted rotation); discipline and
+  personality derive on but never enable a channel. The CPU coach adapts.
+- **Two-human online** (`server/online-server.mjs`): all seven flags
+  explicit `{ home: false, away: false }`, which wins even if a switch
+  flips — neither human is rewritten.
+- **Coach-run fast sims** — season scheduled games (regular season and
+  playoffs both route through `simScheduledGame`), half-court 3v3,
+  hometown challenge: all seven explicit `{ home: true, away: true }`.
+- **Hosted league, tournament CPU games, Reborn league**: `autoCoach()`
+  sets the three switches, so both sides adapt through derivation (the
+  designated side through its switches, the CPU side by rule). Reborn
+  hero games, tryouts, career fast sims and the career-inbox demo set the
+  switches the same way; the video-analyst replay sets rotation only, so
+  only rotation adapts on the designated side there.
+- **Legend Duel 1v1** (`js/duel/duelSim.js`) is a separate engine and
+  stays uncovered.
+- **Old saves**: a save with no adaptive fields re-derives (manual side
+  stays manual); explicit configs survive the save round-trip. No new
+  storage key anywhere in AC2–AC10.
+
+No derivation gap was found — the audit's only real gap was the one AC9
+left open: season fast-sim result snapshots carried `snap.style` but not
+the review. `simScheduledGame` now attaches `snap.adaptiveReview` beside
+it, for the user's game only (two CPU teams have nobody reading it), same
+facts-only口径 and try/catch as the live `onEnd` wiring; the result screen
+already renders it, and the batch quick-sim entries spread the snapshot,
+so every fast-simmed game in a stretch carries its own review. Cache
+token bumped to `20261219g1`.
+
+**Balance read** (whole-stack measurement below): symmetric adaptation
+roughly cancels on margin, as designed; a lone adapting coach gains real
+margin against a non-adapting one, which is the point of the system (in
+production both CPU coaches adapt, and a manual player makes his own
+adjustments against an adapting CPU). Two honest costs stand and are
+recorded as owner/AC-future questions, not tuned away on one measurement:
+both-coaches games run ~3.5 possessions slower (system choice itself
+leans slower — lead-protection and matchup systems — even with the pace
+focus excluded; the `statRegression` calibration band, measured on the
+default derivation, holds, and fast sims have run both-on since AC4, so
+this is a pace/scoring-level question, not a band break), and the
+focal-only stack gain (+2.39) is larger than the per-slice focal margins
+sum to (~+0.4), i.e. the channels compound against a non-adapting
+opponent. The AC5 cross-match coverage cost (live share ~31% vs the
+AC3-era 42.6%), the AC7 coverage footprint and the AC8 shooter answer's
+rarity all read as their slices measured; whether to trade any of them
+back (lower production gate, lower utility margin, wider shooter
+trigger) stays an owner decision with this evidence on the table.
 
 ## Measurement
 
@@ -788,8 +846,43 @@ roughly cancels. Whether the net bound should sit lower (more, earlier
 specialist minutes) or the shooter trigger widen is a balance decision
 for AC10 measurement, not something tuned to this run.
 
+AC10: `scripts/measure/adaptive-balance.mjs` — same three pairs, 1500
+paired seeds/arm, all seven flags toggle together (off / focal-only /
+both), designated side away with the assistant off, auto-rotation on.
+Output in `scripts/measure/adaptive-balance.txt`; no parameter was tuned
+to them. Focal-only vs off (mean ± SE): margin **+2.39 ± 0.60**, win rate
++4.47pp ± 1.65, points +0.89 ± 0.45, opponent points −1.49 ± 0.44,
+possessions −0.59 ± 0.16 — a lone adapting coach gains real margin, and
+more than the per-slice focal margins sum to, so the channels compound
+against a non-adapting opponent. Both-coaches vs off: margin
+**+0.97 ± 0.61** (not significant), win rate +1.33pp ± 1.74 — symmetric
+adaptation roughly cancels, no unconditional coach-strength inflation.
+The AC4 pace question post-exclusion: possessions **−3.52 ± 0.18** and
+points −3.12 ± 0.48 / opponent −4.09 ± 0.45 in the both arm — the pace
+focus leak is gone (focal-only is only −0.59), but two coaches choosing
+systems still lean slower than two signature systems; that is a
+pace/scoring-level owner question, not a calibration-band break
+(`statRegression` holds on its default-derivation games). Channel
+footprints in the full stack match their slices: cross-match live share
+**30.7%** focal / 32.2% both (the AC5 coverage cost stands vs the
+AC3-era 42.6%; set changes 4.40/game), set coverage **37.8%** of focal
+defensive possessions (blitz 18.0, switch 8.7, drop 7.2, hedge 4.0;
+0.64 changes/game), targeted subs **1.90/game** (defence 1.90, shooting
+0.00 focal / 0.01 both — the shooter answer stays rare), tactic switches
+1.13/game with 0.37 pacing-suppressed. Threat accounting: focal-only
+threat points −0.22 ± 0.28, displaced −1.28 ± 0.42; both-coaches threat
+**+2.77 ± 0.28**, displaced **−6.86 ± 0.42** — when both coaches adapt,
+usage feeding concentrates scoring on the threat faster than cross-match
+plus coverage suppress him, and everyone else pays. Open owner/AC-future
+questions, none tuned here: both-coaches pace/scoring level, the
+focal-only compounding gain, threat concentration under symmetric
+adaptation, and the standing AC5/AC7/AC8 bound trades (production gate,
+utility margin, net-gain bound / shooter trigger).
+
 ## Roadmap after this slice
 
-AC10 all-mode integration and long-term balance (AC9 shipped: postgame
-review + next-game suggestions from recorded facts only; AC10 also owns
-attaching the review to season fast-sim result snapshots).
+AC0–AC10 shipped; the Adaptive Coaching roadmap is closed. What remains
+is owner-gated, not queued work: the balance questions above (pace level,
+bound trades), Mac browser QA of the scout/result surfaces, and any
+future slice the owner asks for (e.g. per-seat managed switches for
+two-human online, profile learning across a season from AC9 facts).

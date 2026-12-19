@@ -31,6 +31,7 @@ import {
 import { accumulateGameToAllTeamBoard, allTeamFromSeasonRows, selectAllTeamByPos, selectFinalsMvp } from "./allTeam.js";
 import { GameSim, fatigueResist } from "./sim.js";
 import { styleOfSide } from "./tally.js";
+import { adaptiveReviewFactsOf } from "./adaptiveReview.js"; // B240 AC10: fast-sim snapshots carry the AC9 review facts too
 import { hashSeed, seededStream, shuffle } from "../core/seededRandom.js";
 import { absenceGames, injuryHazard, settleLoad, startFatigue } from "./workload.js";
 import { gameMemoryOf, recordTeamHighlights } from "./highlights.js";
@@ -933,7 +934,15 @@ export function simScheduledGame(st, game, { youSide = null, recordStandings = t
   });
   const snap = sim.runFast();
   // The coach report on the result page (B212): only the user's own game, counted by the engine; two CPU teams have nobody reading it.
-  if (game.homeId === st.userTeamId || game.awayId === st.userTeamId) snap.style = styleOfSide(sim, side);
+  if (game.homeId === st.userTeamId || game.awayId === st.userTeamId) {
+    snap.style = styleOfSide(sim, side);
+    // B240 AC10: the AC9 postgame review rides the fast-sim snapshot beside
+    // the coach report, same facts-only口径 as the live onEnd wiring in
+    // app.js (both coaches adapted here, so the boundary line says so).
+    // Information only, no new storage key; a missing review beats a
+    // missing result.
+    try { snap.adaptiveReview = adaptiveReviewFactsOf(sim, side); } catch { /* AC9 review is information only */ }
+  }
   game._lastSnap = snap;
   if (recordStandings) applyGameResult(st, game, snap);
   else applyGameResult(st, game, snap, { recordStandings: false, recordLog: false });
