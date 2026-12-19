@@ -44,6 +44,7 @@ function play(seed, pair, adaptiveDefense) {
     home: structuredClone(home), away: structuredClone(away), youSide: "home",
     injuries: false, speed: 3,
     adaptiveCoaching: { home: true, away: true }, adaptiveDefense,
+    adaptiveTactics: false, // AC4 pinned off so this script keeps measuring AC3 alone
     rng: seededStream(hashSeed(`adaptive-defense|${seed}|${home.name}|${away.name}`)),
     onEvent: () => {}, onTick: () => {}, onEnd: () => {},
   });

@@ -275,11 +275,12 @@ export function createOnlineServer({
       youSide: "home",
       injuries: false,
       // Both seats are human and each calls their own offence and defence:
-      // adaptive usage must not re-weight either side, and adaptive defence
-      // must not rewrite either human's matchups, until per-seat managed
-      // switches exist.
+      // adaptive usage must not re-weight either side, adaptive defence
+      // must not rewrite either human's matchups, and adaptive tactics must
+      // not switch either human's system, until per-seat managed switches exist.
       adaptiveCoaching: { home: false, away: false },
       adaptiveDefense: { home: false, away: false },
+      adaptiveTactics: { home: false, away: false },
       speed: ONLINE_SPEED,
       lang: "zh",
       onEvent: (payload) => {

@@ -24,6 +24,14 @@ export const FIT_CAP = 0.3;
 const OPP_CAP = 0.15;
 const UNLISTED_AT = 6;              // an own tactic the situation did not list ranks as if it stood this far down the list
 
+/**
+ * Tactic groups a coach-run offence plan may replace (B34). Everything else
+ * (defense, rebounding, stance, team_state, pace_defense) is the player's
+ * call and is never swapped away — by the managed assistant or, since AC4,
+ * by the CPU coach either.
+ */
+export const AUTOPILOT_SWAPPABLE_GROUPS = new Set(["offense", "spacing", "pace_transition"]);
+
 const avg = (xs) => xs.reduce((a, b) => a + (Number(b) || 0), 0) / Math.max(1, xs.length);
 const num = (p, k) => Number(p?.[k]) || 50;
 const pos = (p) => p?.playPos || p?.pos;
@@ -91,4 +99,23 @@ export function chooseTactic(cands, { pool, coach, five, oppFive = null, current
     if (score > bestScore) { best = id; bestScore = score; }
   });
   return best;
+}
+
+/**
+ * The neutral-score branch of the offence plan (no chase, no lead to protect,
+ * no jumbo opponent): the situation list follows the five on the floor —
+ * shooters space, bigs go inside, everyone else runs the general list — and
+ * chooseTactic then reads the opponent's weak spots inside that list. Shared
+ * by GameSim.offensePlanFor and the season scout panel, so the system the
+ * panel says the opposing coach will open with is the one the engine picks.
+ */
+export function neutralTacticChoice({ pool, coach, five, oppFive = null, current = null, fitOf }) {
+  const shooters = (five || []).filter((p) => (p.three || 50) >= 72).length;
+  const bigs = (five || []).filter((p) => ["C", "PF"].includes(p.playPos || p.pos)).length;
+  const cands = shooters >= 3
+    ? ["smallball", "pace_space", "five_out", "corner", "motion", "balanced"]
+    : bigs >= 2
+      ? ["triangle", "grind", "horns", "princeton", "twin_towers", "post_up", "paint_attack", "balanced"]
+      : ["motion", "pnr_spam", "balanced", "horns", "corner", "transition", "paint_attack", "post_up", "flex"];
+  return chooseTactic(cands, { pool, coach, five, oppFive, current, fitOf });
 }

@@ -274,7 +274,7 @@ const eggSeed = (n) => `egg-ab-${n}`;
 
 test("driveGame: under six fouls the foul edge is one foul on the egg's own dice and the score matches", async () => {
   // Nobody reaches six fouls in this game: if somebody did, the games would diverge and the strict comparison below would never run.
-  const { simA, simB, a, b } = await findRun("egg under six", { hint: "egg-ab-3", seedOf: eggSeed, play: eggRun, accept: (run) => !run.reachedSix });
+  const { simA, simB, a, b } = await findRun("egg under six", { hint: "egg-ab-4", seedOf: eggSeed, play: eggRun, accept: (run) => !run.reachedSix });
   assert.equal(a.egg.edge, "foul");
   assert.equal(a.egg.enforcer.bref, "rodmade01");
   assert.equal(a.egg.rival.bref, "ewingpa01");
@@ -287,7 +287,7 @@ test("driveGame: under six fouls the foul edge is one foul on the egg's own dice
 });
 
 test("driveGame: at six fouls he sits when a teammate can still play", async () => {
-  const { simA, simB, a } = await findRun("egg reaches six", { hint: "egg-ab-5", seedOf: eggSeed, play: eggRun, accept: (run) => run.reachedSix });
+  const { simA, simB, a } = await findRun("egg reaches six", { hint: "egg-ab-1", seedOf: eggSeed, play: eggRun, accept: (run) => run.reachedSix });
   assert.equal(a.egg.edge, "foul");
   for (const sim of [simA, simB]) {
     for (const side of [sim.home, sim.away]) {

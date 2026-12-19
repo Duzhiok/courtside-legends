@@ -920,10 +920,12 @@ export function simScheduledGame(st, game, { youSide = null, recordStandings = t
     speed: 3,
     injuries: seasonHasWorkload(st),
     // Nobody is calling plays in a fast sim: both coaches may redistribute usage
-    // by matchup (AC2) and plan cross-match defence (AC3). A named focus /
-    // manual orders are still protected in sim.js.
+    // by matchup (AC2), plan cross-match defence (AC3) and pick their system
+    // against the opponent (AC4). A named focus / manual orders are still
+    // protected in sim.js.
     adaptiveCoaching: { home: true, away: true },
     adaptiveDefense: { home: true, away: true },
+    adaptiveTactics: { home: true, away: true },
   });
   const snap = sim.runFast();
   // The coach report on the result page (B212): only the user's own game, counted by the engine; two CPU teams have nobody reading it.

@@ -162,8 +162,9 @@ test("applyStatusTilt: the core's orders become his Build's duties, and they sur
   assert.equal(low.sim.home.roster.find((p) => p.id === low.id).orders.usage, "balanced");
 });
 
-test("the tilt is real: a core scorer takes ~5 more shots and holds the focus most of his minutes (16 paired games)", async () => {
-  const GAMES = 16;
+test("the tilt is real: a core scorer takes ~5 more shots and holds the focus most of his minutes (48 paired games)", async () => {
+  // 48 paired games since B240 AC4: at 16 the paired diff read +1.13 FGA (thin-sample noise — over 48 it is +2.81 with AC4 on, +2.52 with adaptiveTactics off, so the CPU coach's system choice is not eating the tilt; the bar stays 2.5).
+  const GAMES = 48;
   const run = async (tilt) => {
     const rs = [];
     for (let g = 0; g < GAMES; g++) {

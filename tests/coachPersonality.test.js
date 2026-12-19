@@ -30,9 +30,13 @@ test("a game with no coach, or a coach without a profile, or no autopilot, is ex
   // even with the player's autopilot off) now plans bounded cross-matches, so all three arms moved again
   // (4006618153 / 4016920374 / 729191824 before). Manual defence still gets no plan (adaptiveDefense.test.js),
   // and adaptiveDefense:false reproduces the pre-AC3 golden games exactly (20/20).
-  assert.equal(sum({}), 377051252);
-  assert.equal(sum({ coach: unprofiled }), 3361492068);
-  assert.equal(sum({ autopilot: false }), 3651332238);
+  // Re-pinned 2026-12-18 for B240 AC4 opponent tactics: the CPU coach now picks his standing system
+  // against the opposing five (and a non-pace focus/ball focus), so all three arms moved again
+  // (377051252 / 3361492068 / 3651332238 before). Manual offence still gets no plan and
+  // adaptiveTactics:false draws no dice (adaptiveTactics.test.js).
+  assert.equal(sum({}), 3821747001);
+  assert.equal(sum({ coach: unprofiled }), 3973326982);
+  assert.equal(sum({ autopilot: false }), 2347476529);
 });
 
 test("an all-neutral profile reads as no profile, and neutral dials return the engine's old constants", () => {

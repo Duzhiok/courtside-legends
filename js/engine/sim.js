@@ -12,7 +12,7 @@ import { getLang, skillNameL } from "../i18n.js";
 import { overall } from "../data/players.js";
 import { completeProspectCard } from "../data/prospectCard.js";
 import { lineupFit, personalityOnPlay, teamChemistry } from "./chemistry.js";
-import { chooseTactic } from "./tacticChoice.js";
+import { AUTOPILOT_SWAPPABLE_GROUPS, chooseTactic, neutralTacticChoice } from "./tacticChoice.js";
 import { buildSamePosMatchups } from "./matchups.js";
 import { adaptiveUsageMultiplier, analyzeLineupMatchups, planCrossMatch } from "./adaptiveCoaching.js";
 import { classifyClutchRole, deliveryOf } from "./clutchRole.js";
@@ -130,9 +130,6 @@ export function assistantMayCallTimeout(remaining, quiet = false) {
   return remaining > (quiet ? 0 : ASSISTANT_TIMEOUT_RESERVE);
 }
 
-/** Tactic groups the offence autopilot may replace. Everything else (defense, rebounding, stance, team_state, pace_defense) is left as the player set it. */
-const AUTOPILOT_SWAPPABLE_GROUPS = new Set(["offense", "spacing", "pace_transition"]);
-
 /**
  * Possession-based NBA sim with full box-score stats.
  * Open look ≠ automatic make. Coach actions apply temporary modifiers.
@@ -160,6 +157,7 @@ export class GameSim {
     lang = null,
     adaptiveCoaching = null,
     adaptiveDefense = null,
+    adaptiveTactics = null,
   }) {
     /** Feed/UI language for THIS game (T7): "en" or "zh"; defaults to the app language. */
     this.lang = lang === "en" || lang === "zh" ? lang : getLang();
@@ -200,7 +198,7 @@ export class GameSim {
     /** Your defensive focus: { scheme: 'focus'|'double'|'bump'|null, targetId, defenderId? } */
     this.defensePlan = { scheme: null, targetId: null, defenderId: null };
     /** What each side actually did, counted as it happened (no randomness, no log): offensive possessions, the offence tactic each one ran, and the defence scheme asked for on the opponent's. */
-    this.tally = { home: { poss: 0, tactics: {}, schemes: {}, doubles: 0, adaptivePoss: 0, crossMatchPoss: 0, crossTargetPicks: 0, crossHonoured: 0 }, away: { poss: 0, tactics: {}, schemes: {}, doubles: 0, adaptivePoss: 0, crossMatchPoss: 0, crossTargetPicks: 0, crossHonoured: 0 } };
+    this.tally = { home: { poss: 0, tactics: {}, schemes: {}, doubles: 0, adaptivePoss: 0, crossMatchPoss: 0, crossTargetPicks: 0, crossHonoured: 0, planTacticChanges: 0 }, away: { poss: 0, tactics: {}, schemes: {}, doubles: 0, adaptivePoss: 0, crossMatchPoss: 0, crossTargetPicks: 0, crossHonoured: 0, planTacticChanges: 0 } };
     /** Scoring run momentum: { side, points, possessions } */
     this.momentum = { side: null, points: 0, streak: 0 };
     /** Timeout possession focus: { id, ttl, label } */
@@ -267,6 +265,24 @@ export class GameSim {
     // for a side whose coach may adapt; null for a manual side, whose plan
     // stays exactly the designated side's defensePlan / no plan for the CPU.
     this.defensePlans = { home: null, away: null };
+    // AC4 control ownership, parallel to AC2/AC3 with the offence switch: may
+    // this side's coach pick its standing system / focus play / ball focus
+    // against the opponent and the score (offensePlanFor)? A parallel flag
+    // rather than reusing adaptiveCoaching because the managed plan predates
+    // the flags and is gated by autoOffense alone — reusing AC2's flag would
+    // either kill the assistant in adaptive-off arms or need a special case —
+    // and the measurement must toggle tactic choice alone. null = derive
+    // (CPU side on; your side only with autoOffense), false = off everywhere,
+    // { home, away } = explicit (online both false, fast sims both true).
+    this.adaptiveTactics = adaptiveTactics === false
+      ? false
+      : adaptiveTactics && typeof adaptiveTactics === "object"
+        ? { home: !!adaptiveTactics.home, away: !!adaptiveTactics.away }
+        : null;
+    // AC4: each coach-run side gets one full opponent-aware plan at the first
+    // dead ball (tip-off), then breaks/timeouts + light checks. Saved with
+    // the game so a resume does not re-plan; an older save counts as planned.
+    this._tacticsPlanned = { home: false, away: false };
     this._manageCd = 0;
     this._manageLastTo = -999;
     // Apply your side's pre-game matchup gameplan only
@@ -410,6 +426,58 @@ export class GameSim {
   }
 
   /**
+   * AC4: may this side's coach choose its standing system against the
+   * opponent and the score? Mirrors adaptiveOffenseEnabled: the CPU coach
+   * always may; your side only while offence is managed. An explicit
+   * per-side config wins (two-human online sets both false, so neither
+   * human's system is ever rewritten).
+   */
+  adaptiveTacticsEnabled(side) {
+    if (this.adaptiveTactics === false) return false;
+    if (this.adaptiveTactics) return !!this.adaptiveTactics[side];
+    return side !== this.youSide || !!this.autoOffense;
+  }
+
+  /**
+   * AC4 cadence for a coach-run side the managed assistant does not already
+   * own (the CPU side, or either side of a coach-run fast sim): one full
+   * opponent-aware plan at the first dead ball, then the same light check
+   * the assistant gets (12% of possessions, and the light plan itself only
+   * nudges when the score or a jumbo opponent demands it), with full plans
+   * at quarter breaks and CPU timeouts. Stickiness in chooseTactic keeps
+   * the standing system from flipping every check. A side that may not
+   * adapt draws no dice here, so adaptive-off reproduces the old game.
+   */
+  maybeAdaptiveTactics() {
+    if (this.paused) return;
+    for (const side of ["home", "away"]) {
+      if (!this.adaptiveTacticsEnabled(side)) continue;
+      if (side === this.youSide && this.autoOffense) continue; // the assistant owns this side already
+      const team = this.sideByKey(side);
+      if (!team?.onCourt?.length) continue;
+      if (!this._tacticsPlanned[side]) {
+        this._tacticsPlanned[side] = true;
+        this.offensePlanFor(team, { light: false });
+      } else if (rnd() < 0.12) {
+        this.offensePlanFor(team, { light: true });
+      }
+    }
+  }
+
+  /** Full AC4 plan at a dead ball (quarter break / CPU timeout) for every coach-run side the assistant does not own. */
+  adaptiveTacticsBreak(onlySide = null) {
+    for (const side of ["home", "away"]) {
+      if (onlySide && side !== onlySide) continue;
+      if (!this.adaptiveTacticsEnabled(side)) continue;
+      if (side === this.youSide && this.autoOffense) continue;
+      const team = this.sideByKey(side);
+      if (!team?.onCourt?.length) continue;
+      this._tacticsPlanned[side] = true;
+      this.offensePlanFor(team, { light: false });
+    }
+  }
+
+  /**
    * Snapshot mutable sim state for localStorage (no timers / callbacks).
    * Restore via GameSim.fromSave(...).
    */
@@ -449,6 +517,8 @@ export class GameSim {
       autoRotation: !!this.autoRotation,
       adaptiveCoaching: this.adaptiveCoaching === false ? false : this.adaptiveCoaching ? { ...this.adaptiveCoaching } : null,
       adaptiveDefense: this.adaptiveDefense === false ? false : this.adaptiveDefense ? { ...this.adaptiveDefense } : null,
+      adaptiveTactics: this.adaptiveTactics === false ? false : this.adaptiveTactics ? { ...this.adaptiveTactics } : null,
+      tacticsPlanned: { ...this._tacticsPlanned },
       timeoutTier: this.timeoutTier || "balanced",
       _manageCd: this._manageCd || 0,
       _manageLastTo: this._manageLastTo ?? -999,
@@ -549,6 +619,17 @@ export class GameSim {
         ? { home: !!data.adaptiveDefense.home, away: !!data.adaptiveDefense.away }
         : null;
     sim.defensePlans = { home: null, away: null };
+    // An older save has no adaptiveTactics: null re-derives from who coaches
+    // each side, and the tip-off plan counts as already made so resuming an
+    // old game does not rewrite a system mid-game.
+    sim.adaptiveTactics = data.adaptiveTactics === false
+      ? false
+      : data.adaptiveTactics && typeof data.adaptiveTactics === "object"
+        ? { home: !!data.adaptiveTactics.home, away: !!data.adaptiveTactics.away }
+        : null;
+    sim._tacticsPlanned = data.tacticsPlanned && typeof data.tacticsPlanned === "object"
+      ? { home: !!data.tacticsPlanned.home, away: !!data.tacticsPlanned.away }
+      : { home: true, away: true };
     // B27: old saves carry no tier — normalizeTimeoutTier falls back to balanced.
     sim.timeoutTier = normalizeTimeoutTier(data.timeoutTier);
     sim._manageCd = data._manageCd || 0;
@@ -581,7 +662,9 @@ export class GameSim {
         this.callLeadId = null;
       }
       if (t.gameplan) t.gameplan.offenseFocusId = null;
-      this.emit("coach", this.S("取消指定持球人——球权按本能分配", "Ball-handler cleared — possessions run on instinct"));
+      this.emit("coach", isYou
+        ? this.S("取消指定持球人——球权按本能分配", "Ball-handler cleared — possessions run on instinct")
+        : this.S(`${t.name}取消指定持球人——球权按本能分配`, `${t.name} ball-handler cleared — possessions run on instinct`));
       t.chem = teamChemistry(t.onCourt, { primaryId: null });
       t.fit = lineupFit(t.onCourt, t.coach, t.tactic, { primaryId: null });
       return false;
@@ -604,8 +687,11 @@ export class GameSim {
       const u = usageForBallAction(action);
       if (u && (p.orders.usage === "auto" || opts.forceUsage)) p.orders.usage = u;
     }
-    const styleName = ORDER_ACTION.find((a) => a.id === (p.orders?.action || ""))?.name;
-    this.emit("coach", this.S(`持球发起：${p.name}${styleName ? ` · ${styleName}` : ""}`, `Initiator: ${p.name}${styleName ? ` · ${styleName}` : ""}`));
+    const styleDef = ORDER_ACTION.find((a) => a.id === (p.orders?.action || ""));
+    const styleName = styleDef ? this.S(styleDef.name, styleDef.nameEn || styleDef.name) : null;
+    this.emit("coach", isYou
+      ? this.S(`持球发起：${p.name}${styleName ? ` · ${styleName}` : ""}`, `Initiator: ${p.name}${styleName ? ` · ${styleName}` : ""}`)
+      : this.S(`${t.name}持球发起：${p.name}${styleName ? ` · ${styleName}` : ""}`, `${t.name} initiator: ${p.name}${styleName ? ` · ${styleName}` : ""}`));
     t.chem = teamChemistry(t.onCourt, { primaryId: p.id });
     t.fit = lineupFit(t.onCourt, t.coach, t.tactic, { primaryId: p.id });
     return true;
@@ -978,6 +1064,10 @@ export class GameSim {
         if (this._quiet) this.autoRotateByMinutes(side, isHalf);
       }
     }
+    // AC4: a quarter break is a dead ball — each coach-run side re-plans its
+    // system against the five it now faces (the managed side re-plans on
+    // resume through runManagedBreak, as before).
+    this.adaptiveTacticsBreak();
     if (this._quiet) {
       if (isHalf) this.emit("coach", this.S("中场休息——恢复 35 点疲劳", "Halftime — 35 fatigue restored"));
       this.emit("coach", this.S(`第 ${this.quarter > 4 ? "加时" : this.quarter} 节开始`, `${this.quarter > 4 ? "Overtime" : `Q${this.quarter}`} begins`));
@@ -1070,6 +1160,8 @@ export class GameSim {
     this.maybeCpuManage();
     // Your smart manager (FIFA-style) — may sub / timeout / tweak schemes
     this.maybeManagedCoach();
+    // AC4: the other coach picks his system against you (B190 asymmetry closed)
+    this.maybeAdaptiveTactics();
     // Instant-sim: enforce minute budgets every few possessions (not only at quarter breaks)
     if (this._quiet) {
       this._rotCd = (this._rotCd || 0) - 1;
@@ -1108,7 +1200,8 @@ export class GameSim {
         ? { ...script, shooterId: null, needThree: false }
         : script;
     const forced = !!(pick || chase?.needThree);
-    let focus = off === this.you() ? this.focusPlay : null;
+    // AC4: each side's focus play — yours on the sim, the other coach's on his gameplan.
+    let focus = off === this.you() ? this.focusPlay : (off.gameplan?.focusPlay || null);
     if (pick && !pick.needThree && focus?.id === "pace_three") focus = null; // "attack": no three-hunt focus
     let offenseFocusId = off === this.you() ? this.offenseFocusId : (off.gameplan?.offenseFocusId || null);
     const handlerFocusId = offenseFocusId; // who the team normally runs the offense through
@@ -1794,8 +1887,14 @@ export class GameSim {
       if (this.focusPlay && off === this.you()) {
         this.focusPlay.ttl -= 1;
         if (this.focusPlay.ttl <= 0) {
-          this.emit("coach", this.S(`回合重点「${this.focusPlay.label}」结束`, `Possession focus "${this.focusPlay.label}" ends`));
+          this.emit("coach", this.S(`回合重点「${this.focusLabel(this.focusPlay)}」结束`, `Possession focus "${this.focusLabel(this.focusPlay)}" ends`));
           this.focusPlay = null;
+        }
+      } else if (off !== this.you() && off.gameplan?.focusPlay) {
+        off.gameplan.focusPlay.ttl -= 1;
+        if (off.gameplan.focusPlay.ttl <= 0) {
+          this.emit("coach", this.S(`${off.name}回合重点「${this.focusLabel(off.gameplan.focusPlay)}」结束`, `${off.name} possession focus "${this.focusLabel(off.gameplan.focusPlay)}" ends`));
+          off.gameplan.focusPlay = null;
         }
       }
       const huntTag = forcedHunt ? this.S(" · 弱侧抓机会", " · weak-side hunt") : offShare >= 0.6 && hunt >= 0.55 ? this.S(" · 群狼抓机会", " · pack hunt") : "";
@@ -2075,8 +2174,8 @@ export class GameSim {
       this.emit("coach", this.S("已取消回合重点", "Possession focus cleared"));
       return false;
     }
-    this.focusPlay = { id: def.id, label: def.name, ttl: 6 };
-    this.emit("coach", this.S(`回合重点：${def.name}（约 ${this.focusPlay.ttl} 个进攻回合）`, `Possession focus: ${def.name} (~${this.focusPlay.ttl} offensive possessions)`));
+    this.focusPlay = { id: def.id, label: this.S(def.name, def.nameEn || def.name), ttl: 6 };
+    this.emit("coach", this.S(`回合重点：${def.name}（约 ${this.focusPlay.ttl} 个进攻回合）`, `Possession focus: ${def.nameEn || def.name} (~${this.focusPlay.ttl} offensive possessions)`));
     return true;
   }
 
@@ -2087,7 +2186,7 @@ export class GameSim {
     const id = normalizeTempo(tempoId);
     t.gameplan.tempo = id;
     const def = getTempoDef(id);
-    this.emit("coach", this.S(`比赛节奏：${def.name}——${def.desc}`, `Game pace: ${def.name} — ${def.desc}`));
+    this.emit("coach", this.S(`比赛节奏：${def.name}——${def.desc}`, `Game pace: ${def.nameEn || def.name} — ${def.descEn || def.desc}`));
     return true;
   }
 
@@ -2297,6 +2396,7 @@ export class GameSim {
       else if (late && avgFat >= 62) wantTo = rnd() < 0.25;
       if (wantTo && this.callTimeout(cpu.side)) {
         this.cpuAutoSub(cpu, { aggressive: true });
+        this.adaptiveTacticsBreak(cpu.side); // AC4: he called it to adjust — let him adjust the system too
         return;
       }
     }
@@ -2496,13 +2596,36 @@ export class GameSim {
     this.setDefenseScheme(scheme, threat.id);
   }
 
-  /**
-   * Basic playbook pick from coach's unlocked tactics + short focus.
-   * light=true: only nudge when score situation demands.
-   */
+  /** The managed assistant's plan for your side (autoOffense). AC4 generalised the body per side; this entry point is unchanged. */
   managedOffensePlan({ light = false } = {}) {
-    const you = this.you();
-    const opp = this.opp();
+    this.offensePlanFor(this.you(), { light, managed: true });
+  }
+
+  /**
+   * One side's offence plan: standing system from the coach's own pool via
+   * chooseTactic (situation list, his taste, whether these five can run it,
+   * the opposing five's weak spots, stickiness), a short focus play, and
+   * the ball focus. light=true: only nudge when the score situation demands.
+   *
+   * AC4: this used to coach only the designated side (the B190 asymmetry —
+   * maybeCpuManage did CPU timeouts/subs and nothing else). The situation
+   * branches generalise cleanly, so the CPU coach now runs the same plan
+   * against your five. Three levers stay designated-side only, by design:
+   * tempo (documented player-only; B4 comeback pace is the CPU's pace
+   * brain), the philosophy dials (the assistant rewriting your coach's
+   * buffs — a CPU coach's buffs are his identity), and the tactical-status
+   * hero hold (a Reborn designated-side feature). A manual side never
+   * reaches here: callers gate on autoOffense / adaptiveTacticsEnabled.
+   */
+  offensePlanFor(team, { light = false, managed = false } = {}) {
+    const you = team;
+    const opp = team === this.home ? this.away : this.home;
+    const isYou = team === this.you();
+    // The designated-side-only levers below (tempo, philosophy dials) belong
+    // to the managed assistant, not to AC4: an explicit both-true fast sim
+    // must coach both sides with the same plan, not hand your side extra
+    // levers the CPU coach does not get.
+    const isManaged = isYou && managed;
     if (!you?.onCourt?.length) return;
     const deficit = this.score[opp.side] - this.score[you.side];
     const late = this.quarter >= 4 || (this.quarter === 3 && this.clock < 200);
@@ -2556,10 +2679,13 @@ export class GameSim {
       // pushes tempo when chasing late — mirror of the lead branch's auto-grind below.
       // GameSim starts gameplan as null, so create it (setTempo does the same);
       // without this neither auto-push nor auto-grind ever fires in a fresh auto game.
-      if (!you.gameplan) you.gameplan = {};
-      // A slow coach does not push for a one-possession deficit (chasePushDeficit: 1 for everyone else, so nothing changes for them).
-      if (deficit >= chasePushDeficit(you.profile) && (!you.gameplan.tempo || you.gameplan.tempo === "normal" || you.gameplan.tempo === "grind")) {
-        you.gameplan.tempo = you._autoTempo = "push";
+      // Designated side only: tempo is a player lever, B4 is the CPU's pace brain.
+      if (isManaged) {
+        if (!you.gameplan) you.gameplan = {};
+        // A slow coach does not push for a one-possession deficit (chasePushDeficit: 1 for everyone else, so nothing changes for them).
+        if (deficit >= chasePushDeficit(you.profile) && (!you.gameplan.tempo || you.gameplan.tempo === "normal" || you.gameplan.tempo === "grind")) {
+          you.gameplan.tempo = you._autoTempo = "push";
+        }
       }
     } else if (deficit >= 10 && late) {
       want = pick("pace_space", "smallball", "iso_heavy", "five_out", "transition", "corner", "pnr_spam", "balanced");
@@ -2581,10 +2707,12 @@ export class GameSim {
       off = 7;
       def = 13;
       stam = 4;
-      if (!you.gameplan) you.gameplan = {};
-      // A fast coach waits for a bigger lead before he slows the game (leadSlowMargin: 8 for everyone else).
-      if (-deficit >= leadSlowMargin(you.profile) && (!you.gameplan.tempo || you.gameplan.tempo === "normal")) {
-        you.gameplan.tempo = you._autoTempo = "grind";
+      if (isManaged) {
+        if (!you.gameplan) you.gameplan = {};
+        // A fast coach waits for a bigger lead before he slows the game (leadSlowMargin: 8 for everyone else).
+        if (-deficit >= leadSlowMargin(you.profile) && (!you.gameplan.tempo || you.gameplan.tempo === "normal")) {
+          you.gameplan.tempo = you._autoTempo = "grind";
+        }
       }
     } else if (deficit <= -4) {
       want = pick("grind", "triangle", "princeton", "motion", "flex", "post_up", "paint_attack", "balanced");
@@ -2603,29 +2731,56 @@ export class GameSim {
       off = 12;
       def = 7;
       stam = 0;
-    } else if (shooters >= 3) {
-      want = pick("smallball", "pace_space", "five_out", "corner", "motion", "balanced");
-    } else if (bigs >= 2) {
-      want = pick("triangle", "grind", "horns", "princeton", "twin_towers", "post_up", "paint_attack", "balanced");
-      if (!light && rnd() < 0.35) focus = "post_up";
     } else {
-      want = pick("motion", "pnr_spam", "balanced", "horns", "corner", "transition", "paint_attack", "post_up", "flex");
+      // Neutral score: the list follows the five (shooters space, bigs go
+      // inside); shared with the scout panel via tacticChoice.js.
+      want = neutralTacticChoice({ pool: ids, coach: you.coach, five: you.onCourt, oppFive: opp?.onCourt, current: you.tactic?.id, fitOf });
+      if (shooters < 3 && bigs >= 2 && !light && rnd() < 0.35) focus = "post_up";
     }
 
     // A coach with a personality returns to his own pace once the moment that pushed or slowed it has passed (a fast coach who slowed on a big lead speeds up when it is
     // gone). Only a tempo the autopilot itself set is taken back: one the human chose stays his. A coach without a profile keeps the engine's old sticky tempo.
     const holding = clutchChase || (deficit <= -8 && -deficit >= leadSlowMargin(you.profile));
-    if (you.profile && !holding && you._autoTempo && you.gameplan?.tempo === you._autoTempo) {
+    if (isManaged && you.profile && !holding && you._autoTempo && you.gameplan?.tempo === you._autoTempo) {
       delete you.gameplan.tempo;
       you._autoTempo = null;
     }
 
-    // B34: only swap when the CURRENT tactic is an offensive system. A defence / rebounding / stance / team-state
+    // Pace focus plays are tempo by another name (slow_pace burns clock,
+    // pace_three speeds the game): they stay with the managed assistant, the
+    // designated side's lever. A CPU/fast-sim coach protecting a lead or
+    // chasing gets the system and a non-pace focus instead — otherwise both
+    // coaches managing pace shrinks the whole game (AC4 measurement:
+    // possessions -9.8 both-coaches, league scoring -6.5% in statRegression).
+    // B4 comeback pace remains the CPU's late-game pace brain.
+    if (!isManaged && focus === "pace_three") focus = "hunt_mismatch";
+    else if (!isManaged && focus === "slow_pace") focus = null;
+
+    // B34, per side: only swap when the CURRENT tactic is an offensive system. A defence / rebounding / stance / team-state
     // tactic (zone_drop, switch_all, pack_paint, grind, crash_boards, second_chance, morale_boost, freestyle)
-    // is the player's call: leave it alone. Play focus, ball focus and the coaching dials below still adjust.
+    // is the player's call: leave it alone — including a CPU coach whose signature system is one of those.
+    // Play focus, ball focus and the coaching dials below still adjust.
     const cur = you.tactic;
-    if (cur?.id !== want && (!cur || AUTOPILOT_SWAPPABLE_GROUPS.has(cur.group))) this.setTactic(want);
-    if (focus && (!this.focusPlay || this.focusPlay.id !== focus)) this.setFocusPlay(focus);
+    if (cur?.id !== want && (!cur || AUTOPILOT_SWAPPABLE_GROUPS.has(cur.group))) {
+      this.setTactic(want, you.side);
+      const sideTally = this.tally[you.side];
+      if (sideTally) sideTally.planTacticChanges = (sideTally.planTacticChanges || 0) + 1;
+    }
+    if (focus) {
+      if (isYou) {
+        if (!this.focusPlay || this.focusPlay.id !== focus) this.setFocusPlay(focus);
+      } else if (you.gameplan?.focusPlay?.id !== focus) {
+        // The other side's focus play rides its existing gameplan object
+        // (saved with the team, no new storage key); resolution reads it
+        // per side and burns its ttl the same way.
+        const def = FOCUS_PLAYS.find((f) => f.id === focus);
+        if (def) {
+          if (!you.gameplan) you.gameplan = {};
+          you.gameplan.focusPlay = { id: def.id, label: this.S(def.name, def.nameEn || def.name), ttl: 6 };
+          this.emit("coach", this.S(`${you.name}回合重点：${def.name}（约 6 个进攻回合）`, `${you.name} possession focus: ${def.nameEn || def.name} (~6 offensive possessions)`));
+        }
+      }
+    }
 
     const threeAce = needThree || clutchChase ? bestThreeShooter(you.onCourt) : null;
     const star = [...you.onCourt].sort(
@@ -2641,16 +2796,17 @@ export class GameSim {
     // the auto-offense re-picks away (S0: the hold survived only 2/80 games). It still yields when the team needs
     // a three and he is not the best shooter on the floor. A defender / rebounder never holds the ball-focus.
     const st = this.statusTilt;
-    const statusLocked = !!st && st.rung >= 3 && ["scorer", "organizer", "shooter", "allround"].includes(st.build)
+    const statusLocked = isYou && !!st && st.rung >= 3 && ["scorer", "organizer", "shooter", "allround"].includes(st.build)
       && you.onCourt.some((p) => p.id === st.playerId);
     if (statusLocked && !(needThree && threeAce && threeAce.id !== st.playerId)) {
       if (this.offenseFocusId !== st.playerId) this.setOffenseFocus(st.playerId);
     } else if (focusMan && (needThree || clutchChase || deficit >= 4 || formConfidence(focusMan) >= 68)) {
       // 领先时保留持球发起人（别清空核），只在追分/关键时强行指定
-      if (this.offenseFocusId !== focusMan.id) this.setOffenseFocus(focusMan.id);
+      const curFocusId = isYou ? this.offenseFocusId : you.gameplan?.offenseFocusId;
+      if (curFocusId !== focusMan.id) this.setOffenseFocus(focusMan.id, isYou ? {} : { sideKey: you.side });
     }
 
-    if (!light) {
+    if (isManaged && !light) {
       const b = you.coach?.buffs || {};
       const changed =
         Number(b.offense) !== off ||
@@ -2961,7 +3117,10 @@ export class GameSim {
     t.fit = lineupFit(t.onCourt, t.coach, t.tactic, this.ballOpts(t));
     if (tactic.morale) t.morale = clamp(t.morale + tactic.morale, 0, 100);
     const name = this.tacticName(tactic);
-    this.emit("coach", this.S(`战术切换为「${name}」适配度 ${t.fit}`, `System switched to "${name}" — fit ${t.fit}`));
+    // AC4: the other coach's switch names his team, so it never reads as yours.
+    this.emit("coach", t === this.you()
+      ? this.S(`战术切换为「${name}」适配度 ${t.fit}`, `System switched to "${name}" — fit ${t.fit}`)
+      : this.S(`${t.name}战术切换为「${name}」适配度 ${t.fit}`, `${t.name} system switched to "${name}" — fit ${t.fit}`));
     this.refreshMeters();
   }
 
@@ -3172,6 +3331,12 @@ export class GameSim {
   /** Pick a feed/UI string in this game's language. */
   S(zh, en) {
     return this.lang === "en" ? en : zh;
+  }
+
+  /** Focus-play label in this game's language (stored labels may predate the language or carry the zh name). */
+  focusLabel(focus) {
+    const def = FOCUS_PLAYS.find((f) => f.id === focus?.id);
+    return def ? this.S(def.name, def.nameEn || def.name) : (focus?.label || "");
   }
 
   /** Translate a skill display name into this game's language. */

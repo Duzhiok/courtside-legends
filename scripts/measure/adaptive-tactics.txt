@@ -1,0 +1,9 @@
+B240 adaptive tactics — 1500 paired seeds/arm, pairs GSW 2016 vs LAL 2000; ORL 1995 vs CHI 1996; MIA 2013 vs SAS 2014
+AC2 usage + AC3 defence on for both sides in every arm; only tactic choice toggles. autoOffense off.
+arm    changes oppChanges offSigShare threeShare poss   pts   opp   margin win%
+off       0.00       0.00       0.000      0.314 104.9 108.0 103.4    4.64  58.4
+focal     1.16       0.00       0.283      0.308 100.1 103.2  99.0    4.20  60.3
+both      1.07       0.33       0.283      0.312  95.2  97.8  94.0    3.86  57.9
+paired focal-off (mean±SE): changes +1.16±0.05SE  offSignatureShare +0.2835±0.0106SE  threeShare -0.0054±0.0019SE  poss -4.80±0.22SE  pts -4.79±0.44SE  oppPts -4.35±0.51SE  margin -0.44±0.60SE  won +0.0193±0.0165SE  pf -0.51±0.13SE  oppPf -0.51±0.13SE  to +0.00±0.00SE
+paired both-off (mean±SE): changes +1.07±0.04SE  offSignatureShare +0.2831±0.0106SE  threeShare -0.0018±0.0018SE  poss -9.77±0.20SE  pts -10.17±0.47SE  oppPts -9.40±0.47SE  margin -0.78±0.60SE  won -0.0053±0.0169SE  pf -1.04±0.13SE  oppPf -1.11±0.13SE  to +0.00±0.00SE
+changes = plan-driven standing-system switches per game (tally.planTacticChanges); offSignatureShare = focal possessions run outside the coach's signature system. No parameter was tuned to these numbers.

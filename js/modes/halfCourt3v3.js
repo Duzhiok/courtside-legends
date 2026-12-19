@@ -294,6 +294,7 @@ export function playHalfCourtGame({ home, away, seed = "3v3", lang = "zh", rules
     rng,
     adaptiveCoaching: { home: true, away: true }, // auto-played game: both coaches may hunt matchups
     adaptiveDefense: { home: true, away: true }, // ...and plan cross-match defence
+    adaptiveTactics: { home: true, away: true }, // ...and pick systems against each other
     onEvent: (e) => events.push(e),
   });
   // GameSim's own CPU coach never gets a timeout (it would pause between possessions); the

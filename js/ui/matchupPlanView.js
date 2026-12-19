@@ -31,7 +31,7 @@ const CHANNEL = {
   foulRisk: ["犯规风险", "foul risk"],
 };
 
-export function matchupPlanHtml({ scout, strategy, cards, selected, lang = "zh", applied = false, series = null, adaptive = [], crossMatch = [] }) {
+export function matchupPlanHtml({ scout, strategy, cards, selected, lang = "zh", applied = false, series = null, adaptive = [], crossMatch = [], oppOpening = null }) {
   const pick = (pair) => (lang === "en" ? pair[1] : pair[0]);
   if (!scout || !strategy) return "";
   const nm = (id) => esc(cards.find((c) => c.id === id)?.name || id);
@@ -73,6 +73,11 @@ export function matchupPlanHtml({ scout, strategy, cards, selected, lang = "zh",
       `${esc(c.defenderName)} takes ${esc(c.attackerName)} (${channel}; ${esc(c.nominalDefenderName)} shifts to ${esc(c.displacedAttackerName)})`);
   }).join(TL(lang, "；", "; "))}。</p>
       <p class="mti-note">${TL(lang, "按首发赛前计算；防守交给教练托管（或快速模拟）时比赛中随阵容与体能重算，手动防守与你指定的对位不改。", "Computed pregame from the starters; when the coach runs the defence (or in fast sims) it is recomputed in-game from the floor and fatigue, and manual defence plus your named matchups are never rewritten.")}</p>` : "";
+  // AC4: their coach's opening system against our saved five, computed the
+  // same way the engine picks it at the first dead ball. He re-plans at
+  // breaks and when the score demands it; your own system is never touched.
+  const openingHtml = oppOpening?.tacticId ? `<p><b>${TL(lang, "对方开场体系", "Their opening system")}</b>：${esc(TACTICS[oppOpening.tacticId] ? tacticName(TACTICS[oppOpening.tacticId], lang) : oppOpening.tacticId)}${oppOpening.tacticId !== oppOpening.signatureId ? TL(lang, `（针对我们的首发，从招牌「${esc(TACTICS[oppOpening.signatureId] ? tacticName(TACTICS[oppOpening.signatureId], lang) : oppOpening.signatureId)}」调整）`, ` (adjusted from his signature "${esc(TACTICS[oppOpening.signatureId] ? tacticName(TACTICS[oppOpening.signatureId], lang) : oppOpening.signatureId)}" for our starters)`) : ""}。</p>
+      <p class="mti-note">${TL(lang, "对方教练会按我们的阵容与比分在节间/暂停调整体系；你手动指挥的体系不被改写。", "Their coach re-plans his system against our lineup and the score at breaks and timeouts; a system you call yourself is never rewritten.")}</p>` : "";
   return `<details class="msc"><summary>${TL(lang, "对手球探 · 比赛方案", "Opponent scouting · game plans")} <small>${esc(scout.name)}</small></summary>
     ${seriesLine}
     <ul class="msc-threats">${threats}</ul>
@@ -84,6 +89,7 @@ export function matchupPlanHtml({ scout, strategy, cards, selected, lang = "zh",
       <p>${pick(FOCUS[plan.id])}</p>
       ${adaptiveHtml}
       ${crossHtml}
+      ${openingHtml}
       <div class="msc-chips">${chips}</div>
       ${cant}${gain}${loss}${stars}
       <p class="mti-note">${TL(lang, "代价", "Price")}：${pick(SACRIFICE[plan.id])}</p>

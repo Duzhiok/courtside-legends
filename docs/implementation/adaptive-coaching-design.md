@@ -233,6 +233,65 @@ orders: post/iso/PnR/spot/organize shift channel weights).
   channel, who the displaced man falls to), bilingual, with the control
   boundary stated. No causal win claim.
 
+## AC4 — opponent tactics
+
+- **The B190 asymmetry closes.** `managedOffensePlan` used to coach only the
+  designated side; `maybeCpuManage` gave the CPU coach timeouts and subs and
+  nothing else. The plan body is now `offensePlanFor(team, { light })`, run
+  per side: standing system from the coach's own pool via the existing
+  `chooseTactic` (situation list from the score — clutch chase, chase, lead,
+  jumbo opponent, neutral — his taste, whether these five can run it, the
+  opposing five's weak spots through `matchupPush`, stickiness), a short
+  focus play, and the ball focus. No new tactic pool, no invented player
+  fields, no direct hit-rate/openness bonus: the effect flows through the
+  tactic/focus levers the engine already prices.
+- **Three levers stay designated-side only, by design:** tempo (documented
+  player lever; B4 comeback pace is the CPU's pace brain) — including the
+  pace focus plays, which are tempo by another name: a non-managed plan
+  never picks `slow_pace` (dropped; the lead-protection system stands) and
+  turns `pace_three` into `hunt_mismatch`. Without that exclusion both
+  coaches managing pace shrank the whole game (possessions −9.8 both-coaches
+  in the first measurement, league scoring −6.5% in `statRegression`); with
+  it the calibrated band holds unmoved. The other two: the philosophy
+  dials (the assistant rewriting your coach's buffs — a CPU coach's buffs are
+  his identity), and the tactical-status hero hold (a Reborn designated-side
+  feature). Tempo and dials are gated on the managed assistant
+  (`autoOffense`), not merely on being the designated side, so an explicit
+  both-true fast sim coaches both sides with the same plan instead of
+  handing your team extra levers in league sims. The other side's focus play rides its existing `gameplan` object
+  and burns its ttl the same way; resolution reads focus and ball focus per
+  side. Coach-feed lines for the other side name his team.
+- **Control ownership** parallels AC2/AC3 through `adaptiveTactics` (same
+  derivation, offence switch): `null` derives (CPU coach may plan; your side
+  only while `autoOffense` is on, where the assistant already owns the plan
+  and AC4 does not double-plan), `false` is off everywhere (no dice drawn, so
+  adaptive-off reproduces the pre-AC4 game exactly — golden 20/20), and
+  `{ home, away }` is explicit. Two-human online passes both `false`; season
+  fast sims, half-court 3v3 and hometown challenge pass both `true`. A
+  parallel flag rather than reusing `adaptiveCoaching` because the managed
+  plan predates the flags and is gated by `autoOffense` alone, and the
+  measurement must toggle tactic choice alone. Saved in the existing sim
+  save object with the tip-off-planned state (no new storage key); an older
+  save re-derives the flag and counts the tip-off plan as made, so resuming
+  an old game does not rewrite a system mid-game.
+- **B34 holds for the CPU coach too.** Only a current tactic in a swappable
+  group (`offense`/`spacing`/`pace_transition`, now exported from
+  `tacticChoice.js` as `AUTOPILOT_SWAPPABLE_GROUPS`) may be replaced; a
+  defence/rebounding/stance/team-state signature is that coach's call and
+  stands. Focus and ball focus still adjust.
+- **Cadence is bounded:** one full opponent-aware plan at the first dead
+  ball, full plans at quarter breaks and CPU timeouts, and the same light
+  check the assistant gets (12% of possessions, and the light plan itself
+  only nudges when the score or a jumbo opponent demands it), with
+  `chooseTactic` stickiness against flipping. Plan-driven switches are
+  tallied per side (`tally.planTacticChanges`) so the cadence is measured,
+  not assumed.
+- **Visible surface:** the scout panel shows their coach's opening system
+  against our saved five, computed by the same neutral-score choice
+  (`neutralTacticChoice`, shared between engine and panel) the engine makes
+  at the first dead ball, B34 included, bilingual, with the control
+  boundary stated. No causal win claim.
+
 ## Measurement
 
 `scripts/measure/adaptive-coaching-usage.mjs` — paired seeds, same lineups,
@@ -270,10 +329,38 @@ is that AC3 is a real, honoured assignment lever whose net scoring effect at
 current bounds is small; tightening or loosening it is a balance decision for
 AC10 measurement, not something to tune to this run.
 
+AC4: `scripts/measure/adaptive-tactics.mjs` — same three pairs with era
+coaches attached (tactic choice needs a real pool; Kerr/Phil/Spoelstra/Pop
+from `COACHES`, named in the script), 1500 paired seeds/arm, AC2+AC3 on for
+both sides in every arm, designated side away with the assistant off so the
+focal home coach is a CPU coach and only tactic choice toggles. Output in
+`scripts/measure/adaptive-tactics.txt`; no parameter was tuned to them. The
+focal coach switches his standing system **1.16 times/game** and runs
+**28.3%** of possessions outside his signature system (the away coaches in
+these pairs — Phil/Phil/Pop — switch only 0.33/game: signature-heavy pools
+mostly stay). Focal-only vs off (mean ± SE): possessions −4.80 ± 0.22 (the
+focus pace levers: `slow_pace` protecting leads, `pace_three` chasing, plus
+slower lead-protection systems), points −4.79 ± 0.44, opponent points
+−4.35 ± 0.51, margin **−0.44 ± 0.60**, win rate +1.93pp ± 1.65 — neutral:
+the plan is a real, visible system/focus lever with no unconditional coach
+strength inflation at this cadence. Both-coaches vs off: possessions
+−9.77 ± 0.20, margin −0.78 ± 0.60, win rate −0.53pp ± 1.69 — symmetric
+adaptation roughly cancels on margin while both coaches visibly manage
+pace; whether the league-wide pace drop in fast sims is desirable is a
+balance question for AC10, not something tuned here. (An earlier run with
+the focal side as the designated side measured margin +3.58 ± 0.64; that
+was the managed assistant's tempo/dial levers leaking into the focal arm,
+which is why those levers are now gated on the managed entry point.)
+Note: this measurement predates the pace-focus exclusion above — its
+possession/points drops are the leak that exclusion removes (`statRegression`
+holds its calibrated band with the exclusion in); the switch/off-signature
+cadence numbers stand. Re-measuring the margin arms post-exclusion is AC10
+work, not tuned to here.
+
 ## Roadmap after this slice
 
-AC4 opponent
-tactics → AC5 in-game adaptation with thresholds/cooldown → AC6 adaptive
+AC5 in-game adaptation with thresholds/cooldown (AC4 opponent tactics
+shipped) → AC6 adaptive
 personality preferences (reuse 2.0 fields first; rookie archetypes distinct,
 not just weaker) → AC7 PnR coverage/help (switch/drop exist as modifiers;
 hedge/blitz need real levers, blitz reuses double-team cost) → AC8 targeted

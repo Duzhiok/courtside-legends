@@ -176,7 +176,7 @@ test("real GameSim run, a title: the clinching game (and only it) carries isCham
 });
 
 test("real GameSim run, a Finals loss: finalist honour, no title flag anywhere", { timeout: 900000 }, async () => {
-  const { reborn, games } = await findPlayoffRun("finalsLoss", { hint: "tx-3", accept: lostFinals });
+  const { reborn, games } = await findPlayoffRun("finalsLoss", { hint: "tx-13", accept: lostFinals });
   assert.equal(games.filter(({ report }) => report.isChampionship).length, 0);
   assert.equal(reborn.playoffs.status, "eliminated");
   assert.deepEqual(reborn.honors.map((h) => h.id), ["finalist:1997"]);

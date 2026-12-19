@@ -8,6 +8,9 @@ import { counterStrategies } from "../myteam/counterStrategy.js";
 import { applyCounterPlan, clearMatchupPlan } from "../myteam/applyPlan.js";
 import { matchupPlanHtml } from "./matchupPlanView.js";
 import { analyzeLineupMatchups, planCrossMatch } from "../engine/adaptiveCoaching.js";
+import { AUTOPILOT_SWAPPABLE_GROUPS, neutralTacticChoice } from "../engine/tacticChoice.js";
+import { lineupFit } from "../engine/chemistry.js";
+import { coachTactics, TACTICS } from "../data/coaches.js";
 
 function nextOpponentId(st) {
   const g = st.phase === "regular" ? nextUserGame(st)?.game : st.phase === "playoffs" ? nextUserPlayoffGame(st) : null;
@@ -89,7 +92,22 @@ export function createMatchupController({ box, getLang, allow = () => true, comm
           displacedAttackerName: oppFive.find((p) => p.id === c.displacedAttackerId)?.name || c.displacedAttackerId,
         }))
       : [];
-    const value = scout && strategy ? { scout, strategy, cards: mine.players, series, adaptive, crossMatch } : null;
+    // AC4 read-out: the system their coach opens with against our saved five
+    // — the same neutral-score choice GameSim.offensePlanFor makes at the
+    // first dead ball, B34 included (a defence/stance signature is his call
+    // and is never swapped away, so he simply stays in it).
+    let oppOpening = null;
+    if (myFive.length === 5 && oppFive.length === 5 && opp.coach) {
+      const pool = new Set(coachTactics(opp.coach).map((t) => t.id));
+      const current = opp.coach.specialTactics?.[0] || "balanced";
+      const want = neutralTacticChoice({
+        pool, coach: opp.coach, five: oppFive, oppFive: myFive, current,
+        fitOf: (id) => lineupFit(oppFive, opp.coach, TACTICS[id] || TACTICS.balanced, {}),
+      });
+      const curGroup = TACTICS[current]?.group;
+      oppOpening = { tacticId: want === current || (curGroup && AUTOPILOT_SWAPPABLE_GROUPS.has(curGroup)) ? want : current, signatureId: current };
+    }
+    const value = scout && strategy ? { scout, strategy, cards: mine.players, series, adaptive, crossMatch, oppOpening } : null;
     cache = { key: k.key, value };
     return value;
   }
