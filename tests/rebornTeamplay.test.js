@@ -117,12 +117,15 @@ test("4. every lever comes back exactly as it was, and the one-possession reques
 });
 
 test("4b. the engine honours 'the ball is mine': the same request, with and without it, runs the named screen clearly more often", () => {
+  // 24 seeds an era, not 8: at 8 the gap read 0.040 against the 0.05 line after AC7 coverage moved
+  // the trajectory (CI 50476829584) — thin sample, not a weaker lever: coverage-off at 8 read 0.053,
+  // and at 16/24/32 seeds the gap is 0.069/0.078/0.083 with coverage on (0.070/0.076/0.085 off).
   const eras = [["CHI", 1996, "SEA", 1996], ["LAL", 2001, "SAS", 2001], ["BOS", 1986, "HOU", 1986]];
   const rate = (requestBall) => {
     let ours = 0;
     let credited = 0;
     for (const [h, hy, a, ay] of eras) {
-      for (let seed = 1; seed <= 8; seed++) {
+      for (let seed = 1; seed <= 24; seed++) {
         const sim = new GameSim({ home: realTeam(h, hy), away: realTeam(a, ay), youSide: "home", injuries: false, speed: 3, rng: seededStream(seed * 77), onEvent: () => {}, onTick: () => {}, onEnd: () => {} });
         Object.assign(sim, { autoOffense: true, autoDefense: true, autoRotation: true, _quiet: true, running: true });
         const me = sim.home.onCourt[1]; // not the star: the weighted draw does not already favour him

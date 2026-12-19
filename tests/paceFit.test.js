@@ -130,7 +130,10 @@ const meanOf = (xs) => xs.reduce((a, b) => a + b, 0) / xs.length;
 const varOf = (xs) => { const m = meanOf(xs); return xs.reduce((a, x) => a + (x - m) ** 2, 0) / (xs.length - 1); };
 
 test("engine: pushing costs a slow lineup more turnovers than a fast one (a gap of more than two standard errors)", () => {
-  const G = 360;
+  // 720 a side, not 360: after AC7 coverage moved the trajectory the first 360 read gap 0.56 +- 0.30
+  // (z 1.9, CI 50476829584) — thin sample, not a weaker cost: the same stream at 720/1080/1440 reads
+  // gap 0.85/0.79/0.76 with z 4.1/4.7/5.2, coverage on. The 2-SE line is unchanged.
+  const G = 720;
   const slow = turnoversPerGame("push", 36, G), fast = turnoversPerGame("push", 92, G);
   const gap = meanOf(slow) - meanOf(fast), se = Math.sqrt(varOf(slow) / G + varOf(fast) / G);
   assert.ok(gap > 2 * se, `push gap slow - fast ${gap.toFixed(2)} +- ${se.toFixed(2)} (z ${(gap / se).toFixed(1)}) over ${G} games a side`);
