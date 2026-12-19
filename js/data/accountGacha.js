@@ -24,6 +24,7 @@ import { clonePlayer, overall, PLAYERS } from "./players.js";
 import { playerLegacyBadge } from "./playerLegacy.js";
 import {
   applyCardMods,
+  poolById,
   resolvePlayers,
   saveAccount,
   weightedPick,
@@ -118,8 +119,8 @@ function drawCoach(account, paid) {
 function applyPlayerPull(account, player, rng, pool) {
   const owned = account.playerIds || [];
   const sameCard = owned.includes(player.id);
-  const brefById = new Map(pool.map((p) => [p.id, p.bref]));
-  const ownedVersions = sameCard ? [] : owned.filter((id) => brefById.get(id) === player.bref);
+  const byId = poolById(pool);
+  const ownedVersions = sameCard ? [] : owned.filter((id) => byId.get(id)?.bref === player.bref);
   let outcome = "new";
   let souls = gachaOf(account).souls[player.bref] || 0;
   let rollChoice = null;

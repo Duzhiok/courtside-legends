@@ -15,7 +15,7 @@
  *    card can be a 妖人, so we warn before recycling a good roll.
  */
 import { overall, PLAYERS } from "./players.js";
-import { resolvePlayers, saveAccount, uniqueByPerson } from "./account.js";
+import { poolById, resolvePlayers, saveAccount, uniqueByPerson } from "./account.js";
 import { isInTraining } from "./trainingCamp.js";
 import { bandOf } from "./gacha.js";
 import {
@@ -145,10 +145,10 @@ export function learnableSkills(card) {
 
 /** 图鉴: persons ever owned (recycling never removes them) vs the whole pool. */
 export function codexProgress(account, pool = PLAYERS) {
-  const brefById = new Map(pool.map((p) => [p.id, p.bref]));
+  const byId = poolById(pool);
   const ever = new Set([...(account.codex || []), ...(account.playerIds || [])]);
   const owned = new Set();
-  for (const id of ever) if (brefById.has(id)) owned.add(brefById.get(id));
+  for (const id of ever) if (byId.has(id)) owned.add(byId.get(id).bref);
   const total = new Set(pool.map((p) => p.bref)).size;
   const stars = new Set(pool.filter((p) => owned.has(p.bref) && ever.has(p.id) && overall(p) >= 90).map((p) => p.bref));
   return { people: owned.size, total, cards: ever.size, superstars: stars.size };

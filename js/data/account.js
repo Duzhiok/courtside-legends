@@ -313,11 +313,44 @@ export function applyCardMods(player, mod, fallbackSeed = null, { includeBreakth
 }
 
 /**
+ * id → card index for a card pool, cached per pool array. Building this Map over the
+ * full 23,448-card roster cost ~5ms — nearly the whole cost of resolving a single owned
+ * card — and resolvePlayers/codex/pull paths rebuilt it on every call. The pool is
+ * treated as an immutable snapshot (PLAYERS is swapped wholesale on load; callers pass
+ * stable arrays): the cache is keyed by array identity and revalidated against length
+ * plus first/middle/last element identity, so appends, truncations and end replacements
+ * rebuild. Duplicate ids keep the last card, exactly like `new Map(pool.map(...))`.
+ */
+const _poolById = new WeakMap();
+export function poolById(pool) {
+  const list = pool || [];
+  const hit = _poolById.get(list);
+  if (
+    hit &&
+    hit.length === list.length &&
+    hit.first === list[0] &&
+    hit.mid === list[list.length >> 1] &&
+    hit.last === list[list.length - 1]
+  ) {
+    return hit.map;
+  }
+  const map = new Map(list.map((p) => [p.id, p]));
+  _poolById.set(list, {
+    length: list.length,
+    first: list[0],
+    mid: list[list.length >> 1],
+    last: list[list.length - 1],
+    map,
+  });
+  return map;
+}
+
+/**
  * Resolve owned ids → upgraded cards. Without an account (onboarding offers)
  * no 成色 is applied: hidden values stay unrevealed until the card is owned.
  */
 export function resolvePlayers(ids, account = null, pool = PLAYERS, { includeBreakthrough = true } = {}) {
-  const map = new Map(pool.map((p) => [p.id, p]));
+  const map = poolById(pool);
   const mods = account?.cardMods || {};
   return (ids || [])
     .map((id) => map.get(id))

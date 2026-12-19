@@ -3,7 +3,7 @@
  * roster, XP + levels for the one 本命 card. Called after each ranked game.
  */
 import { overall, PLAYERS } from "./players.js";
-import { applyCardMods, saveAccount } from "./account.js";
+import { applyCardMods, poolById, saveAccount } from "./account.js";
 import { recordGameAndCheck } from "./epiphany.js";
 import { GROWTH_OVR_HEADROOM, GROWTH_PATHS, MAX_GROWTH_LEVEL, XP_PER_LEVEL } from "./growthPaths.js";
 
@@ -64,7 +64,7 @@ function grantFavoriteXp(account, base, stats, won, pool) {
  */
 export function applyRankedGame(account, roster, { won = false, rng = Math.random, pool = PLAYERS } = {}) {
   const owned = new Set(account?.playerIds || []);
-  const byId = new Map(pool.map((p) => [p.id, p]));
+  const byId = poolById(pool);
   const notes = [];
   account.cardMods = account.cardMods || {};
   for (const card of roster || []) {
