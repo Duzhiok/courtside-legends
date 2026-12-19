@@ -205,8 +205,10 @@ const STARTER_POSITIONS = ["PG", "SG", "SF", "PF", "C"];
  * standard pool at the normal rate table — no payment, no coach share (a pack
  * holds player cards). Reuses pullCard / applyPlayerPull / goldForPull, so a
  * pack draw follows the same duplicate / soul / 成色 rules as a normal pull.
- * Throws when the binder is full; callers that mark rewards claimed must
- * call this first so a failed pack never consumes the claim.
+ * Throws when the binder is full (possibly mid-pack, with earlier cards
+ * already applied in memory but not yet saved); callers that mark rewards
+ * claimed mark BEFORE calling so this module's single save persists grant
+ * and marker atomically, and roll their snapshot back on a throw (B247).
  */
 export function grantPackDraws(account, count, { rng = Math.random, pool = PLAYERS, date = new Date() } = {}) {
   if (!account) throw new Error("无账号");

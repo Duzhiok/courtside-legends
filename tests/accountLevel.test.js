@@ -235,3 +235,50 @@ test("xpGainNote: gain, level, the XP left to the next level, and a nudge when t
   assert.equal(xpGainNote({ gained: 5, totalXp: xpForLevel(1) + 5 }), `🎖️ 账号经验 +5（Lv.2 · 再 ${xpForLevel(2) - 5} 经验升 Lv.3）`);
   assert.match(xpGainNote({ gained: 50, totalXp: 10_000_000 }), /（Lv\.100）$/);
 });
+
+test("B247: a quota failure after the pack's save cannot reopen a level claim", () => {
+  const acc = createAccount("PackQuota");
+  awardAccountXp(acc, 800, { source: "quick", key: "lv5-quota" });
+  const poolCard = { id: "jokic-2020", bref: "jokic", season: 2020, team: "DEN", ovr2k: 95, ratingSource: "anchor", skills: [], intangibles: { winningImpact: 70, ceiling: 60, systemAdapt: 60, composure: 55, chemistryMagnet: 55 } };
+  const inner = globalThis.localStorage;
+  let writes = 0;
+  globalThis.localStorage = {
+    getItem: (k) => inner.getItem(k),
+    removeItem: (k) => inner.removeItem(k),
+    setItem: (k, v) => {
+      if (k === "cls_accounts_v1" && ++writes > 1) throw new Error("quota");
+      inner.setItem(k, v);
+    },
+  };
+  let res;
+  try {
+    res = claimLevelReward(acc, 5, { rng: () => 0.5, pool: [poolCard] });
+  } finally {
+    globalThis.localStorage = inner;
+  }
+  assert.equal(res.ok, true);
+  const reloaded = getAccount(acc.id);
+  assert.equal(reloaded.playerIds.length, 1, "the pack card persisted");
+  assert.deepEqual(reloaded.axp.claimed, [5], "the claimed marker persisted with the pack");
+  assert.deepEqual(claimLevelReward(reloaded, 5, { rng: () => 0.5, pool: [poolCard] }), { ok: false, reason: "claimed" });
+  assert.equal(getAccount(acc.id).playerIds.length, 1, "no second pack after a reload");
+});
+
+test("B247: a pack that fills the binder mid-grant rolls back whole, claim unconsumed", () => {
+  const acc = createAccount("PackPartial");
+  awardAccountXp(acc, 10_000_000, { source: "quick", key: "lv50-partial" });
+  acc.playerIds = Array.from({ length: 59 }, (_, i) => `x${i}-2000`); // room for 1 of the 3-pack
+  acc.gold = 7;
+  const poolCard = { id: "jokic-2020", bref: "jokic", season: 2020, team: "DEN", ovr2k: 95, ratingSource: "anchor", skills: [], intangibles: { winningImpact: 70, ceiling: 60, systemAdapt: 60, composure: 55, chemistryMagnet: 55 } };
+  const res = claimLevelReward(acc, 50, { rng: () => 0.5, pool: [poolCard] });
+  assert.equal(res.ok, false);
+  assert.equal(res.reason, "card-room-full");
+  assert.equal(acc.playerIds.length, 59, "the partial pack card is rolled back in memory too");
+  assert.equal(acc.gold, 7, "gold from the partial pull is rolled back");
+  assert.ok(!acc.axp.claimed.includes(50), "the claim is not consumed");
+  acc.playerIds = acc.playerIds.slice(0, 50); // make room and retry
+  const retry = claimLevelReward(acc, 50, { rng: () => 0.5, pool: [poolCard] });
+  assert.equal(retry.ok, true);
+  assert.equal(retry.cards.length, 3);
+  assert.ok(acc.axp.claimed.includes(50));
+});

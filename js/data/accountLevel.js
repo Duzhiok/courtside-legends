@@ -228,6 +228,20 @@ export function claimLevelReward(account, level, { rng = Math.random, pool, stor
   const axp = account ? getAxp(account) : getGuestAxp(storage);
   if (levelForTotalXp(axp.totalXp).level < level) return { ok: false, reason: "locked", level };
   if (axp.claimed.includes(level)) return { ok: false, reason: "claimed" };
+  // B247: mark claimed BEFORE granting. grantPackDraws persists the whole
+  // account in one save, so the pack cards and the claimed marker land
+  // atomically; marking after the grant left a window where the cards were
+  // on disk but the marker write failed (quota) and a reload could claim
+  // the pack again. A grant that throws (binder full mid-pack) rolls the
+  // in-memory account back to the pre-claim snapshot — including any
+  // partial pack — so nothing is consumed and the player can retry.
+  axp.claimed = [...axp.claimed, level];
+  const snapshot = account ? structuredClone({
+    axp: account.axp, playerIds: account.playerIds, codex: account.codex,
+    cardMods: account.cardMods, gacha: account.gacha, gold: account.gold,
+    drawHistory: account.drawHistory,
+  }) : null;
+  if (account) writeAxp(account, axp);
   let cards = [];
   try {
     for (const entry of entries) {
@@ -235,12 +249,10 @@ export function claimLevelReward(account, level, { rng = Math.random, pool, stor
       else if (entry.kind === "pack") cards.push(...grantPackDraws(account, entry.amount || 1, { rng, pool }));
     }
   } catch (error) {
-    // Binder full (or any draw failure): nothing is marked claimed, so the player can retry after making room.
+    if (account) Object.assign(account, snapshot);
     return { ok: false, reason: "card-room-full", message: error?.message || "" };
   }
-  axp.claimed = [...axp.claimed, level];
   if (account) {
-    writeAxp(account, axp);
     saveAccount(account);
   } else {
     saveGuestAxp(storage, axp);

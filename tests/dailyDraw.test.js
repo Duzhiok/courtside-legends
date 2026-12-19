@@ -4,11 +4,12 @@ import { createMemoryStorage } from "./helpers/memoryStorage.js";
 
 globalThis.localStorage = createMemoryStorage();
 
-const { recordRankedResult } = await import("../js/data/account.js");
+const { getAccount, recordRankedResult, saveAccount } = await import("../js/data/account.js");
 const {
   canClaimDailyDraw,
   claimDailyDraw,
   dailyDrawState,
+  dailyState,
   recordRankedTasks,
   taskBoard,
 } = await import("../js/data/dailyTasks.js");
@@ -142,4 +143,31 @@ test("the task board shows the draw slot state for the UI", () => {
   board = taskBoard(acc, DAY1);
   assert.equal(board.dailyDraw.claimed, true);
   assert.equal(board.dailyDraw.canClaim, false);
+});
+
+test("B247: a quota failure after the pull's save cannot reopen the slot or refund the ticket", () => {
+  const acc = account({ id: "dd-quota", tickets: 1 });
+  dailyState(acc, DAY1);
+  saveAccount(acc);
+  const inner = globalThis.localStorage;
+  let writes = 0;
+  globalThis.localStorage = {
+    getItem: (k) => inner.getItem(k),
+    removeItem: (k) => inner.removeItem(k),
+    setItem: (k, v) => {
+      // The pull's own save lands; every later account-store write fails (quota).
+      if (k === "cls_accounts_v1" && ++writes > 1) throw new Error("quota");
+      inner.setItem(k, v);
+    },
+  };
+  try {
+    claimDailyDraw(acc, { pool: POOL, rng: () => 0.5, date: DATE1 });
+  } finally {
+    globalThis.localStorage = inner;
+  }
+  const reloaded = getAccount("dd-quota");
+  assert.deepEqual(reloaded.playerIds, ["jokic-2020"], "the drawn card persisted");
+  assert.equal(reloaded.tickets, 0, "the ticket spend persisted with the card");
+  assert.equal(dailyDrawState(reloaded, DAY1).claimed, true, "the claimed marker persisted with the card");
+  assert.equal(canClaimDailyDraw(reloaded, DAY1), false, "no second card the same day after a reload");
 });

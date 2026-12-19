@@ -135,10 +135,16 @@ export function canClaimDailyDraw(account, today = todayKey()) {
 
 /**
  * Claim today's one regular card. The binder is checked BEFORE anything is
- * marked, and the claim is marked only AFTER a successful pull, so a full
- * binder (or any failed pull) never consumes the day's draw. A pending 成色
- * choice must be settled first, as before. Throws when the slot is already
- * claimed, or when neither 2-of-3 tasks nor a banked ticket can pay for it.
+ * marked, so a full binder never consumes the day's draw. The claim marker
+ * and the ticket spend are then applied BEFORE the pull (B247): drawOneCard
+ * persists the whole account in one save, so the card, the marker, and the
+ * ticket land atomically — marking after the pull left a window where the
+ * card was on disk but the marker write failed (quota), and a reload could
+ * claim a second card the same day with the ticket unspent. A pull that
+ * throws rolls the in-memory account back to the pre-claim snapshot, so a
+ * failed pull still consumes nothing. A pending 成色 choice must be settled
+ * first, as before. Throws when the slot is already claimed, or when
+ * neither 2-of-3 tasks nor a banked ticket can pay for it.
  */
 export function claimDailyDraw(account, { bannerId = "standard", rng = Math.random, pool = PLAYERS, date = new Date() } = {}) {
   if (!account) throw new Error("无账号");
@@ -149,11 +155,20 @@ export function claimDailyDraw(account, { bannerId = "standard", rng = Math.rand
   if (state.claimed) throw new Error("今日球员卡已领取");
   if (!state.canClaim) throw new Error(`完成 3 个每日任务中的任意 ${DAILY_DRAW_TASKS_NEEDED} 个即可领取今日球员卡`);
   const usedTicket = state.payWith === "ticket";
-  const result = drawOneCard(account, { bannerId, rng, pool, date, paid: { paidGold: 0, usedTicket } });
-  if (usedTicket) account.tickets -= 1;
+  const snapshot = structuredClone({
+    daily: account.daily, tickets: account.tickets, playerIds: account.playerIds,
+    coachIds: account.coachIds, codex: account.codex, cardMods: account.cardMods,
+    gacha: account.gacha, gold: account.gold, drawHistory: account.drawHistory,
+    pendingRoll: account.pendingRoll,
+  });
   dailyState(account, today).claimed.push(DAILY_DRAW_ID);
-  saveAccount(account);
-  return result;
+  if (usedTicket) account.tickets -= 1;
+  try {
+    return drawOneCard(account, { bannerId, rng, pool, date, paid: { paidGold: 0, usedTicket } });
+  } catch (error) {
+    Object.assign(account, snapshot);
+    throw error;
+  }
 }
 
 /** A note (not a payout) when this game completes the 2nd daily task and unlocks today's card. */
