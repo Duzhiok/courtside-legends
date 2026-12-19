@@ -544,7 +544,7 @@ export async function playGame(
   reborn,
   season,
   players,
-  { rng = null, onTakeover = null, trainingDone = false, game: gameOverride = null, participation = null, coaches = true, garbageTime = true, positional = true, surge = null, activeSkills = false, autoStyle = null, skillTree = false, milestones = false, agencyResult = null, status = false, glue = false, rivalry: rivalryExp = false } = {},
+  { rng = null, onTakeover = null, trainingDone = false, game: gameOverride = null, participation = null, coaches = true, garbageTime = true, positional = true, surge = null, activeSkills = false, autoStyle = null, skillTree = false, milestones = false, agencyResult = null, status = false, glue = false, rivalry: rivalryExp = false, adaptivePersonality = null } = {},
 ) {
   // gameOverride: a playoff game (playoffs.js decides who plays whom next, so it is not in the season's list). It may carry `po`:
   // { round, series, n, titleGame } and is logged as a playoff game; `titleGame` = this game wins the championship if the player wins it.
@@ -637,6 +637,9 @@ export async function playGame(
     youSide: isHome ? "home" : "away",
     injuries: false,
     speed: 3,
+    // AC6 personality preferences: null derives as usual (on wherever a channel is on); false pins the
+    // pre-AC6 trajectory (measurement, tests) without touching any channel flag.
+    adaptivePersonality,
     rng: simRng,
     onEvent: () => {},
     onTick: () => {},

@@ -220,10 +220,15 @@ test("real game, default path bit-for-bit: off, no milestone exists anywhere; on
     if (c.timeline) c.timeline.events = c.timeline.events.filter((e) => e.event !== "milestone");
     return c;
   };
+  // Adaptive personality (B240 AC6) off: this pins the milestone settle to a known real-game
+  // trajectory. With AC6 on, the garbage-role hero (target 4) never gets in and his team still
+  // wins 84-46, so the team-achievement first-win fires on a DNP (CI 50470853064) — a trajectory
+  // change, not a milestone change: first-win derives from the log's won flag like first-playoffs,
+  // and personality-off reproduces the pre-AC6 game exactly (2 min, 3 pts, won 77-64).
   const offReborn = createRebornState("ms-real-1", ROWS);
-  const off = await playGame(offReborn, twoGameSeason(offReborn), ROWS, {});
+  const off = await playGame(offReborn, twoGameSeason(offReborn), ROWS, { adaptivePersonality: false });
   const onReborn = createRebornState("ms-real-1", ROWS);
-  const on = await playGame(onReborn, twoGameSeason(onReborn), ROWS, { milestones: true });
+  const on = await playGame(onReborn, twoGameSeason(onReborn), ROWS, { milestones: true, adaptivePersonality: false });
   assert.equal(off.reborn.milestones, undefined, "off: no milestone record");
   assert.equal(off.reborn.timeline.events.some((e) => e.event === "milestone"), false, "off: no timeline line");
   assert.equal(off.report.milestones, undefined, "off: no report line");
