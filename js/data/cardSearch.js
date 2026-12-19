@@ -29,9 +29,23 @@ export function parseQuery(query) {
   return { terms: terms.filter(Boolean), season };
 }
 
+// B248: the haystack is pure in (name, nameEn, bref) — aliases/nicknames are
+// static maps keyed by bref — but it was rebuilt (string join + NFD normalize
+// + two regex passes) for every one of the 23k cards on every keystroke
+// (~32ms per query on a laptop, worse on a phone). Cache it per card object,
+// keyed on a snapshot of its three inputs so an in-place rename still
+// re-indexes instead of serving a stale haystack.
+const haystackCache = new WeakMap();
+
 function haystack(card) {
+  const cached = haystackCache.get(card);
+  if (cached && cached.name === card.name && cached.nameEn === card.nameEn && cached.bref === card.bref) {
+    return cached.text;
+  }
   const aliases = (CN_ALIASES[card.bref] || []).join("|");
-  return normalizeText(`${card.name}|${card.nameEn}|${card.bref}|${NICKNAMES[card.bref] || ""}|${aliases}`);
+  const text = normalizeText(`${card.name}|${card.nameEn}|${card.bref}|${NICKNAMES[card.bref] || ""}|${aliases}`);
+  haystackCache.set(card, { name: card.name, nameEn: card.nameEn, bref: card.bref, text });
+  return text;
 }
 
 /** True when one card matches a free-text query (every term, plus the season if given). */
@@ -45,10 +59,16 @@ export function matchesQuery(card, query) {
 export function searchCards(pool, query, { limit = 30, ovrOf }) {
   const { terms, season } = parseQuery(query);
   if (!terms.length && season == null) return [];
+  // Decorate-sort: ovrOf (overall()) ran twice per comparison — a broad
+  // query matching 16k cards paid ~170k overall() calls to rank them.
+  // Score each match once; the comparator sees identical values and JS
+  // sort is stable, so the order (ties included) is unchanged.
   return pool
     .filter((card) => (season == null || card.season === season) && terms.every((term) => haystack(card).includes(term)))
-    .sort((a, b) => ovrOf(b) - ovrOf(a) || b.season - a.season)
-    .slice(0, limit);
+    .map((card) => ({ card, ovr: ovrOf(card) }))
+    .sort((a, b) => b.ovr - a.ovr || b.card.season - a.card.season)
+    .slice(0, limit)
+    .map((entry) => entry.card);
 }
 
 /** One row per real person (for the wishlist), with their best card. */
