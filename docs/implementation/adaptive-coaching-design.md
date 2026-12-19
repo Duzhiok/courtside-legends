@@ -577,6 +577,59 @@ orders: post/iso/PnR/spot/organize shift channel weights).
   comparably clean signal — drop concedes the shot by design); balance of
   the net-gain bound is AC10's, not tuned to the measurement below.
 
+## AC9 — suggestions / postgame review (`js/engine/adaptiveReview.js`)
+
+Information only, from recorded facts only. AC2–AC8 each left a recorded
+trace — per-side tally counts (`adaptivePoss`, `crossMatchPoss` /
+`crossTargetPicks` / `crossHonoured` / `crossMatchChanges`,
+`planTacticChanges` / `planTacticSuppressed`, `coveragePoss` /
+`coverageChanges`, `targetedSubs` / `targetedSubKinds`) and the read-only
+`adaptationStateFor` (held cross-match channels, applied usage shifts, held
+coverage, AC6 style labels). AC9 reads exactly those, plus the score and
+box-score production already tracked, and nothing else:
+
+- `adaptiveReviewFactsOf(sim, side)` detaches the recorded facts for one
+  side (both sides' counts, both sides' control channels, held state, top
+  scorers' points, coach names). Same honesty rule as `styleOfSide`: no
+  tally, a partial tally (resumed from a save that carried none), or zero
+  counted possessions returns null and no review speaks.
+- `buildAdaptiveReview(facts, lang)` is pure and deterministic — no RNG, no
+  DOM, no mutation of its input — and returns `{ lines, suggestions, thin,
+  recorded }`. Every entry is `{ kind, fact, text }`: `fact` holds the
+  recorded values the sentence was built from, so each line is traceable to
+  a count. Lines cover the control boundary first, then usage share,
+  cross-match live share / set changes / honoured picks / held channels,
+  coverage breakdown, system switches and pacing suppressions, targeted
+  subs by kind, the opposing coach's recorded adjustments (with his AC6
+  style), and top-scorer production stated as production only.
+- **No causal claim.** The review says what was adjusted and how often; it
+  never says an adjustment decided the result. A wording guard in the tests
+  bans causal phrasing in both languages.
+- **Honest thin/empty states.** Under 40 recorded offensive possessions the
+  sample is called too thin for conclusions; a game with no recorded
+  adjustment on either side says so plainly and offers no suggestion.
+  Suggestions are gated on recorded facts with the fact named (their
+  cross-match share ≥ 25% → prepare a second handler; their blitz ≥ 10% →
+  short-roll release; their drop ≥ 15% → extra shooting; ≥ 2 targeted subs
+  → keep a bench answer; their top scorer ≥ 30 with cross-match coverage
+  under 15% → prepare the answer earlier; ≥ 2 pacing-held switches → a
+  manual order is not cooldown-bound; ≥ 6 cross-match set changes → settle
+  the matchup pregame). When adjustments were recorded but none triggers a
+  suggestion, the review says that instead of inventing one.
+- **Control boundaries stated truthfully.** A manual side was not
+  auto-adjusted and the review then describes what the opposing (CPU) coach
+  did; a two-human game (both sides off) says neither side auto-adjusted.
+  Player names are never printed, so a custom name cannot leak one language
+  into the other; English lines carry no Chinese.
+- **Nothing feeds back.** No sim/market/growth input is read or written, no
+  engine parameter moves, reading the review draws no dice (pinned by a
+  same-seed test). There is no new storage key: the facts ride the result
+  snapshot (`snap.adaptiveReview`, set beside `snap.style` at both `onEnd`
+  sites in `js/app.js`) and render in the result screen's postgame section
+  under the coach report. Season fast-sim snapshots do not carry the review
+  yet — attaching it there is AC10 integration scope, not a silent gap in
+  the live result path.
+
 ## Measurement
 
 `scripts/measure/adaptive-coaching-usage.mjs` — paired seeds, same lineups,
@@ -737,5 +790,6 @@ for AC10 measurement, not something tuned to this run.
 
 ## Roadmap after this slice
 
-AC9 suggestions/postgame review from recorded facts only →
-AC10 all-mode integration and long-term balance.
+AC10 all-mode integration and long-term balance (AC9 shipped: postgame
+review + next-game suggestions from recorded facts only; AC10 also owns
+attaching the review to season fast-sim result snapshots).

@@ -48,6 +48,7 @@ import { experimentOn } from "./core/experiments.js";
 import { mountLiveSkills } from "./ui/liveSkillsPanel.js";
 import { createHostedPanel } from "./ui/hostedView.js";
 import { resultStyleLine, styleOfSide } from "./ui/resultStyle.js";
+import { adaptiveReviewFactsOf, buildAdaptiveReview } from "./engine/adaptiveReview.js"; // B240 AC9: postgame review from recorded facts only
 import { ensureDuelScreen, handleDuelBack, initDuelView, openDuelAvatarChallenge, openDuelChallenge, openDuelSelect, paintDuelRecordsIntoMyWorld } from "./ui/duelView.js";
 import { buySkillOffer } from "./engine/skillShopPurchase.js";
 import { newGameMemory } from "./engine/highlights.js";
@@ -1778,7 +1779,8 @@ function restoreSavedGame({ simSave, context = {}, feed = [], homeTeam, awayTeam
       }
     },
     onEnd: (snap) => {
-      try { snap.style = styleOfSide(sim, snap.youSide); } catch { /* a missing line is better than a missing result */ } // null for an old save with no tally
+      try { snap.style = styleOfSide(sim, snap.youSide); } catch { /* a missing line is better than a missing result */ }
+      try { snap.adaptiveReview = adaptiveReviewFactsOf(sim, snap.youSide); } catch { /* AC9 review is information only; a missing review beats a missing result */ } // null for an old save with no tally
       state.finishedSim = sim; // from here on this game is a result, not a resumable live game
       syncInjuriesToTeams(sim, homeTeam, awayTeam);
       state.domainEvents?.observeEnd(snap);
@@ -7724,6 +7726,7 @@ function beginGame(homeTeam, awayTeam, youSide) {
       // B212: what the player's side actually did (the engine's own tally), kept on the result so every screen that shows it can say so.
       // The resume-from-save game does the same: the tally is part of the save now; an older save has none and styleOfSide says nothing for it.
       try { snap.style = styleOfSide(sim, snap.youSide); } catch { /* a missing line is better than a missing result */ }
+      try { snap.adaptiveReview = adaptiveReviewFactsOf(sim, snap.youSide); } catch { /* AC9 review is information only; a missing review beats a missing result */ }
       state.finishedSim = sim; // from here on this game is a result, not a resumable live game
       syncInjuriesToTeams(sim, homeTeam, awayTeam);
       state.domainEvents?.observeEnd(snap);
@@ -9359,7 +9362,20 @@ function renderResultExplain(snap) {
   const styleLine = resultStyleLine(snap.style, getLang());
   const coachLabel = snap.style?.coach ? ` · ${esc(getLang() === "en" ? snap.style.coach.en : snap.style.coach.zh)}` : "";
   const styleHtml = styleLine ? `<p class="tiny result-style" data-testid="result-style">${L("教练战报", "Coach report")}${coachLabel}: ${esc(styleLine)}</p>` : "";
-  box.innerHTML = `<h3>${L("赛后解析", "Why it went this way")}</h3>${styleHtml}<div class="result-explain-grid">${rows}</div>${factors}`;
+  // B240 AC9: postgame coach review + next-game suggestions, built only from
+  // the recorded adaptation facts kept on the snapshot (information only).
+  let reviewHtml = "";
+  try {
+    const review = buildAdaptiveReview(snap.adaptiveReview, getLang());
+    if (review?.lines.length) {
+      const items = review.lines.map((l) => `<li>${esc(l.text)}</li>`).join("");
+      const sugg = review.suggestions.length
+        ? `<p class="tiny"><b>${L("下一场建议", "Next-game suggestions")}</b></p><ul>${review.suggestions.map((l) => `<li>${esc(l.text)}</li>`).join("")}</ul>`
+        : "";
+      reviewHtml = `<div class="result-review" data-testid="result-adaptive-review"><p class="tiny"><b>${L("教练复盘（按记录的调整）", "Coach review (from recorded adjustments)")}</b></p><ul>${items}</ul>${sugg}</div>`;
+    }
+  } catch { /* a missing review is better than a missing result */ }
+  box.innerHTML = `<h3>${L("赛后解析", "Why it went this way")}</h3>${styleHtml}${reviewHtml}<div class="result-explain-grid">${rows}</div>${factors}`;
   box.hidden = false;
 }
 
