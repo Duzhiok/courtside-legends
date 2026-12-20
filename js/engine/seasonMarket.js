@@ -492,6 +492,17 @@ export function signFreeAgent(st, playerId, lang = "zh", { career, root } = {}) 
   if (!team) return { ok: false, reason: en ? "Team not found" : "找不到球队" };
   const faIdx = (st.freeAgents || []).findIndex((p) => p.id === playerId);
   if (faIdx < 0) return { ok: false, reason: en ? "That player isn't in free agency" : "自由球员名单中没有此人" };
+  // B258(5): the FA pool build excludes every roster id, so an FA entry
+  // whose id is already on a roster is a corrupted/stale persisted list.
+  // Signing it would duplicate the card (own roster twice, or a CPU
+  // player cloned over) -- refuse before any mutation. This also stops
+  // a duplicated FA entry being signed a second time.
+  const rostered = seasonTeamIds(st).some((id) =>
+    (st.teams[id]?.players || []).some((p) => p.id === playerId),
+  );
+  if (rostered) {
+    return { ok: false, reason: en ? "That player is already on a roster" : "该球员已在球队名单中" };
+  }
   if (rosterCount(team) >= SEASON_MAX_ROSTER) {
     return { ok: false, reason: en ? `Roster is full (max ${SEASON_MAX_ROSTER}) — cut or trade first` : `名单已满（最多 ${SEASON_MAX_ROSTER} 人），请先裁人或交易` };
   }
