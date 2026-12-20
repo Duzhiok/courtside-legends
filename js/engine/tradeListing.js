@@ -46,7 +46,7 @@ export const LISTING_PREFERENCES = {
     whyEn: "a rebuilding team sends a cheap salary filler plus extra picks",
     rankTeam: (team) => -avgOvr(team),
     shape: (team) => ({
-      offer: [...team.players].sort((a, b) => playerSalary(a) - playerSalary(b))[0],
+      offer: [...team.players].sort((a, b) => playerSalary(a) - playerSalary(b))[0] ?? null,
       prospect: null,
       pickDelta: 2,
     }),

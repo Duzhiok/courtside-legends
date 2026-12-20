@@ -215,7 +215,10 @@ export function storedPremium(c, kind, { pool } = {}) {
   const k = PREMIUM_KINDS[kind];
   if (!saved || !k) return null;
   const live = new Map(bandPool(kind, c, pool).map((x) => [x.id, x]));
-  const items = saved.items.filter((x) => live.has(x.id)).map((x) => ({ id: x.id, item: live.get(x.id), price: x.price, affordable: x.price <= (c.gold || 0) }));
+  // A corrupt/imported save may hold a non-array items or null entries; read those as
+  // no offer instead of throwing on every market screen that calls this (B265).
+  const savedItems = Array.isArray(saved.items) ? saved.items : [];
+  const items = savedItems.filter((x) => x && live.has(x.id)).map((x) => ({ id: x.id, item: live.get(x.id), price: x.price, affordable: x.price <= (c.gold || 0) }));
   return { kind, items, refreshes: saved.refreshes };
 }
 
