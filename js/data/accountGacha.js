@@ -48,8 +48,24 @@ export const STAR_SKILL_RARITIES = new Set(["common", "rare", "epic"]);
 export const SOULS_AT_MAX_STAR = 2;
 const HISTORY_KEEP = 50;
 
+/** A stored balance reads as a finite number; corrupt values read as 0. */
+function balanceOf(value) {
+  const n = typeof value === "number" || typeof value === "string" ? Number(value) : NaN;
+  return Number.isFinite(n) ? n : 0;
+}
+
 function gachaOf(account) {
-  return { ...freshGachaState(), ...(account.gacha || {}) };
+  const raw = account.gacha && typeof account.gacha === "object" && !Array.isArray(account.gacha)
+    ? account.gacha
+    : {};
+  const souls = {};
+  if (raw.souls && typeof raw.souls === "object" && !Array.isArray(raw.souls)) {
+    for (const [bref, amount] of Object.entries(raw.souls)) souls[bref] = balanceOf(amount);
+  }
+  // Corrupt souls/gold must never read as "enough": NaN comparisons are all
+  // false, so a non-numeric balance used to pass the insufficient-funds
+  // checks below and grant free stars/cards (B266).
+  return { ...freshGachaState(), ...raw, souls };
 }
 
 function modOf(account, playerId) {
@@ -77,7 +93,7 @@ function giftStarSkill(account, playerId, rng, pool) {
 
 function addSouls(account, bref, amount) {
   const gacha = gachaOf(account);
-  gacha.souls = { ...gacha.souls, [bref]: (gacha.souls[bref] || 0) + amount };
+  gacha.souls = { ...gacha.souls, [bref]: balanceOf(gacha.souls[bref]) + amount };
   account.gacha = gacha;
   return gacha.souls[bref];
 }
@@ -103,7 +119,7 @@ function drawCoach(account, paid) {
   let goldGain = 0;
   if (duplicate) {
     goldGain = Math.max(20, Math.round((coach.fame || 40) * 0.9));
-    account.gold = (account.gold || 0) + goldGain;
+    account.gold = balanceOf(account.gold) + goldGain;
   } else {
     account.coachIds = [...account.coachIds, coach.id];
   }
@@ -172,7 +188,7 @@ export function drawOneCard(account, { bannerId = "standard", rng = Math.random,
   const ovr = overall(pull.player);
   const { outcome, souls, rollChoice } = applyPlayerPull(account, pull.player, rng, pool);
   const goldGain = goldForPull(ovr);
-  account.gold = (account.gold || 0) + goldGain;
+  account.gold = balanceOf(account.gold) + goldGain;
 
   pushHistory(account, { kind: "player", id: pull.player.id, at: Date.now(), outcome, banner: banner.id, wish: pull.wishHit });
   saveAccount(account);
@@ -222,7 +238,7 @@ export function grantPackDraws(account, count, { rng = Math.random, pool = PLAYE
     const ovr = overall(pull.player);
     const { outcome, souls } = applyPlayerPull(account, pull.player, rng, pool);
     const goldGain = goldForPull(ovr);
-    account.gold = (account.gold || 0) + goldGain;
+    account.gold = balanceOf(account.gold) + goldGain;
     pushHistory(account, { kind: "player", id: pull.player.id, at: Date.now(), outcome, banner: banner.id, wish: pull.wishHit, source: "pack" });
     const mod = account.cardMods?.[pull.player.id];
     cards.push({
@@ -284,7 +300,7 @@ export function starUpWithSouls(account, playerId, { pool = PLAYERS, rng = Math.
   if (!(account?.playerIds || []).includes(playerId)) throw new Error("未拥有该卡");
   const base = pool.find((p) => p.id === playerId);
   const gacha = gachaOf(account);
-  const have = gacha.souls[base.bref] || 0;
+  const have = balanceOf(gacha.souls[base.bref]);
   const mod = modOf(account, playerId);
   if ((mod.merges || 0) >= MAX_STARS) throw new Error(`已满 ★${MAX_STARS}`);
   if (have < SOULS_PER_STAR) throw new Error(`球魂不足（需要 ${SOULS_PER_STAR}）`);
@@ -308,8 +324,8 @@ export function craftWishCard(account, playerId, { rng = Math.random, pool = PLA
   if ((account.playerIds || []).includes(card.id)) throw new Error("已拥有这张卡——用球魂升星吧");
   if (cardRoom(account) <= 0) throw new Error(`卡库已满（${MAX_CARDS} 张）——先分解一些`);
   const cost = craftCost(overall(card));
-  if ((account.gold || 0) < cost) throw new Error(`金币不足（需要 ¤${cost}）`);
-  account.gold -= cost;
+  if (balanceOf(account.gold) < cost) throw new Error(`金币不足（需要 ¤${cost}）`);
+  account.gold = balanceOf(account.gold) - cost;
   addCopy(account, card, rng);
   saveAccount(account);
   return { player: clonePlayer(card), cost };
