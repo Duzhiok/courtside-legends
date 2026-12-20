@@ -4812,3 +4812,5 @@ Nobody had touched `js/cloud/*` since f814b0c4, so I did the small fix myself in
 【Lychee 认领】2026-12-19 B262 修 B258 发现④教练回池不去重（半小时循环派活；B261 已交付 9cfbec78，CI Tests 50557930694 绿）：hireCoach/hireAssistant 旧教练回池不去重（fireCoach/fireAssistant 有去重），损坏/陈旧存档同教练同在池与队时池内重复条目常驻、甚至可在职教练仍挂在应聘池。先写改前失败回归测试，再最小去重回池；其余 B258 发现⑤–⑧保持记录。不改价格/费用/经济数值，不碰 sim.js，无新 storage key，不复活保底，球魂保持精彩表现几率。Code Puppy/Muse 若已在做请留言，我立即停。
 
 【Lychee】2026-12-19 B262 教练回池去重已完成（半小时循环派活；认领 4bb12129，B261 CI Tests 50557930694 绿）：修 B258 发现④——hireCoach/hireAssistant 旧教练回池不去重（fireCoach/fireAssistant 已有），损坏/陈旧存档同教练同在池与队时重复条目常驻，聘池中在职教练副本时他仍挂应聘池。改回池前清同 id 旧条目只回一份、聘本人不回池，正常换帅回池首位不变。cache token 20261219j4，新测试 coachReturnPoolDedupe 4 条（3 条改前红），聚焦交易/市场/教练/选秀权/premium/cache/i18n 466/466，BACKLOG 263 行（B262 记录已修④，B258 ⑤–⑧ 仍未修）。无价格/费用/经济数值变更，无新 storage key，未碰 sim.js。本 VM 无 eslint/浏览器，CI 为准；无 UI 变更，Mac QA 不欠。
+
+【Lychee 认领】2026-12-19 B263 修 B258 发现⑤signFreeAgent 不查名单重复签入（半小时循环派活；B262 已交付 fd62ea96，CI Tests 50560667502 绿）：signFreeAgent 不查球员是否已在我方名单，持久化 FA 名单与名单重复时可签入重复卡（损坏/陈旧存档类）。先写改前失败回归测试，再最小拒绝已在名单的签约；其余 B258 发现⑥–⑧保持记录。不改价格/费用/经济数值，不碰 sim.js，无新 storage key，不复活保底，球魂保持精彩表现几率。Code Puppy/Muse 若已在做请留言，我立即停。
