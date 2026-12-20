@@ -112,6 +112,9 @@ export function generateTradeProposals(st, limit = 3, lang = "zh") {
   const targets = [...listed, ...attractive];
   const proposals = [];
   const usedPickIds = new Set();
+  // Ask picks are reserved across the batch exactly like offer picks, or two
+  // live offers could demand the same user pick and the second accept bounce.
+  const reservedAskPickIds = new Set();
   const cpuTeams = Object.entries(st.teams).filter(([id, team]) => id !== st.userTeamId && team?.players?.length);
   // A target nobody can make a valid offer for (a huge contract against the hard cap) must not use up one
   // of the `limit` slots: keep going down the list until enough real offers are out.
@@ -127,7 +130,7 @@ export function generateTradeProposals(st, limit = 3, lang = "zh") {
       ? (hot ? cpuTeams.map((_, k) => cpuTeams[(rotate + k) % cpuTeams.length]) : [cpuTeams[rotate % cpuTeams.length]])
       : rankTeams(cpuTeams, pref).slice(0, 3).map((_, k, top) => top[(k + rotate) % top.length]);
     for (const [fromTeamId, fromTeam] of callers) {
-      const args = { ...target, pref, index: i, fromTeamId, fromTeam, declined, usedPickIds, lang };
+      const args = { ...target, pref, index: i, fromTeamId, fromTeam, declined, usedPickIds, reservedAskPickIds, lang };
       // A hot player's price-up can fail the salary check (a better player costs more); then he still
       // gets the ordinary offer rather than none at all.
       const proposal = buildProposal(st, { ...args, boost: true })
@@ -164,13 +167,13 @@ export function tradeRosterOk(userCount, cpuCount, giveCount, wantCount) {
  * the target). "auto" asks only when the CPU package clearly overpays (+12 OVR);
  * "force" asks regardless (round-2 hardening); "drop" never asks.
  */
-function computeAsk(st, user, target, pkgOvr, mode) {
+function computeAsk(st, user, target, pkgOvr, mode, reservedAskPickIds = new Set()) {
   const none = { playerObjs: [], pickObjs: [] };
   if (mode === "drop") return none;
   if (mode !== "force" && pkgOvr < overall(target) + 12) return none;
   const second = teamDraftAssets(st, st.userTeamId)
     .map((pick) => ({ pick, slot: parsePickId(pick.id) }))
-    .filter(({ slot }) => slot?.round === 2)
+    .filter(({ pick, slot }) => slot?.round === 2 && !reservedAskPickIds.has(pick.id))
     .sort((a, b) => (a.slot.year || 0) - (b.slot.year || 0))[0];
   if (second) return { playerObjs: [], pickObjs: [second.pick] };
   const starters = new Set(user.starterIds || []);
@@ -181,7 +184,7 @@ function computeAsk(st, user, target, pkgOvr, mode) {
 }
 
 /** One CPU team's offer for one of the user's players, or null if it can't make a valid one. */
-function buildProposal(st, { player, row, listed: isListed, pref, fromTeamId, fromTeam, declined, usedPickIds, boost = false, excludeOfferIds = [], pickCountForce = null, askMode = "auto", keepAsk = null, lang = "zh", picksOnlyMode = "auto" }) {
+function buildProposal(st, { player, row, listed: isListed, pref, fromTeamId, fromTeam, declined, usedPickIds, reservedAskPickIds = new Set(), boost = false, excludeOfferIds = [], pickCountForce = null, askMode = "auto", keepAsk = null, lang = "zh", picksOnlyMode = "auto" }) {
   const shaped = shapeOffer(pref, fromTeam, player);
   if (pref !== DEFAULT_LISTING_PREF && !shaped) return null;
   // C4: a hot player is priced up -- but only on the house-picked offer. A listing preference is the
@@ -293,6 +296,7 @@ function buildProposal(st, { player, row, listed: isListed, pref, fromTeamId, fr
   let askPickObjs = [];
   if (askMode === "keep" && keepAsk) {
     askPickObjs = (keepAsk.pickIds || [])
+      .filter((id) => !reservedAskPickIds.has(id))
       .map((id) => teamDraftAssets(st, st.userTeamId).find((p) => p.id === id))
       .filter(Boolean);
     askPlayerObjs = (keepAsk.playerIds || [])
@@ -303,7 +307,7 @@ function buildProposal(st, { player, row, listed: isListed, pref, fromTeamId, fr
   if (askMode !== "keep" && askMode !== "drop") {
     const pkgOvrBase = sendBackIds.reduce((sum, id) => sum + overall(fromTeam.players.find((p) => p.id === id)), 0)
       + picks.reduce((sum, pick) => sum + pickValueOf(st, pick), 0);
-    const ask = computeAsk(st, user, player, pkgOvrBase, askMode);
+    const ask = computeAsk(st, user, player, pkgOvrBase, askMode, reservedAskPickIds);
     askPlayerObjs = ask.playerObjs;
     askPickObjs = ask.pickObjs;
   }
@@ -385,6 +389,7 @@ function buildProposal(st, { player, row, listed: isListed, pref, fromTeamId, fr
   }
   if (!check().ok) return null;
   for (const pick of picks) usedPickIds.add(pick.id);
+  for (const pick of askPickObjs) reservedAskPickIds.add(pick.id);
   const teamName = fromTeam.name || fromTeamId;
   const en = lang === "en";
   const prefText = listingPrefText(pref, lang);
@@ -456,8 +461,14 @@ export function ensureTradeProposals(st, lang = "zh") {
   // from a version that attached invented picks. Refresh instead of letting an accept fail later.
   // Buzz is the other way they go stale: after a big night the offers must rise, and once he cools
   // the generous ones must go -- or "hot for three games" would really mean "hot until you refresh".
+  // Saved offers from before ask reservation can double-ask one user pick;
+  // refresh those too instead of dangling an accept that must bounce.
+  const savedAskIds = Array.isArray(st.tradeProposals)
+    ? st.tradeProposals.flatMap((p) => p.askPickIds || [])
+    : [];
   const stale = !Array.isArray(st.tradeProposals)
     || !st.tradeProposals.every((p) => picksStillHeld(st, p))
+    || new Set(savedAskIds).size !== savedAskIds.length
     || (st.tradeProposalsBuzz ?? "") !== buzzKey(st);
   return stale ? storeProposals(st, lang) : st.tradeProposals;
 }
@@ -536,6 +547,11 @@ export function counterTradeProposal(st, proposalId, lang = "zh") {
   const reservedPickIds = new Set(
     proposals.flatMap((p) => (p.id === current.id ? [] : (p.offerPicks || []).map((pick) => pick.id)))
   );
+  // Same for the picks other live offers ask FROM the user: a revision must
+  // not demand one of those either.
+  const reservedAskPickIds = new Set(
+    proposals.flatMap((p) => (p.id === current.id ? [] : (p.askPickIds || [])))
+  );
   const samePackage = (a, b) =>
     a.giveIds.join(",") === b.giveIds.join(",") &&
     a.wantIds.join(",") === b.wantIds.join(",") &&
@@ -551,7 +567,8 @@ export function counterTradeProposal(st, proposalId, lang = "zh") {
     const args = {
       player: target, row, listed,
       pref: current.listingPref || DEFAULT_LISTING_PREF,
-      fromTeamId: current.fromTeamId, fromTeam, declined, usedPickIds: reservedPickIds, lang,
+      fromTeamId: current.fromTeamId, fromTeam, declined, usedPickIds: reservedPickIds,
+      reservedAskPickIds: new Set(reservedAskPickIds), lang,
       picksOnlyMode: isPicksOnly ? "force" : "off",
     };
     let revision = null;
