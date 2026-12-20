@@ -285,6 +285,23 @@ function canAffordStaffDelta(team, addSal, removeSal = 0, lang = "zh") {
   return { ok: true, pay };
 }
 
+/** B258(4): return the replaced coach/assistant to the applicant pool exactly
+ * once. fireCoach/fireAssistant already dedupe; hireCoach/hireAssistant did
+ * not, so a corrupted/stale save with the same coach in both pool and post
+ * kept duplicate pool entries forever, and hiring the pool copy of the
+ * sitting coach left him listed as an applicant. The team copy is the
+ * current one, so stale pool copies of his id are dropped first; if he was
+ * just re-hired (same id), he is still in post and does not re-enter. */
+function returnStaffToPool(pool, old, kind, hiredId) {
+  if (!old?.id) return;
+  for (let i = pool.length - 1; i >= 0; i--) {
+    if (pool[i]?.id === old.id) pool.splice(i, 1);
+  }
+  if (old.id === hiredId) return;
+  old.staffKind = kind;
+  pool.unshift(old);
+}
+
 /** Hire HC from staff market (replaces current; old HC returns to market). */
 export function hireCoach(st, coachId, lang = "zh") {
   ensureSeasonMarket(st);
@@ -303,10 +320,7 @@ export function hireCoach(st, coachId, lang = "zh") {
   if (!gate.ok) return gate;
 
   pool.splice(idx, 1);
-  if (old?.id) {
-    old.staffKind = "coach";
-    pool.unshift(old);
-  }
+  returnStaffToPool(pool, old, "coach", next.id);
   team.coach = next;
   st.tradeLog.push({
     type: "hire_coach",
@@ -338,10 +352,7 @@ export function hireAssistant(st, assistantId, lang = "zh") {
   if (!gate.ok) return gate;
 
   pool.splice(idx, 1);
-  if (old?.id) {
-    old.staffKind = "assistant";
-    pool.unshift(old);
-  }
+  returnStaffToPool(pool, old, "assistant", next.id);
   team.assistant = next;
   st.tradeLog.push({
     type: "hire_assistant",
