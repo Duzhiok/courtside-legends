@@ -105,7 +105,15 @@ export function picksHeldBy(season, teamId) {
     }
   }
   const legacy = pooled(season, teamId).filter((t) => !parsePickId(t?.id) && !(Number(t?.year) < start));
-  return [...held, ...legacy];
+  // A pick id is one asset everywhere else (offers reject duplicate ids, handOver moves by id),
+  // so a duplicated stored token in a corrupted/stale save is shown -- and traded -- once.
+  const seen = new Set();
+  return [...held, ...legacy].filter((t) => {
+    if (typeof t?.id !== "string") return true;
+    if (seen.has(t.id)) return false;
+    seen.add(t.id);
+    return true;
+  });
 }
 
 // ---------- housekeeping ----------
@@ -122,7 +130,12 @@ function adoptPooledTokens(season) {
     for (const token of pooled(season, teamId)) {
       const slot = parsePickId(token?.id);
       if (!slot || slot.sourceTeamId === teamId || slot.year < start) continue;
-      if (season.pickOwnership?.[slot.year]?.[slot.sourceTeamId]) continue;
+      // Only an entry for THIS round wins over the token: a round-1 entry says nothing about a
+      // separately traded round 2, and a known round-2 entry must not be overwritten by a stray
+      // token. Checking per round also makes duplicate tokens first-writer-wins in both rounds
+      // (adopting writes the entry the next duplicate then sees).
+      const known = slot.round === 2 ? season.pickOwnershipR2 : season.pickOwnership;
+      if (known?.[slot.year]?.[slot.sourceTeamId]) continue;
       setPickOwner(season, slot, teamId);
     }
   }
