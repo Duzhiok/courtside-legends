@@ -2900,9 +2900,9 @@ select, input[type="number"] {
    Each light card sets its own ink (and its own muted ink for .tiny); text on the dark stage keeps the light
    one, and .tiny there gets a light muted grey instead of the page's #6b7280 (3.3:1 on this background).
    .sm-proposals is only an 8% translucent tint, so it is still dark: not listed. */
-#season-hub-panel :is(.sm-cap-card, .sm-staff, .sm-trade, .sm-row, .rot-row, .development-plan-row, .career-history-card, .roster-evaluation-card, .season-award-card) { color: var(--ink); }
+#season-hub-panel :is(.sm-cap-card, .sm-staff, .sm-trade, .sm-row, .rot-row, .development-plan-row, .locker-card, .career-history-card, .roster-evaluation-card, .season-award-card) { color: var(--ink); }
 #season-hub-panel .tiny { color: #a9bbb2; }
-#season-hub-panel :is(.sm-cap-card, .sm-staff, .sm-trade, .sm-row, .rot-row, .development-plan-row, .career-history-card, .roster-evaluation-card, .season-award-card) .tiny { color: #4b5563; }
+#season-hub-panel :is(.sm-cap-card, .sm-staff, .sm-trade, .sm-row, .rot-row, .development-plan-row, .locker-card, .career-history-card, .roster-evaluation-card, .season-award-card) .tiny { color: #4b5563; }
 #season-hub-panel .season-table tbody tr.you td { background: rgba(42, 157, 143, .28); }
 /* A ghost button has no fill and dark ink: fine on a light card, invisible (1.03:1) on the dark stage. In the
    hub's tables (schedule "box score") it sits on the stage, so it gets light ink and a light outline. */
@@ -3066,6 +3066,46 @@ select, input[type="number"] {
   border: 1px solid var(--line);
   border-radius: 8px;
   color: var(--muted);
+}
+.locker-room-panel {
+  display: grid;
+  gap: 8px;
+  margin-bottom: 14px;
+  min-width: 0;
+}
+.locker-asked {
+  display: grid;
+  gap: 8px;
+}
+.locker-card {
+  display: grid;
+  gap: 4px;
+  align-content: start;
+  min-width: 0;
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #fff;
+}
+.locker-card .btn-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.locker-card .btn {
+  min-height: 44px;
+  max-width: 100%;
+  white-space: normal;
+}
+.locker-card .nowrap {
+  white-space: nowrap;
+}
+.locker-reason {
+  color: #9a3412;
+}
+.locker-room-panel ul {
+  margin: 0;
+  padding-left: 18px;
 }
 .development-plan-list {
   display: grid;

@@ -1,0 +1,151 @@
+/**
+ * GM2-S1 (B274): the locker room of a managed career -- the board of talks players ask for, the answers, and the settling of promises.
+ *
+ * Saved state is only `management.lockerRoom = {talks, promises, kept, broken}`: when each man was last talked to (team games), the
+ * promises made (open, then settled with their outcome) and the running totals. What a player is asking for is never stored: it is read
+ * off the season's real minutes every time (career/lockerRoom.js), so it cannot be farmed or fall out of step with the games.
+ *
+ * Only someone who can set the rotation can promise minutes (the one who can keep the promise). Settling is idempotent: a promise
+ * leaves "open" once, and the morale it earns or costs is applied in that same step.
+ */
+import { requireCapability } from "../career/careerGuards.js";
+import {
+  concerns,
+  gamesRemaining,
+  LOCKER_RULE,
+  moraleFor,
+  newPromise,
+  promiseBlock,
+  promiseProgress,
+  promisedMinutes,
+  teamGames,
+} from "../career/lockerRoom.js";
+import { playerNeeds } from "../engine/playerNeeds.js";
+import { overall } from "../data/players.js";
+
+const clampMorale = (value) => Math.max(0, Math.min(100, value));
+
+function rosterOf(career) {
+  return career?.season?.teams?.[career?.season?.userTeamId]?.players || [];
+}
+
+/** The saved locker-room state, normalised (a save without it reads as empty). */
+export function lockerRoomState(career) {
+  const raw = career?.management?.lockerRoom;
+  const list = (value) => (Array.isArray(value) ? value : []);
+  return {
+    talks: raw?.talks && typeof raw.talks === "object" && !Array.isArray(raw.talks) ? raw.talks : {},
+    promises: list(raw?.promises),
+    kept: Number(raw?.kept) || 0,
+    broken: Number(raw?.broken) || 0,
+  };
+}
+
+/** Everything the panel shows. Reads only; nothing is settled or saved here. */
+export function lockerBoard(career) {
+  const season = career?.season;
+  const roster = rosterOf(career);
+  const state = lockerRoomState(career);
+  const byBref = new Map(roster.map((player) => [player.bref, player]));
+  const asked = concerns(season, roster, state).map((concern) => {
+    const player = byBref.get(concern.bref);
+    return {
+      ...concern,
+      promisedMpg: promisedMinutes(concern),
+      block: promiseBlock(season, state, concern),
+      focus: playerNeeds(player, { overall: overall(player) }).focus,
+    };
+  });
+  const promises = state.promises.map((promise) => {
+    const player = byBref.get(promise.bref);
+    const progress = promise.status === "open" && player ? promiseProgress(promise, season, player) : null;
+    // Due but not yet written down (it is written at the next talk or the offseason, whichever is first): show the outcome now.
+    const due = progress && progress.status !== "open";
+    return {
+      ...promise,
+      status: due ? progress.status : promise.status === "open" && !player ? "void" : promise.status,
+      pending: Boolean(due || (promise.status === "open" && !player)),
+      progress: due ? null : progress,
+      here: Boolean(player),
+    };
+  });
+  const pendingKept = promises.filter((promise) => promise.pending && promise.status === "fulfilled").length;
+  const pendingBroken = promises.filter((promise) => promise.pending && promise.status === "broken").length;
+  return {
+    games: teamGames(season),
+    remaining: gamesRemaining(season),
+    asked,
+    open: promises.filter((promise) => promise.status === "open"),
+    settled: promises.filter((promise) => promise.status !== "open").reverse(),
+    record: { kept: state.kept + pendingKept, broken: state.broken + pendingBroken },
+  };
+}
+
+function withLockerRoom(career, next) {
+  return { ...career, management: { ...career.management, lockerRoom: next } };
+}
+
+function askedFor(career, bref) {
+  const found = lockerBoard(career).asked.find((concern) => concern.bref === bref);
+  if (!found) throw new Error("talk refused: he is not asking for anything right now");
+  return found;
+}
+
+/** Promise him minutes. Returns a new career; throws on any refusal. */
+export function promiseMinutes(career, bref) {
+  requireCapability(career, "setRotation");
+  const state = lockerRoomState(career);
+  const concern = askedFor(career, bref);
+  if (concern.block) throw new Error(`promise refused: ${concern.block}`);
+  const player = rosterOf(career).find((entry) => entry.bref === bref);
+  const promise = newPromise(career.season, player, concern);
+  return withLockerRoom(career, {
+    ...state,
+    talks: { ...state.talks, [bref]: teamGames(career.season) },
+    promises: [...state.promises, promise].slice(-LOCKER_RULE.keep - LOCKER_RULE.maxOpen),
+  });
+}
+
+/** Turn him down: he will not raise it again for the cooldown. Returns a new career; throws on any refusal. */
+export function declineTalk(career, bref) {
+  requireCapability(career, "setRotation");
+  const state = lockerRoomState(career);
+  askedFor(career, bref);
+  return withLockerRoom(career, { ...state, talks: { ...state.talks, [bref]: teamGames(career.season) } });
+}
+
+/**
+ * Judge every open promise on the season's real minutes. Returns the same career when nothing is due, else a copy in which each due
+ * promise is settled (kept / broken, or void when the man has left) and his morale moved. Safe to call at any time, any number of times.
+ */
+export function settleLockerRoom(career) {
+  if (!career?.season || !career.management?.lockerRoom) return career;
+  const state = lockerRoomState(career);
+  const roster = rosterOf(career);
+  const due = state.promises
+    .filter((promise) => promise.status === "open")
+    .map((promise) => {
+      const player = roster.find((entry) => entry.bref === promise.bref);
+      return { promise, status: player ? promiseProgress(promise, career.season, player).status : "void" };
+    })
+    .filter((entry) => entry.status !== "open");
+  if (!due.length) return career;
+  const working = structuredClone(career);
+  const settled = new Map(due.map((entry) => [entry.promise.id, entry.status]));
+  let kept = state.kept;
+  let broken = state.broken;
+  for (const entry of due) {
+    if (entry.status === "fulfilled") kept += 1;
+    if (entry.status === "broken") broken += 1;
+    const card = working.season.teams[working.season.userTeamId].players.find((player) => player.bref === entry.promise.bref);
+    if (card) {
+      const morale = Number.isFinite(Number(card.morale)) && card.morale !== null && card.morale !== "" ? Number(card.morale) : 50;
+      card.morale = clampMorale(morale + moraleFor(entry.status));
+    }
+  }
+  const promises = state.promises.map((promise) => (settled.has(promise.id) ? { ...promise, status: settled.get(promise.id) } : promise));
+  // Only the settled tail is trimmed; open promises and the totals are never lost.
+  const open = promises.filter((promise) => promise.status === "open");
+  const closed = promises.filter((promise) => promise.status !== "open").slice(-LOCKER_RULE.keep);
+  return withLockerRoom(working, { ...state, promises: [...closed, ...open], kept, broken });
+}

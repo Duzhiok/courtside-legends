@@ -1,3 +1,4 @@
+import { settleLockerRoom } from "./careerLockerRoom.js";
 import { advanceLeagueOffseason, computeFinalsMvp } from "../engine/season.js";
 import { withPickLedger } from "../engine/pickLedger.js";
 import {
@@ -540,7 +541,8 @@ export function completeCareerOffseason(career) {
   ) {
     throw new Error("current-year season summary is required");
   }
-  const reconciled = reconcileDevelopmentPlans(career);
+  // B274: promises are judged on this season's minutes BEFORE the growth rules read morale, and before the stat rows reset.
+  const reconciled = reconcileDevelopmentPlans(settleLockerRoom(career));
   validateDevelopmentPlans(reconciled);
 
   const working = structuredClone(reconciled);
@@ -555,6 +557,8 @@ export function completeCareerOffseason(career) {
   working.management.growth = {};
   // What a player LEARNED stays on his card (advancePlayerOneYear carries skills over); every streak starts over.
   working.management.epiphany = rolloverEpiphany(working.management.epiphany);
+  // Team games start from zero again: last year's "last talked at game N" must not silence this year's talks.
+  if (working.management.lockerRoom) working.management.lockerRoom = { ...working.management.lockerRoom, talks: {} };
   const pruned = pruneDevelopmentPlans(working);
   return {
     result,

@@ -1,0 +1,9 @@
+(measured 2026-12-21, 8 real 2004 seasons, engine auto-rotation; the script takes ~3 minutes)
+game 10: asking at once  mean 0.00  max 0  none 8/8
+game 20: asking at once  mean 0.13  max 1  none 7/8
+game 40: asking at once  mean 0.13  max 1  none 7/8
+game 60: asking at once  mean 0.13  max 1  none 7/8
+Calibration history: a first rule (top 5 should get 30 min per TEAM game, ranks 6-8 20) had 5-6 players asking at once in EVERY season
+(the engine's own rotation is flat: top-5 median 24.5, p10 17-23, per game played). Changed to minutes per GAME PLAYED, thresholds 17 / 10.
+Real distribution by rank at game 40 (min per game played, p10/median/p90): r1 23.1/24.5/30.4  r2 22.2/24.9/29.3  r3 18.9/24.1/25.4
+r4 20.1/24.1/30.6  r5 16.9/21.9/25.3  r6 12.3/22.5/25.6  r7 13.6/23.6/27.9  r8 11.5/23.7/24.9  r9 12.2/15.6/23.5  r10 10.6/12.2/14.3

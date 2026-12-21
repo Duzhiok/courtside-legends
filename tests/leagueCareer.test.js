@@ -526,3 +526,32 @@ test("direct completion promotes valid manual plans and suppresses invalid legac
   assert.equal(completed.career.recommendations.training.mentor, undefined);
   assert.equal(completed.career.manualOverrides.training.mentor, "legacy-manual");
 });
+
+test("B274: the offseason judges a due locker-room promise on this season's minutes before growth reads morale, then clears the talk cooldowns", () => {
+  const withPromise = completedManagedCareerWithRoster();
+  const userId = withPromise.season.userTeamId;
+  const alpha = withPromise.season.teams[userId].players.find((p) => p.bref === "alpha");
+  // 40 team games played, he averaged 2.5 minutes of them: far below the 20 he was promised over an 8-game window.
+  withPromise.season.standings[userId] = { w: 20, l: 20, pf: 0, pa: 0 };
+  withPromise.season.playerSeason = { [`${userId}:${alpha.id}`]: { stats: { gp: 40, min: 100 } } };
+  // Growth (and with it morale) only runs for a man with a development plan.
+  withPromise.management.developmentPlans = { alpha: manualPlan() };
+  withPromise.manualOverrides = { training: { alpha: manualPlan() } };
+  const control = structuredClone(withPromise);
+  withPromise.management.lockerRoom = {
+    talks: { alpha: 30 },
+    promises: [{
+      id: "alpha@32", bref: "alpha", name: "alpha", kind: "minutes", status: "open", madeYear: withPromise.season.year, madeGame: 32, baseMinutes: 80,
+      check: { type: "minutes", minGames: 8, minMpg: 20, dueAfterGames: 8 },
+    }],
+    kept: 0,
+    broken: 0,
+  };
+  const done = completeCareerOffseason(withPromise).career;
+  const base = completeCareerOffseason(control).career;
+  const moraleOf = (c) => c.season.teams[c.season.userTeamId].players.find((p) => p.bref === "alpha").morale;
+  assert.equal(done.management.lockerRoom.broken, 1);
+  assert.equal(done.management.lockerRoom.promises[0].status, "broken");
+  assert.deepEqual(done.management.lockerRoom.talks, {}, "a new season counts team games from zero again");
+  assert.equal(moraleOf(base) - moraleOf(done), 8, "the broken promise cost exactly 8 morale before growth, nothing else differs");
+});

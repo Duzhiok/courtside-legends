@@ -5,9 +5,12 @@ import {
 } from "../modes/careerTimeline.js";
 import { esc as escapeHtml } from "../core/html.js";
 import { getLang } from "../i18n.js";
+import { canDo } from "../career/careerGuards.js";
+import { lockerBoard } from "../modes/careerLockerRoom.js";
 import { scoutingBoard } from "../modes/careerScouting.js";
 import { NEED_LABELS, playerNeeds } from "../engine/playerNeeds.js";
 import { scoutingBoardHtml, sourceLabel } from "./draftScoutingHtml.js";
+import { lockerRoomHtml } from "./lockerRoomHtml.js";
 
 const say = (lang, zh, en) => (lang === "en" ? en : zh);
 
@@ -382,7 +385,8 @@ export function renderDevelopmentPlans(container, { career, lang = getLang() } =
     })
     .join("");
 
-  container.innerHTML = `<section class="development-plan-panel">
+  const locker = lockerRoomHtml(lockerBoard(career), { lang, canPromise: canDo(career, "setRotation") });
+  container.innerHTML = `${locker}<section class="development-plan-panel">
     <header class="development-plan-head"><div><h4>${say(lang, "球员发展方案", "Player development")}</h4>
       <p class="tiny">${say(lang, "手动方案拥有最高优先级，生成建议不会覆盖它。", "A manual plan wins. Generating suggestions will not replace it.")}</p></div>
       <button type="button" class="btn small" data-action="recommend-plans">${say(lang, "生成自动建议", "Suggest plans")}</button>
@@ -396,6 +400,8 @@ export function renderDevelopmentPlans(container, { career, lang = getLang() } =
     if (button.dataset.action === "recommend-plans") {
       return invoke(handlers.recommendPlans, button);
     }
+    if (button.dataset.action === "locker-promise") return invoke(handlers.lockerPromise, button, button.dataset.bref);
+    if (button.dataset.action === "locker-decline") return invoke(handlers.lockerDecline, button, button.dataset.bref);
     if (button.dataset.action !== "save-plan") return undefined;
     const row = event.target.closest?.("[data-plan-row]");
     if (!row) return undefined;
