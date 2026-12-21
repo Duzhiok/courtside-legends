@@ -373,6 +373,7 @@ import {
   upgradeLeagueCareerManagement,
 } from "./modes/leagueCareer.js";
 import { scoutProspect as scoutCareerProspect } from "./modes/careerScouting.js";
+import { inviteWorkout as inviteCareerWorkout } from "./modes/careerWorkout.js";
 import { canDo, careerRole, denyMessage } from "./career/careerGuards.js";
 import { setPrologueRole } from "./modes/timeTravelCareer.js";
 import {
@@ -9870,6 +9871,15 @@ function renderLeagueManagement() {
           commitManagedCareer(scoutCareerProspect(current, prospectId), "draftBoard");
         } catch (error) {
           alert(error?.message || L("无法派出球探", "Couldn't send the scout."));
+        }
+      },
+      inviteWorkout(prospectId) {
+        if (!isManagedCareer(state.leagueCareer) || state.season?.myTeam) return;
+        try {
+          const current = careerForPersistence(state.leagueCareer, state.season);
+          commitManagedCareer(inviteCareerWorkout(current, prospectId, { lang: getLang() }), "draftBoard");
+        } catch (error) {
+          alert(error?.message || L("无法安排试训", "Couldn't set up the workout."));
         }
       },
       forfeitPick() {

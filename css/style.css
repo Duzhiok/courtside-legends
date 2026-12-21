@@ -2995,6 +2995,7 @@ select, input[type="number"] {
 /* B271: a scouted card is not itself a button (it holds the Scout and Draft buttons). */
 .draft-scout-card {
   cursor: default;
+  align-content: start; /* a taller neighbour (a workout result) must not spread this card's rows apart */
 }
 .draft-scout-card:hover {
   border-color: var(--line);
@@ -3029,6 +3030,25 @@ select, input[type="number"] {
   .draft-scout-card .btn {
     min-height: 44px;
   }
+}
+.draft-workout {
+  display: grid;
+  gap: 3px;
+  font-size: .8rem;
+}
+.draft-workout-areas {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 10px;
+}
+.draft-workout .nowrap,
+.draft-workout-area,
+.draft-scout-card b {
+  white-space: nowrap; /* a range like 67–74 never breaks across lines */
+}
+.draft-scout-broke {
+  display: block;
+  color: var(--muted);
 }
 .draft-scout-budget {
   margin: 4px 0 10px;

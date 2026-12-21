@@ -63,7 +63,7 @@ test("points come only from games played; spending is derived; the save holds on
   const id = scoutingClass(late).prospects[0].prospectId;
   let next = scoutProspect(late, id);
   next = scoutProspect(next, id);
-  assert.deepEqual(next.management.scouting, { year: 2030, levels: { [id]: 2 } });
+  assert.deepEqual(next.management.scouting, { year: 2030, levels: { [id]: 2 }, workouts: {} });
   assert.deepEqual(scoutingBudget(next), { earned: 7, spent: 3, available: 4 });
   const other = scoutingClass(late).prospects[1].prospectId;
   next = scoutProspect(scoutProspect(next, other), other);

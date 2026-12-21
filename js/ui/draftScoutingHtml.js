@@ -41,14 +41,41 @@ function levelPips(level, lang) {
 /** The points line: what is left, what the season gave, how more arrive. */
 export function scoutingBudgetHtml(board, lang) {
   const { available, earned } = board.budget;
+  const broke = available < 1
+    ? ` <span class="draft-scout-broke">${say(lang, "点数不足：打更多比赛可获得新点数。", "Not enough points: more games played earn more.")}</span>`
+    : "";
   return `<p class="draft-scout-budget" aria-live="polite">${say(
     lang,
     `球探点数：剩余 <strong>${escapeHtml(available)}</strong>（本赛季共 ${escapeHtml(earned)}，每打 ${WEEKS_PER_POINT} 周比赛 +1）`,
     `Scouting points: <strong>${escapeHtml(available)}</strong> left (${escapeHtml(earned)} this season, +1 every ${WEEKS_PER_POINT} weeks of games)`,
-  )}</p>`;
+  )}${broke}</p>`;
 }
 
-function rowHtml(row, { lang, pickable, pickDisabled, budget, canScout }) {
+const AREA_NAMES = {
+  shooting: ["投篮", "Shooting"],
+  playmaking: ["组织", "Playmaking"],
+  defense: ["防守", "Defense"],
+  athleticism: ["身体", "Athleticism"],
+};
+
+/** The workout's result: his real 3v3 line and the four area reads. */
+function workoutHtml(workout, lang) {
+  const { line, areas } = workout;
+  // Each stat is one unbreakable chunk ("7 板"), so a wrapped line breaks between stats, never inside one.
+  const chunks = say(
+    lang,
+    [`${line.pts} 分`, `内线 ${line.fgm1}/${line.fga1}`, `外线 ${line.fgm2}/${line.fga2}`, `${line.reb} 板`, `${line.ast} 助`, `${line.stl} 断`, `${line.blk} 帽`, `${line.tov} 失误`],
+    [`${line.pts} pts`, `inside ${line.fgm1}/${line.fga1}`, `arc ${line.fgm2}/${line.fga2}`, `${line.reb} reb`, `${line.ast} ast`, `${line.stl} stl`, `${line.blk} blk`, `${line.tov} tov`],
+  );
+  const lineText = chunks.map((chunk) => `<span class="nowrap">${escapeHtml(chunk)}</span>`).join(" · ");
+  const reads = Object.entries(areas)
+    .map(([area, range]) => `<span class="draft-workout-area">${say(lang, ...AREA_NAMES[area])} <b>${escapeHtml(band(range))}</b></span>`)
+    .join("");
+  const noise = say(lang, "单场试训有随机性，仅供参考；能力项区间来自他的真实属性。", "One workout game is a small sample; the area reads come from his real attributes.");
+  return `<span class="draft-workout"><span class="tiny">${say(lang, "试训 3v3", "Workout 3v3")}: ${lineText}</span><span class="draft-workout-areas">${reads}</span><span class="tiny">${noise}</span></span>`;
+}
+
+function rowHtml(row, { lang, pickable, pickDisabled, budget, canScout, canWorkout }) {
   const { prospect, report, nextCost } = row;
   const name = escapeHtml(prospect.name || prospect.prospectId);
   const scoutButton = nextCost === null
@@ -56,6 +83,13 @@ function rowHtml(row, { lang, pickable, pickDisabled, budget, canScout }) {
     : `<button type="button" class="btn small ghost" data-action="scout" data-prospect-id="${escapeHtml(prospect.prospectId)}"${
         canScout && budget.available >= nextCost ? "" : " disabled"
       } aria-label="${escapeHtml(say(lang, `派球探调查 ${prospect.name}（${nextCost} 点）`, `Scout ${prospect.name} (${nextCost} pt)`))}">${say(lang, `派球探 · ${nextCost} 点`, `Scout · ${nextCost} pt`)}</button>`;
+  const workoutBit = row.workout
+    ? workoutHtml(row.workout, lang)
+    : row.workoutCost === null
+      ? ""
+      : `<button type="button" class="btn small ghost" data-action="workout" data-prospect-id="${escapeHtml(prospect.prospectId)}"${
+          canWorkout && budget.available >= row.workoutCost ? "" : " disabled"
+        } aria-label="${escapeHtml(say(lang, `邀请 ${prospect.name} 试训（${row.workoutCost} 点）`, `Invite ${prospect.name} to a workout (${row.workoutCost} pt)`))}">${say(lang, `邀请试训 · ${row.workoutCost} 点`, `Workout · ${row.workoutCost} pt`)}</button>`;
   const pickButton = pickable
     ? `<button type="button" class="btn small primary" data-action="pick" data-prospect-id="${escapeHtml(prospect.prospectId)}"${pickDisabled ? " disabled" : ""}>${say(lang, `选择 ${name}`, `Draft ${name}`)}</button>`
     : "";
@@ -64,7 +98,8 @@ function rowHtml(row, { lang, pickable, pickDisabled, budget, canScout }) {
     <span>${escapeHtml(prospect.pos || prospect.player?.pos || "—")} · ${say(lang, "年龄", "Age")} ${escapeHtml(prospect.player?.age ?? "—")}${cardTag(prospect.source, lang)}</span>
     <span>${say(lang, "当前能力", "Now")} <b>${escapeHtml(band(report.current))}</b> · ${say(lang, "潜力", "Ceiling")} <b>${escapeHtml(band(report.potential))}</b></span>
     ${levelPips(report.level, lang)}
-    <div class="btn-row">${scoutButton}${pickButton}</div>
+    ${row.workout ? workoutBit : ""}
+    <div class="btn-row">${scoutButton}${row.workout ? "" : workoutBit}${pickButton}</div>
   </article>`;
 }
 
@@ -84,7 +119,7 @@ export function scoutingBoardHtml(board, { lang, pickable = false, pickDisabled 
   const scoutNote = board.canScout
     ? ""
     : `<p class="tiny">${say(lang, "你的职位不参与选秀，只能查看公开评估。", "Your role takes no part in the draft: you see the public board only.")}</p>`;
-  const budgetArgs = { lang, pickable, pickDisabled, budget: board.budget, canScout: board.canScout };
+  const budgetArgs = { lang, pickable, pickDisabled, budget: board.budget, canScout: board.canScout, canWorkout: board.canWorkout };
   const shown = board.rows.slice(0, VISIBLE_ROWS).map((row) => rowHtml(row, budgetArgs)).join("");
   const hidden = board.rows.slice(VISIBLE_ROWS);
   // Native <details>: no handler, no state of ours; the view hands `expanded` back so a re-render keeps it open.

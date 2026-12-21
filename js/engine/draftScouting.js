@@ -67,6 +67,9 @@ function split(seed, prospectId, metric, level) {
   return (h >>> 0) / 4294967296;
 }
 
+/** One seeded fraction in [0,1): where the truth sits inside a report (shared with the workout reads). */
+export { split as seededFraction };
+
 function reportBand(truth, width, f) {
   return { min: truth - f * width, max: truth + (1 - f) * width };
 }

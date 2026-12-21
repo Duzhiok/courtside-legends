@@ -18,6 +18,7 @@ import {
   SCOUTING_RULE,
   scoutReport,
 } from "../engine/draftScouting.js";
+import { WORKOUT_COST, WORKOUT_ROSTER_MIN, workoutRead } from "../engine/draftWorkout.js";
 
 /** The one draft seed of a career's season (beginCareerDraft and the preview must agree). */
 export function careerDraftSeed(career) {
@@ -27,6 +28,12 @@ export function careerDraftSeed(career) {
 /** Scouting goes with taking part in the draft: the GM picks, the coach suggests (ADR-006 R4). */
 export function canScout(career) {
   return canDo(career, "draft") || canDo(career, "suggestDraft");
+}
+
+/** A workout is played with the user's own players on both sides: the roster must be deep enough. */
+export function rosterCanWorkout(career) {
+  const roster = career.season?.teams?.[career.season?.userTeamId]?.players;
+  return Array.isArray(roster) && roster.length >= WORKOUT_ROSTER_MIN;
 }
 
 let previewMemo = { key: null, prospects: null };
@@ -77,15 +84,22 @@ export function scoutingLevels(career, year) {
   return levels && typeof levels === "object" && !Array.isArray(levels) ? levels : {};
 }
 
+/** Workouts held for `year` ({prospectId: {line}}); another year's count as none. */
+export function scoutingWorkouts(career, year) {
+  const scouting = career?.management?.scouting;
+  const held = scouting?.year === year ? scouting.workouts : null;
+  return held && typeof held === "object" && !Array.isArray(held) ? held : {};
+}
+
 function gamesPlayed(career) {
   const record = career.season?.standings?.[career.season?.userTeamId];
   return (Number(record?.w) || 0) + (Number(record?.l) || 0);
 }
 
-/** {earned, spent, available}: all derived from games played and levels held. */
+/** {earned, spent, available}: all derived from games played, levels held and workouts held. */
 export function scoutingBudget(career, year = career?.season?.year) {
   const earned = pointsEarned(gamesPlayed(career), GAMES_PER_WEEK);
-  const spent = pointsSpent(scoutingLevels(career, year));
+  const spent = pointsSpent(scoutingLevels(career, year)) + WORKOUT_COST * Object.keys(scoutingWorkouts(career, year)).length;
   return { earned, spent, available: earned - spent };
 }
 
@@ -94,12 +108,17 @@ export function scoutingBoard(career, { players, ladder } = {}) {
   const scoutable = scoutingClass(career, { players });
   if (!scoutable) return null;
   const levels = scoutingLevels(career, scoutable.year);
+  const workouts = scoutingWorkouts(career, scoutable.year);
   const rows = scoutable.prospects.map((prospect) => {
     const level = clampLevel(levels[prospect.prospectId]);
+    const held = workouts[prospect.prospectId];
     return {
       prospect,
       report: scoutReport(prospect, { seed: scoutable.seed, level, ladder }),
       nextCost: nextLevelCost(level),
+      // B272: a workout held = his real box line + the four area reads; none held = it can be invited for WORKOUT_COST.
+      workout: held ? { line: held.line, areas: workoutRead(prospect, { seed: scoutable.seed }) } : null,
+      workoutCost: held ? null : WORKOUT_COST,
     };
   });
   rows.sort((a, b) =>
@@ -112,6 +131,7 @@ export function scoutingBoard(career, { players, ladder } = {}) {
     live: scoutable.live,
     budget: scoutingBudget(career, scoutable.year),
     canScout: canScout(career),
+    canWorkout: canScout(career) && rosterCanWorkout(career),
     rows,
   };
 }
@@ -133,7 +153,11 @@ export function scoutProspect(career, prospectId, { players } = {}) {
     ...career,
     management: {
       ...career.management,
-      scouting: { year: scoutable.year, levels: { ...levels, [prospectId]: level + 1 } },
+      scouting: {
+        year: scoutable.year,
+        levels: { ...levels, [prospectId]: level + 1 },
+        workouts: scoutingWorkouts(career, scoutable.year),
+      },
     },
   };
 }
