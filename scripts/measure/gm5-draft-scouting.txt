@@ -1,0 +1,15 @@
+GM5-S1 draft scouting — 400 drafts x 30 prospects, season budget 12 points
+
+Potential: |band midpoint - truth| (the old board was 0 by construction, except where clamped)
+  level 0: mean 4.96, max 9.5
+  level 1: mean 2.39, max 5.5
+  level 2: mean 1.11, max 2.5
+  level 3: mean 0.36, max 1.0
+
+Drafts where a true top-5 prospect is still there at pick 10 (the CPU missed him): 143/400 (36%)
+
+True value of your pick (OVR-equivalent), CPU took the public board's best before you:
+  pick | public board | scouted (season budget) | oracle | old system (CPU on truth, best left) | scouted beats board / worse
+  #5  |        61.38 |                   63.35 |  63.85 |                                62.29 | 225/35
+  #15 |        55.17 |                   57.37 |  57.84 |                                55.30 | 242/38
+  #25 |        50.42 |                   51.96 |  52.12 |                                49.53 | 207/19

@@ -2992,6 +2992,47 @@ select, input[type="number"] {
   font-size: .8rem;
   overflow-wrap: anywhere;
 }
+/* B271: a scouted card is not itself a button (it holds the Scout and Draft buttons). */
+.draft-scout-card {
+  cursor: default;
+}
+.draft-scout-card:hover {
+  border-color: var(--line);
+}
+.draft-scout-card b {
+  color: var(--ink);
+}
+.draft-scout-card .btn-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 2px 0 0;
+}
+.draft-scout-card .btn {
+  min-height: 32px;
+}
+.draft-scout-level span {
+  color: #9a3412; /* B271: the pips are meaningful, so they clear 4.5:1 on the cream card */
+  letter-spacing: 1px;
+}
+.draft-scout-more {
+  margin-top: 10px;
+}
+.draft-scout-more summary {
+  cursor: pointer;
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  font-weight: 700;
+}
+@media (max-width: 640px) {
+  .draft-scout-card .btn {
+    min-height: 44px;
+  }
+}
+.draft-scout-budget {
+  margin: 4px 0 10px;
+}
 .draft-board-selections {
   display: grid;
   gap: 6px;

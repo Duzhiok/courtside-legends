@@ -4,6 +4,7 @@ import { ensurePickLedger, setPickOwner } from "./pickLedger.js";
 import { tradeCapabilityCheck, tradeWindowCheck } from "./seasonMarket.js";
 import { hash32, seededRandom } from "./draftRandom.js";
 import { generatedProspect, scoutingFor, PROSPECT_GENERATOR, LEGACY_GENERATOR } from "./prospectGenerator.js";
+import { consensusView, SCOUTING_RULE } from "./draftScouting.js";
 
 export { PROSPECT_GENERATOR, LEGACY_GENERATOR };
 
@@ -271,7 +272,7 @@ export function generateDraftOrder(season, { seed, picks = null } = {}) {
   return [...order, ...ranked.slice(lotterySize).map((pick) => pick.ownerTeamId)];
 }
 
-export function createDraftState({ season, seed, players = PLAYERS, picks = null, rounds = 1 } = {}) {
+export function createDraftState({ season, seed, players = PLAYERS, picks = null, rounds = 1, scouting = null } = {}) {
   requireSeed(seed);
   if (!Number.isInteger(rounds) || rounds < 1 || rounds > 2) {
     throw new TypeError("rounds must be 1 or 2");
@@ -290,6 +291,7 @@ export function createDraftState({ season, seed, players = PLAYERS, picks = null
     year,
     seed,
     generator,   // B236: the round-2 pool is drawn later; it must come from the same generator as round 1 (no field = a draft saved before v2)
+    ...(scouting === SCOUTING_RULE ? { scouting } : {}),   // B271: no field = the legacy board and CPU (old saves, non-career drafts)
     rounds,
     round: 1,
     order,
@@ -537,10 +539,29 @@ function cpuScore(draft, season, prospect) {
   const teamId = draft.order[draft.currentPick];
   const count = positionCount(season.teams[teamId], prospect.pos);
   const need = count < 2 ? 80 : count < 3 ? 35 : 0;
+  // B271: a scouted career draft's CPU sees the public board (level-0 midpoint), not the truth, so a steal can exist.
+  // A draft without the stamp (old saves, non-career drafts) scores bit-for-bit as before.
+  const view = draft.scouting === SCOUTING_RULE
+    ? consensusView(prospect, { seed: draft.seed })
+    : { current: overall(prospect.player), potential: prospect.potential };
   return {
-    score: overall(prospect.player) * 10 + prospect.potential * 2 + need,
+    score: view.current * 10 + view.potential * 2 + need,
     tie: hash32(`${draft.seed}|${teamId}|${draft.currentPick + 1}|${prospect.prospectId}`),
   };
+}
+
+/** The cpuScore-best prospect on the board (each prospect scored once, then the same score / hash / id ordering). */
+function bestCpuProspect(draft, season) {
+  if (!Array.isArray(draft.prospects) || draft.prospects.length === 0) {
+    throw new Error("active draft has no available prospects");
+  }
+  return draft.prospects
+    .map((prospect) => ({ prospect, ...cpuScore(draft, season, prospect) }))
+    .sort((a, b) =>
+      b.score - a.score ||
+      b.tie - a.tie ||
+      a.prospect.prospectId.localeCompare(b.prospect.prospectId),
+    )[0].prospect;
 }
 
 /**
@@ -558,19 +579,7 @@ export function frontOfficePick(draft, season, suggestedProspectId = null) {
     );
     if (suggested) return suggested.prospectId;
   }
-  if (!Array.isArray(draft.prospects) || draft.prospects.length === 0) {
-    throw new Error("active draft has no available prospects");
-  }
-  return [...draft.prospects]
-    .sort((left, right) => {
-      const a = cpuScore(draft, season, left);
-      const b = cpuScore(draft, season, right);
-      return (
-        b.score - a.score ||
-        b.tie - a.tie ||
-        left.prospectId.localeCompare(right.prospectId)
-      );
-    })[0].prospectId;
+  return bestCpuProspect(draft, season).prospectId;
 }
 
 /**
@@ -628,18 +637,7 @@ export function advanceDraftToUserPick(draft, season, players = PLAYERS) {
     next.order[next.currentPick] !== season?.userTeamId
   ) {
     activePick(next, season);
-    if (!Array.isArray(next.prospects) || next.prospects.length === 0) {
-      throw new Error("active draft has no available prospects");
-    }
-    const selected = [...next.prospects].sort((left, right) => {
-      const a = cpuScore(next, season, left);
-      const b = cpuScore(next, season, right);
-      return (
-        b.score - a.score ||
-        b.tie - a.tie ||
-        left.prospectId.localeCompare(right.prospectId)
-      );
-    })[0];
+    const selected = bestCpuProspect(next, season);
     next = selectDraftProspect(next, season, selected.prospectId);
     // A CPU pick can close round 1: extend before the loop condition
     // re-checks, so round 2 CPU picks keep advancing to the user's turn.

@@ -372,6 +372,7 @@ import {
   suggestCareerDraftPick,
   upgradeLeagueCareerManagement,
 } from "./modes/leagueCareer.js";
+import { scoutProspect as scoutCareerProspect } from "./modes/careerScouting.js";
 import { canDo, careerRole, denyMessage } from "./career/careerGuards.js";
 import { setPrologueRole } from "./modes/timeTravelCareer.js";
 import {
@@ -9809,8 +9810,20 @@ function renderSeasonHub({ persist = true } = {}) {
   if (persist && !saveSeasonAndCareer(st)) return;
 }
 
+let leagueManagementPoolWait = null;
+
 function renderLeagueManagement() {
-  const career = state.leagueCareer;
+  // B271: the scouting board draws the coming class from the whole card pool; on a cold boot paint again once it is built.
+  if (!isPlayersReady() && !leagueManagementPoolWait) {
+    leagueManagementPoolWait = playersReady().then(() => {
+      leagueManagementPoolWait = null;
+      if (state.leagueCareer) renderLeagueManagement();
+    });
+  }
+  // B271: the board reads points from the standings, so it sees the live season (the career copy syncs only on save).
+  const career = state.leagueCareer && !state.season?.myTeam
+    ? careerForPersistence(state.leagueCareer, state.season)
+    : state.leagueCareer;
   const teamNames = Object.fromEntries(
     Object.entries(state.season?.teams || {}).map(([id, team]) => [id, team.name || id]),
   );
@@ -9820,6 +9833,7 @@ function renderLeagueManagement() {
     {
       async prepareDraft() {
         if (!isManagedCareer(state.leagueCareer) || !(await confirmAction(L("确认结束本赛季并进入休赛期选秀？", "End this season and enter the offseason draft?")))) return;
+        await playersReady(); // B271: the class is drawn from the whole pool, the same one the scouted preview showed
         try {
           const next = runCareerTransition(
             state.leagueCareer,
@@ -9846,6 +9860,16 @@ function renderLeagueManagement() {
           commitManagedCareer(next, "draftBoard");
         } catch (error) {
           alert(error?.message || L("无法完成这次选秀", "Couldn't finish this draft pick."));
+        }
+      },
+      scoutProspect(prospectId) {
+        // A pure, season-independent change: build it on the live season so committing can never roll a game back.
+        if (!isManagedCareer(state.leagueCareer) || state.season?.myTeam) return;
+        try {
+          const current = careerForPersistence(state.leagueCareer, state.season);
+          commitManagedCareer(scoutCareerProspect(current, prospectId), "draftBoard");
+        } catch (error) {
+          alert(error?.message || L("无法派出球探", "Couldn't send the scout."));
         }
       },
       forfeitPick() {

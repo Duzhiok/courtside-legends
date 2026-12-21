@@ -5,14 +5,11 @@ import {
 } from "../modes/careerTimeline.js";
 import { esc as escapeHtml } from "../core/html.js";
 import { getLang } from "../i18n.js";
+import { scoutingBoard } from "../modes/careerScouting.js";
+import { scoutingBoardHtml, sourceLabel } from "./draftScoutingHtml.js";
 
 const say = (lang, zh, en) => (lang === "en" ? en : zh);
 
-function sourceLabel(source, lang) {
-  return source === "historical-debut"
-    ? say(lang, "历史首秀班（非精确选秀史）", "Historical debut class (not an exact draft history)")
-    : say(lang, "架空新秀", "Fictional prospect");
-}
 
 function teamName(career, teamNames, teamId) {
   return teamNames?.[teamId] || career?.season?.teams?.[teamId]?.name || teamId || "—";
@@ -69,6 +66,29 @@ function selectionRow(selection, career, teamNames, lang) {
   </div>`;
 }
 
+/** Was the "show the other prospects" fold open before this repaint? (A scout click must not fold it shut.) */
+function moreIsOpen(container) {
+  return !!container.querySelector?.(".draft-scout-more")?.open;
+}
+
+/** The board of a draft opened before B271 (no scouting stamp): unchanged, so an old save reads as it always did. */
+function legacyProspectCards(draft, lang, waiverRequired) {
+  const prospects = [...(draft.prospects || [])].sort(
+    (left, right) =>
+      Number(right.scoutingRange?.max || 0) - Number(left.scoutingRange?.max || 0) ||
+      Number(right.scoutingRange?.min || 0) - Number(left.scoutingRange?.min || 0) ||
+      String(left.name || "").localeCompare(String(right.name || "")),
+  );
+  return prospects
+    .map((prospect) => `<button type="button" class="draft-board-prospect" data-action="pick" data-prospect-id="${escapeHtml(prospect.prospectId)}"${waiverRequired ? " disabled" : ""}>
+      <strong>${escapeHtml(prospect.name)}</strong>
+      <span>${escapeHtml(prospect.pos || prospect.player?.pos || "—")} · ${escapeHtml(sourceLabel(prospect.source, lang))}</span>
+      <span>${say(lang, "球探区间", "Scout range")} ${escapeHtml(prospect.scoutingRange?.min ?? "—")}–${escapeHtml(prospect.scoutingRange?.max ?? "—")}</span>
+      <span>${say(lang, "年龄", "Age")} ${escapeHtml(prospect.player?.age ?? "—")} · ${say(lang, "当前卡年", "Card year")} ${escapeHtml(prospect.player?.season ?? "—")}</span>
+    </button>`)
+    .join("");
+}
+
 export function renderDraftBoard(container, { career, teamNames = {}, lang = getLang() } = {}, handlers = {}) {
   if (!container) return container;
   container.onclick = null;
@@ -88,11 +108,14 @@ export function renderDraftBoard(container, { career, teamNames = {}, lang = get
   const seasonDone = career.season?.phase === "done";
   if (!draft) {
     const nextYear = Number(career.season?.year || 0);
+    // B271: the coming class can be scouted all season, and still before the draft opens.
+    const preview = scoutingBoard(career);
+    const previewHtml = preview ? scoutingBoardHtml(preview, { lang, expanded: moreIsOpen(container) }) : "";
     container.innerHTML = seasonDone
       ? `<div class="draft-board-empty"><p>${say(lang, "赛季已经结束，可以进入休赛期选秀。", "The season is over. You can enter the offseason draft.")}</p>
-          <button type="button" class="btn primary" data-action="prepare-draft">${say(lang, "进入休赛期选秀", "Enter the offseason draft")}</button></div>`
+          <button type="button" class="btn primary" data-action="prepare-draft">${say(lang, "进入休赛期选秀", "Enter the offseason draft")}</button></div>${previewHtml}`
       : `<div class="draft-board-empty"><p>${say(lang, `下一届选秀：${escapeHtml(nextYear)} 年。`, `Next draft: ${escapeHtml(nextYear)}.`)}</p>
-          <p class="tiny">${say(lang, "完成总决赛后即可查看新秀并亲自做出选择。", "Finish the Finals to see the prospects and make the picks yourself.")}</p></div>`;
+          <p class="tiny">${say(lang, "完成总决赛后即可亲自做出选择。", "Finish the Finals to make the picks yourself.")}</p></div>${previewHtml}`;
   } else {
     const selections = (draft.selections || [])
       .map((selection) => selectionRow(selection, career, teamNames, lang))
@@ -128,22 +151,13 @@ export function renderDraftBoard(container, { career, teamNames = {}, lang = get
             </label>`
           : "";
       const waiverRequired = userTurn && userRoster.length >= 15;
-      const prospects = [...(draft.prospects || [])].sort(
-        (left, right) =>
-          Number(right.scoutingRange?.max || 0) - Number(left.scoutingRange?.max || 0) ||
-          Number(right.scoutingRange?.min || 0) - Number(left.scoutingRange?.min || 0) ||
-          String(left.name || "").localeCompare(String(right.name || "")),
-      );
-      const cards = userTurn
-        ? prospects
-            .map((prospect) => `<button type="button" class="draft-board-prospect" data-action="pick" data-prospect-id="${escapeHtml(prospect.prospectId)}"${waiverRequired ? " disabled" : ""}>
-              <strong>${escapeHtml(prospect.name)}</strong>
-              <span>${escapeHtml(prospect.pos || prospect.player?.pos || "—")} · ${escapeHtml(sourceLabel(prospect.source, lang))}</span>
-              <span>${say(lang, "球探区间", "Scout range")} ${escapeHtml(prospect.scoutingRange?.min ?? "—")}–${escapeHtml(prospect.scoutingRange?.max ?? "—")}</span>
-              <span>${say(lang, "年龄", "Age")} ${escapeHtml(prospect.player?.age ?? "—")} · ${say(lang, "当前卡年", "Card year")} ${escapeHtml(prospect.player?.season ?? "—")}</span>
-            </button>`)
-            .join("")
-        : `<p class="draft-board-recovery">${say(lang, "电脑球队仍在选秀计时中，暂时不能代替其选人。请重新载入存档以恢复自动推进。", "The CPU team is still on the clock. You can't pick for them. Reload the save to resume the auto-pick.")}</p>`;
+      // B271: a scouted draft shows the front office's bands; an unstamped one (opened before B271) keeps its legacy board.
+      const scouted = scoutingBoard(career);
+      const prospectsBlock = !userTurn
+        ? `<div class="draft-board-prospects"><p class="draft-board-recovery">${say(lang, "电脑球队仍在选秀计时中，暂时不能代替其选人。请重新载入存档以恢复自动推进。", "The CPU team is still on the clock. You can't pick for them. Reload the save to resume the auto-pick.")}</p></div>`
+        : scouted
+          ? scoutingBoardHtml(scouted, { lang, pickable: true, pickDisabled: waiverRequired, expanded: moreIsOpen(container) })
+          : `<div class="draft-board-prospects">${legacyProspectCards(draft, lang, waiverRequired)}</div>`;
       const userSlots = (draft.order || []).filter((id) => id === career.season?.userTeamId).length;
       const userSelections = (draft.selections || []).filter((s) => s.teamId === career.season?.userTeamId);
       const userPicked = userSelections.filter((s) => !s.forfeited).length;
@@ -172,7 +186,7 @@ export function renderDraftBoard(container, { career, teamNames = {}, lang = get
         <p>${roundBit}${onClock}</p>${slotsLine}</div></header>
         ${waiverControl}
         ${forfeitControl}
-        <div class="draft-board-prospects">${cards}</div>
+        ${prospectsBlock}
         <h4>${say(lang, "已完成选择", "Picks so far")}</h4>
         <div class="draft-board-selections">${selections || `<p class="tiny">${say(lang, "尚无选择", "No picks yet")}</p>`}</div>
       </section>`;
@@ -205,6 +219,9 @@ export function renderDraftBoard(container, { career, teamNames = {}, lang = get
     }
     if (button.dataset.action === "forfeit") {
       return invoke(handlers.forfeitPick, button);
+    }
+    if (button.dataset.action === "scout") {
+      return invoke(handlers.scoutProspect, button, button.dataset.prospectId);
     }
     if (button.dataset.action === "complete-offseason") {
       return invoke(handlers.completeOffseason, button);

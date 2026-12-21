@@ -9,6 +9,8 @@ import {
   frontOfficePick,
   selectDraftProspect,
 } from "../engine/leagueDraft.js";
+import { SCOUTING_RULE } from "../engine/draftScouting.js";
+import { careerDraftSeed } from "./careerScouting.js";
 import { CAREER_ROLES, CAREER_CAPABILITIES } from "../career/careerIdentity.js";
 import { snapshotIdentityPlaces } from "../career/careerIdentitySnapshot.js";
 import {
@@ -631,7 +633,7 @@ export function beginCareerDraft(input) {
     throw new Error("career draft for this season is already completed");
   }
 
-  const seed = `${career.careerId}:${career.season.year}:draft`;
+  const seed = careerDraftSeed(career);
   // Traded picks change who owns which slot: build the pick list from the
   // season's ownership map (set by pick swaps during the season).
   const picks = applyPickOwnership(
@@ -639,8 +641,9 @@ export function beginCareerDraft(input) {
     career.season?.pickOwnership?.[career.season.year],
   );
   // Career drafts are two rounds: round 2 extends the same draft state
-  // (same year, same ownership map) when round 1 completes.
-  const created = createDraftState({ season: career.season, seed, picks, rounds: 2 });
+  // (same year, same ownership map) when round 1 completes. B271: career drafts are scouted (the board shows the front
+  // office's bands and the CPU drafts on the public read, js/engine/draftScouting.js).
+  const created = createDraftState({ season: career.season, seed, picks, rounds: 2, scouting: SCOUTING_RULE });
   const draft = advanceDraftToUserPick(created, career.season);
   const management = careerManagement(career);
   const history = [
