@@ -19,26 +19,30 @@ const check = (label, ok, detail = "") => {
 const account = (page) => page.evaluate(() => JSON.parse(localStorage.getItem("cls_accounts_v1")).accounts[0]);
 const textOf = (page, selector) => page.$eval(selector, (el) => el.textContent.replace(/\s+/g, " ").trim());
 
-async function seed(page, query, { gold = 3000, equipment } = {}) {
+async function seed(page, query, { gold = 3000, equipment, sessions } = {}) {
   await page.goto(`${BASE}${query}`, { waitUntil: "domcontentloaded" });
   await page.evaluate((lang) => { localStorage.clear(); sessionStorage.clear(); localStorage.setItem("courtside.lang", lang); localStorage.setItem("cls_guide_first_run_v1", "seen"); }, LANG);
   await page.reload({ waitUntil: "domcontentloaded" });
   await page.waitForFunction(() => window.__rosterBootOk === true, null, { timeout: 90000 });
-  await page.evaluate(async ({ gold, equipment }) => {
+  await page.evaluate(async ({ gold, equipment, sessions }) => {
     const { players } = await (await fetch("/js/data/roster.json")).json();
     const ids = [...new Map(players.filter((p) => p.season >= 2000 && p.mpg >= 28).map((p) => [p.bref, p])).values()].slice(0, 14).map((p) => p.id);
     const acc = { id: "qa-equip", name: "QA", createdAt: 1, playerIds: ids, coachIds: [], cardMods: {}, coachId: "balanced", tacticId: "balanced", gold, onboardingDone: true, rankedWins: 0 };
     if (equipment) acc.academy = { equipment };
+    if (sessions) { // real Training Camp sessions, as startTraining writes them: `camp` + `state` = "train" (running) or "ready" (finished)
+      const now = Date.now();
+      acc.training = { seq: sessions.n, log: [], sessions: ids.slice(0, sessions.n).map((playerId, i) => ({ id: `tr-${i + 1}-${playerId}`, playerId, campId: sessions.camp, attr: { inside: "paint", playmaking: "pass" }[sessions.camp], durationId: "regular", startedAt: now - 3600000, completesAt: sessions.state === "ready" ? now - 1000 : now + 3600000, seed: i + 1 })) };
+    }
     localStorage.setItem("cls_accounts_v1", JSON.stringify({ accounts: [acc] }));
     localStorage.setItem("cls_active_account", acc.id);
-  }, { gold, equipment });
+  }, { gold, equipment, sessions });
 }
-async function openCenter(page, query) {
+async function openCenter(page, query, ready = "#screen-training.active [data-tc-form] select") {
   await page.goto(`${BASE}${query}`, { waitUntil: "domcontentloaded" });
   await homeActive(page);
   await page.click('.home-tab[data-category="players"]');
   await page.click("#btn-training-entry");
-  await page.waitForSelector("#screen-training.active [data-tc-form] select", { timeout: 20000 });
+  await page.waitForSelector(ready, { timeout: 20000 }); // with every slot busy there is no start form, so a full camp waits for the base instead
 }
 const freeSlots = (page) => page.$$eval("[data-tc-slots] .tc-slot.empty", (els) => els.length);
 
@@ -125,6 +129,22 @@ for (const [name, viewport] of [["desktop", { width: 1440, height: 900 }], ["mob
   const full = await viewShot();
   check("3D: a base that owns the whole set looks different from the empty base", !same(shot0, full));
   await page.locator("[data-academy-view]").screenshot({ path: `${OUT}/${name}-${LANG}-fullset-3d.png` });
+  // four slots, four people in ONE place: every one of them must be drawn on the floor (the overflow grid used to push the 4th out of the room)
+  for (const [tag, sessions] of [["four-inside", { n: 4, camp: "inside", state: "train" }], ["four-ready", { n: 4, camp: "inside", state: "ready" }], ["four-playmaking", { n: 4, camp: "playmaking", state: "train" }]]) {
+    await seed(page, "?exp=academy", { gold: 6000, equipment: ["bay1", "bay2", "pace1", "pace2"], sessions });
+    try {
+      await openCenter(page, "?exp=academy", "[data-academy-view] canvas");
+    } catch {
+      await page.screenshot({ path: `${OUT}/${name}-${LANG}-${tag}-FAILED.png` });
+      console.log(`FAIL ${tag}: could not open the Training Center — page errors: ${errors.join(" | ") || "none"}`);
+      failed += 1;
+      continue;
+    }
+    const slots = (await account(page)).training.sessions.length;
+    check(`${tag}: the account really holds 4 sessions (4 slots, bought with the equipment)`, slots === 4, String(slots));
+    await page.waitForTimeout(600);
+    await page.locator("[data-academy-view]").screenshot({ path: `${OUT}/${name}-${LANG}-${tag}-3d.png` });
+  }
   check("no page errors", errors.length === 0, errors.join(" | "));
   await ctx.close();
 }

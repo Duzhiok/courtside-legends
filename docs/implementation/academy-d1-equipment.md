@@ -133,3 +133,30 @@ again; a base that owns the set at load differs from the empty one; and the full
 
 Known: the two bays look identical (the tier is not visible), and one of the two foam rollers is hidden behind the table from the
 default camera. Art, not function. Still behind `?exp=academy`; still no human has played any of it.
+
+## B269 slice 1 (D3): audit, and the one real gap (2026-12-15)
+
+Owner's first slice: real training task -> the resident goes to the matching facility -> plays the matching action -> done = waits at the claim spot.
+**AC1 (B179) already built that chain**, so it was not rebuilt. `residentsFromAccount` reads only the Training Camp sessions on the account;
+`train` puts the card in its camp's area with that camp's action (shooting: jump + shot ball; playmaking: dribble along a line; defense: lateral
+slide; inside: post drill), `ready` (finished, unclaimed) stands at the claim spot and celebrates, everyone else idles in the dorm.
+
+What the owner's table lists that has **no real task behind it**: film study and recovery training. The Training Camp has four camps and no such
+session, so nobody is drawn at the film screen or the recovery table. Not invented (a figure there would imply XP that no rule grants). The two
+stations are visible as owned equipment only. A real film/recovery task would be a new training rule and needs its own owner decision.
+
+The real gap D1 created: equipment raises the camp to 4 slots (INITIAL_SLOTS 2 + MAX_EXTRA_SLOTS 2), but every look had 2-3 spots, and the overflow
+grid put the 4th inside trainee at x 8.4 and the 4th claim-spot resident at z 4.8 (both outside the floor) and stood the 3rd/4th playmaker on the
+2nd one's running line. Every training look and `ready` now has four listed spots. `tests/academyLayoutSlots.test.js` (5 tests): four residents
+in one place use listed spots only, all on the floor, none inside the four equipment stations (real station boxes), no two bodies closer than
+0.55 m along their running lines; 4 mutations beyond the old table (off the floor, two runners on one line, on a bay, old table) all caught.
+Browser: `scripts/qa/training-equipment.mjs` now seeds real sessions (four in Post, four finished, four in Playmaking) with the full equipment set,
+desktop + mobile, zh + en; the screenshots were looked at.
+
+Tap zones (`FACILITY_ZONES`): two of the new rows first fell in another facility's zone (defense row z -0.4 in the shooting zone, dribble lines z 1.1/1.8 in the post zone), so tapping those residents would have opened the wrong camp; found by the existing `academyCamera` test, fixed by moving the zones, and the layout test now also checks every spot AND running line maps to its own facility.
+
+Name tags: with four people in one camp the scene hides the lower-priority tag of any two that overlap on screen (`visibleLabels`), by design. I first
+treated that as a bug and widened the lift to four tiers; it did not make the tags show and pushed a dorm tag off the top of the canvas, so it was reverted.
+
+Next (D4): clicking a facility today only preselects the camp, moves the camera and says one line of real head counts (`areaLine`, B192). It does not
+yet show who is using it, the camp, the time left, the expected gain, the equipment effect or the free slots.

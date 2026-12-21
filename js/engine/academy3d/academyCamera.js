@@ -70,9 +70,10 @@ export function easeView(cur, goal, dt, rate = 5) {
  * Only what exists: the dorm, the four Training Camp camps, and the claim spot. First match wins (small zones first).
  */
 export const FACILITY_ZONES = Object.freeze([
-  { area: "defense", x0: 0.6, x1: 3.3, z0: 0.0, z1: 2.2 },
+  { area: "defense", x0: 0.6, x1: 3.3, z0: -0.8, z1: 2.2 }, // z0 reaches past the mat: the 3rd slide row (z -0.4) is a defense slot too
   { area: "inside", x0: 5.9, x1: 8.0, z0: -0.2, z1: 2.4 },
   { area: "ready", x0: 5.5, x1: 8.0, z0: 2.6, z1: 4.5 },
+  { area: "playmaking", x0: 3.3, x1: 5.9, z0: 0.8, z1: 2.6 }, // the 3rd/4th dribble lines (z 1.1 / 1.8), before the wide post zone below
   { area: "playmaking", x0: 0.0, x1: 5.5, z0: 2.2, z1: 4.5 },
   { area: "shooting", x0: 0.0, x1: 8.0, z0: -4.5, z1: 0.0 },
   { area: "inside", x0: 3.3, x1: 8.0, z0: 0.0, z1: 2.6 },

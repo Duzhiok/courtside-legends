@@ -38,7 +38,9 @@ export function lookKey(r) {
 }
 
 /**
- * Spots per look, in room metres (x right, z toward the camera; dorm x < 0, training x > 0). yaw: facing (0 = +z).
+ * Every training look and `ready` has a spot for each Training Camp slot that can exist (INITIAL_SLOTS + MAX_EXTRA_SLOTS = 4, so even
+ * four people in one camp stand on the floor, clear of the furniture, the equipment and each other: tests/academyLayoutSlots.test.js).
+ * Only the dorm looks may still overflow. Spots per look, in room metres (x right, z toward the camera; dorm x < 0, training x > 0). yaw: facing (0 = +z).
  * A look with more residents than spots keeps placing them on a small offset grid next to the last spot.
  */
 export const SPOTS = Object.freeze({
@@ -50,11 +52,13 @@ export const SPOTS = Object.freeze({
   sleep: [{ x: -6.4, z: -2.9, yaw: 0 }, { x: -4.6, z: -2.9, yaw: 0 }, { x: -2.8, z: -2.9, yaw: 0 }],
   rest: [{ x: -6.9, z: 0.4, yaw: Math.PI / 2 }, { x: -6.9, z: 1.5, yaw: Math.PI / 2 }, { x: -6.9, z: 2.6, yaw: Math.PI / 2 }],
   free: [{ x: -4.2, z: 1.2, yaw: 0, path: [[-4.6, 0.4], [-2.2, 0.4], [-2.2, 2.8], [-4.6, 2.8]] }, { x: -3.0, z: 2.0, yaw: 0, path: [[-2.0, 2.6], [-4.2, 2.6], [-4.2, 0.8], [-2.0, 0.8]] }],
-  ready: [{ x: 6.6, z: 3.2, yaw: 0 }, { x: 7.3, z: 3.9, yaw: 0 }, { x: 5.9, z: 3.9, yaw: 0 }],
-  shooting: [{ x: 4.6, z: -0.9, yaw: Math.PI }, { x: 3.2, z: -1.5, yaw: Math.PI * 0.8 }, { x: 6.0, z: -1.5, yaw: -Math.PI * 0.8 }], // facing the hoop on the back wall
-  playmaking: [{ x: 3.6, z: 3.2, yaw: 0, path: [[2.4, 3.2], [5.4, 3.2]] }, { x: 3.6, z: 2.5, yaw: 0, path: [[5.4, 2.5], [2.4, 2.5]] }],
-  defense: [{ x: 2.0, z: 0.6, yaw: 0, path: [[1.2, 0.6], [2.8, 0.6]] }, { x: 2.0, z: 1.6, yaw: 0, path: [[2.8, 1.6], [1.2, 1.6]] }],
-  inside: [{ x: 6.6, z: 0.7, yaw: Math.PI / 2 }, { x: 6.6, z: 1.6, yaw: Math.PI / 2 }], // facing the post pad
+  ready: [{ x: 6.6, z: 3.2, yaw: 0 }, { x: 7.3, z: 3.9, yaw: 0 }, { x: 5.9, z: 3.9, yaw: 0 }, { x: 7.6, z: 3.0, yaw: 0 }],
+  shooting: [{ x: 4.6, z: -0.9, yaw: Math.PI }, { x: 3.2, z: -1.5, yaw: Math.PI * 0.8 }, { x: 6.0, z: -1.5, yaw: -Math.PI * 0.8 }, { x: 5.4, z: -0.2, yaw: Math.PI * 0.9 }], // facing the hoop on the back wall
+  playmaking: [{ x: 3.6, z: 3.2, yaw: 0, path: [[2.4, 3.2], [5.4, 3.2]] }, { x: 3.6, z: 2.5, yaw: 0, path: [[5.4, 2.5], [2.4, 2.5]] },
+    { x: 4.4, z: 1.8, yaw: 0, path: [[3.4, 1.8], [5.6, 1.8]] }, { x: 4.4, z: 1.1, yaw: 0, path: [[5.6, 1.1], [3.4, 1.1]] }],
+  defense: [{ x: 2.0, z: 0.6, yaw: 0, path: [[1.2, 0.6], [2.8, 0.6]] }, { x: 2.0, z: 1.6, yaw: 0, path: [[2.8, 1.6], [1.2, 1.6]] },
+    { x: 2.0, z: -0.4, yaw: 0, path: [[1.2, -0.4], [2.8, -0.4]] }, { x: 2.0, z: 2.2, yaw: 0, path: [[2.8, 2.2], [1.2, 2.2]] }],
+  inside: [{ x: 6.6, z: 0.7, yaw: Math.PI / 2 }, { x: 6.6, z: 1.6, yaw: Math.PI / 2 }, { x: 6.6, z: -0.2, yaw: Math.PI / 2 }, { x: 6.6, z: 2.5, yaw: Math.PI / 2 }], // facing the post pad
 });
 
 /** Pure: where every resident stands. Deterministic: same residents in the same order -> same spots. */
@@ -67,7 +71,7 @@ export function layoutResidents(residents) {
     const base = list[Math.min(i, list.length - 1)];
     const extra = Math.max(0, i - (list.length - 1)); // overflow: step aside on a small grid
     const spot = extra ? { ...base, x: base.x + 0.9 * (extra % 3), z: base.z + 0.9 * Math.floor(extra / 3) + 0.9, path: null } : base;
-    return { resident: r, key, look: ACTIVITY_LOOK[key], spot, lift: (i % 3) * 0.75 }; // neighbours' labels step up, so they never stack
+    return { resident: r, key, look: ACTIVITY_LOOK[key], spot, lift: (i % 3) * 0.75 }; // neighbours' labels step up; any that still overlap on screen are hidden by the scene (visibleLabels), by design
   });
 }
 
