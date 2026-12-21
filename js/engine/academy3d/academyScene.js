@@ -15,6 +15,8 @@ import { PLAYER_HEIGHT_M, figureScale, loadPlayerTemplate, makeGlbFigure } from 
 import { activityLine, labelName, layoutResidents } from "./academyActivities.js";
 import { AREAS, easeView, facilityAt, labelScale, tourStops, viewFor } from "./academyCamera.js";
 
+import { buildEquipmentProps } from "./equipmentProps.js";
+
 const THREE_URL = new URL("../../vendor/three.module.js", import.meta.url).href;
 const K = PLAYER_HEIGHT_M / 2.0; // the figures are drawn 15 % tall for readability; the furniture follows them
 const ROOM = { x0: -8, x1: 8, z0: -4.5, z1: 4.5, wallH: 3.6 * K };
@@ -214,6 +216,24 @@ export async function mountAcademy3D(host, opts = {}) {
   scene.add(sun);
   const rooms = buildRooms(T);
   scene.add(rooms);
+  // Bought training equipment (js/data/trainingEquipment.js) is drawn as props; the account is the only source of truth.
+  let props = null;
+  let propsKey = null;
+  const setEquipment = (ids) => {
+    const key = (ids || []).join(",");
+    if (key === propsKey) return;
+    propsKey = key;
+    if (props) {
+      scene.remove(props);
+      props.traverse((o) => {
+        o.geometry?.dispose?.();
+        o.material?.dispose?.();
+      });
+    }
+    props = buildEquipmentProps(T, ids, { box, K });
+    scene.add(props);
+  };
+  setEquipment(opts.equipment);
 
   const cam = new T.OrthographicCamera(-10, 10, 6, -6, 0.1, 100);
   // View: the overview fits the whole floor; a facility close-up refocuses the same camera (see academyCamera.js).
@@ -525,6 +545,13 @@ export async function mountAcademy3D(host, opts = {}) {
     focus,
     tour,
     stopTour,
+    setEquipment(ids) {
+      setEquipment(ids);
+      if (reduced) tick(performance.now());
+    },
+    get equipment() {
+      return [...(props?.userData.items || [])];
+    },
     get area() {
       return area;
     },

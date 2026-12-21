@@ -19,18 +19,19 @@ const check = (label, ok, detail = "") => {
 const account = (page) => page.evaluate(() => JSON.parse(localStorage.getItem("cls_accounts_v1")).accounts[0]);
 const textOf = (page, selector) => page.$eval(selector, (el) => el.textContent.replace(/\s+/g, " ").trim());
 
-async function seed(page, query) {
+async function seed(page, query, { gold = 3000, equipment } = {}) {
   await page.goto(`${BASE}${query}`, { waitUntil: "domcontentloaded" });
   await page.evaluate((lang) => { localStorage.clear(); sessionStorage.clear(); localStorage.setItem("courtside.lang", lang); localStorage.setItem("cls_guide_first_run_v1", "seen"); }, LANG);
   await page.reload({ waitUntil: "domcontentloaded" });
   await page.waitForFunction(() => window.__rosterBootOk === true, null, { timeout: 90000 });
-  await page.evaluate(async () => {
+  await page.evaluate(async ({ gold, equipment }) => {
     const { players } = await (await fetch("/js/data/roster.json")).json();
     const ids = [...new Map(players.filter((p) => p.season >= 2000 && p.mpg >= 28).map((p) => [p.bref, p])).values()].slice(0, 14).map((p) => p.id);
-    const acc = { id: "qa-equip", name: "QA", createdAt: 1, playerIds: ids, coachIds: [], cardMods: {}, coachId: "balanced", tacticId: "balanced", gold: 3000, onboardingDone: true, rankedWins: 0 };
+    const acc = { id: "qa-equip", name: "QA", createdAt: 1, playerIds: ids, coachIds: [], cardMods: {}, coachId: "balanced", tacticId: "balanced", gold, onboardingDone: true, rankedWins: 0 };
+    if (equipment) acc.academy = { equipment };
     localStorage.setItem("cls_accounts_v1", JSON.stringify({ accounts: [acc] }));
     localStorage.setItem("cls_active_account", acc.id);
-  });
+  }, { gold, equipment });
 }
 async function openCenter(page, query) {
   await page.goto(`${BASE}${query}`, { waitUntil: "domcontentloaded" });
@@ -44,7 +45,7 @@ const freeSlots = (page) => page.$$eval("[data-tc-slots] .tc-slot.empty", (els) 
 const browser = await chromium.launch({ executablePath: EXE });
 for (const [name, viewport] of [["desktop", { width: 1440, height: 900 }], ["mobile", { width: 390, height: 844 }]]) {
   console.log(`\n== ${name} (${LANG}) ==`);
-  const ctx = await browser.newContext({ viewport });
+  const ctx = await browser.newContext({ viewport, reducedMotion: "reduce" });
   const page = await ctx.newPage();
   const errors = [];
   page.on("pageerror", (e) => errors.push(String(e)));
@@ -65,6 +66,13 @@ for (const [name, viewport] of [["desktop", { width: 1440, height: 900 }], ["mob
   check("full-day camp shows 24h before equipment", /^24h 00m/.test(fullDayBefore) || /^1d 0h/.test(fullDayBefore), fullDayBefore);
   await page.screenshot({ path: `${OUT}/${name}-${LANG}-shop.png`, fullPage: true });
 
+  // the 3D base: with motion reduced it only redraws on change, so two shots with no change must be identical (control)
+  await page.waitForSelector("[data-academy-view] canvas", { timeout: 20000 });
+  const viewShot = () => page.locator("[data-academy-view]").screenshot();
+  const same = (a, b) => Buffer.compare(a, b) === 0;
+  const shot0 = await viewShot();
+  check("3D control: two shots with nothing bought are identical", same(shot0, await viewShot()));
+
   // real clicks
   const gold0 = (await account(page)).gold;
   await page.click('[data-tc-buy="bay1"]');
@@ -72,9 +80,12 @@ for (const [name, viewport] of [["desktop", { width: 1440, height: 900 }], ["mob
   const afterBay = await account(page);
   check("buy a bay: gold spent exactly once and the item is owned", afterBay.gold === gold0 - 800 && afterBay.academy.equipment.join() === "bay1", `gold ${gold0} -> ${afterBay.gold}`);
   check("buy a bay: three free slots now", (await freeSlots(page)) === 3);
+  const shot1 = await viewShot();
+  check("3D: buying the bay changes the base picture", !same(shot0, shot1));
   check("owned item can't be bought again (no button)", (await page.$$('[data-tc-buy="bay1"]')).length === 0);
   await page.click('[data-tc-buy="pace1"]');
   await page.waitForSelector('[data-equip="pace1"] .tc-owned');
+  check("3D: buying the film room changes it again", !same(shot1, await viewShot()));
   const fullDayAfter = await textOf(page, '[data-tc-dur="fullDay"] small');
   check("film room I: full-day camp now 21h 36m (-10%)", /^21h 36m/.test(fullDayAfter), fullDayAfter);
   const fullDayButton = await textOf(page, '[data-tc-dur="fullDay"]');
@@ -107,6 +118,13 @@ for (const [name, viewport] of [["desktop", { width: 1440, height: 900 }], ["mob
   const target = await page.$eval('[data-tc-buy="bay2"]', (b) => { const r = b.getBoundingClientRect(); return { w: r.width, h: r.height }; });
   check("buy button is a usable tap target (>= 40px tall)", target.h >= 40, `${Math.round(target.w)}x${Math.round(target.h)}`);
   await page.screenshot({ path: `${OUT}/${name}-${LANG}-after.png`, fullPage: true });
+  // the whole set, owned from the start: the base must draw it right after loading, and it must not be the empty base
+  await seed(page, "?exp=academy", { gold: 6000, equipment: ["bay1", "bay2", "pace1", "pace2"] });
+  await openCenter(page, "?exp=academy");
+  await page.waitForSelector("[data-academy-view] canvas", { timeout: 20000 });
+  const full = await viewShot();
+  check("3D: a base that owns the whole set looks different from the empty base", !same(shot0, full));
+  await page.locator("[data-academy-view]").screenshot({ path: `${OUT}/${name}-${LANG}-fullset-3d.png` });
   check("no page errors", errors.length === 0, errors.join(" | "));
   await ctx.close();
 }

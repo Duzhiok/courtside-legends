@@ -2,6 +2,7 @@
 // who is training, who is done, who is free - and a tap turns into the Training Center's own action (preselect a player or a camp, claim a finished session). It settles nothing, charges
 // nothing and writes nothing itself: start / claim / cancel stay the Training Center's functions, so there is one training system and one economy. No WebGL -> the host is hidden
 // and the 2D page below works exactly as before.
+import { ownedEquipment } from "../data/trainingEquipment.js";
 import { academyCounts, activityLine, residentsFromAccount } from "../engine/academy3d/academyActivities.js";
 import { areaOf } from "../engine/academy3d/academyCamera.js";
 
@@ -71,6 +72,7 @@ export function createAcademy({ root, getAccount, getLang = () => "zh", getTrain
     if (!host || host.hidden || !acc) return;
     q("[data-academy-counts]").textContent = countsLine(academyCounts(acc, now()), getLang());
     room?.update(residentsFromAccount(acc, now()));
+    room?.setEquipment?.(ownedEquipment(acc));
     paintTools();
   }
 
@@ -112,6 +114,7 @@ export function createAcademy({ root, getAccount, getLang = () => "zh", getTrain
       const lang = () => getLang();
       const made = await mount(view, {
         residents: residentsFromAccount(getAccount(), now()),
+        equipment: ownedEquipment(getAccount()),
         lang,
         onSelect: (r) => run(actionFor({ kind: "resident", resident: r }), activityLine(r, now(), lang())),
         onFacility: (area) => { run(actionFor({ kind: "facility", area }), undefined, { scroll: !room?.focus }); lookCloser(area); },

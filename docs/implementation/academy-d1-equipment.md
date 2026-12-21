@@ -112,3 +112,24 @@ a judgement against an assumed play pattern, not evidence that players will find
 buys a bay and then cannot fund the slot. If real ranked pace differs by 2x either way, revisit.
 
 Open: the flag stays. It was never only about price: the Academy screen is `?exp=academy`, and the 3D base does not draw equipment yet.
+
+## Step 6: the 3D base draws the equipment (2026-12-15)
+
+`js/engine/academy3d/equipmentProps.js` (new, because `academyScene.js` is already 592 lines): one station per owned item, from
+`ownedEquipment(account)` only. Two bays (mat + ball rack + balls), the film room (desk + lit screen), the recovery suite (padded
+table + foam rollers). `academyScene.js` got `setEquipment(ids)` (redraws only when the owned set changes, disposes the old props)
+and an `equipment` getter; `academyView.js` passes `ownedEquipment(account)` at mount and on every `refresh()`, which the Training
+Center already calls after any account change (so buying redraws the base at once). No other shared 3D logic was touched.
+
+Placement is pinned by `tests/academyEquipmentProps.test.js` (5 tests, real three.js in Node): inside the floor, no two stations
+overlap, and **no station is within 0.35 m of any resident spot or walking path in `SPOTS`**. That last test found two real
+mistakes in my first layout (the bay sat on the "ready to claim" waiting spots; the recovery table clipped a walking path) that
+I had not seen in the first screenshot. 6 of 6 mutants caught (refresh not telling the scene, mount not passing equipment,
+repeats drawn twice, unknown id, station off the floor, two bays on one spot).
+
+Browser (`scripts/qa/training-equipment.mjs`, reduced motion so the scene only redraws on change; desktop + mobile, zh + en):
+two shots with nothing bought are pixel-identical (control); buying the bay changes the picture; buying the film room changes it
+again; a base that owns the set at load differs from the empty one; and the full-set screenshot was looked at.
+
+Known: the two bays look identical (the tier is not visible), and one of the two foam rollers is hidden behind the table from the
+default camera. Art, not function. Still behind `?exp=academy`; still no human has played any of it.
