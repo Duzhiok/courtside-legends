@@ -392,9 +392,11 @@ export function resolveCoach(coachId) {
  * Best 12 owned cards, one per real person. (Used to be `playerIds.slice(0, 12)`,
  * which meant every card drawn after onboarding could never play.)
  */
-export function accountToTeam(account, teamName) {
+export function accountToTeam(account, teamName, { standard = false } = {}) {
   if (!account) return null;
-  const players = uniqueByPerson(resolvePlayers(account.playerIds, account))
+  // standard = fair competition (owner, 2026-12-15): the roster is chosen from the account's cards, but every card plays at its
+  // BASE rating, with no training, growth, stars, roll or learned skills. Resolving against no account is what does that.
+  const players = uniqueByPerson(resolvePlayers(account.playerIds, standard ? null : account))
     .sort((a, b) => overall(b) - overall(a))
     .slice(0, 12);
   if (!players.length) return null;
@@ -415,6 +417,9 @@ export function accountToTeam(account, teamName) {
     accountId: account.id,
   };
 }
+
+/** Ranked (排位赛) is standardised competition: the account's best cards at base ratings. The one place the Ranked button asks for a team. */
+export const rankedTeam = (account, teamName) => accountToTeam(account, teamName, { standard: true });
 
 /** B2: remember the player's hand-set per-player tactics on the account (next game starts from them). */
 export function rememberPlayerPrefs(accountId, players) {

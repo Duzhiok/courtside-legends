@@ -68,7 +68,7 @@ export const PHRASES = [
   ["自定义", "Custom"],
   ["你的永久班底：抽卡、养成、排位。收藏在上方账号条里，每日任务和抽卡在首页就有。", "Your permanent roster: draw, develop, play ranked. Collection lives in the account bar above; daily tasks and the draw are right on the home screen."],
   ["排位赛", "Ranked"],
-  ["账号班底自动选最强 12 人（同一球员只上一张）· 赢金币 · 本命涨经验 · 连续爆发可领悟技能", "Auto-picks your best 12 (one card per player) · win gold · your ace gains XP · hot streaks can unlock skills"],
+  ["标准竞技：按球员基础能力出战，培养成长不生效 · 自动选最强 12 人（同一球员只上一张）· 赢金币 · 本命涨经验 · 连续爆发可领悟技能", "Standard play: base ratings, training growth does not count · auto-picks your best 12 (one card per player) · win gold · your ace gains XP · hot streaks can unlock skills"],
   ["穿越回篮球历史打一段球员生涯，或者经营一支球队 15 年以上。", "Go back into basketball history for a player career, or run a franchise for 15+ years."],
   // Unified Career entry: three standard identities + one hidden prestige identity (3+1).
   ["选择你的篮球人生", "Choose Your Basketball Life"],

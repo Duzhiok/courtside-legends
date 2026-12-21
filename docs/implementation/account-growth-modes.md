@@ -1,8 +1,29 @@
 # Which modes use an account card's training, growth and stars
 
-Audit 2026-12-15 (Code Puppy), against `origin/main` `3c393284`. Owner decision the same day: trained cards count in My Team and
-hosted league; fair, standardised competition must not. **Result: every mode that exists today already behaves the way the
-decision says. No gameplay code changed.** The two test files below now pin both sides.
+**FINAL OWNER DECISION (2026-12-15, do not ask again).** The test is the **competitive rules and where the roster comes from, NOT
+whether the opponent is a human or the CPU.** Collection-based play uses the cards as the player trained them; standardised
+competition uses base ratings.
+
+| Mode | Account training / growth / stars |
+|---|---|
+| My Team regular season | **applies** |
+| My Team playoffs | **applies** |
+| Hosted league | **applies** |
+| Friendly free duel (own collection) | **applies** |
+| Ranked (the local ladder AND the online ladder) | **does not apply** (base ratings) |
+| Standardised competitive duel | **does not apply** (base ratings) |
+| Gold Challenge | does not apply |
+| Career GM | does not apply |
+| Reborn | does not apply |
+| Historical challenge | does not apply |
+| Legends Cup | decided by the roster's source and the event's rules (see "Not decided here") |
+
+UI copy: **Standard play**: base ratings, training growth does not count. **Free duel**: your collection as you trained it.
+**Hosted league**: your trained collection roster.
+
+History: the first audit (against `origin/main` `3c393284`) found every mode that existed already matched this, except the
+local Ranked button, which I had read as "only real PvP is ranked" and left on trained cards. The owner rejected that reading
+(it is not accurate: the rules decide, not the opponent), so Ranked is now standardised (`rankedTeam`, below).
 
 ## The one entry point
 
@@ -19,28 +40,33 @@ A mode that must not use growth simply does not read `account.cardMods` at all.
 | Hosted league | yes (breakthrough stripped) | `hostedSquad` in `js/data/hostedPlay.js` | `accountGrowthEnabledModes` |
 | Single-player duel vs gallery legends | yes (breakthrough stripped) | `ownedDuelists` in `js/duel/duelStore.js`; the legend side is `resolvePlayers([id])` with no account, i.e. base cards | `accountGrowthEnabledModes` |
 | Season setup, "account roster" button | yes | `accountToTeam` (`js/app.js`) | none (same resolver as My Team) |
-| Ranked (排位赛) | yes, see the question below | `accountToTeam` (`js/app.js`) | none |
+| Ranked (排位赛, local ladder vs CPU) | **no**: base ratings (changed 2026-12-15) | `rankedTeam` → `accountToTeam(..., { standard: true })` → `resolvePlayers(ids, null)` | `rankedStandardRoster` (3 behaviour tests + the button is pinned to `rankedTeam`) |
 | Gold Challenge, Career GM, Reborn, coaching, `js/modes` | no | never read `cardMods` | `accountGrowthIsolation` |
-| Online play (the only real player-vs-player) | no | the server never reads `cardMods` | `accountGrowthIsolation` |
+| Online play (ranked queue and friendly rooms, real player-vs-player) | no | rosters come from the server's own economy ledger and base card pool; client fields are ignored | `accountGrowthIsolation` (source) + `onlineGrowthIsolation` (real WebSocket, see below) |
 
 There is no local "standardised duel" and no PvP mode that uses account cards, so the fairness half of the decision has
 nothing to change today. When a standardised mode is built it should simply not call `resolvePlayers` with an account
 (base cards), not add a second filter or an option. Adding that option now would be code for a mode that does not exist.
 
-## Ranked: decided (owner, 2026-12-15, later the same day)
+## Ranked: decided (owner, 2026-12-15, final)
 
-The owner's table says "ranked competition: no" and "standardised duel: no", and that where the game does not tell
-friendly duels from ranked ones I audit the existing entries and invent no mode. The audit above is that: the only
-player-vs-player ladder (online, `mode: "ranked"`) never reads `cardMods`, and there is no standardised duel to strip.
-**Decision made without explicit guidance:** I read "ranked" as that PvP ladder. The local **Ranked** button is a
-single-player ladder against the CPU that shares My Team's roster and sells "本命涨经验", so it keeps trained cards
-(fairness has no opponent to be unfair to, and stripping it would contradict "My Team regular season: yes").
-It is one line to change if the owner meant the button: `resolvePlayers(..., null)` in `accountToTeam` for that path.
+The local Ranked button is standardised competition. `accountToTeam(account, name, { standard: true })` still picks the roster from
+the account (best twelve, one per person, the account's coach and tactic) but resolves every card against **no account**, so it
+plays at base rating: no training, growth, stars, hidden roll or learned skills. `rankedTeam(account)` is the single named entry
+the Ranked button uses; the My Team season "account roster" button keeps the default (trained) path. No new entry point or mode
+was added. There is still no separate local "standardised duel": the existing single-player duel is the free duel and keeps
+trained cards; a future standardised duel must call `resolvePlayers` without an account, not add a second filter.
 
-The behaviour-level pin (`accountGrowthReachesSim.test.js`) goes one step past the resolver: it builds a real `GameSim`
-and reads the rating the engine holds for the trained player (My Team, hosted league), with a mutation that makes hosted
-ignore the account turning it red. Online is pinned structurally only (`accountGrowthIsolation`): a wire-level test needs
-a live WebSocket server and the protocol carries no card data, so I did not build one.
+## Behaviour pins
+
+- `accountGrowthReachesSim.test.js`: a real `GameSim` holds the trained rating (My Team, hosted league).
+- `rankedStandardRoster.test.js`: Ranked's team carries base ratings for every card while the default team carries the training,
+  the roster/coach still come from the account, and the Ranked button is wired to `rankedTeam` (2 mutations caught).
+- `onlineGrowthIsolation.test.js`: **real WebSocket server, two logged-in clients**; the ranked queue and a friendly room both carry
+  forged `cardMods` / `players` / `cards` / `ratings` / `playerIds`, and the ratings the engine holds (`joined`) equal the server's
+  base cards field for field and the server-side roster ids. Mutations caught: server boosting cards (3 red), `create` trusting
+  client `cards` (1 red). The over-the-wire check covers the engine's roster ratings (`scoring/defense/pass/rebound/steal/block/speed/strength`
+  as exposed by the snapshot), not every internal field.
 
 ## Not decided here
 

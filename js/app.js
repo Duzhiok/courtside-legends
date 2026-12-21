@@ -2,6 +2,7 @@ import { matchupPlanFor, resolveEffectiveGameplan } from "./engine/effectiveGame
 import { TIMEOUT_TIER_LABELS, TIMEOUT_TIERS, normalizeTimeoutTier } from "./engine/timeoutTiers.js";
 import {
   accountToTeam,
+  rankedTeam,
   coachRecordLabel,
   createAccount,
   deleteAccount,
@@ -3851,7 +3852,7 @@ async function startRankedMatch() {
     alert(L(`再抽 ${competitivePlayersNeeded(acc)} 张球员即可解锁排位赛。`, `Draw ${competitivePlayersNeeded(acc)} more players to unlock Ranked.`));
     return;
   }
-  const home = accountToTeam(acc);
+  const home = rankedTeam(acc);
   if (!home || home.players.length < 5) {
     alert(L("班底不足 5 人，无法排位。", "You need 5 players on the roster to play Ranked."));
     return;
