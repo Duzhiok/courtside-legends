@@ -21,7 +21,6 @@ const roster = await loadSampleRoster(STEP);
 const ATTRS = [...new Set(Object.values(CAMPS).flatMap((c) => c.attrs))];
 const HOUR = 3600_000;
 const median = (a) => [...a].sort((x, y) => x - y)[Math.floor(a.length / 2)];
-const pct = (a, p) => [...a].sort((x, y) => x - y)[Math.min(a.length - 1, Math.floor(a.length * p))];
 
 // ---- A. lifetime cap ---------------------------------------------------------------------------------------------------
 /** XP of the next `points` points of one attribute, in order, never past the cap or 99. */

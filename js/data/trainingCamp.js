@@ -178,6 +178,8 @@ function takeSession(account, sessionId) {
   const state = trainingState(account);
   const session = state.sessions.find((s) => s.id === sessionId);
   if (!session) throw refuse("训练记录不存在（可能已领取或已取消）", "Training not found (already claimed or cancelled)");
+  // Academy AC5-B: a partner drill is two linked sessions that are claimed or cancelled TOGETHER (js/data/academyDrill.js); half of one would orphan the other.
+  if (session.kind === "drill") throw refuse("这是搭档练习，需要两人一起领取或取消", "This is a partner drill: it is claimed or cancelled with its partner");
   return { state, session };
 }
 
