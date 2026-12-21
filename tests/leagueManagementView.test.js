@@ -570,3 +570,16 @@ test("draft board + development plans follow the current UI language when no lan
     setLang("zh");
   }
 });
+
+test("B273: every development row shows a character focus, flagged as a game inference, in the UI language", () => {
+  const model = career();
+  model.season.teams.USER.players[1].age = 36;
+  const zh = container();
+  renderDevelopmentPlans(zh, { career: model, lang: "zh" }, {});
+  assert.equal((zh.innerHTML.match(/development-needs/g) || []).length, 2);
+  assert.match(zh.innerHTML, /性格倾向（游戏推断）/);
+  const en = container();
+  renderDevelopmentPlans(en, { career: model, lang: "en" }, {});
+  assert.match(en.innerHTML, /Character \(game inference\)/);
+  assert.doesNotMatch(en.innerHTML, /性格倾向/);
+});

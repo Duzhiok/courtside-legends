@@ -1,0 +1,22 @@
+10799 real season cards (1990+, 15+ mpg)
+
+dimension        p10  p50  p90   mean    sd   focus%
+championship      40   54   68   54.1  11.0    17%
+loyalty           23   40   57   39.9  12.9    18%
+financial         28   44   60   44.3  12.0    26%
+roleAmbition      29   41   58   42.3  11.5    18%
+teamOrientation   54   64   78   65.4   9.2    17%
+professionalism   42   56   69   55.6  10.6    17%
+autonomy          29   42   56   42.0  10.2    21%
+development       18   50   71   47.4  19.1    33%
+mentorship        10   18   64   27.3  21.3    17%
+stability         18   34   51   34.6  12.3    17%
+
+focus by band (top four):
+age <= 22      n= 3255  development 84% · financial 36% · autonomy 24% · championship 15%
+age 23-28      n= 5262  financial 29% · autonomy 26% · roleAmbition 25% · loyalty 22%
+age 29-33      n= 1916  mentorship 63% · stability 28% · loyalty 25% · championship 23%
+age 34+        n=  366  mentorship 81% · stability 46% · loyalty 28% · professionalism 14%
+OVR >= 85      n=  646  roleAmbition 65% · championship 34% · autonomy 33% · teamOrientation 21%
+OVR 70-84      n= 4884  championship 30% · development 28% · financial 25% · roleAmbition 23%
+OVR < 70       n= 5269  development 42% · financial 29% · loyalty 23% · stability 21%

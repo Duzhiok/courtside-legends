@@ -6,6 +6,7 @@ import {
 import { esc as escapeHtml } from "../core/html.js";
 import { getLang } from "../i18n.js";
 import { scoutingBoard } from "../modes/careerScouting.js";
+import { NEED_LABELS, playerNeeds } from "../engine/playerNeeds.js";
 import { scoutingBoardHtml, sourceLabel } from "./draftScoutingHtml.js";
 
 const say = (lang, zh, en) => (lang === "en" ? en : zh);
@@ -304,6 +305,13 @@ function developmentEffects(player, lang) {
   return `<div class="development-plan-effects tiny">${body}${reasons ? ` · ${escapeHtml(reasons)}` : ""}</div>`;
 }
 
+/** B273: what stands out about this player's character. Always flagged as the game's inference, never a claim about the person. */
+function needsLine(player, lang) {
+  const { focus } = playerNeeds(player, { overall: overall(player) });
+  const names = focus.map((id) => say(lang, ...NEED_LABELS[id])).join(" · ");
+  return `<div class="tiny development-needs">${say(lang, "性格倾向（游戏推断）", "Character (game inference)")}: ${escapeHtml(names)}</div>`;
+}
+
 export function renderDevelopmentPlans(container, { career, lang = getLang() } = {}, handlers = {}) {
   if (!container) return container;
   container.onclick = null;
@@ -362,6 +370,7 @@ export function renderDevelopmentPlans(container, { career, lang = getLang() } =
             `OVR ${escapeHtml(overall(player))} · 年龄 ${escapeHtml(player.age ?? "—")} · 当前角色 ${escapeHtml(player.roleExpectation || "—")} / ${escapeHtml(player.targetMinutes ?? "—")} 分钟`,
             `OVR ${escapeHtml(overall(player))} · age ${escapeHtml(player.age ?? "—")} · current role ${escapeHtml(player.roleExpectation || "—")} / ${escapeHtml(player.targetMinutes ?? "—")} min`,
           )}</div>
+          ${needsLine(player, lang)}
           ${developmentEffects(player, lang)}
         </div>
         <label>${say(lang, "重点", "Focus")}<select class="development-plan-focus">${options(FOCUS_OPTIONS, plan.focus, lang)}</select></label>
