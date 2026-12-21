@@ -12,8 +12,8 @@ const LANG = process.argv[4] === "en" ? "en" : "zh";
 mkdirSync(OUT, { recursive: true });
 const EXE = `${process.env.HOME}/Library/Caches/ms-playwright/chromium_headless_shell-1208/chrome-headless-shell-mac-arm64/chrome-headless-shell`;
 const T = LANG === "en"
-  ? { hint: /Tap a facility or a player/, shoot: "Shooting Camp", ready: "Claim spot", defense: "Defense Camp", dorm: "Dorm", slots: /Base training slots (\d+)\/(\d+) \(shared by all four camps, (\d+) free\)/, full: "All slots busy", none: "Nothing to claim.", left: "left", claim: "Claim reward", sched: "Schedule training", equip: /none installed yet|Base-wide equipment/ }
-  : { hint: /点一个设施或球员/, shoot: "投篮训练营", ready: "待领取区", defense: "防守训练营", dorm: "宿舍", slots: /全基地训练位 (\d+)\/(\d+)（四个训练营共用，空闲 (\d+)）/, full: "训练位已满", none: "没有待领取的训练。", left: "剩余", claim: "领取奖励", sched: "安排新训练", equip: /还没有安装|全基地器材/ };
+  ? { hint: /Tap a facility or a player/, shoot: "Shooting Camp", ready: "Claim spot", defense: "Defense Camp", dorm: "Dorm", slots: /Base training slots (\d+)\/(\d+) \(shared by all four camps, (\d+) free\)/, full: "All slots busy", none: "Nothing to claim.", left: "left", film: "Film room", recovery: "Recovery suite", filmName: "Film room", notInstalled: /Not installed yet/, needsFilm: /Needs the Film room first/, installed: /Installed · Sessions 10% shorter/, claim: "Claim reward", sched: "Schedule training", equip: /none installed yet|Base-wide equipment/ }
+  : { hint: /点一个设施或球员/, shoot: "投篮训练营", ready: "待领取区", defense: "防守训练营", dorm: "宿舍", slots: /全基地训练位 (\d+)\/(\d+)（四个训练营共用，空闲 (\d+)）/, full: "训练位已满", none: "没有待领取的训练。", left: "剩余", film: "录像分析室", recovery: "恢复理疗室", filmName: "录像分析室", notInstalled: /还没有安装/, needsFilm: /需要先建好「录像分析室」/, installed: /已安装 · 训练时间 −10%/, claim: "领取奖励", sched: "安排新训练", equip: /还没有安装|全基地器材/ };
 let failed = 0;
 const check = (label, ok, detail = "") => {
   if (!ok) failed += 1;
@@ -143,6 +143,33 @@ for (const [name, viewport] of [["desktop", { width: 1440, height: 900 }], ["mob
   await page.locator("[data-fac-schedule]").first().click();
   const picked = await page.$eval("[data-tc-form] select", (el) => el.value);
   check("'schedule' on a dorm player preselects exactly him", picked === who, `${picked} vs ${who}`);
+
+  // slice 2: the equipment rooms (nothing installed yet): tap the film desk and the recovery table spots, buy through the Training Center's own button
+  await tapFloor(page, 7.0, -3.0);
+  txt = await panelText(page);
+  check("tapping the film room's spot opens its panel: not installed, the real price, a shop button", txt.includes(T.film) && T.notInstalled.test(txt) && txt.includes("¤600") && !!(await page.$("[data-fac-equipment]")), txt.slice(0, 160));
+  check("a room without a task shows no slots or sessions", !T.slots.test(txt) && !(await page.$("[data-fac-claim]")), txt.slice(0, 120));
+  await tapFloor(page, -5.6, 3.8);
+  txt = await panelText(page);
+  check("the recovery suite names its prerequisite and offers no buy button yet", txt.includes(T.recovery) && T.needsFilm.test(txt) && !(await page.$("[data-fac-equipment]")), txt.slice(0, 160));
+  await tapFloor(page, 7.0, -3.0);
+  await page.locator("[data-fac-equipment]").click();
+  await page.waitForTimeout(1500); // the page scrolls smoothly
+  const shop = await page.$eval("[data-tc-equip]", (el) => { const r = el.getBoundingClientRect(); return r.bottom > 0 && r.top < innerHeight; });
+  check("the shop button brings the Training Center's equipment section into view", shop);
+  const goldBefore = (await snap(page)).gold;
+  await page.locator('[data-tc-buy="pace1"]').click(); // the Training Center's own purchase
+  await page.waitForTimeout(500);
+  const bought = await snap(page);
+  check("buying there charged the catalog price once", goldBefore - bought.gold === 600, JSON.stringify({ goldBefore, after: bought.gold }));
+  txt = await panelText(page);
+  check("the open panel updated itself: installed, with the real effect, and the shop button is gone", T.installed.test(txt) && !(await page.$("[data-fac-equipment]")), txt.slice(0, 160));
+  await tapFloor(page, -5.6, 3.8);
+  check("the recovery suite now offers its own purchase", !!(await page.$("[data-fac-equipment]")), await panelText(page));
+  await tapFloor(page, 2.0, -3.0);
+  txt = await panelText(page);
+  check("every camp panel's equipment line now lists the film room (base-wide)", txt.includes(T.filmName) && !/[\u3000-\u303f\uff00-\uffef]/.test(LANG === "en" ? txt : ""), txt.slice(-140));
+  await page.screenshot({ path: `${OUT}/${name}-${LANG}-equipment-rooms.png`, fullPage: true });
 
   check("no page overflow", await noOverflow(page));
   const bad = await textContrast(page, "[data-academy-detail]");

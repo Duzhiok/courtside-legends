@@ -16,6 +16,9 @@ export const AREAS = Object.freeze({
   defense: { x: 2.0, z: 1.1, y: 1.3, hw: 2.3, hh: 2.1 },
   inside: { x: 6.9, z: 1.2, y: 1.3, hw: 2.1, hh: 2.3 },
   ready: { x: 6.6, z: 3.6, y: 1.3, hw: 2.0, hh: 2.0 },
+  // The two equipment rooms (equipmentProps.js stations pace1 / pace2). Not in TOUR_ORDER: nobody lives there, the tour only visits people.
+  film: { x: 7.0, z: -3.0, y: 0.9, hw: 2.3, hh: 1.9 },
+  recovery: { x: -5.6, z: 3.8, y: 0.7, hw: 2.5, hh: 2.0 },
 });
 
 /** Tour order: the dorm first (where they live), then the camps, then the finished sessions waiting to be claimed. */
@@ -67,9 +70,11 @@ export function easeView(cur, goal, dt, rate = 5) {
 
 /**
  * Tap targets on the floor (room metres, x0..x1 / z0..z1): tapping a facility tells the page which management panel to open.
- * Only what exists: the dorm, the four Training Camp camps, and the claim spot. First match wins (small zones first).
+ * Only what exists: the dorm, the four Training Camp camps, the claim spot, and the two equipment rooms. First match wins (small zones first).
  */
 export const FACILITY_ZONES = Object.freeze([
+  { area: "film", x0: 5.9, x1: 8.0, z0: -4.5, z1: -2.2 }, // the film room's desk + screen (equipmentProps pace1); no resident spot is up here
+  { area: "recovery", x0: -6.9, x1: -4.3, z0: 3.0, z1: 4.5 }, // the recovery suite's table (pace2), in the dorm's corner
   { area: "defense", x0: 0.6, x1: 3.3, z0: -0.8, z1: 2.2 }, // z0 reaches past the mat: the 3rd slide row (z -0.4) is a defense slot too
   { area: "inside", x0: 5.9, x1: 8.0, z0: -0.2, z1: 2.4 },
   { area: "ready", x0: 5.5, x1: 8.0, z0: 2.6, z1: 4.5 },

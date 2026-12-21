@@ -27,6 +27,7 @@ export function actionFor(event) {
   const area = event?.area;
   if (CAMP_AREAS.includes(area)) return { type: "camp", campId: area };
   if (area === "ready") return { type: "look", target: "slots" };
+  if (area === "film" || area === "recovery") return { type: "look", target: "equipment" }; // the Training Center's own equipment shop
   return { type: "look", target: "form" }; // the dorm: who can be scheduled is the player list of the form
 }
 
@@ -54,6 +55,8 @@ export function areaLine(area, residents, lang) {
       ? pick(lang, `${n} 场训练已完成，点球员领取。`, `${n} finished. Tap a player to claim.`)
       : pick(lang, "没有待领取的训练。", "Nothing to claim.");
   }
+  if (area === "film") return pick(lang, "录像分析室：缩短全基地所有训练营的训练时间。详情在下面。", "Film room: shortens sessions in every camp. Details below.");
+  if (area === "recovery") return pick(lang, "恢复理疗室：在录像分析室的基础上再缩短训练时间。详情在下面。", "Recovery suite: shortens sessions a second time, on top of the film room. Details below.");
   return pick(lang, "全景：点设施或球员，直接操作。", "Overview: tap a facility or a player to act.");
 }
 
@@ -67,7 +70,7 @@ export function createAcademy({ root, getAccount, getLang = () => "zh", getTrain
   let ticker = 0;
   let opening = 0; // a token: a slow mount that finishes after the page was left must not draw into a closed page
 
-  const lookAt = (target) => root.querySelector(target === "slots" ? "[data-tc-slots]" : "[data-tc-form]")?.scrollIntoView?.({ block: "nearest", behavior: "smooth" });
+  const lookAt = (target) => root.querySelector({ slots: "[data-tc-slots]", equipment: "[data-tc-equip]" }[target] || "[data-tc-form]")?.scrollIntoView?.({ block: "nearest", behavior: "smooth" });
   const say = (text) => { const el = q("[data-academy-status]"); if (el) el.textContent = text; };
 
   function refresh() {
@@ -140,6 +143,7 @@ export function createAcademy({ root, getAccount, getLang = () => "zh", getTrain
         if (!t || t.disabled) return;
         if (t.dataset.facClaim) { t.disabled = true; run({ type: "claim", sessionId: t.dataset.facClaim }); }
         else if (t.dataset.facCamp) run({ type: "camp", campId: t.dataset.facCamp });
+        else if (t.dataset.facEquipment) run({ type: "look", target: "equipment" });
         else if (t.dataset.facSchedule) run({ type: "schedule", playerId: t.dataset.facSchedule });
       });
       clearInterval(ticker);

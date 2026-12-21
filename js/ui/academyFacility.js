@@ -15,12 +15,21 @@ import { fmtDuration } from "./trainingView.js";
 
 const pick = (lang, zh, en) => (lang === "en" ? en : zh);
 const CAMP_AREAS = ["shooting", "playmaking", "defense", "inside"];
+const EQUIPMENT_ROOMS = { film: "pace1", recovery: "pace2" }; // the two rooms with no task of their own: they ARE a piece of equipment
 
 /** The base-wide equipment: ownedEquipment already keeps only catalog ids, once each, in shop order (old or hand-edited saves included). */
 function equipmentInfo(account, lang) {
   const fx = equipmentEffect(account);
   const items = ownedEquipment(account).map((id) => ({ id, name: pick(lang, EQUIPMENT[id].label, EQUIPMENT[id].labelEn), desc: pick(lang, EQUIPMENT[id].desc, EQUIPMENT[id].descEn) }));
   return { items, extraSlots: fx.extraSlots, timeCut: fx.timeCut };
+}
+
+/** One piece of equipment: owned or not, the real price and what it needs first (the catalog's own fields, never a number of the panel's). */
+function itemInfo(account, id, lang) {
+  const e = EQUIPMENT[id];
+  const have = new Set(ownedEquipment(account));
+  const needs = e.needs && !have.has(e.needs) ? e.needs : null;
+  return { id, name: pick(lang, e.label, e.labelEn), desc: pick(lang, e.desc, e.descEn), owned: have.has(id), price: e.price, needsName: needs ? pick(lang, EQUIPMENT[needs].label, EQUIPMENT[needs].labelEn) : "" };
 }
 
 function sessionRow(account, s, { now, pool, lang }) {
@@ -51,6 +60,7 @@ export function facilityDetail(account, area, { now = Date.now(), pool = PLAYERS
   const rowsOf = (list) => list.map((s) => sessionRow(account, s, { now, pool, lang }));
   if (CAMP_AREAS.includes(area)) detail.rows = rowsOf(sessions.filter((s) => s.campId === area));
   else if (area === "ready") detail.rows = rowsOf(sessions.filter((s) => sessionStatus(s, now) === "ready"));
+  else if (EQUIPMENT_ROOMS[area]) detail.item = itemInfo(account, EQUIPMENT_ROOMS[area], lang);
   else if (area === "dorm") {
     const idle = residentsFromAccount(account, now).filter((r) => areaOf(r) === "dorm");
     detail.idle = idle.map((r) => ({ cardId: r.cardId, name: r.name, season: pool.find((p) => p.id === r.cardId)?.season || "" })); // the base draws at most 8 people (residentsFromAccount), so this list is short by itself
@@ -58,7 +68,7 @@ export function facilityDetail(account, area, { now = Date.now(), pool = PLAYERS
   return detail;
 }
 
-const TITLES = { dorm: ["宿舍", "Dorm"], ready: ["待领取区", "Claim spot"], shooting: ["投篮训练营", "Shooting Camp"], playmaking: ["组织训练营", "Playmaking Camp"], defense: ["防守训练营", "Defense Camp"], inside: ["内线训练营", "Post Camp"] };
+const TITLES = { film: ["录像分析室", "Film room"], recovery: ["恢复理疗室", "Recovery suite"], dorm: ["宿舍", "Dorm"], ready: ["待领取区", "Claim spot"], shooting: ["投篮训练营", "Shooting Camp"], playmaking: ["组织训练营", "Playmaking Camp"], defense: ["防守训练营", "Defense Camp"], inside: ["内线训练营", "Post Camp"] };
 
 function rowHtml(r, lang) {
   const bar = `<div class="tc-bar"><i style="width:${Math.round(r.progress * 100)}%"></i></div>`;
@@ -72,15 +82,24 @@ function rowHtml(r, lang) {
 }
 
 function equipmentHtml(eq, lang) {
-  const line = eq.items.map((i) => `${esc(i.name)}（${esc(i.desc)}）`).join(pick(lang, "、", ", "));
+  const line = eq.items.map((i) => (lang === "en" ? `${esc(i.name)} (${esc(i.desc)})` : `${esc(i.name)}（${esc(i.desc)}）`)).join(pick(lang, "、", ", "));
   if (!eq.items.length) return `<p class="tiny fac-equip" data-fac-equip>${pick(lang, "全基地器材：还没有安装", "Base-wide equipment: none installed yet")}</p>`; // nothing installed: no effect numbers to show
   return `<p class="tiny fac-equip" data-fac-equip>${pick(lang, "全基地器材", "Base-wide equipment")}: ${line} · ${pick(lang, `训练位 +${eq.extraSlots}/${MAX_EXTRA_SLOTS}，训练时间 −${Math.round(eq.timeCut * 100)}%/${Math.round(MAX_TIME_CUT * 100)}%`, `slots +${eq.extraSlots}/${MAX_EXTRA_SLOTS}, session time −${Math.round(eq.timeCut * 100)}%/${Math.round(MAX_TIME_CUT * 100)}%`)}</p>`;
+}
+
+function itemHtml(it, lang) {
+  if (it.owned) return `<p class="fac-slots" data-fac-item="owned">${pick(lang, "已安装", "Installed")} · ${esc(it.desc)} ${pick(lang, "（全基地所有训练营）", "(every camp in the base)")}</p>`;
+  const buy = it.needsName
+    ? `<p class="tiny">${pick(lang, `需要先建好「${esc(it.needsName)}」。`, `Needs the ${esc(it.needsName)} first.`)}</p>`
+    : `<button type="button" class="btn" data-fac-equipment="shop">${pick(lang, "去器材区购买", "Go to the equipment shop")}</button>`;
+  return `<p class="fac-slots" data-fac-item="missing">${pick(lang, "还没有安装", "Not installed yet")} · ${esc(it.name)}${lang === "en" ? ": " : "："}${esc(it.desc)} · ¤${it.price}</p>${buy}`;
 }
 
 /** Pure: the panel's HTML. */
 export function facilityHtml(d, lang) {
   if (!d.area) return `<p class="tiny">${pick(lang, "点一个设施或球员，在这里查看它的真实训练情况。", "Tap a facility or a player to see its real training here.")}</p>`;
   const [zh, en] = TITLES[d.area] || [d.area, d.area];
+  if (d.item) return `<h3>${pick(lang, zh, en)}</h3>${itemHtml(d.item, lang)}`; // a room without a task: no slots, no sessions, just the equipment
   const s = d.slots;
   const slots = `<p class="fac-slots" data-fac-slots>${pick(lang, `全基地训练位 ${s.used}/${s.total}（四个训练营共用，空闲 ${s.free}）`, `Base training slots ${s.used}/${s.total} (shared by all four camps, ${s.free} free)`)}</p>`;
   let body = "";

@@ -65,3 +65,6 @@ export function buildEquipmentProps(T, owned, kit) {
   group.userData.items = drawn;
   return group;
 }
+
+/** The stations' floor positions, for the tap zones to be pinned against (tests/academyEquipmentRooms.test.js). */
+export { SPOTS as STATION_SPOTS };

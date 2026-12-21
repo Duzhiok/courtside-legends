@@ -176,3 +176,19 @@ filter, survived because `ownedEquipment` already does it, so my duplicate filte
 3D floor, real panel clicks, double-click claim = one claim, schedule preselects camp / player; zh + en, desktop + mobile, all pass; screenshots looked at).
 Found on the way: the 1 s countdown timer kept `node --test` alive for two older tests that open the view without disposing it (hung 7+ min); fixed with `unref`.
 The "Free · can train" line under the panel is the page's older status line (`activityLine`), not the panel.
+
+## D4 slice 2: the film room and the recovery suite are tappable (2026-12-21)
+
+The two equipment rooms (`pace1` film room, `pace2` recovery suite; their props already stood at `STATION_SPOTS`) now have a camera view (`AREAS.film / recovery`),
+a small tap zone each (before the wide shooting / dorm zones; not tour stops, nobody lives there) and a panel. They are equipment, not camps: the panel shows
+installed (the catalog's own effect, "every camp in the base") or not installed (the catalog's real price and, for the suite, the missing prerequisite by name),
+never a session, a slot count or an invented effect. The shop button only scrolls to the Training Center's own equipment section, where the purchase happens;
+the open panel and the 3D props update through the existing `refresh()`.
+Tests: `tests/academyEquipmentRooms.test.js` (8): zones pinned on the real prop positions (`STATION_SPOTS`, newly exported), no resident spot is stolen, views fit,
+panels in every ownership state, an English-has-no-CJK guard over every facility x equipment state. 7 mutations caught (zone off the desk, dorm steals the zone,
+zone swallows shooters, no prerequisite, owned item re-offered, full-width colon, full-width parentheses).
+Real bugs found on the way (not by the first round of tests): (1) slice 1 had shipped English panels with full-width parentheses around installed equipment
+(`Film room（Sessions 10% shorter）`): fixed, guarded by the new English test; (2) my shop button was `data-fac-equipment` with no value, so `dataset` was `""`,
+falsy, and the click did nothing: only the real-browser run (scrollY never moved) caught it.
+Browser: `scripts/qa/academy-facility.mjs` now taps the film desk and the recovery table spots on the 3D floor, buys the film room through the Training Center's
+button (charged once, 600), and checks the panel, the suite's unlocked purchase and the camp panels' equipment line. zh + en, desktop + mobile, all pass.
