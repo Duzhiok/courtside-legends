@@ -78,3 +78,19 @@ console.log("\n=== how many pairs can a base run at once? (slots are the real ca
 for (const slots of [2, 3, 4]) console.log(`${slots} slots -> ${Math.floor(slots / 2)} co-training pair(s) at a time; the other ${slots % 2} slot(s) stay free for solo work`);
 console.log("\nNote: a pair costs TWO sessions (2x gold) and two slots, so co-training is strictly more expensive than solo training for the same XP.");
 console.log("Its return is the relationship and what it unlocks (mentor lessons, social events), never XP.");
+
+// ---- D. pricing a no-XP "partner drill" session (the proposal for the XP-budget problem) -----------------------------------
+// A drill is linear in time on purpose: price per slot-day P, so a pair pays 2*P per unit (24h) whatever session length it picked. With
+// time-weighted scoring, the cost of a friendship is then identical for every rhythm: no length is a trap, no login frequency pays.
+// Incomes are the real figures printed by academy-d1-account-economy.mjs (section 2): casual ¤110/day, regular ¤310/day.
+const INCOME = { casual: 110, regular: 310 };
+const SOLO_FULLDAY = DURATIONS.fullDay.cost; // what one slot burns per day on the cheapest solo session
+const unitsTo = (target) => { let s = START, u = 0; while (s < target) { s += Math.max(1, BASE_GAIN * (1 - s / 100)); u += 1; } return u; };
+const toFriends = unitsTo(FRIENDS), toClose = unitsTo(CLOSE);
+console.log(`\n=== D. price of a no-XP partner drill (units to friends ${toFriends.toFixed(0)}, to close ${toClose.toFixed(0)}; solo full-day burns ¤${SOLO_FULLDAY}/slot/day) ===`);
+console.log("price/slot-day  pair/day  friends    close     one pair running nonstop = share of income (casual / regular)   vs solo full-day price");
+for (const P of [15, 30, 45, 60, 150]) {
+  const pairDay = 2 * P;
+  console.log(`   ¤${String(P).padStart(3)}          ¤${String(pairDay).padStart(3)}     ¤${String(Math.round(pairDay * toFriends)).padStart(5)}    ¤${String(Math.round(pairDay * toClose)).padStart(5)}      ${(pairDay / INCOME.casual * 100).toFixed(0).padStart(4)}% / ${(pairDay / INCOME.regular * 100).toFixed(0).padStart(3)}%                          ${(P / SOLO_FULLDAY * 100).toFixed(0)}%`);
+}
+console.log("(P = ¤150 is the price of a solo full-day session: the 'drill costs the same as training' reading.)");
