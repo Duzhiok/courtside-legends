@@ -5,6 +5,7 @@
 import { ownedEquipment } from "../data/trainingEquipment.js";
 import { academyCounts, activityLine, residentsFromAccount } from "../engine/academy3d/academyActivities.js";
 import { areaOf } from "../engine/academy3d/academyCamera.js";
+import { facilityDetail, facilityHtml, tickFacility } from "./academyFacility.js";
 
 const pick = (lang, zh, en) => (lang === "en" ? en : zh);
 const CAMP_AREAS = ["shooting", "playmaking", "defense", "inside"];
@@ -62,6 +63,8 @@ export function createAcademy({ root, getAccount, getLang = () => "zh", getTrain
   const host = root.querySelector("[data-academy]");
   const q = (s) => host?.querySelector(s);
   let room = null;
+  let area = null; // the facility whose detail panel is open (null until something is tapped)
+  let ticker = 0;
   let opening = 0; // a token: a slow mount that finishes after the page was left must not draw into a closed page
 
   const lookAt = (target) => root.querySelector(target === "slots" ? "[data-tc-slots]" : "[data-tc-form]")?.scrollIntoView?.({ block: "nearest", behavior: "smooth" });
@@ -74,7 +77,16 @@ export function createAcademy({ root, getAccount, getLang = () => "zh", getTrain
     room?.update(residentsFromAccount(acc, now()));
     room?.setEquipment?.(ownedEquipment(acc));
     paintTools();
+    paintDetail();
   }
+
+  /** The facility panel: re-read from the real account every time (start / claim / buy / a session finishing all end up here through refresh()). */
+  function paintDetail() {
+    const panel = q("[data-academy-detail]");
+    const acc = getAccount();
+    if (panel && acc) panel.innerHTML = facilityHtml(facilityDetail(acc, area, { now: now(), lang: getLang() }), getLang());
+  }
+  const showArea = (next) => { area = next; paintDetail(); };
 
   const residentsNow = () => residentsFromAccount(getAccount(), now());
   /** The two tool buttons, in the current language; "back to overview" only shows once the camera has left the overview. */
@@ -116,12 +128,23 @@ export function createAcademy({ root, getAccount, getLang = () => "zh", getTrain
         residents: residentsFromAccount(getAccount(), now()),
         equipment: ownedEquipment(getAccount()),
         lang,
-        onSelect: (r) => run(actionFor({ kind: "resident", resident: r }), activityLine(r, now(), lang())),
-        onFacility: (area) => { run(actionFor({ kind: "facility", area }), undefined, { scroll: !room?.focus }); lookCloser(area); },
+        onSelect: (r) => { showArea(areaOf(r)); run(actionFor({ kind: "resident", resident: r }), activityLine(r, now(), lang())); },
+        onFacility: (tapped) => { showArea(tapped); run(actionFor({ kind: "facility", area: tapped }), undefined, { scroll: !room?.focus }); lookCloser(tapped); },
         onDue: () => refresh(),
       });
       if (token !== opening || host.hidden) { made?.dispose?.(); return; }
       room = made;
+      // Panel buttons only call the Training Center's own functions (claim / preselect): one training system, one economy.
+      q("[data-academy-detail]")?.addEventListener("click", (e) => {
+        const t = e.target?.closest?.("button");
+        if (!t || t.disabled) return;
+        if (t.dataset.facClaim) { t.disabled = true; run({ type: "claim", sessionId: t.dataset.facClaim }); }
+        else if (t.dataset.facCamp) run({ type: "camp", campId: t.dataset.facCamp });
+        else if (t.dataset.facSchedule) run({ type: "schedule", playerId: t.dataset.facSchedule });
+      });
+      clearInterval(ticker);
+      ticker = setInterval(() => { const acc = getAccount(); if (acc && !host.hidden) tickFacility(q("[data-academy-detail]"), acc, { now: now(), lang: getLang() }); }, 1000);
+      ticker?.unref?.(); // a display-only countdown must never keep a Node process (the tests) alive; in a browser setInterval returns a number and this is a no-op
       q("[data-academy-tools]")?.addEventListener("click", (e) => {
         if (e.target?.closest?.("[data-academy-tour]")) this.tour();
         else if (e.target?.closest?.("[data-academy-overview]")) this.overview();
@@ -138,6 +161,7 @@ export function createAcademy({ root, getAccount, getLang = () => "zh", getTrain
     overview() { room?.stopTour?.(); lookCloser("overview"); },
     dispose() {
       opening += 1;
+      clearInterval(ticker);
       room?.dispose?.();
       room = null;
       if (host) host.hidden = true;

@@ -63,3 +63,15 @@
 .tc-equip > div { display: grid; gap: 2px; min-width: 0; flex: 1 1 180px; }
 .tc-equip .btn { min-height: 44px; white-space: nowrap; }
 .tc-owned { color: #1f8f4e; font-weight: 700; white-space: nowrap; }
+
+/* Academy D4: the facility detail panel under the 3D base (same card look as the Training Center's slots). */
+.academy-detail { margin: 10px 0 0; }
+.academy-detail h3 { margin: 0 0 4px; font-size: 1rem; }
+.academy-detail .fac-slots { margin: 0 0 6px; font-weight: 700; font-size: 0.9rem; }
+.academy-detail .fac-list { list-style: none; margin: 0 0 8px; padding: 0; display: grid; gap: 8px; }
+.academy-detail .fac-row { display: grid; gap: 4px; padding: 8px 10px; border: 1px solid var(--line, rgba(0, 0, 0, 0.15)); border-radius: 10px; }
+.academy-detail .fac-row small { display: block; }
+.academy-detail .btn { min-height: 44px; }
+.academy-detail .fac-equip { margin: 8px 0 0; }
+.academy-detail .fac-row .btn, .academy-detail > .btn { justify-self: start; }
+.academy-detail .fac-dorm { display: flex; align-items: center; justify-content: space-between; gap: 8px; }

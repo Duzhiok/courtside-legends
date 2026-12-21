@@ -160,3 +160,19 @@ treated that as a bug and widened the lift to four tiers; it did not make the ta
 
 Next (D4): clicking a facility today only preselects the camp, moves the camera and says one line of real head counts (`areaLine`, B192). It does not
 yet show who is using it, the camp, the time left, the expected gain, the equipment effect or the free slots.
+
+## D4 slice 1: the facility detail panel (2026-12-15)
+
+Tapping a facility (or a resident) on the 3D floor now opens a detail panel under the scene (`js/ui/academyFacility.js`, a pure `facilityDetail` + `facilityHtml` +
+a countdown `tickFacility`). It is a VIEW of the real Training Camp: the running sessions of that camp (who, camp, attribute or move, duration, progress,
+time left, the session's own XP and `previewGain`'s real rating gain), the **base-wide** slots ("2/2, shared by all four camps": the camp has `slotCount`
+slots in total, never a capacity per camp), and the installed equipment with the effect it really has (none installed: it says so, no numbers).
+The claim spot lists exactly the finished sessions; the dorm lists the idle residents (the base draws at most 8 people) with their season.
+Buttons only call the Training Center's own `claim(id)` / `open({campId | playerId})`; the module imports no start/claim/cancel/save/gold function (test 10 pins it).
+Not done (D4 slice 2): film room / recovery suite have no real task, so they only appear as the base-wide equipment line, they are not tappable yet.
+
+Tests: `tests/academyFacility.test.js` (10; 4 mutations caught: camp filter, ready filter, base-wide slots, claim on running rows; a 5th, the unknown-equipment
+filter, survived because `ownedEquipment` already does it, so my duplicate filter was deleted). Browser: `scripts/qa/academy-facility.mjs` (real mouse taps on the
+3D floor, real panel clicks, double-click claim = one claim, schedule preselects camp / player; zh + en, desktop + mobile, all pass; screenshots looked at).
+Found on the way: the 1 s countdown timer kept `node --test` alive for two older tests that open the view without disposing it (hung 7+ min); fixed with `unref`.
+The "Free · can train" line under the panel is the page's older status line (`activityLine`), not the panel.
