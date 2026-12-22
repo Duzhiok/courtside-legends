@@ -23,7 +23,7 @@ down what you actually saw instead of guessing.
 |---|---|---|---|
 | 1 | **Gold Ladder** (金币晋级赛) | none | One whole run, from the first market to being out or champion. Buy at least one coach and one skill. Use a premium refresh once if you can afford one. |
 | 2 | **My Team** + **Training Center** (训练中心) | none | Build a squad of at least 8 players (the season unlocks at 8; use the first-run offer, pulls, or whatever the game gives you, and write down which), start a training session, play or sim 10 season games, claim the training. |
-| 3 | **Academy** | `?exp=academy` | In the Training Center, find the 3D base. Schedule a player, tap a facility, press the tour button, leave, come back, claim. |
+| 3 | **Academy** | `?exp=academy` | In the Training Center, find the 3D base. Schedule a player, tap a facility, press the tour button, leave, come back, claim. Then the **partner drill**, which has its own script and a fast-forward tool: [academy-playtest.md](academy-playtest.md). |
 | 4 | **A manual match** | `?exp=surge`, then again with `?exp=teamskills` | Play one full game by hand: tactics, subs, timeouts, and the takeover panel when it appears. Then play one with the autopilot. |
 | 5 | **Game memory** (highlights) | none | After sessions 1 and 2, open the "last five games" panels (below) and a player's detail page. |
 
