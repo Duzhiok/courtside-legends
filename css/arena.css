@@ -773,6 +773,8 @@ body.has-tabbar .account-gate { bottom: calc(var(--tabbar-pad, 96px) + env(safe-
 }
 #screen-season.arena .msc { padding: 8px 12px; margin-top: 10px; }
 #screen-season.arena :is(.season-rotation, .season-market, .season-evaluation, .draft-board, .development-plan, .career-history, .season-playoffs, .msc) :is(.tiny, em) { color: #5b6470; }
+/* …except the warning lines of a locker-room card: the rule above (an id and three classes) used to grey them out. #9a3412 on the white card is 7.3:1. */
+#screen-season.arena .development-plan .locker-card .locker-reason { color: #9a3412; }
 #screen-season.arena :is(.season-rotation, .season-market, .season-evaluation, .draft-board, .development-plan, .career-history, .season-playoffs, .msc) :is(strong, h3, h4, label) { color: #0f1c14; }
 /* …and their secondary buttons: the arena ghost button (light ink on 8% white) is invisible on these light panels
    ("去自由市场 / 交易" on every evaluation card measured 1.01). Same palette as the scout card's (myTeamClubhouse.css:179). */

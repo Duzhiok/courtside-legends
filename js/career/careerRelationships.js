@@ -337,6 +337,11 @@ export function evaluatePromise(promise, state = {}) {
     if (game !== null && game >= promise.madeGame + check.dueAfterGames) return "broken";
     return "open";
   }
+  if (check.type === "reinforce") {
+    if (state.reinforced === true) return "fulfilled";
+    if (game !== null && game >= promise.madeGame + check.dueAfterGames) return "broken";
+    return "open";
+  }
   if (check.type === "trade") {
     if (state.traded === true) return "fulfilled";
     if (season !== null && season > check.dueSeason) return "broken";

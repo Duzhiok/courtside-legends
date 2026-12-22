@@ -1,0 +1,8 @@
+18 real seasons (1996/2004/2014 x 6 seeds), every club in the league, through game 45
+rule        first game  win%<   streak    flagged(ever)  flagged at first game   of those, still <.450 at game 45
+current             20  0.4     -5                49%                   30%          93%
+later               25  0.4     -5                45%                   31%          96%
+stricter            25  0.35    -6                36%                   25%          98%
+later+str           30  0.35    -6                33%                   24%          99%
+30/.33/-7           30  0.33    -7                28%                   21%         100%
+30/.30/off          30  0.3     off               21%                   15%         100%

@@ -1,0 +1,45 @@
+/** Shared fixture for the locker-room tests: a 10-man user team T3 inside a four-team league (p0 the best). */
+import { createLeagueCareer } from "../../js/modes/leagueCareer.js";
+
+const STAT = ["scoring", "three", "mid", "paint", "pass", "defense", "rebound", "steal", "block", "speed", "strength", "stamina", "iq", "clutch"];
+export const card = (id, base) => ({
+  id, bref: id, name: id, pos: "SF", age: 26, season: 2030, overall: base,
+  ...Object.fromEntries(STAT.map((key) => [key, base])),
+});
+
+export const usual = (i) => (i < 5 ? 30 : i < 8 ? 22 : 5);
+
+/** A 10-man user team T3 (p0 is the best), `games` played, `left` still to play, with the given season minutes per man. */
+export function career({ games = 20, left = 60, minutes = {}, role = "GM_COACH", wins = null, titleStar = false } = {}) {
+  const ids = Array.from({ length: 4 }, (_, i) => `T${i}`);
+  // A title-minded star: old, rated high, a winner (what playerNeeds reads for "championship").
+  const star = (c) => (titleStar && c.id.endsWith("-p0") ? { ...c, age: 33, intangibles: { winningImpact: 100 } } : c);
+  const mk = (id) => ({ id, name: id, players: Array.from({ length: 10 }, (_, i) => star(card(`${id}-p${i}`, 90 - i * 4))) });
+  const playerSeason = {};
+  for (let i = 0; i < 10; i += 1) {
+    playerSeason[`T3:T3-p${i}`] = { stats: { gp: games, min: (minutes[i] ?? usual(i)) * games } };
+  }
+  return createLeagueCareer({
+    kind: "franchise", role, careerId: "lk",
+    season: {
+      phase: "regular", year: 2030, userTeamId: "T3", league: { teamIds: ids },
+      teams: Object.fromEntries(ids.map((id) => [id, mk(id)])),
+      standings: Object.fromEntries(ids.map((id) => [id, { w: wins ?? Math.ceil(games / 2), l: wins === null ? Math.floor(games / 2) : games - wins, pf: 0, pa: 0, streak: 0 }])),
+      schedule: Array.from({ length: left }, () => ({ homeId: "T3", awayId: "T0", played: false })),
+      playerSeason,
+      freeAgents: [],
+    },
+  });
+}
+
+/** Play `n` more team games in which man i got `mpg[i]` minutes. Returns a new career. */
+export function play(c, n, mpg) {
+  const next = structuredClone(c);
+  const record = next.season.standings.T3;
+  record.w += n;
+  // Everyone keeps his usual pace unless `mpg` says otherwise (a man not mentioned must not look like he sat).
+  for (let i = 0; i < 10; i += 1) next.season.playerSeason[`T3:T3-p${i}`].stats.min += (mpg[i] ?? usual(i)) * n;
+  for (let i = 0; i < 10; i += 1) next.season.playerSeason[`T3:T3-p${i}`].stats.gp += n;
+  next.season.schedule = next.season.schedule.slice(n);
+  return next;
+}

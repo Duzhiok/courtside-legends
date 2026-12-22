@@ -5,7 +5,9 @@
  * promises made (open, then settled with their outcome) and the running totals. What a player is asking for is never stored: it is read
  * off the season's real minutes every time (career/lockerRoom.js), so it cannot be farmed or fall out of step with the games.
  *
- * Only someone who can set the rotation can promise minutes (the one who can keep the promise). Settling is idempotent: a promise
+ * Only someone who can keep a promise can make it: minutes need the rotation (setRotation), a reinforcement needs the power to trade and
+ * to sign (trade + signFreeAgent). Two kinds of talk so far: playing time, and "what is the plan" from a title-minded star on a losing team.
+ * Settling is idempotent: a promise
  * leaves "open" once, and the morale it earns or costs is applied in that same step.
  */
 import { requireCapability } from "../career/careerGuards.js";
@@ -17,10 +19,13 @@ import {
   newPromise,
   promiseBlock,
   promiseProgress,
+  PLAN_TALK,
   promisedMinutes,
+  reinforceConcerns,
   teamGames,
 } from "../career/lockerRoom.js";
 import { playerNeeds } from "../engine/playerNeeds.js";
+import { payrollSummary } from "../engine/seasonMarket.js";
 import { overall } from "../data/players.js";
 
 const clampMorale = (value) => Math.max(0, Math.min(100, value));
@@ -47,18 +52,21 @@ export function lockerBoard(career) {
   const roster = rosterOf(career);
   const state = lockerRoomState(career);
   const byBref = new Map(roster.map((player) => [player.bref, player]));
-  const asked = concerns(season, roster, state).map((concern) => {
+  // One thing at a time per man: while he is short of minutes that is what he raises, the plan can wait.
+  const minutes = concerns(season, roster, state);
+  const plan = reinforceConcerns(season, roster, state).filter((concern) => !minutes.some((m) => m.bref === concern.bref));
+  const asked = [...minutes, ...plan].map((concern) => {
     const player = byBref.get(concern.bref);
     return {
       ...concern,
-      promisedMpg: promisedMinutes(concern),
+      promisedMpg: concern.kind === "minutes" ? promisedMinutes(concern) : null,
       block: promiseBlock(season, state, concern),
       focus: playerNeeds(player, { overall: overall(player) }).focus,
     };
   });
   const promises = state.promises.map((promise) => {
     const player = byBref.get(promise.bref);
-    const progress = promise.status === "open" && player ? promiseProgress(promise, season, player) : null;
+    const progress = promise.status === "open" && player ? promiseProgress(promise, season, roster) : null;
     // Due but not yet written down (it is written at the next talk or the offseason, whichever is first): show the outcome now.
     const due = progress && progress.status !== "open";
     return {
@@ -78,6 +86,9 @@ export function lockerBoard(career) {
     open: promises.filter((promise) => promise.status === "open"),
     settled: promises.filter((promise) => promise.status !== "open").reverse(),
     record: { kept: state.kept + pendingKept, broken: state.broken + pendingBroken },
+    // The market refuses anything above a minimum deal once payroll reaches the soft cap (seasonMarket's own test: pay >= cap), which is
+    // what a reinforcement promise would have to get around. Said on the card so nobody promises blind.
+    overCap: payrollSummary(season?.teams?.[season?.userTeamId]).space <= 0,
   };
 }
 
@@ -91,27 +102,43 @@ function askedFor(career, bref) {
   return found;
 }
 
-/** Promise him minutes. Returns a new career; throws on any refusal. */
-export function promiseMinutes(career, bref) {
-  requireCapability(career, "setRotation");
+/** What answering this concern takes: whoever can keep the promise (minutes: the rotation; a reinforcement: trades and signings). */
+export function requireToAnswer(career, concern) {
+  if (concern.kind === "reinforce") {
+    requireCapability(career, "trade");
+    requireCapability(career, "signFreeAgent");
+  } else {
+    requireCapability(career, "setRotation");
+  }
+}
+
+/** The talks map after answering `concern`: his own cooldown, and (for the plan talk) the club's. */
+function talked(career, state, concern) {
+  const games = teamGames(career.season);
+  return { ...state.talks, [concern.bref]: games, ...(concern.kind === "reinforce" ? { [PLAN_TALK]: games } : {}) };
+}
+
+/** Promise him what he asks (minutes, or a reinforcement). Returns a new career; throws on any refusal. */
+export function makePromise(career, bref) {
   const state = lockerRoomState(career);
   const concern = askedFor(career, bref);
+  requireToAnswer(career, concern);
   if (concern.block) throw new Error(`promise refused: ${concern.block}`);
   const player = rosterOf(career).find((entry) => entry.bref === bref);
   const promise = newPromise(career.season, player, concern);
   return withLockerRoom(career, {
     ...state,
-    talks: { ...state.talks, [bref]: teamGames(career.season) },
+    talks: talked(career, state, concern),
     promises: [...state.promises, promise].slice(-LOCKER_RULE.keep - LOCKER_RULE.maxOpen),
   });
 }
 
 /** Turn him down: he will not raise it again for the cooldown. Returns a new career; throws on any refusal. */
 export function declineTalk(career, bref) {
-  requireCapability(career, "setRotation");
   const state = lockerRoomState(career);
-  askedFor(career, bref);
-  return withLockerRoom(career, { ...state, talks: { ...state.talks, [bref]: teamGames(career.season) } });
+  const concern = askedFor(career, bref);
+  requireToAnswer(career, concern);
+  return withLockerRoom(career, { ...state, talks: talked(career, state, concern) });
 }
 
 /**
@@ -126,7 +153,7 @@ export function settleLockerRoom(career) {
     .filter((promise) => promise.status === "open")
     .map((promise) => {
       const player = roster.find((entry) => entry.bref === promise.bref);
-      return { promise, status: player ? promiseProgress(promise, career.season, player).status : "void" };
+      return { promise, status: player ? promiseProgress(promise, career.season, roster).status : "void" };
     })
     .filter((entry) => entry.status !== "open");
   if (!due.length) return career;

@@ -385,7 +385,7 @@ export function renderDevelopmentPlans(container, { career, lang = getLang() } =
     })
     .join("");
 
-  const locker = lockerRoomHtml(lockerBoard(career), { lang, canPromise: canDo(career, "setRotation") });
+  const locker = lockerRoomHtml(lockerBoard(career), { lang, can: { minutes: canDo(career, "setRotation"), reinforce: canDo(career, "trade") && canDo(career, "signFreeAgent") } });
   container.innerHTML = `${locker}<section class="development-plan-panel">
     <header class="development-plan-head"><div><h4>${say(lang, "球员发展方案", "Player development")}</h4>
       <p class="tiny">${say(lang, "手动方案拥有最高优先级，生成建议不会覆盖它。", "A manual plan wins. Generating suggestions will not replace it.")}</p></div>

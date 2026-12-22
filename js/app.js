@@ -373,7 +373,7 @@ import {
   upgradeLeagueCareerManagement,
 } from "./modes/leagueCareer.js";
 import { scoutProspect as scoutCareerProspect } from "./modes/careerScouting.js";
-import { declineTalk as declineCareerTalk, promiseMinutes as promiseCareerMinutes, settleLockerRoom } from "./modes/careerLockerRoom.js";
+import { declineTalk as declineCareerTalk, makePromise as makeCareerPromise, settleLockerRoom } from "./modes/careerLockerRoom.js";
 import { inviteWorkout as inviteCareerWorkout } from "./modes/careerWorkout.js";
 import { canDo, careerRole, denyMessage } from "./career/careerGuards.js";
 import { setPrologueRole } from "./modes/timeTravelCareer.js";
@@ -9936,7 +9936,7 @@ function renderLeagueManagement() {
         try {
           // Earlier promises that fell due are written down in the same step, so morale and the record never lag the talk.
           const current = settleLockerRoom(careerForPersistence(state.leagueCareer, state.season));
-          commitManagedCareer(promiseCareerMinutes(current, bref), "development");
+          commitManagedCareer(makeCareerPromise(current, bref), "development");
         } catch (error) {
           alert(error?.message || L("无法许下这个承诺", "Couldn't make that promise."));
         }

@@ -1,0 +1,7 @@
+18 real seasons (1996/2004/2014 x 6 seeds), user turns every ask down; rule: >=20 games and (win% < 0.4 or streak <= -5 under .500), a top-3 man with a title focus
+seasons with a title-focused top-3 man at all: 10/18
+seasons in which he ever asked: 8/18   asked more than once (cooldown 20): 7
+asks per season (user turns every one down, 70 games): {"0":10,"1":1,"2":2,"3":5}
+share of ALL clubs in the league that count as "really losing" at game 20: mean 29%  (n=18 seasons)
+share of ALL clubs in the league that count as "really losing" at game 40: mean 31%  (n=18 seasons)
+first ask at game: mean 22.3  (n=8)   records then: 5-15, 6-14, 6-14, 6-14, 14-21, 4-16, 11-12, 6-14

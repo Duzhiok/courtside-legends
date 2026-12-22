@@ -16,6 +16,7 @@
  */
 import { evaluatePromise } from "./careerRelationships.js";
 import { overall } from "../data/players.js";
+import { playerNeeds } from "../engine/playerNeeds.js";
 
 export const LOCKER_RULE = Object.freeze({
   minTeamGames: 8, // before this a minutes line is noise
@@ -25,6 +26,16 @@ export const LOCKER_RULE = Object.freeze({
   margin: 4, // a promise commits to what he expects minus this (per TEAM game, so he really has to play), so "about right" counts
   moraleKept: 4,
   moraleBroken: -8,
+  // GM2-S2: a title-minded star asks what the plan is when the team is really losing.
+  reinforce: Object.freeze({
+    minTeamGames: 20, // a record before this is noise
+    winPct: 0.4, // below this, or ...
+    streak: -5, // ... on a losing run this long while under .500
+    cooldownGames: 20, // the whole club answers for one plan talk per this many games, whoever asked
+    windowGames: 12, // team games the front office has to bring someone in
+    askRank: 3, // only a top-3 man (by overall) speaks for the room
+    bar: 4, // the arrival must be at least as good as the 4th-best player the team has right now
+  }),
   keep: 30, // settled promises kept in the save (the kept/broken totals are separate and never trimmed)
 });
 
@@ -90,10 +101,41 @@ export function concerns(season, roster, lockerRoom) {
     const actual = perGame(seasonMinutes(season, player), seasonGamesPlayed(season, player));
     if (actual < tier.trigger) {
       const wanted = tier.expect;
-      out.push({ bref: player.bref, id: player.id, name: player.name || player.bref, wanted, actual, shortfall: wanted - actual });
+      out.push({ kind: "minutes", bref: player.bref, id: player.id, name: player.name || player.bref, wanted, actual, shortfall: wanted - actual });
     }
   });
   return out.sort((a, b) => b.shortfall - a.shortfall || a.bref.localeCompare(b.bref));
+}
+
+/** The reserved key in `talks` for the club-wide plan talk (a name key can never collide: brefs have no "~"). */
+export const PLAN_TALK = "~plan";
+
+const winPct = (record) => (num(record?.w) + num(record?.l) > 0 ? num(record?.w) / (num(record?.w) + num(record?.l)) : 0.5);
+
+/**
+ * GM2-S2: the star who wants to know the plan. At most one at a time: the best healthy top-3 player whose own character stands out for
+ * wanting titles (playerNeeds focus), when the team is really losing (record under .400, or a long losing run under .500) -- and not
+ * while a reinforcement promise is already open or he was talked to lately. Returns [] or [{kind: "reinforce", ...}].
+ */
+export function reinforceConcerns(season, roster, lockerRoom) {
+  const rule = LOCKER_RULE.reinforce;
+  const record = season?.standings?.[season?.userTeamId];
+  const games = teamGames(season);
+  if (games < rule.minTeamGames || !Array.isArray(roster) || roster.length < rule.bar) return [];
+  const losing = winPct(record) < rule.winPct || (num(record?.streak) <= rule.streak && winPct(record) < 0.5);
+  if (!losing || (lockerRoom?.promises || []).some((p) => p.status === "open" && p.kind === "reinforce")) return [];
+  const ranked = [...roster].sort((a, b) => overall(b) - overall(a) || String(a.bref).localeCompare(String(b.bref)));
+  const talks = lockerRoom?.talks || {};
+  if (talks[PLAN_TALK] !== undefined && games - talks[PLAN_TALK] < rule.cooldownGames) return [];
+  const asker = ranked.slice(0, rule.askRank).find((player) => player.bref && num(player.injuredGames) === 0
+    && !(talks[player.bref] !== undefined && games - talks[player.bref] < rule.cooldownGames)
+    && !(lockerRoom?.promises || []).some((p) => p.status === "open" && p.bref === player.bref)
+    && playerNeeds(player, { overall: overall(player) }).focus.includes("championship"));
+  if (!asker) return [];
+  return [{
+    kind: "reinforce", bref: asker.bref, id: asker.id, name: asker.name || asker.bref,
+    minOvr: overall(ranked[rule.bar - 1]), w: num(record?.w), l: num(record?.l), windowGames: rule.windowGames,
+  }];
 }
 
 /** The floor a promise to this concern commits to, per team game (whole minutes). */
@@ -101,18 +143,30 @@ export function promisedMinutes(concern) {
   return Math.max(1, Math.round(concern.wanted - LOCKER_RULE.margin));
 }
 
+/** Team games a promise to this concern runs. */
+export const windowOf = (concern) => (concern?.kind === "reinforce" ? LOCKER_RULE.reinforce.windowGames : LOCKER_RULE.windowGames);
+
 /** Why a promise cannot be made right now, or null. */
 export function promiseBlock(season, lockerRoom, concern) {
   if (!concern) return "no-concern";
   const open = (lockerRoom?.promises || []).filter((p) => p.status === "open").length;
   if (open >= LOCKER_RULE.maxOpen) return "too-many";
   // A window that would run past the last game could never be judged in this season.
-  if (gamesRemaining(season) < LOCKER_RULE.windowGames) return "season-ending";
+  if (gamesRemaining(season) < windowOf(concern)) return "season-ending";
   return null;
 }
 
 /** The record of a promise as saved. The baseline (minutes and team games at the moment of the promise) is what the window is measured from. */
 export function newPromise(season, player, concern) {
+  if (concern.kind === "reinforce") {
+    return {
+      id: `${player.bref}@${teamGames(season)}`, bref: player.bref, name: player.name || player.bref, kind: "reinforce", status: "open",
+      madeYear: season.year, madeGame: teamGames(season),
+      // The window is read off the season's own transaction log from here on, so a deal done BEFORE the promise never counts.
+      baseLog: (season.tradeLog || []).length,
+      check: { type: "reinforce", minOvr: concern.minOvr, dueAfterGames: concern.windowGames },
+    };
+  }
   const minMpg = promisedMinutes(concern);
   return {
     id: `${player.bref}@${teamGames(season)}`,
@@ -127,10 +181,29 @@ export function newPromise(season, player, concern) {
   };
 }
 
-/** Where an open promise stands: {elapsed, mpg, status} -- judged by evaluatePromise on the window's real numbers. */
-export function promiseProgress(promise, season, player) {
+/** Players who joined the user team since the promise: signings and trades in the season's own log (3-team deals included). */
+function arrivalsSince(promise, season) {
+  const ids = new Set();
+  for (const entry of (season?.tradeLog || []).slice(num(promise.baseLog))) {
+    if (entry.type === "sign") ids.add(entry.playerId);
+    else if (entry.type === "trade" || entry.type === "trade_3team") for (const got of entry.get || []) ids.add(got.id);
+  }
+  return ids;
+}
+
+/**
+ * Where an open promise stands -- judged by evaluatePromise on the window's real numbers. `roster` is the user team's players.
+ * Minutes: {elapsed, mpg, status}. Reinforce: {elapsed, reinforced, status} (an arrival still on the roster and rated at least minOvr).
+ */
+export function promiseProgress(promise, season, roster) {
   const games = teamGames(season);
   const elapsed = Math.max(0, games - num(promise.madeGame));
+  if (promise.kind === "reinforce") {
+    const arrived = arrivalsSince(promise, season);
+    const reinforced = (roster || []).some((p) => arrived.has(p.id) && overall(p) >= promise.check.minOvr);
+    return { elapsed, reinforced, status: evaluatePromise(promise, { game: games, reinforced }) };
+  }
+  const player = (roster || []).find((entry) => entry.bref === promise.bref);
   const mpg = perGame(seasonMinutes(season, player) - num(promise.baseMinutes), elapsed);
   const status = evaluatePromise(promise, { game: games, gamesPlayed: elapsed, mpg });
   return { elapsed, mpg, status };
