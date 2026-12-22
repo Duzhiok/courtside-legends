@@ -60,6 +60,9 @@ export function strengthAt(units) {
   return s;
 }
 
+/** How each tier reads to the player: [zh, en]. */
+export const BOND_LABEL = Object.freeze({ acquaintance: ["点头之交", "Acquaintances"], friends: ["朋友", "Friends"], close: ["亲密", "Close"] });
+
 /** "acquaintance" / "friends" / "close", from the whole-number strength the ledger shows. */
 export function bondTier(strength) {
   return strength >= DRILL.close ? "close" : strength >= DRILL.friends ? "friends" : "acquaintance";
@@ -111,6 +114,13 @@ export function startDrill(account, choice, { now = Date.now(), pool = PLAYERS, 
   account.training = { ...state, seq: state.seq + 2, sessions: [...state.sessions, ...sessions] };
   save(account);
   return { pairId, sessions };
+}
+
+/** The drills on the account, each as { pairId, a, b } (its two session halves, a before b). Reads only; a damaged half-pair is ignored. */
+export function drillPairsOf(account) {
+  const byId = new Map();
+  for (const s of trainingState(account).sessions) if (s.kind === "drill" && s.pairId) byId.set(s.pairId, [...(byId.get(s.pairId) || []), s]);
+  return [...byId].filter(([, halves]) => halves.length === 2).map(([pairId, [a, b]]) => ({ pairId, a, b }));
 }
 
 function takePair(account, pairId) {

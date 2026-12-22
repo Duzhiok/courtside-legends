@@ -37,7 +37,7 @@ function occupied(spot) {
   return pts;
 }
 
-const scenarios = [...CAMPS.map((c) => [`${c} training`, mk(MAX_SLOTS, "train", c)]), ["ready (done, unclaimed)", mk(MAX_SLOTS, "ready")]];
+const scenarios = [...CAMPS.map((c) => [`${c} training`, mk(MAX_SLOTS, "train", c)]), ["ready (done, unclaimed)", mk(MAX_SLOTS, "ready")], ["partner drill (two pairs)", mk(MAX_SLOTS, "drill")]];
 
 for (const [label, residents] of scenarios) {
   test(`${label}: ${MAX_SLOTS} residents in one place all stand on listed spots, on the floor, clear of equipment and each other`, () => {

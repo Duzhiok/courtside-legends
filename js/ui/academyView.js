@@ -20,13 +20,15 @@ export function countsLine(counts, lang) {
 export function actionFor(event) {
   if (event?.kind === "resident") {
     const r = event.resident || {};
+    if (r.activity === "ready" && r.pairId) return { type: "claimDrill", pairId: r.pairId }; // a finished drill is claimed as a pair
     if (r.activity === "ready" && r.sessionId) return { type: "claim", sessionId: r.sessionId };
-    if (r.activity === "train") return { type: "look", target: "slots" };
+    if (r.activity === "train" || r.activity === "drill") return { type: "look", target: "slots" };
     return { type: "schedule", playerId: r.cardId };
   }
   const area = event?.area;
   if (CAMP_AREAS.includes(area)) return { type: "camp", campId: area };
   if (area === "ready") return { type: "look", target: "slots" };
+  if (area === "drill") return { type: "look", target: "drill" }; // the Training Center's own partner drill form
   if (area === "film" || area === "recovery") return { type: "look", target: "equipment" }; // the Training Center's own equipment shop
   return { type: "look", target: "form" }; // the dorm: who can be scheduled is the player list of the form
 }
@@ -55,6 +57,12 @@ export function areaLine(area, residents, lang) {
       ? pick(lang, `${n} 场训练已完成，点球员领取。`, `${n} finished. Tap a player to claim.`)
       : pick(lang, "没有待领取的训练。", "Nothing to claim.");
   }
+  if (area === "drill") {
+    const pairs = Math.floor(n / 2);
+    return pairs
+      ? pick(lang, `搭档练习：${pairs} 对正在一起练，只增进关系，不加经验。`, `Partner drill: ${pairs} pair${pairs === 1 ? "" : "s"} training together. It builds the bond, not XP.`)
+      : pick(lang, "搭档练习：现在没人。到下面选两名球员一起练，只增进关系。", "Partner drill: nobody now. Pick two players below to train together; it builds their bond.");
+  }
   if (area === "film") return pick(lang, "录像分析室：缩短全基地所有训练营的训练时间。详情在下面。", "Film room: shortens sessions in every camp. Details below.");
   if (area === "recovery") return pick(lang, "恢复理疗室：在录像分析室的基础上再缩短训练时间。详情在下面。", "Recovery suite: shortens sessions a second time, on top of the film room. Details below.");
   return pick(lang, "全景：点设施或球员，直接操作。", "Overview: tap a facility or a player to act.");
@@ -70,7 +78,7 @@ export function createAcademy({ root, getAccount, getLang = () => "zh", getTrain
   let ticker = 0;
   let opening = 0; // a token: a slow mount that finishes after the page was left must not draw into a closed page
 
-  const lookAt = (target) => root.querySelector({ slots: "[data-tc-slots]", equipment: "[data-tc-equip]" }[target] || "[data-tc-form]")?.scrollIntoView?.({ block: "nearest", behavior: "smooth" });
+  const lookAt = (target) => root.querySelector({ slots: "[data-tc-slots]", equipment: "[data-tc-equip]", drill: "[data-tc-drill]" }[target] || "[data-tc-form]")?.scrollIntoView?.({ block: "nearest", behavior: "smooth" });
   const say = (text) => { const el = q("[data-academy-status]"); if (el) el.textContent = text; };
 
   function refresh() {
@@ -110,7 +118,8 @@ export function createAcademy({ root, getAccount, getLang = () => "zh", getTrain
   /** `scroll: false` = the camera zoom is the feedback, so the page stays where it is (scrolling to the form pushed the 3D view off a phone screen). */
   function run(action, label, { scroll = true } = {}) {
     const training = getTraining();
-    if (action.type === "claim") { training.claim(action.sessionId); label = pick(getLang(), "已领取，结果见上方。", "Claimed - the result is at the top."); } // never leave the pre-claim "ready to claim" line standing
+    if (action.type === "claimDrill") { training.claimDrill(action.pairId); label = pick(getLang(), "已领取，关系见上方。", "Claimed - the bond is at the top."); }
+    else if (action.type === "claim") { training.claim(action.sessionId); label = pick(getLang(), "已领取，结果见上方。", "Claimed - the result is at the top."); } // never leave the pre-claim "ready to claim" line standing
     else if (action.type === "schedule") { training.open({ playerId: action.playerId }); lookAt("form"); }
     else if (action.type === "camp") { training.open({ campId: action.campId }); if (scroll) lookAt("form"); }
     else if (scroll) lookAt(action.target);
@@ -141,7 +150,9 @@ export function createAcademy({ root, getAccount, getLang = () => "zh", getTrain
       q("[data-academy-detail]")?.addEventListener("click", (e) => {
         const t = e.target?.closest?.("button");
         if (!t || t.disabled) return;
-        if (t.dataset.facClaim) { t.disabled = true; run({ type: "claim", sessionId: t.dataset.facClaim }); }
+        if (t.dataset.facClaimDrill) { t.disabled = true; run({ type: "claimDrill", pairId: t.dataset.facClaimDrill }); }
+        else if (t.dataset.facClaim) { t.disabled = true; run({ type: "claim", sessionId: t.dataset.facClaim }); }
+        else if (t.dataset.facDrill) run({ type: "look", target: "drill" });
         else if (t.dataset.facCamp) run({ type: "camp", campId: t.dataset.facCamp });
         else if (t.dataset.facEquipment) run({ type: "look", target: "equipment" });
         else if (t.dataset.facSchedule) run({ type: "schedule", playerId: t.dataset.facSchedule });

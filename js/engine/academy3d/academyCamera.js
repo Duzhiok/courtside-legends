@@ -17,12 +17,13 @@ export const AREAS = Object.freeze({
   inside: { x: 6.9, z: 1.2, y: 1.3, hw: 2.1, hh: 2.3 },
   ready: { x: 6.6, z: 3.6, y: 1.3, hw: 2.0, hh: 2.0 },
   // The two equipment rooms (equipmentProps.js stations pace1 / pace2). Not in TOUR_ORDER: nobody lives there, the tour only visits people.
+  drill: { x: 3.2, z: -3.2, y: 1.2, hw: 1.8, hh: 1.7 }, // the partner drill's floor patch, west of the hoop
   film: { x: 7.0, z: -3.0, y: 0.9, hw: 2.3, hh: 1.9 },
   recovery: { x: -5.6, z: 3.8, y: 0.7, hw: 2.5, hh: 2.0 },
 });
 
 /** Tour order: the dorm first (where they live), then the camps, then the finished sessions waiting to be claimed. */
-export const TOUR_ORDER = Object.freeze(["dorm", "shooting", "playmaking", "defense", "inside", "ready"]);
+export const TOUR_ORDER = Object.freeze(["dorm", "shooting", "playmaking", "defense", "inside", "drill", "ready"]);
 
 /** Pure: which area a resident is drawn in. */
 export function areaOf(r) {
@@ -73,6 +74,7 @@ export function easeView(cur, goal, dt, rate = 5) {
  * Only what exists: the dorm, the four Training Camp camps, the claim spot, and the two equipment rooms. First match wins (small zones first).
  */
 export const FACILITY_ZONES = Object.freeze([
+  { area: "drill", x0: 2.4, x1: 3.9, z0: -4.5, z1: -2.2 }, // the partner drill's two pairs (academyActivities SPOTS.drill); west of the hoop (x 4.6, tapping under it stays "shooting"), clear of the bay (x 1.4)
   { area: "film", x0: 5.9, x1: 8.0, z0: -4.5, z1: -2.2 }, // the film room's desk + screen (equipmentProps pace1); no resident spot is up here
   { area: "recovery", x0: -6.9, x1: -4.3, z0: 3.0, z1: 4.5 }, // the recovery suite's table (pace2), in the dorm's corner
   { area: "defense", x0: 0.6, x1: 3.3, z0: -0.8, z1: 2.2 }, // z0 reaches past the mat: the 3rd slide row (z -0.4) is a defense slot too

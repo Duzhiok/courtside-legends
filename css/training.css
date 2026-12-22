@@ -5,6 +5,8 @@
 .tc-slots { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; margin: 10px 0 18px; }
 .tc-slot { border: 1px solid rgba(0, 0, 0, 0.14); border-radius: 12px; padding: 12px; background: #fff; display: grid; gap: 8px; align-content: start; }
 .tc-slot.empty { border-style: dashed; opacity: 0.75; }
+.tc-slot.pair { grid-column: 1 / -1; } /* a partner drill holds two slots: one full-width cell, never an extra grid column */
+.tc-slot.pair .tc-portrait + .tc-portrait { margin-left: -14px; }
 .tc-slot.ready { border-color: #1f8f4e; box-shadow: 0 0 0 2px rgba(31, 143, 78, 0.18); }
 .tc-slot-head { display: flex; gap: 10px; align-items: center; }
 .tc-slot-who { display: grid; gap: 2px; min-width: 0; }
@@ -21,6 +23,11 @@
 .tc-field { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; } /* minmax(0,..): a long selected option (name · year · OVR · tier) must not stretch the column past a phone screen */
 .tc-field select { min-height: 44px; font-size: 1rem; max-width: 100%; }
 .tc-row { display: flex; flex-wrap: wrap; gap: 8px; }
+/* the partner drill form: one grid with one gap (the heading's own margin would double it), the two player pickers share the row's width */
+[data-tc-drill] { display: grid; gap: 10px; }
+[data-tc-drill] h3, [data-tc-drill] p { margin: 0; }
+[data-tc-drill] .tc-row > .tc-field { flex: 1 1 240px; min-width: 0; }
+[data-tc-drill] .tc-field select { width: 100%; }
 .tc-chip { min-height: 44px; padding: 0 14px; border-radius: 99px; border: 1px solid rgba(0, 0, 0, 0.2); background: #fff; font: inherit; cursor: pointer; }
 .tc-chip.on, .tc-dur.on { background: #12351f; color: #fff; border-color: #12351f; }
 .tc-durs { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 8px; }

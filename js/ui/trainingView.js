@@ -14,6 +14,9 @@ import {
 } from "../data/trainingCamp.js";
 import { ATTR_LABELS, CAMPS, DURATIONS, EQUIPMENT, MAX_EXTRA_SLOTS, MAX_TIME_CUT, STUDY_NEED, refundShare } from "../data/trainingRules.js";
 import { buyBlocker, buyEquipment, equipmentEffect, ownedEquipment, sessionMs } from "../data/trainingEquipment.js";
+import {
+  BOND_LABEL, cancelDrill, claimDrill, drillBlocker, drillCost, drillPairsOf, pairInfo, startDrill, strengthAt,
+} from "../data/academyDrill.js";
 
 const pick = (lang, zh, en) => (lang === "en" ? en : zh);
 const skillName = (id, lang) => skillNameL(SKILL_PACKS[id]?.name || id, lang === "en" ? "en" : "zh");
@@ -55,10 +58,45 @@ function sessionHtml(session, { now, pool, lang }) {
     <button type="button" class="btn ghost" data-tc-cancel="${esc(session.id)}">${pick(lang, `取消训练（退 ¤${refund}）`, `Cancel (refund ¤${refund})`)}</button></div>`;
 }
 
+const DAY_MS = 24 * 3600 * 1000;
+const bondName = (tier, lang) => pick(lang, ...BOND_LABEL[tier]);
+
+/** A partner drill: ONE cell for the two cards it holds (two slots), claimed or cancelled as a pair. It promises no XP and says so. */
+function drillCellHtml(pair, account, { now, pool, lang }) {
+  const { a, b } = pair;
+  const [ca, cb] = [cardOf(pool, a.playerId), cardOf(pool, b.playerId)];
+  const ready = sessionStatus(a, now) === "ready";
+  const progress = sessionProgress(a, now);
+  const bond = pairInfo(account, a.playerId, b.playerId, pool);
+  const dur = DURATIONS[a.durationId];
+  const refund = 2 * Math.floor(a.cost * refundShare(progress));
+  const head = `<div class="tc-slot-head">
+      <div class="tc-portrait">${ca ? photoImg(ca, "headshot") : ""}</div><div class="tc-portrait">${cb ? photoImg(cb, "headshot") : ""}</div>
+      <div class="tc-slot-who"><strong>${esc(ca?.name || a.playerId)} + ${esc(cb?.name || b.playerId)}</strong>
+        <small>${pick(lang, "搭档练习", "Partner drill")} · ${esc(dur ? pick(lang, dur.label, dur.labelEn) : "")}</small>
+        <small>${pick(lang, "关系", "Bond")}: ${bondName(bond.tier, lang)} ${bond.strength} · ${pick(lang, "只增进关系，没有经验", "builds the bond only, no XP")}</small></div></div>`;
+  if (ready) {
+    return `<div class="tc-slot pair ready" data-session="${esc(a.id)}">${head}
+      <div class="tc-bar"><i style="width:100%"></i></div>
+      <p class="tc-ready">${pick(lang, "练习完成 · 关系一直为你保留", "Drill complete · the bond waits for you")}</p>
+      <button type="button" class="btn primary" data-tc-drill-claim="${esc(pair.pairId)}">${pick(lang, "领取", "Claim")}</button></div>`;
+  }
+  return `<div class="tc-slot pair active" data-session="${esc(a.id)}">${head}
+    <div class="tc-bar"><i style="width:${Math.round(progress * 100)}%"></i></div>
+    <p class="tc-eta">${Math.floor(progress * 100)}% · ${pick(lang, "剩余", "left")} ${fmtDuration(a.completesAt - now)}</p>
+    <button type="button" class="btn ghost" data-tc-drill-cancel="${esc(pair.pairId)}">${pick(lang, `取消练习（退 ¤${refund}）`, `Cancel (refund ¤${refund})`)}</button></div>`;
+}
+
 export function slotsHtml(account, { now, pool, lang }) {
   const sessions = trainingState(account).sessions;
   const total = slotCount(account);
-  const cells = sessions.map((s) => sessionHtml(s, { now, pool, lang }));
+  const pairs = new Map(drillPairsOf(account).map((p) => [p.pairId, p]));
+  const seen = new Set();
+  const cells = [];
+  for (const s of sessions) {
+    if (s.kind !== "drill") cells.push(sessionHtml(s, { now, pool, lang }));
+    else if (pairs.has(s.pairId) && !seen.has(s.pairId)) { seen.add(s.pairId); cells.push(drillCellHtml(pairs.get(s.pairId), account, { now, pool, lang })); }
+  }
   for (let i = sessions.length; i < total; i += 1) {
     cells.push(`<div class="tc-slot empty"><strong>${pick(lang, "空闲训练位", "Free slot")}</strong>
       <small>${pick(lang, "在下方选择球员和训练项目", "Pick a player and a camp below")}</small></div>`);
@@ -96,6 +134,39 @@ export function logHtml(account, { pool, lang }) {
     const gain = r.gained ? `${attrName(r.attr, lang)} +${r.gained}` : pick(lang, "经验已积累", "XP banked");
     return `<li>${esc(card?.name || r.playerId)} — ${esc(gain)} (+${r.xp} XP)${skill}</li>`;
   }).join("")}</ul>`;
+}
+
+/**
+ * AC5-B partner drill form (only when the screen runs with the Academy flag). `dsel` = { a, b, durationId }: two owned cards and a length.
+ * Every number is real: the price is academyDrill.drillCost for THIS account (equipment shortens a session and its price in step), and the bond
+ * preview runs the same strengthAt the claim will. It says plainly that a drill gives no XP.
+ */
+export function drillFormHtml(account, dsel, { pool, lang }) {
+  const owned = (account.playerIds || []).map((id) => cardOf(pool, id)).filter(Boolean).sort((a, b) => overall(b) - overall(a));
+  const busy = new Set(trainingState(account).sessions.map((s) => s.playerId));
+  const options = (mine, other) => owned.map((p) => {
+    const off = busy.has(p.id) || p.id === other;
+    return `<option value="${esc(p.id)}"${p.id === mine ? " selected" : ""}${off ? " disabled" : ""}>${esc(`${p.name} ${p.season}${busy.has(p.id) ? pick(lang, "（训练中）", " (training)") : ""}`)}</option>`;
+  }).join("");
+  const both = dsel.a && dsel.b;
+  const bond = both ? pairInfo(account, dsel.a, dsel.b, pool) : null;
+  const durBtns = Object.entries(DURATIONS).map(([id, d]) => {
+    const ms = sessionMs(account, id);
+    const after = bond ? Math.floor(strengthAt(bond.units + ms / DAY_MS)) - bond.strength : null;
+    return `<button type="button" class="tc-dur${id === dsel.durationId ? " on" : ""}" data-tc-drill-dur="${id}">
+      <strong>${esc(pick(lang, d.label, d.labelEn))}</strong><small>${fmtDuration(ms)} · ¤${2 * drillCost(account, id)} ${pick(lang, "两人合计", "for both")}</small>${after === null ? "" : `<small>${pick(lang, "关系约", "bond about")} +${after}</small>`}</button>`;
+  }).join("");
+  const blocker = both ? drillBlocker(account, { aCardId: dsel.a, bCardId: dsel.b, durationId: dsel.durationId }, { pool }) : null;
+  // red (tc-why) only for a real refusal; the first "pick two" hint is a plain hint
+  const why = !both ? pick(lang, "选两名不同的球员。", "Pick two different players.") : blocker ? pick(lang, blocker.message, blocker.en) : "";
+  const now = bond ? `<p class="tiny" data-tc-drill-bond>${pick(lang, "现在的关系", "Bond now")}: ${bondName(bond.tier, lang)} ${bond.strength}</p>` : "";
+  return `<h3>${pick(lang, "搭档练习", "Partner drill")}</h3>
+    <p class="tiny">${pick(lang, "两名球员一起练，占两个训练位。只增进他们的关系：没有经验、不占成长额度，所以练满了的老球员也能练。价格和关系都按真实时长算，点几次、多久来一次都一样。", "Two players train together and take two slots. It builds their bond only: no XP and no growth budget, so veterans who are fully trained can still do it. Price and bond both follow real time, however often you tap or visit.")}</p>
+    <div class="tc-row"><label class="tc-field"><span>${pick(lang, "球员 A", "Player A")}</span><select data-tc-drill-a><option value="">${pick(lang, "选择…", "Choose…")}</option>${options(dsel.a, dsel.b)}</select></label>
+      <label class="tc-field"><span>${pick(lang, "球员 B", "Player B")}</span><select data-tc-drill-b><option value="">${pick(lang, "选择…", "Choose…")}</option>${options(dsel.b, dsel.a)}</select></label></div>
+    ${now}<div class="tc-row tc-durs">${durBtns}</div>
+    ${why ? `<p class="${blocker ? "tc-why" : "tiny"}" data-tc-drill-why>${esc(why)}</p>` : ""}
+    <button type="button" class="btn primary" data-tc-drill-start${both && !blocker ? "" : " disabled"}>${pick(lang, "开始搭档练习", "Start partner drill")}</button>`;
 }
 
 /** The start form. `sel` = { playerId, campId, attr, durationId, skill } (skill = a move to study, or ""/null to train an attribute). */
@@ -141,6 +212,7 @@ export function formHtml(account, sel, { pool, lang }) {
 
 export function createTrainingScreen({ root, getAccount, pool, getLang = () => "zh", now = () => Date.now(), save, onAccountChange = null, equipment = false }) {
   let sel = { playerId: "", campId: "shooting", attr: "three", durationId: "fullDay", skill: "" };
+  let dsel = { a: "", b: "", durationId: "fullDay" }; // the partner drill form
   let timer = null;
   const $ = (s) => root.querySelector(s);
   const ctx = () => ({ now: now(), pool: pool(), lang: getLang() });
@@ -191,12 +263,21 @@ export function createTrainingScreen({ root, getAccount, pool, getLang = () => "
     const acc = getAccount();
     if (acc) $("[data-tc-form]").innerHTML = formHtml(acc, sel, ctx());
   }
+  /** Only with the Academy flag, like the equipment shop. Drills already on the account still show (and claim) in the slots either way. */
+  function paintDrill() {
+    const acc = getAccount();
+    const el = equipment && $("[data-tc-drill]");
+    if (!el) return;
+    el.hidden = !acc;
+    el.innerHTML = acc ? drillFormHtml(acc, dsel, ctx()) : "";
+  }
   function paintAll() {
     const acc = getAccount();
     $("[data-tc-log]").innerHTML = acc ? logHtml(acc, ctx()) : "";
     paintSlots();
     paintForm();
     paintEquipment();
+    paintDrill();
   }
   /** Only when the screen was created with `equipment` (?exp=academy, the flag the Academy itself is behind). */
   function paintEquipment() {
@@ -236,6 +317,17 @@ export function createTrainingScreen({ root, getAccount, pool, getLang = () => "
     }
   }
 
+  /** Claim a finished drill: both halves at once (the camp's own claim refuses half a drill). Says who, and how close they are now. */
+  function claimDrillNow(acc, pairId) {
+    const pair = drillPairsOf(acc).find((p) => p.pairId === pairId);
+    const r = attempt(() => claimDrill(acc, pairId, opts()));
+    if (!r) return;
+    const name = (s) => cardOf(pool(), s?.playerId)?.name || "";
+    const who = pair ? `${name(pair.a)} + ${name(pair.b)}` : "";
+    toast(`${who}：${bondName(r.tier, "zh")} ${r.strength}`, `${who}: ${bondName(r.tier, "en")} ${r.strength}`);
+    paintAll();
+  }
+
   function onClick(event) {
     const t = event.target.closest("button");
     if (!t || !root.contains(t)) return;
@@ -260,6 +352,23 @@ export function createTrainingScreen({ root, getAccount, pool, getLang = () => "
         sel = { ...sel, playerId: "", skill: "" };
         paintAll();
       }
+    } else if (t.dataset.tcDrillDur) {
+      dsel = { ...dsel, durationId: t.dataset.tcDrillDur };
+      paintDrill();
+    } else if (t.hasAttribute("data-tc-drill-start")) {
+      if (attempt(() => startDrill(acc, { aCardId: dsel.a, bCardId: dsel.b, durationId: dsel.durationId }, opts()))) {
+        toast("搭档练习开始！关掉游戏也会继续。", "Partner drill started - it keeps going while you're away.");
+        dsel = { ...dsel, a: "", b: "" };
+        paintAll();
+      }
+    } else if (t.dataset.tcDrillClaim) {
+      claimDrillNow(acc, t.dataset.tcDrillClaim);
+    } else if (t.dataset.tcDrillCancel) {
+      const r = attempt(() => cancelDrill(acc, t.dataset.tcDrillCancel, opts()));
+      if (r) {
+        toast(`已取消，退还 ¤${r.refund}`, `Cancelled, refunded ¤${r.refund}`);
+        paintAll();
+      }
     } else if (t.dataset.tcBuy) {
       const bought = attempt(() => buyEquipment(acc, t.dataset.tcBuy, save ? { save } : {}));
       if (bought) {
@@ -278,6 +387,11 @@ export function createTrainingScreen({ root, getAccount, pool, getLang = () => "
     }
   }
   function onChange(event) {
+    if (event.target.matches("[data-tc-drill-a], [data-tc-drill-b]")) {
+      dsel = { ...dsel, [event.target.matches("[data-tc-drill-a]") ? "a" : "b"]: event.target.value };
+      paintDrill();
+      return;
+    }
     if (event.target.matches("[data-tc-player]")) {
       const acc = getAccount();
       const playerId = event.target.value;
@@ -300,6 +414,11 @@ export function createTrainingScreen({ root, getAccount, pool, getLang = () => "
       paintAll();
       clearInterval(timer);
       timer = setInterval(tick, 1000);
+    },
+    /** Claim a finished partner drill by its pair id (the academy page's panel and tap use this). */
+    claimDrill(pairId) {
+      const acc = getAccount();
+      if (acc) claimDrillNow(acc, pairId);
     },
     /** Claim a finished session by id (see claimNow). */
     claim(id) {

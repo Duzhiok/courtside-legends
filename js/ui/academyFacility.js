@@ -7,6 +7,7 @@ import { EQUIPMENT, ATTR_LABELS, CAMPS, DURATIONS, MAX_EXTRA_SLOTS, MAX_TIME_CUT
 import { equipmentEffect, ownedEquipment } from "../data/trainingEquipment.js";
 import { previewGain, sessionProgress, sessionStatus, slotCount, trainingState } from "../data/trainingCamp.js";
 import { SKILL_PACKS } from "../data/skills.js";
+import { BOND_LABEL, drillPairsOf, pairInfo } from "../data/academyDrill.js";
 import { skillNameL } from "../i18n.js";
 import { areaOf } from "../engine/academy3d/academyCamera.js";
 import { residentsFromAccount } from "../engine/academy3d/academyActivities.js";
@@ -30,6 +31,21 @@ function itemInfo(account, id, lang) {
   const have = new Set(ownedEquipment(account));
   const needs = e.needs && !have.has(e.needs) ? e.needs : null;
   return { id, name: pick(lang, e.label, e.labelEn), desc: pick(lang, e.desc, e.descEn), owned: have.has(id), price: e.price, needsName: needs ? pick(lang, EQUIPMENT[needs].label, EQUIPMENT[needs].labelEn) : "" };
+}
+
+/** One row for a whole drill: both names, the bond they have so far, the same progress / countdown numbers as a camp row, and no XP promised. */
+function pairRow(account, pair, { now, pool, lang }) {
+  const { a, b } = pair;
+  const name = (s) => pool.find((p) => p.id === s.playerId)?.name || s.playerId;
+  const ready = sessionStatus(a, now) === "ready";
+  const bond = pairInfo(account, a.playerId, b.playerId, pool);
+  const dur = DURATIONS[a.durationId];
+  return {
+    sessionId: a.id, pairId: pair.pairId, drill: true, name: `${name(a)} + ${name(b)}`, season: "",
+    what: `${pick(lang, ...BOND_LABEL[bond.tier])} ${bond.strength}`, duration: dur ? pick(lang, dur.label, dur.labelEn) : "",
+    ready, progress: ready ? 1 : sessionProgress(a, now), leftMs: Math.max(0, a.completesAt - now),
+    reward: pick(lang, "只增进他们的关系，没有经验", "Builds their bond only, no XP"),
+  };
 }
 
 function sessionRow(account, s, { now, pool, lang }) {
@@ -57,9 +73,19 @@ export function facilityDetail(account, area, { now = Date.now(), pool = PLAYERS
   const sessions = trainingState(account).sessions;
   const total = slotCount(account);
   const detail = { area, slots: { total, used: sessions.length, free: Math.max(0, total - sessions.length) }, equipment: equipmentInfo(account, lang), rows: [], idle: [] };
-  const rowsOf = (list) => list.map((s) => sessionRow(account, s, { now, pool, lang }));
+  const pairs = new Map(drillPairsOf(account).map((p) => [p.pairId, p]));
+  const rowsOf = (list) => {
+    const seen = new Set();
+    const out = [];
+    for (const s of list) {
+      if (s.kind !== "drill") out.push(sessionRow(account, s, { now, pool, lang }));
+      else if (pairs.has(s.pairId) && !seen.has(s.pairId)) { seen.add(s.pairId); out.push(pairRow(account, pairs.get(s.pairId), { now, pool, lang })); }
+    }
+    return out;
+  };
   if (CAMP_AREAS.includes(area)) detail.rows = rowsOf(sessions.filter((s) => s.campId === area));
   else if (area === "ready") detail.rows = rowsOf(sessions.filter((s) => sessionStatus(s, now) === "ready"));
+  else if (area === "drill") detail.rows = rowsOf(sessions.filter((s) => s.kind === "drill"));
   else if (EQUIPMENT_ROOMS[area]) detail.item = itemInfo(account, EQUIPMENT_ROOMS[area], lang);
   else if (area === "dorm") {
     const idle = residentsFromAccount(account, now).filter((r) => areaOf(r) === "dorm");
@@ -68,15 +94,16 @@ export function facilityDetail(account, area, { now = Date.now(), pool = PLAYERS
   return detail;
 }
 
-const TITLES = { film: ["录像分析室", "Film room"], recovery: ["恢复理疗室", "Recovery suite"], dorm: ["宿舍", "Dorm"], ready: ["待领取区", "Claim spot"], shooting: ["投篮训练营", "Shooting Camp"], playmaking: ["组织训练营", "Playmaking Camp"], defense: ["防守训练营", "Defense Camp"], inside: ["内线训练营", "Post Camp"] };
+const TITLES = { drill: ["搭档练习", "Partner drill"], film: ["录像分析室", "Film room"], recovery: ["恢复理疗室", "Recovery suite"], dorm: ["宿舍", "Dorm"], ready: ["待领取区", "Claim spot"], shooting: ["投篮训练营", "Shooting Camp"], playmaking: ["组织训练营", "Playmaking Camp"], defense: ["防守训练营", "Defense Camp"], inside: ["内线训练营", "Post Camp"] };
 
 function rowHtml(r, lang) {
   const bar = `<div class="tc-bar"><i style="width:${Math.round(r.progress * 100)}%"></i></div>`;
   const eta = r.ready
     ? `<p class="tc-ready">${pick(lang, "训练完成 · 奖励一直为你保留", "Training complete · your reward waits for you")}</p>`
     : `<p class="tc-eta" data-fac-eta="${esc(r.sessionId)}">${Math.floor(r.progress * 100)}% · ${pick(lang, "剩余", "left")} ${fmtDuration(r.leftMs)}</p>`;
-  const claim = r.ready ? `<button type="button" class="btn primary" data-fac-claim="${esc(r.sessionId)}">${pick(lang, "领取奖励", "Claim reward")}</button>` : "";
-  const camp = CAMPS[r.campId];
+  const claimAttr = r.drill ? `data-fac-claim-drill="${esc(r.pairId)}"` : `data-fac-claim="${esc(r.sessionId)}"`; // a drill is claimed as a pair
+  const claim = r.ready ? `<button type="button" class="btn primary" ${claimAttr}>${pick(lang, r.drill ? "领取" : "领取奖励", r.drill ? "Claim" : "Claim reward")}</button>` : "";
+  const camp = r.drill ? { label: "搭档练习", labelEn: "Partner drill" } : CAMPS[r.campId];
   return `<li class="fac-row" data-fac-session="${esc(r.sessionId)}"><div><strong>${esc(r.name)}</strong> <small>${esc(r.season)}</small>
     <small>${esc(camp ? pick(lang, camp.label, camp.labelEn) : "")} · ${esc(r.what)} · ${esc(r.duration)}</small><small>${esc(r.reward)}</small></div>${bar}${eta}${claim}</li>`;
 }
@@ -103,10 +130,15 @@ export function facilityHtml(d, lang) {
   const s = d.slots;
   const slots = `<p class="fac-slots" data-fac-slots>${pick(lang, `全基地训练位 ${s.used}/${s.total}（四个训练营共用，空闲 ${s.free}）`, `Base training slots ${s.used}/${s.total} (shared by all four camps, ${s.free} free)`)}</p>`;
   let body = "";
-  if (CAMP_AREAS.includes(d.area) || d.area === "ready") {
+  if (CAMP_AREAS.includes(d.area) || d.area === "ready" || d.area === "drill") {
     body = d.rows.length
       ? `<ul class="fac-list">${d.rows.map((r) => rowHtml(r, lang)).join("")}</ul>`
-      : `<p class="tiny">${d.area === "ready" ? pick(lang, "没有待领取的训练。", "Nothing to claim.") : pick(lang, "现在没人在这里训练。", "Nobody is training here now.")}</p>`;
+      : `<p class="tiny">${d.area === "ready" ? pick(lang, "没有待领取的训练。", "Nothing to claim.") : d.area === "drill" ? pick(lang, "现在没有搭档练习。两名球员一起练，只增进关系，不加经验。", "No partner drill right now. Two players train together: it builds their bond, not XP.") : pick(lang, "现在没人在这里训练。", "Nobody is training here now.")}</p>`;
+    if (d.area === "drill") {
+      body += s.free >= 2
+        ? `<button type="button" class="btn" data-fac-drill="start">${pick(lang, "安排搭档练习", "Schedule a partner drill")}</button>`
+        : `<button type="button" class="btn ghost" disabled>${pick(lang, "需要两个空闲训练位", "Needs two free slots")}</button>`;
+    }
     if (CAMP_AREAS.includes(d.area)) {
       body += s.free > 0
         ? `<button type="button" class="btn" data-fac-camp="${d.area}">${pick(lang, "安排新训练", "Schedule training")}</button>`

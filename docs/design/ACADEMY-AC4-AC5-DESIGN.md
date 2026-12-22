@@ -169,7 +169,8 @@
 | AC4-B | 离线与吞吐测量 | — | **本文完成**（脚本可复跑） |
 | AC5-A | 账本复用与隔离审计 | — | **本文完成** |
 | **AC5-B′** | 双人共同训练的**数据层**：`pairId` 会话 → 领取后按时长计分写一条 `teammate` 关系（`source: academy`），含幂等；界面只在设施面板显示「搭档」与共同时长 | 决策 3、6 | 防刷参数已测；等 owner 回答第 6 节 |
-| **AC5-B′ 切片 1（已做）** | `js/data/academyDrill.js`：搭档练习数据层（两条 `kind:"drill"` 会话、按时长计价与计分、`claimDrill`/`cancelDrill`、账本 `teammate`+`source:"academy"`），12 项测试、13 个变异。**无界面，不可玩。** 为开工做的默认决定见 AGENT_CHAT | — | 数据层完成，界面待做 |
+| **AC5-B′ 切片 1（已做）** | `js/data/academyDrill.js`：搭档练习数据层（两条 `kind:"drill"` 会话、按时长计价与计分、`claimDrill`/`cancelDrill`、账本 `teammate`+`source:"academy"`），12 项测试、13 个变异。**无界面，不可玩。** 为开工做的默认决定见 AGENT_CHAT | — | 数据层完成 |
+| **AC5-B′ 切片 2（已做）** | 界面：训练中心里开始/领取/取消（双人一格、真实价格、完成后关系预估）；设施面板「搭档练习」区；3D 新增 `drill` 站位（两对面对面）与点击区；点击动作与区域文案；`trainingView`/`academyFacility`/`academyActivities` 认得 `kind:"drill"`。真浏览器 QA：中英文×桌面/手机，开始只扣一次、取消全额退、拨快 25 小时后双击领取只记一次、账本一条 `teammate` 24、精确单位 1、无成长记录 | — | **可玩（`?exp=academy`），未做真人 Playtest** |
 | **AC4-C′** | 心情（−2…+2）与它的第一个消费者：共同训练邀请阈值（`playerNeeds`） | AC5-B′ | 与 B′ 同批 |
 | AC5-C | 导师课 | B′ 的历史数据 | 后续 |
 | AC5-D/E | 社交事件、友谊/竞争 | C | 后续 |

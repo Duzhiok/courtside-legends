@@ -15,7 +15,7 @@
 import { resolveSavedLineup, ownedCards } from "../../myteam/lineup.js";
 import { trainingState, sessionStatus, slotCount } from "../../data/trainingCamp.js";
 
-export const ACTIVITIES = Object.freeze(["idle", "sleep", "rest", "free", "train", "ready"]);
+export const ACTIVITIES = Object.freeze(["idle", "sleep", "rest", "free", "train", "ready", "drill"]);
 export const CAMPS = Object.freeze(["shooting", "playmaking", "defense", "inside"]);
 
 /** How each activity is drawn: which held clip, which one-shot repeats (and how often), and which room it happens in. */
@@ -25,6 +25,7 @@ export const ACTIVITY_LOOK = Object.freeze({
   rest: { room: "dorm", hold: "sit" },
   free: { room: "dorm", hold: "walk", path: true },
   ready: { room: "training", hold: "idle", repeat: "celebrate", everyS: 3.2 },
+  drill: { room: "training", hold: "idle", repeat: "pass", everyS: 1.8 }, // a partner drill (AC5-B): two people passing to each other, no camp, no XP
   shooting: { room: "training", hold: "idle", repeat: "jump", everyS: 2.4, ball: "shot" },
   playmaking: { room: "training", hold: "walk", path: true, ball: "dribble" },
   defense: { room: "training", hold: "idle", stance: "defense", slide: true },
@@ -52,6 +53,8 @@ export const SPOTS = Object.freeze({
   sleep: [{ x: -6.4, z: -2.9, yaw: 0 }, { x: -4.6, z: -2.9, yaw: 0 }, { x: -2.8, z: -2.9, yaw: 0 }],
   rest: [{ x: -6.9, z: 0.4, yaw: Math.PI / 2 }, { x: -6.9, z: 1.5, yaw: Math.PI / 2 }, { x: -6.9, z: 2.6, yaw: Math.PI / 2 }],
   free: [{ x: -4.2, z: 1.2, yaw: 0, path: [[-4.6, 0.4], [-2.2, 0.4], [-2.2, 2.8], [-4.6, 2.8]] }, { x: -3.0, z: 2.0, yaw: 0, path: [[-2.0, 2.6], [-4.2, 2.6], [-4.2, 0.8], [-2.0, 0.8]] }],
+  // Partner drill: halves of one pair are consecutive and face each other (yaw 0 = +z; +PI/2 faces +x). Two pairs fit: the most a 4-slot base can run.
+  drill: [{ x: 2.85, z: -3.6, yaw: Math.PI / 2 }, { x: 3.55, z: -3.6, yaw: -Math.PI / 2 }, { x: 2.85, z: -2.8, yaw: Math.PI / 2 }, { x: 3.55, z: -2.8, yaw: -Math.PI / 2 }],
   ready: [{ x: 6.6, z: 3.2, yaw: 0 }, { x: 7.3, z: 3.9, yaw: 0 }, { x: 5.9, z: 3.9, yaw: 0 }, { x: 7.6, z: 3.0, yaw: 0 }],
   shooting: [{ x: 4.6, z: -0.9, yaw: Math.PI }, { x: 3.2, z: -1.5, yaw: Math.PI * 0.8 }, { x: 6.0, z: -1.5, yaw: -Math.PI * 0.8 }, { x: 5.4, z: -0.2, yaw: Math.PI * 0.9 }], // facing the hoop on the back wall
   playmaking: [{ x: 3.6, z: 3.2, yaw: 0, path: [[2.4, 3.2], [5.4, 3.2]] }, { x: 3.6, z: 2.5, yaw: 0, path: [[5.4, 2.5], [2.4, 2.5]] },
@@ -92,6 +95,7 @@ export function timeLeft(endsAt, now) {
 }
 
 const CAMP_TEXT = { shooting: ["投篮训练", "Shooting"], playmaking: ["组织训练", "Playmaking"], defense: ["防守训练", "Defense"], inside: ["内线训练", "Post work"] };
+const DRILL_TEXT = ["搭档练习", "Partner drill"];
 const ACT_TEXT = { idle: ["空闲 · 可安排训练", "Free · can train"], sleep: ["睡觉", "Sleeping"], rest: ["休息", "Resting"], free: ["自由活动", "Free time"], ready: ["训练完成 · 待领取", "Done · claim it"] };
 
 /** Pure: the line under a resident's name. Only real facts: the camp and its real time left, or the plain activity. */
@@ -101,6 +105,10 @@ export function activityLine(r, now, lang = "zh") {
     const left = timeLeft(r.endsAt, now);
     const camp = (CAMP_TEXT[r.camp] || CAMP_TEXT.shooting)[k];
     return left ? `${camp} · ${k ? "" : "剩 "}${left}${k ? " left" : ""}` : camp;
+  }
+  if (r?.activity === "drill") {
+    const left = timeLeft(r.endsAt, now);
+    return left ? `${DRILL_TEXT[k]} · ${k ? "" : "剩 "}${left}${k ? " left" : ""}` : DRILL_TEXT[k];
   }
   return (ACT_TEXT[r?.activity] || ACT_TEXT.idle)[k];
 }
@@ -141,7 +149,10 @@ export function residentsFromAccount(account, now = Date.now(), { max = 8 } = {}
     if (people.has(person)) return; // one card per person in the base (user rule 2026-12-01)
     people.add(person);
     const s = sessions.get(card.id);
-    const state = s ? { activity: sessionStatus(s, now) === "ready" ? "ready" : "train", camp: s.campId, startedAt: s.startedAt, endsAt: s.completesAt, sessionId: s.id } : { activity: "idle" };
+    const ready = s && sessionStatus(s, now) === "ready";
+    const state = !s ? { activity: "idle" }
+      : s.kind === "drill" ? { activity: ready ? "ready" : "drill", pairId: s.pairId, startedAt: s.startedAt, endsAt: s.completesAt, sessionId: s.id } // a drill claims nothing of a camp: it has its own place
+      : { activity: ready ? "ready" : "train", camp: s.campId, startedAt: s.startedAt, endsAt: s.completesAt, sessionId: s.id };
     out.push({ cardId: card.id, personId: person, name: card.name, heightCm: card.heightCm, weightKg: card.weightKg, pos: card.pos, ...state });
   };
   for (const s of sessions.values()) add(owned.get(s.playerId));
