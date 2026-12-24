@@ -150,7 +150,8 @@ export function choreograph(events = [], { seed = 0 } = {}) {
     return current;
   };
 
-  for (const [eventIndex, evt] of (events || []).entries()) {
+  const eventList = Array.isArray(events) ? events : [];
+  for (const [eventIndex, evt] of eventList.entries()) {
     if (!evt || SKIPPED_KINDS.has(evt.kind)) continue;
     const snap = evt.snapshot;
     if (!snap || typeof snap !== "object") continue;
@@ -198,7 +199,7 @@ export function choreograph(events = [], { seed = 0 } = {}) {
       simSeq: evt.simSeq ?? null,
       // Who holds the ball before / after this event, from GameSim's own actor ids (ballOwner.js). A possession start has no actor of its
       // own: it opens with the first player the same possession names.
-      holder: evt.kind === "possession_start" ? { after: openingHolder(events, eventIndex) } : ballHolders(evt.kind, evt.meta),
+      holder: evt.kind === "possession_start" ? { after: openingHolder(eventList, eventIndex) } : ballHolders(evt.kind, evt.meta),
       kind: evt.kind,
       possessionIndex: play.possessionIndex,
       startMs,
@@ -206,7 +207,10 @@ export function choreograph(events = [], { seed = 0 } = {}) {
       players: [],
       ball: null,
       camera: { mode: "wide" },
-      score: { ...(evt.score || { home: 0, away: 0 }) },
+      // Only a plain-object score is spread; a string/array score would
+      // otherwise become a char/index object (B305). Fall back to the
+      // existing missing-score default, never a fabricated score.
+      score: { ...(evt.score && typeof evt.score === "object" && !Array.isArray(evt.score) ? evt.score : { home: 0, away: 0 }) },
       clock: evt.gameTime?.clock ?? null,
       quarter: evt.gameTime?.quarter ?? null,
       label: evt.text || evt.kind,
@@ -414,7 +418,11 @@ export function choreograph(events = [], { seed = 0 } = {}) {
       case "period_start":
       case "period_end":
       case "match_end": {
-        const winner = evt.kind === "match_end" ? (beat.score.home >= beat.score.away ? "home" : "away") : null;
+        // A non-finite score decides no winner: NaN comparisons are all
+        // false and used to default to an away celebration (B305).
+        const winner = evt.kind === "match_end" && Number.isFinite(beat.score.home) && Number.isFinite(beat.score.away)
+          ? (beat.score.home >= beat.score.away ? "home" : "away")
+          : null;
         for (const p of set.values()) {
           const anim = winner && p.side === winner ? "celebrate" : "idle";
           beat.players.push(holdTrack(p, dur, anim));

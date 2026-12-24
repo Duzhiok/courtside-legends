@@ -31,6 +31,7 @@ export function ballHolders(kind, meta = {}) {
 
 /** The first player named as holding the ball by the events after `from`, up to the next possession start; null if none does. */
 export function openingHolder(events = [], from = 0) {
+  if (!Array.isArray(events)) return null; // default param only guards undefined, not null (B305)
   for (let i = from + 1; i < events.length; i++) {
     const evt = events[i];
     if (!evt || evt.kind === "possession_start") break;

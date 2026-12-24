@@ -70,7 +70,8 @@ function toNormalized(evt, source, arrivalIndex) {
   // (emit() does `{ type, text, ...this.snapshot() }`), so a raw event
   // without a nested `snapshot` key still carries quarter/clock/score.
   const s = snap && typeof snap === "object" ? snap : evt;
-  if (!s || typeof s !== "object" || typeof s.quarter !== "number" || typeof s.clock !== "number") {
+  // Finite only: a NaN quarter/clock would make the merge sort comparator return NaN and the order unstable (B305).
+  if (!s || typeof s !== "object" || !Number.isFinite(s.quarter) || !Number.isFinite(s.clock)) {
     return null;
   }
   // GameSim reports a "swing it to the open man" repass as a `coach` text line that carries meta.pass. The ball really changes hands,
@@ -103,11 +104,11 @@ function toNormalized(evt, source, arrivalIndex) {
 export function mergePresentationEvents(rawEvents = [], domainEvents = []) {
   const tagged = [];
   let arrival = 0;
-  for (const evt of rawEvents || []) {
+  for (const evt of Array.isArray(rawEvents) ? rawEvents : []) {
     const n = toNormalized(evt, "raw", arrival++);
     if (n) tagged.push(n);
   }
-  for (const evt of domainEvents || []) {
+  for (const evt of Array.isArray(domainEvents) ? domainEvents : []) {
     const n = toNormalized(evt, "derived", arrival++);
     if (n) tagged.push(n);
   }
