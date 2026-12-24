@@ -243,18 +243,28 @@ export function localizeStoryEvent(event, lang = "zh") {
   };
 }
 
+// B287: save validation only checks story.relationships is an object, not
+// that its values are numbers, so a corrupted/hand-edited save can carry
+// relationships.owner = "5" -- and (value || 0) + delta concatenated it
+// ("52", then "522", ...), persisting forever since the string still passes
+// validation. Treat any non-finite stored counter as 0 (the same fallback
+// the old || 0 gave falsy values); valid numbers are unchanged.
+function finiteOrZero(value) {
+  return Number.isFinite(value) ? value : 0;
+}
+
 function applyEffects(story, choice, year) {
   const effects = choice.effects || {};
   const relationships = { ...(story.relationships || {}) };
   for (const [key, value] of Object.entries(effects.relationship || {})) {
-    relationships[key] = (relationships[key] || 0) + value;
+    relationships[key] = finiteOrZero(relationships[key]) + value;
   }
   const flags = { ...(story.flags || {}), ...(choice.flags || {}) };
   return {
     ...story,
-    frontOfficeTrust: clamp((story.frontOfficeTrust || 0) + (effects.trust || 0), 0, 100),
-    mediaPressure: Math.max(0, (story.mediaPressure || 0) + (effects.mediaPressure || 0)),
-    timelineDivergence: Math.max(0, (story.timelineDivergence || 0) + (effects.divergence || 0)),
+    frontOfficeTrust: clamp(finiteOrZero(story.frontOfficeTrust) + (effects.trust || 0), 0, 100),
+    mediaPressure: Math.max(0, finiteOrZero(story.mediaPressure) + (effects.mediaPressure || 0)),
+    timelineDivergence: Math.max(0, finiteOrZero(story.timelineDivergence) + (effects.divergence || 0)),
     relationships,
     flags,
     eventLog: [
