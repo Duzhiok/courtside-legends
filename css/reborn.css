@@ -14,6 +14,8 @@
 .reborn-honours { list-style: none; padding: 0; margin: 0.25rem 0 0; display: grid; gap: 0.15rem; }
 .reborn-honours small, .reborn-fragments small { color: #6b7280; }
 .reborn-honours small { white-space: nowrap; }
+/* On a 320px phone the English "Needs: Awaken a signature skill in games" is wider than the line: kept in one piece it made the whole Reborn page scroll sideways (13px). It may wrap there. */
+@media (max-width: 480px) { .reborn-honours small { white-space: normal; } }
 .reborn-fragments-on { font-weight: 600; color: #2f6f52; }
 
 /* Player Agency: the clutch dialog's coach card, your read, and the choice stack. Reuses the dialog's own tokens. */
