@@ -39,7 +39,7 @@ function buildFranchiseRoster(franchise, used, n = 10, power = 0) {
   return picks;
 }
 
-const CHALLENGER_NAMES = [
+export const CHALLENGER_NAMES = [
   "星火联队",
   "黑翼军",
   "银狼",

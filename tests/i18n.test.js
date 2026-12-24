@@ -10,6 +10,7 @@ import { LEAGUE_TEAM_META, allLeagueTeamIds, leagueTeamLabel } from "../js/data/
 import { FRANCHISES, franchiseName } from "../js/data/franchises.js";
 import { careerStageLabel } from "../js/engine/careerBracket.js";
 import { challengeTierName } from "../js/data/careerChallenges.js";
+import { CHALLENGER_NAMES } from "../js/career/careerTeams.js";
 import { formatSaveLabel, translateStoredLabel } from "../js/data/savegame.js";
 import { seasonPhaseLabel } from "../js/modes/leagueCareerPhase.js";
 
@@ -105,6 +106,18 @@ test("i18n: home bars — stage labels, tier names, stored labels, team names", 
   assert.equal(teamNameL("山猫", "en"), "Bobcats");
   assert.equal(teamNameL("山猫", "zh"), "山猫");
   assert.equal(teamNameL("我自己的队名", "en"), "我自己的队名");
+});
+
+// B183 slice 8's gold reader prints the opponent a highlight row stored: the gold ladder's challenger teams are
+// invented, Chinese-only names, so each one needs its own English row or an English reader shows 'L vs 潮汐'.
+test("teamNameL gives every gold-ladder challenger team an English name, and leaves Chinese alone", () => {
+  assert.equal(CHALLENGER_NAMES.length, 31, "a 32-team stage has 31 CPU teams; a new name here needs its English row too");
+  assert.equal(new Set(CHALLENGER_NAMES.map((n) => teamNameL(n, "en"))).size, CHALLENGER_NAMES.length, "two teams must not collapse into one English name");
+  for (const zh of CHALLENGER_NAMES) {
+    const en = teamNameL(zh, "en");
+    assert.doesNotMatch(en, ZH, `${zh} -> ${en}`);
+    assert.equal(teamNameL(zh, "zh"), zh);
+  }
 });
 
 // ---- GameSim language smoke tests ----

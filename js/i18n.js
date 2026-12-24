@@ -208,6 +208,15 @@ const TEAM_NAME_EN = {
   // draft.js quickMatchTeams() default names for Play Now / quick exhibitions
   "主场群星": "Home All-Stars", "客场挑战者": "Away Challengers",
   "西雅图超音速": "Seattle SuperSonics", "拉斯维加斯": "Las Vegas", "拉斯维加斯 ***": "Las Vegas ***",
+  // careerTeams.js CHALLENGER_NAMES: the gold ladder's invented CPU teams (a test keeps this list complete)
+  "星火联队": "Spark United", "黑翼军": "Black Wings", "银狼": "Silver Wolves", "赤焰": "Red Flames",
+  "北境游侠": "Northern Rangers", "湾区海盗": "Bay Pirates", "高原猎鹰": "Highland Falcons", "港口铁卫": "Harbor Guards",
+  "沙漠蝎": "Desert Scorpions", "雾都影": "Fog City Shadows", "雷鸣骑兵": "Thunder Cavalry", "寒霜": "Frost",
+  "翡翠城": "Emerald City", "铜锤": "Copper Hammers", "夜鹰": "Nighthawks", "白浪": "White Waves",
+  "赤兔": "Red Hares", "青锋": "Green Blades", "岚队": "Mist Squad", "潮汐": "Tide",
+  "磐石": "Bedrock", "流星": "Meteors", "苍穹": "Skyward", "金戈": "Golden Lances",
+  "玄铁": "Black Iron", "飞羽": "Flying Feathers", "破晓": "Daybreak", "残阳": "Dusk",
+  "孤狼": "Lone Wolves", "群鸦": "Ravens", "猎手": "Hunters",
 };
 
 /** Translate a stored Chinese team name for display (user-named teams pass through). */
