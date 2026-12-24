@@ -1,4 +1,5 @@
 import { settleLockerRoom } from "./careerLockerRoom.js";
+import { contractsOn, enableContracts, finishRollover, startRollover } from "./careerContracts.js";
 import { advanceLeagueOffseason, computeFinalsMvp } from "../engine/season.js";
 import { withPickLedger } from "../engine/pickLedger.js";
 import {
@@ -71,7 +72,7 @@ function cloneCategoryMap(groups, category) {
   };
 }
 
-export function createLeagueCareer({ kind, season, storyId, careerId, role, identityPlaces, grants } = {}) {
+export function createLeagueCareer({ kind, season, storyId, careerId, role, identityPlaces, grants, contracts } = {}) {
   if (!CAREER_KINDS.has(kind)) {
     throw new TypeError('kind must be either "franchise" or "timeTravel"');
   }
@@ -95,9 +96,12 @@ export function createLeagueCareer({ kind, season, storyId, careerId, role, iden
   // (ADR-004 D1). Absent when the account has none — old saves and
   // place-less accounts read through the live-account fallback instead.
   const identitySnapshot = snapshotIdentityPlaces(identityPlaces);
+  const id = careerId || `career-${Date.now()}`;
+  // GM4-S1 (?exp=contracts): this career's league plays by contracts that really expire. Decided once, here; a save without it never reads the rule.
+  if (contracts) enableContracts(season, id);
 
   return {
-    careerId: careerId || `career-${Date.now()}`,
+    careerId: id,
     kind,
     role: role ?? "GM_COACH",
     ...(cleanGrants !== undefined ? { grants: cleanGrants } : {}),
@@ -546,13 +550,17 @@ export function completeCareerOffseason(career) {
   validateDevelopmentPlans(reconciled);
 
   const working = structuredClone(reconciled);
+  // GM4-S1: who answers what is decided from this season's real numbers NOW, before anything ages or resets (a career without the rule gets nothing).
+  const rollover = contractsOn(working) ? startRollover(working) : null;
   const result = advanceLeagueOffseason(working.season, {
     developmentPlans: working.management.developmentPlans || {},
     growth: working.management.growth || {},
+    contracts: rollover ?? undefined,
   });
   if (!result.ok) {
     throw new Error(result.reason || "failed to complete offseason");
   }
+  if (rollover) finishRollover(working, rollover, year);
   // This season's growth is now baked into next year's cards (the carried share); start clean.
   working.management.growth = {};
   // What a player LEARNED stays on his card (advancePlayerOneYear carries skills over); every streak starts over.

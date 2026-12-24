@@ -21,7 +21,7 @@ import { evaluatePromise } from "./careerRelationships.js";
 import { overall } from "../data/players.js";
 import { resolvedAge } from "../data/playerAge.js";
 import { PLAYER_ROLES } from "../data/playerMinutes.js";
-import { playerNeeds } from "../engine/playerNeeds.js";
+import { standsOutFor } from "../engine/playerNeeds.js";
 
 // What the bench role is budgeted per game: the same table the development panel prints as "bench / 12". A young man left out there is measured against it.
 const BENCH_BUDGET = PLAYER_ROLES.bench.wantMin;
@@ -67,9 +67,6 @@ export function minutesExpectation(rank) {
 
 const num = (value, fallback = 0) => (Number.isFinite(Number(value)) && value !== null && value !== "" ? Number(value) : fallback);
 
-/** Does his own character stand out for this need (one of the two dimensions of playerNeeds that rank highest against the league)? */
-const standsOutFor = (player, need) => playerNeeds(player, { overall: overall(player) }).focus.includes(need);
-
 /** The line of a young man outside the top 8 whose own character is about growing; null for everyone else (the roster's rank decides who else). */
 function kidExpectation(player) {
   const { maxAge, expect, trigger } = LOCKER_RULE.kid;
@@ -105,6 +102,21 @@ export function seasonGamesPlayed(season, player) {
   return num(season?.playerSeason?.[`${season?.userTeamId}:${player?.id}`]?.stats?.gp);
 }
 
+/** The roster best first (ties by bref): the one ranking every talk, and the contract, reads. */
+export const rankedRoster = (roster) => [...roster].sort((a, b) => overall(b) - overall(a) || String(a.bref).localeCompare(String(b.bref)));
+
+/**
+ * What the man ranked `rank`-th expects against what he really gets, or null when his rank and character ask for nothing: {wanted, actual, short, kid}.
+ * `short` is the line below which he says something. The talk and the contract (GM4-S1) both read it, so they can never disagree about who is neglected.
+ */
+export function minutesGap(season, player, rank) {
+  const tier = minutesExpectation(rank) || kidExpectation(player);
+  if (!tier) return null;
+  // What he sees in the games he plays. A healthy man who has not played at all reads 0.
+  const actual = perGame(seasonMinutes(season, player), seasonGamesPlayed(season, player));
+  return { wanted: tier.expect, actual, short: actual < tier.trigger, kid: tier.kid === true };
+}
+
 /**
  * The talks a player is asking for right now, most pressing first. Each: {bref, id, name, wanted, actual, shortfall}.
  * `lockerRoom` is the saved {talks, promises}; a man in a cooldown, with an open promise, or injured is not asking.
@@ -112,19 +124,16 @@ export function seasonGamesPlayed(season, player) {
 export function concerns(season, roster, lockerRoom) {
   const games = teamGames(season);
   if (games < LOCKER_RULE.minTeamGames || !Array.isArray(roster)) return [];
-  const ranked = [...roster].sort((a, b) => overall(b) - overall(a) || String(a.bref).localeCompare(String(b.bref)));
   const talks = lockerRoom?.talks || {};
   const open = new Set((lockerRoom?.promises || []).filter((p) => p.status === "open").map((p) => p.bref));
   const out = [];
-  ranked.forEach((player, rank) => {
-    const tier = minutesExpectation(rank) || kidExpectation(player);
-    if (!tier || !player.bref || open.has(player.bref) || num(player.injuredGames) > 0) return;
+  rankedRoster(roster).forEach((player, rank) => {
+    // A man who is hurt is not neglected.
+    if (!player.bref || open.has(player.bref) || num(player.injuredGames) > 0) return;
     if (talks[player.bref] !== undefined && games - talks[player.bref] < LOCKER_RULE.cooldownGames) return;
-    // What he sees in the games he plays: a man who is hurt is not neglected. A healthy man who has not played at all reads 0.
-    const actual = perGame(seasonMinutes(season, player), seasonGamesPlayed(season, player));
-    if (actual < tier.trigger) {
-      const wanted = tier.expect;
-      out.push({ kind: "minutes", bref: player.bref, id: player.id, name: player.name || player.bref, wanted, actual, shortfall: wanted - actual, kid: tier.kid === true });
+    const gap = minutesGap(season, player, rank);
+    if (gap?.short) {
+      out.push({ kind: "minutes", bref: player.bref, id: player.id, name: player.name || player.bref, wanted: gap.wanted, actual: gap.actual, shortfall: gap.wanted - gap.actual, kid: gap.kid });
     }
   });
   return out.sort((a, b) => b.shortfall - a.shortfall || a.bref.localeCompare(b.bref));
@@ -133,7 +142,8 @@ export function concerns(season, roster, lockerRoom) {
 /** The reserved key in `talks` for the club-wide plan talk (a name key can never collide: brefs have no "~"). */
 export const PLAN_TALK = "~plan";
 
-const winPct = (record) => (num(record?.w) + num(record?.l) > 0 ? num(record?.w) / (num(record?.w) + num(record?.l)) : 0.5);
+/** A club's winning share so far (.500 before it has played). */
+export const winPct = (record) => (num(record?.w) + num(record?.l) > 0 ? num(record?.w) / (num(record?.w) + num(record?.l)) : 0.5);
 
 /**
  * GM2-S2: the star who wants to know the plan. At most one at a time: the best healthy top-3 player whose own character stands out for
@@ -147,7 +157,7 @@ export function reinforceConcerns(season, roster, lockerRoom) {
   if (games < rule.minTeamGames || !Array.isArray(roster) || roster.length < rule.bar) return [];
   const losing = winPct(record) < rule.winPct || (num(record?.streak) <= rule.streak && winPct(record) < 0.5);
   if (!losing || (lockerRoom?.promises || []).some((p) => p.status === "open" && p.kind === "reinforce")) return [];
-  const ranked = [...roster].sort((a, b) => overall(b) - overall(a) || String(a.bref).localeCompare(String(b.bref)));
+  const ranked = rankedRoster(roster);
   const talks = lockerRoom?.talks || {};
   if (talks[PLAN_TALK] !== undefined && games - talks[PLAN_TALK] < rule.cooldownGames) return [];
   const asker = ranked.slice(0, rule.askRank).find((player) => player.bref && num(player.injuredGames) === 0

@@ -103,7 +103,7 @@ export function historicalUpsideHint(player, lang = "zh") {
     : `潜力峰值 OVR ${u.peak}（${u.peakSeason}，约 +${u.delta}）${nextBit}`;
 }
 
-function priorSalary(p) {
+export function priorSalary(p) {
   if (p?._seasonFree) return 0;
   if (p?.salary != null && Number.isFinite(+p.salary)) return Math.max(0, Math.round(+p.salary));
   return playerPrice(p);
@@ -119,7 +119,7 @@ function seasonProduction(stats) {
  * 休赛期续约报价：打出来 / 能力涨了就会更贵；表现差可略降。
  * @returns {{ salary:number, mult:number, reason:string, paidFromFree:boolean }}
  */
-function computeRenewalSalary(player, { beforeOvr, beforeSalary = 0, stats = null } = {}) {
+export function computeRenewalSalary(player, { beforeOvr, beforeSalary = 0, stats = null } = {}) {
   const afterOvr = overall(player);
   const base = playerPrice(player);
   const ovrGain = afterOvr - (beforeOvr ?? afterOvr);
@@ -355,10 +355,14 @@ export function advancePlayerOneYear(player, { rng = Math.random } = {}) {
 /**
  * Develop every roster in the league; renews salaries (stars who played well cost more).
  * Returns change log for user team.
+ *
+ * `contracts` (GM4-S1, only a career built with the rule): `{ settle(card, ctx) -> new contract | null, leavers: [] }`. When a deal runs out the club's own
+ * renewal prices the man as always, then `settle` decides: a new contract, or null and he walks (his new-season card is pushed to `leavers`). Left out,
+ * this step is exactly what it was.
  */
 export function developLeagueRosters(
   st,
-  { rng = Math.random, developmentPlans = {}, growth = {} } = {},
+  { rng = Math.random, developmentPlans = {}, growth = {}, contracts = null } = {},
 ) {
   if (
     !developmentPlans ||
@@ -420,6 +424,11 @@ export function developLeagueRosters(
         ) {
           evolved = applyRenewal(evolved, p, stats);
           evolved.contract.salary = evolved.salary;
+          if (contracts) {
+            const renewed = contracts.settle(evolved, { teamId: tid, year: st.year, seed: st.seed });
+            if (renewed) Object.assign(evolved, { contract: renewed, salary: renewed.salary });
+            else evolved._leaving = true;
+          }
         } else if (Number.isFinite(evolved.contract.salary)) {
           evolved.salary = evolved.contract.salary;
         }
@@ -512,7 +521,10 @@ export function developLeagueRosters(
           Number(evolved.age) >= 40 ||
           (Number(evolved.age) >= 36 && overall(evolved) < 45)
         );
-      if (!retired) nextPlayers.push(evolved);
+      const leaving = evolved._leaving === true;
+      delete evolved._leaving;
+      if (leaving && !retired) contracts.leavers.push(evolved);
+      else if (!retired) nextPlayers.push(evolved);
       if (tid === st.userTeamId) {
         log.push({
           id: evolved.id,
@@ -530,6 +542,7 @@ export function developLeagueRosters(
           plan: appliedPlan,
           effects: developmentEffects,
           retired,
+          ...(leaving ? { left: true } : {}),
         });
       }
     }

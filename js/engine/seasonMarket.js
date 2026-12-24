@@ -5,6 +5,7 @@
  */
 import { ASSISTANTS, COACHES, coachDrawWeight, coachSpecialtyLabel, coachTactics } from "../data/coaches.js";
 import { capabilityRefusal } from "../career/careerGuards.js";
+import { signingContract } from "./contractTerms.js";
 import { estimateDraftPickValue } from "./draftPickValue.js";
 import { ensurePickLedger, parsePickId, picksHeldBy, setPickOwner } from "./pickLedger.js";
 import { playerPrice, marketMeta } from "../data/intangibles.js";
@@ -524,6 +525,8 @@ export function signFreeAgent(st, playerId, lang = "zh", { career, root } = {}) 
     };
   }
   st.freeAgents.splice(faIdx, 1);
+  // GM4-S1: in a season that plays by contracts that expire, a man signed here has one too (the length he asks for).
+  if (st.contractRule) player.contract = signingContract(player, { year: st.year, salary: sal });
   team.players.push(player);
   st.tradeLog.push({
     type: "sign",

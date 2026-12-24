@@ -11832,6 +11832,7 @@ $("#btn-season-start")?.addEventListener("click", async () => {
         // creation (readIdentity covers guests too); later account edits
         // never rewrite this career's snapshot.
         identityPlaces: readIdentity(activeAccount()).identityPlaces,
+        contracts: experimentOn("contracts"), // GM4-S1: a career started with ?exp=contracts on plays by deals that really expire
       });
       state.season.gameMemory = newGameMemory(); // B183 slice 4: the GM career's settled games keep each player's last five
       state.mode = "franchise";

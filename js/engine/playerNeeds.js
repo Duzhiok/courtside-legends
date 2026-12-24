@@ -11,6 +11,7 @@
  */
 import { clamp } from "../core/seededRandom.js";
 import { resolvedAge } from "../data/playerAge.js";
+import { overall as cardOverall } from "../data/players.js";
 import { hash32 } from "./draftRandom.js";
 
 export const NEED_IDS = Object.freeze([
@@ -96,3 +97,6 @@ export function playerNeeds(card, { overall = null, age: ageOverride = null } = 
   const focus = [...NEED_IDS].sort((a, b) => z(b) - z(a) || NEED_IDS.indexOf(a) - NEED_IDS.indexOf(b)).slice(0, 2);
   return { dims, focus, basis: "game-inference" };
 }
+
+/** Does his own character stand out for this need (one of the two dimensions of playerNeeds that rank highest against the league)? */
+export const standsOutFor = (card, need) => playerNeeds(card, { overall: cardOverall(card) }).focus.includes(need);

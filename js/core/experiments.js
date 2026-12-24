@@ -24,6 +24,7 @@ export const EXPERIMENTS = Object.freeze({
   estate: { zh: "置业中心", en: "Estate" },
   breakthrough: { zh: "球魂突破", en: "Soul breakthrough" },
   academy: { zh: "球员基地（3D 训练中心）", en: "Player Academy (3D Training Center)" },
+  contracts: { zh: "合同到期与续约（仅对新开的经理生涯生效）", en: "Contract expiry and re-signing (new manager careers only)" },
 });
 
 const known = (names) => [...new Set(names.map((n) => String(n).trim()).filter((n) => Object.hasOwn(EXPERIMENTS, n)))];

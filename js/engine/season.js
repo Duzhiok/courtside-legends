@@ -1775,6 +1775,7 @@ export function advanceLeagueOffseason(st, options = {}) {
     developmentPlans:
       options.developmentPlans === undefined ? {} : options.developmentPlans,
     growth: options.growth === undefined ? {} : options.growth,
+    contracts: options.contracts, // GM4-S1: only a career built with ?exp=contracts hands one in
   });
   st.year = Number(st.year) + 1;
   // The calendar rolls with the year: picks for the draft that just happened are used up, and last
