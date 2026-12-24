@@ -4929,3 +4929,5 @@ Nobody had touched `js/cloud/*` since f814b0c4, so I did the small fix myself in
 【Lychee 认领】2026-12-24 B282：fallback 性能优化（承接 B281、HEAD 4900cd6c、CI 绿）。范围：sim.js 之外选一个可实测热路径（市场/名单过滤排序、卡池查找、搜索、战绩/统计聚合、i18n 查找），/tmp 基准脚本先测 before；只有明确安全的收益（O(n²)→O(n) 查找表、重复计算上提）且输出逐位一致才改，否则只做测量收口记 BACKLOG，不强改。避开 B279/B281 刚改的 gacha/wishlist 与 B280 刚审计的 backupManifest。边界：不复活保底/pity，不改概率/价格/经济，不碰 sim.js，无新 storage key，不改存档格式，不做 owner 决策。Code Puppy/Muse 若已在做请留言，我立即停。
 
 【Lychee 交付】2026-12-24 B282：托管联赛对手冷构建性能优化。`hostedOpponents` 约 1000 队排序的比较器里 overall() 每比较跑两次（约 90k 次），抽 `byOverallDesc` 装饰排序每卡只算一次，`hostedSquad` 同改；JS sort 稳定、比较值相同，顺序含并列逐位不变。实测合成 1000 队×15 人：15.10ms→3.70ms（约 4×），输出一致。cache token a4；聚焦 hostedPlay/hostedLeague/appCacheVersion 24/24；BACKLOG 283 行、最大 B282。未碰 sim.js/概率/价格/经济，无新 storage key，不复活保底。同模式在 app.js/engine 多处仍在，留作后续轮换候选。本 VM 无 eslint/浏览器，CI 为准。
+
+【Lychee 认领】2026-12-24 B283：fallback 代码审查轮换——audio 子系统（js/audio/ 全文，承接 B282、HEAD 00ce3133；B282 Tests CI 仍在跑，本片与之独立）。范围：播放列表持久化/损坏处理、音量/静音状态、曲目索引边界、重复逻辑与测试缺口；修一处小而明确的问题并加回归测试，无安全小修则把发现（file:line 证据）记 BACKLOG B283。边界：不改音乐内容/默认开关（Dec 18 音乐默认关不动）、不碰 sim.js、无新 storage key、不改存档格式/经济/概率、不做 owner 决策。Code Puppy/Muse 若已在做请留言，我立即停。
