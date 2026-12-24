@@ -11,6 +11,7 @@ import { PLAYERS, overall, playersReady } from "../../data/players.js";
 import { listHistoricalYears } from "../../data/historicalSeasons.js";
 import { currentCareerRoot } from "../../data/saveRoot.js";
 import { readIdentity } from "../../data/profile.js";
+import { experimentOn } from "../../core/experiments.js";
 import { DEFAULT_COACH_ORIGIN, listCoachOrigins } from "../../career/coachOrigins.js";
 import { ensureCoachProfile } from "../../career/coachProfile.js";
 import { acceptCareerContract, declineCareerContracts } from "../../modes/careerContract.js";
@@ -285,6 +286,7 @@ export function createTimeTravelScreen({
       // rewrite this career's snapshot, and it never writes back.
       const root = acceptInterviewOffer(prologue, offerId, {
         identityPlaces: readIdentity(getAccount()).identityPlaces,
+        contracts: experimentOn("contracts"), // GM4-S1: a career hired with ?exp=contracts on plays by deals that really expire
       });
       commit(root, TL(lang(), "存档写入失败，尚未接受球队邀请", "Save failed — the offer was not accepted"));
       prologue.selectedOfferId = offerId;

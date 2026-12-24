@@ -7,7 +7,9 @@ import {
   createTimeTravelPrologue,
   generateInterviewOffers,
   resolveFutureKnowledgeChoice,
+  startNewStint,
 } from "../js/modes/timeTravelCareer.js";
+import { contractsOn } from "../js/modes/careerContracts.js";
 
 const INPUT = { year: 1991, philosophy: "analytics", seed: 42 };
 
@@ -272,4 +274,20 @@ test("future knowledge rejects invalid or repeated resolutions", () => {
       ),
     /knowledge/i,
   );
+});
+
+test("GM4-S1: the first hire decides whether the career plays by expiring contracts, and a new stint keeps that rule", () => {
+  const prologue = createTimeTravelPrologue(INPUT);
+  const plain = acceptInterviewOffer(prologue, prologue.offers[0].id);
+  assert.equal(contractsOn(plain.leagueCareer), false);
+  assert.equal(plain.leagueCareer.season.contractRule, undefined);
+
+  const on = acceptInterviewOffer(prologue, prologue.offers[0].id, { contracts: true });
+  assert.equal(contractsOn(on.leagueCareer), true);
+  const roster = on.leagueCareer.season.teams[on.leagueCareer.season.userTeamId].players;
+  assert.ok(roster.length > 0 && roster.every((p) => p.contract?.yearsRemaining >= 1), "every man on the club has a deal");
+
+  const offer = generateInterviewOffers({ year: 1991, philosophy: "analytics", seed: 43 })[0];
+  assert.equal(contractsOn(startNewStint(on, offer).leagueCareer), true, "a new stint is not a new career: the rule stays");
+  assert.equal(contractsOn(startNewStint(plain, offer).leagueCareer), false);
 });

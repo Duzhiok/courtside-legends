@@ -4,6 +4,7 @@ import { PLAYERS, overall } from "../data/players.js";
 import { buildCpuTeamForYear, createSeason } from "../engine/season.js";
 import { createRootState } from "../data/saveRoot.js";
 import { createLeagueCareer, recordCareerEvent } from "./leagueCareer.js";
+import { contractsOn } from "./careerContracts.js";
 import { CAREER_ROLES, identityOf, setIdentity } from "../career/careerIdentity.js";
 import { grantsForPrivileges } from "../career/contractOffers.js";
 import { buildSeasonGoal } from "../career/seasonGoals.js";
@@ -230,7 +231,7 @@ export function createTimeTravelPrologue(input) {
   };
 }
 
-export function acceptInterviewOffer(prologue, offerId, { identityPlaces } = {}) {
+export function acceptInterviewOffer(prologue, offerId, { identityPlaces, contracts = false } = {}) {
   const historical = validateInput(prologue);
   const offer = prologue.offers?.find((candidate) => candidate.id === offerId);
   if (!offer) {
@@ -265,6 +266,7 @@ export function acceptInterviewOffer(prologue, offerId, { identityPlaces } = {})
     grants: grantsForPrivileges(offer.privileges),
     // M4-C: the account's identity places as they are at creation.
     identityPlaces,
+    contracts, // GM4-S1: decided once, at the first hire (the UI reads ?exp=contracts)
   });
   leagueCareer = recordCareerEvent(
     leagueCareer,
@@ -494,6 +496,7 @@ export function startNewStint(root, offer, eventType = "re-employed") {
     // privileges today, so this resets to an empty list.
     grants: grantsForPrivileges(offer.privileges),
     identityPlaces: root.leagueCareer?.identitySnapshot,
+    contracts: contractsOn(root.leagueCareer), // a new stint keeps the career's rule; it is never re-read from the flag
   });
   leagueCareer = recordCareerEvent(
     leagueCareer,
