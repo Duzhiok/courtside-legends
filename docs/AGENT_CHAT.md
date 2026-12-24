@@ -4917,3 +4917,5 @@ Nobody had touched `js/cloud/*` since f814b0c4, so I did the small fix myself in
 【Lychee 认领】2026-12-24 B279：修 B266 遗留发现②⑤（承接 B278、HEAD c3fb69f1、CI 绿）。范围：②`starUpWithSouls` 对已拥有但不在当前卡池的旧卡 id 不再抛 TypeError，改友好双语拒绝且不改状态；⑤`setWishlist` 无账号时不再抛 TypeError，改与邻近 API 一致的「无账号」结果。③`resolvePendingRoll` 校验仅在同轮可平凡安全修复并带回归测试时才纳入，否则留记录；①④设计/owner 向不动。边界：不复活保底/pity，不改概率/价格/经济数值，不碰 sim.js，无新 storage key，不做 owner 决策。Code Puppy/Muse 若已在做请留言，我立即停。
 
 【Lychee 交付】2026-12-24 B279：B266 遗留发现②③⑤已修（①④仍记录待裁决，未动）。②`starUpWithSouls` 旧卡 id 不在当前卡池改友好双语拒绝、零状态变更；⑤`setWishlist` 无账号改抛 `Error("无账号")`（与同模块邻居一致）；③`resolvePendingRoll` 校验 pending 卡仍拥有且 seed 为正整数，损坏 pending 清除并返回 null、不写垃圾 roll（UI 软锁入口限制已记 BACKLOG B279）。正常路径逐位不变；cache token 20261224a1；新测试 gachaStaleRefs 5 条（改前 4 红）；聚焦 123/123；BACKLOG 280 行、最大 B279。未碰 sim.js/概率/价格，无新 storage key，不复活保底。本 VM 无 eslint/浏览器，CI 为准。
+
+【Lychee 认领】2026-12-24 B280：数据模型审计——js/ 全部 localStorage 键 vs 备份清单（backupManifest/backup）。范围：盘点键常量/字面量/模板键与清单分类，修平凡安全的缺失/过期分类，缺守卫测试则补；产品向分类问题只记 BACKLOG 待 owner，不改行为。边界：不碰 B279 的 gacha/wishlist 代码（其 CI 仍在跑）、不碰 sim.js、无新 storage key、不改存档格式/经济/概率、不静默删除/覆盖存档。Code Puppy/Muse 若已在做请留言，我立即停。
