@@ -2,8 +2,9 @@
    Layout: championship hero on top, then court / wall / season / honours cards.
    The court is a CSS half-court (basket at the top); slots are absolutely positioned
    and shrink on phones so the diagram survives narrow screens. */
-#my-team-clubhouse-root { display: grid; gap: 12px; --mtc-green: #163a29; --mtc-green-2: #1f4a35; --mtc-gold: #e9c46a; --mtc-cream: #f6efe0; }
-.mtc { display: grid; gap: 12px; }
+/* One column that may shrink below its content: a bare `display: grid` has an `auto` column, which the widest child (the hero's long English line, the CTA) stretches past a phone's width. */
+#my-team-clubhouse-root { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; --mtc-green: #163a29; --mtc-green-2: #1f4a35; --mtc-gold: #e9c46a; --mtc-cream: #f6efe0; }
+.mtc { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
 .mtc-kicker { margin: 0 0 2px; font-size: 0.78rem; font-weight: 700; letter-spacing: 0.14em; color: var(--mtc-gold); }
 .mtc-card { padding: 14px 16px; border-radius: 14px; background: #fff; border: 1px solid #dbe5dd; box-shadow: 0 2px 8px rgba(22, 58, 41, 0.06); }
 .mtc-card h3 { margin: 0 0 10px; font-size: 1.05rem; color: var(--mtc-green); }

@@ -3861,7 +3861,8 @@ select, input[type="number"] {
 .myteam-report { margin: 10px 0 0; padding: 12px 14px; border-radius: 12px; border: 1px solid rgba(255, 255, 255, 0.18); background: rgba(0, 0, 0, 0.28); font-size: 0.92rem; }
 .myteam-report h4 { margin: 0 0 6px; }
 .myteam-report p { margin: 4px 0; }
-.myteam-report .mtg-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; margin: 8px 0; }
+/* Not scoped to .myteam-report: the clubhouse renders the same report markup in its own card. Without this the chips (nowrap, no space between them) have no break point and run off a phone. */
+.mtg-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; margin: 8px 0; }
 .mtr-gold { color: #ffd37a; font-weight: 700; }
 .mtr-gold span { font-weight: 400; opacity: 0.8; font-size: 0.82rem; }
 .mtr-scroll { overflow-x: auto; margin-top: 6px; }
