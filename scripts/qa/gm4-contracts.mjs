@@ -171,8 +171,11 @@ for (const [name, viewport] of [["desktop", { width: 1440, height: 900 }], ["mob
     const stays = el.dataset.contractState !== "leaves";
     return stays === /¤\d+ (×|for) \d+/.test(el.textContent);
   })));
+  check("the explanation is folded by default and its summary is a 44px touch target", await page.$eval(`${panel} details.contracts-how`, (el) => !el.open && el.querySelector("summary").getBoundingClientRect().height >= 43.5));
+  await page.click(`${panel} details.contracts-how summary`);
+  check("opening it shows the full explanation", await page.$eval(`${panel} details.contracts-how`, (el) => el.open && el.querySelector("p").getClientRects().length > 0 && el.querySelector("p").getBoundingClientRect().height > 20));
   const low = await textContrast(page, panel, { under: SEASON_HUB_BASE });
-  check("every piece of text in the panel is at least 4.5:1 against what is really behind it", low.length === 0, low.join(" | "));
+  check("every piece of text in the panel (explanation open) is at least 4.5:1 against what is really behind it", low.length === 0, low.join(" | "));
   check("labelled figures (record, minutes, price) never break across lines", await page.$$eval(`${panel} .nowrap`, (els) => els.every((el) => new Set([...el.getClientRects()].map((r) => Math.round(r.top))).size === 1)));
   check("the page does not overflow sideways", await noOverflow(page), (await overflowers(page)).join(" | "));
   await shoot(page, `${OUT}/${name}-${LANG}-panel.png`);
