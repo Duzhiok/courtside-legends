@@ -107,6 +107,8 @@ check("every man's lines are exactly his saved rows (count, type, played, result
 const withRows = shown.filter((e) => e.rows.length > 0);
 check("the check is not vacuous: after one game at least five men have a line", withRows.length >= 5, String(withRows.length));
 check("every man shows at most five lines", shown.every((e) => e.rows.length <= 5));
+// Not a pass/fail: a 9-man rotation usually plays everyone in one game, so a DNP line may never appear here. DNP display is pinned by tests/goldRosterHighlights.test.js; say so honestly instead of implying browser coverage.
+console.log(`INFO [${TAG}] DNP lines seen in this browser run: ${shown.flatMap((e) => e.rows).filter((r) => r.type === "dnp").length} (0 means the browser run did not exercise the DNP path)`);
 rowGrammar(`[${TAG}] gold reader`.replace(`[${TAG}] `, ""), LANG, shown.flatMap((e) => e.rows));
 
 // ---- how it looks and behaves: a real tap opens the panel, then one man; chevrons and indent; then the shared hygiene
