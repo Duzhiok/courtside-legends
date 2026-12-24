@@ -73,6 +73,7 @@ expected new deal about 520 for 1 year. That club was winning, so no one had a r
   fired 4 times, all in 2014.
 - I found no negotiation screen in the code or the board notes: this slice only answers *does he stay, and at what price*. If you find a button to
   haggle or re-sign by hand, tell me; I did not look for one beyond the panel.
+- The **"will not re-sign" card is already checked in a real browser** (`scripts/qa/gm4-contracts.mjs`, English and Chinese, desktop 1440 and phone 390; re-run 2026-12-24: 52 and 50 checks passed): it shows the real record as the reason, no price, the "What you can do" line, readable contrast, no overflow, and after the offseason the man is in the free-agent pool and off your roster. **The catch:** that man is *injected* as a title-minded player on an 8-22 club, so it proves the display and the settlement, not that you will meet such a man by playing. 320px is not covered.
 - Old careers and careers without the switch are unchanged, by a fixed-seed test.
 
 ## Write down
