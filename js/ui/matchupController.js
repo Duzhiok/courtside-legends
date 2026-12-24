@@ -3,7 +3,7 @@
  * calls the injected `commit(team)` (which saves). Plan choice lives in this closure; nothing is stored until applied.
  */
 import { liveTeam, nextUserGame, nextUserPlayoffGame } from "../engine/season.js";
-import { scoutOpponent } from "../myteam/opponentScouting.js";
+import { assumedStarters, scoutOpponent } from "../myteam/opponentScouting.js";
 import { counterStrategies } from "../myteam/counterStrategy.js";
 import { applyCounterPlan, clearMatchupPlan } from "../myteam/applyPlan.js";
 import { matchupPlanHtml } from "./matchupPlanView.js";
@@ -71,7 +71,14 @@ export function createMatchupController({ box, getLang, allow = () => true, comm
     // AC1/AC2 read-out for the saved five vs their starters: the same pure analysis
     // GameSim runs when the coach controls offence. Display only here; applying a
     // counter-plan above still sets starters/system and nothing else.
-    const fiveOf = (players, ids) => (ids || []).map((id) => players.find((p) => p.id === id)).filter(Boolean).slice(0, 5);
+    // Only the user's club has a saved five (My Team writes it at season start). CPU clubs never do -- the engine
+    // picks their top five at tip-off -- and a Franchise user who never opened Lineups has none either. Without a
+    // fallback every read-out below needed "both fives" and silently vanished in every real season, so use the same
+    // five the engine would start (assumedStarters) whenever there is no complete saved one.
+    const fiveOf = (players, ids) => {
+      const saved = (ids || []).map((id) => players.find((p) => p.id === id)).filter(Boolean).slice(0, 5);
+      return saved.length === 5 ? saved : assumedStarters(players);
+    };
     // AC6: each coach's adaptive preferences from his 2.0 profile, so the
     // read-outs below are the plans the engine would actually run (our
     // usage/cross-match shaped by our coach, their opening system and style
@@ -137,7 +144,8 @@ export function createMatchupController({ box, getLang, allow = () => true, comm
     // cooldown, and a manual rotation is never rewritten.
     let oppRotation = null;
     if (myFive.length === 5 && oppFive.length === 5) {
-      const oppBench = opp.players.filter((p) => !(st.teams[oppId].starterIds || []).includes(p.id) && !(p.injuredGames > 0));
+      const oppFiveIds = new Set(oppFive.map((p) => p.id));
+      const oppBench = opp.players.filter((p) => !oppFiveIds.has(p.id) && !(p.injuredGames > 0));
       const planned = planTargetedRotation(oppFive, oppBench, myFive, {
         oppCoverage: coverageOf(mine.coach?.specialTactics?.[0]) === "drop" ? "drop" : null,
         prefs: oppPrefs,

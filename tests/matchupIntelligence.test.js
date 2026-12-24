@@ -1,12 +1,14 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { realCards } from "./helpers/realGame.js";
-import { COACHES } from "../js/data/coaches.js";
+import { realCards, realTeam } from "./helpers/realGame.js";
+import { GameSim } from "../js/engine/sim.js";
+import { COACHES, TACTICS } from "../js/data/coaches.js";
 import { overall } from "../js/data/players.js";
-import { scoutOpponent } from "../js/myteam/opponentScouting.js";
+import { assumedStarters, scoutOpponent } from "../js/myteam/opponentScouting.js";
 import { counterStrategies, PLAN_IDS } from "../js/myteam/counterStrategy.js";
 import { applyCounterPlan } from "../js/myteam/applyPlan.js";
 import { createMatchupController } from "../js/ui/matchupController.js";
+import { matchupPlanHtml } from "../js/ui/matchupPlanView.js";
 
 const card = (b, y) => { const c = realCards(b); if (!c.length) return null; return c.find((x) => x.season === y) || [...c].sort((p, q) => overall(q) - overall(p))[0]; };
 const squad = (list) => list.map(([b, y]) => card(b, y)).filter(Boolean);
@@ -209,4 +211,195 @@ test("paintLater: several calls in a row analyse only the last one (a quick seri
   assert.equal(paints, 1);
   ctl.paintLater(null);
   assert.equal(box.hidden, true, "no season: the box is empty and hidden");
+});
+
+// ---- B240 AC-QA (real browser): the Adaptive Coaching read-outs in a REAL season ----
+// A CPU club never has a saved five -- the engine starts its top five at tip-off -- yet the fixtures above hand LAL and
+// GSW one. Every read-out needs "both fives", so in every real season they silently vanished while these tests stayed
+// green (real My Team season, 16 games: 0% -> 100% / 81% after the fix). These fixtures have the real shape: the user
+// has a saved five, the CPU clubs have none.
+const SERIES = { high: { id: "YOU" }, low: { id: "LAL" }, winsHigh: 1, winsLow: 1, round: 1, done: false };
+const AC_TITLES = { zh: ["对方开场体系", "对方挡拆覆盖"], en: ["Their opening system", "Their pick-and-roll coverage"] };
+const unsavedCpu = (series = SERIES) => {
+  const st = playoffState(series);
+  delete st.teams.LAL.starterIds;
+  delete st.teams.GSW.starterIds;
+  return st;
+};
+const paintHtml = (st, lang) => {
+  const box = stubBox();
+  const ctl = createMatchupController({ box, getLang: () => lang, allow: () => true, commit: () => true });
+  ctl.bind(() => st);
+  ctl.paint(st);
+  return box.innerHTML;
+};
+const top5Of = (team) => [...team.players].sort((a, b) => overall(b) - overall(a)).slice(0, 5).map((p) => p.id);
+
+test("AC read-outs: a CPU club with no saved five still gets them, in both languages", () => {
+  for (const lang of ["zh", "en"]) {
+    const html = paintHtml(unsavedCpu(), lang);
+    for (const title of AC_TITLES[lang]) assert.ok(html.includes(title), `${lang}: missing "${title}" when the CPU club has no saved five`);
+  }
+});
+
+test("AC read-outs: an unsaved CPU five behaves exactly like a saved top five, whoever coaches them", () => {
+  for (const oppId of ["LAL", "GSW"]) {
+    for (const c of COACHES.slice(0, 6)) {
+      const series = { ...SERIES, low: { id: oppId } };
+      const saved = playoffState(series);
+      const unsaved = unsavedCpu(series);
+      for (const st of [saved, unsaved]) st.teams[oppId].coach = structuredClone(c);
+      saved.teams[oppId].starterIds = top5Of(saved.teams[oppId]);
+      for (const lang of ["zh", "en"]) assert.equal(paintHtml(unsaved, lang), paintHtml(saved, lang), `${oppId} / ${c.id} / ${lang}`);
+    }
+  }
+});
+
+test("assumedStarters: a complete healthy saved five wins; otherwise the healthy top five, never padded", () => {
+  const roster = LAL.players;
+  const top = top5Of(LAL);
+  const savedIds = roster.slice(-5).map((p) => p.id);
+  assert.ok(savedIds.some((id) => !top.includes(id)), "fixture: the saved five must differ from the top five");
+  assert.deepEqual(assumedStarters(roster, savedIds).map((p) => p.id), savedIds, "a complete healthy saved five is kept, in order");
+  assert.deepEqual(assumedStarters(roster, []).map((p) => p.id), top, "no saved five -> the top five by overall");
+  assert.deepEqual(assumedStarters(roster).map((p) => p.id), top, "starterIds omitted behaves the same");
+  const hurtSaved = roster.map((p) => (p.id === savedIds[0] ? { ...p, injuredGames: 2 } : p));
+  const fallback = assumedStarters(hurtSaved, savedIds).map((p) => p.id);
+  assert.ok(!fallback.includes(savedIds[0]), "an injured saved starter breaks the saved five");
+  assert.deepEqual(fallback, top5Of({ players: hurtSaved.filter((p) => !(p.injuredGames > 0)) }), "...and the top five of the HEALTHY players stands in");
+  const hurtStar = roster.map((p) => (p.id === top[0] ? { ...p, injuredGames: 1 } : p));
+  assert.ok(!assumedStarters(hurtStar, []).some((p) => p.id === top[0]), "an injured star is never assumed to start");
+  assert.equal(assumedStarters(roster.slice(0, 4)).length, 4, "a short roster is not padded");
+  assert.deepEqual(assumedStarters(null), []);
+});
+
+// The scouting panel promises "their starters". For a CPU club (no saved five) that promise is only as good as this match
+// with what wrapTeam really puts on the floor, so pin it on the real engine. Modern rosters are exact (494/494 real
+// 2010-25 team-seasons, set and order); older eras and the "development" league tier have 5th/6th-man swaps within 1 overall
+// (see the assumedStarters doc comment), which is why this does not claim every roster.
+test("assumedStarters is the five GameSim really starts for a club with no saved five (modern real rosters, real engine)", () => {
+  const clubs = [["MIA", 2013], ["SAS", 2014], ["GSW", 2016], ["CLE", 2016], ["HOU", 2018], ["TOR", 2019], ["LAL", 2020], ["MIL", 2021], ["BOS", 2022], ["DEN", 2023]];
+  const fixedAway = realTeam("LAL", 2000);
+  let compared = 0;
+  for (const [code, year] of clubs) {
+    const club = realTeam(code, year);
+    if (club.players.length < 8) continue;
+    const sim = new GameSim({
+      home: { ...club, players: club.players.map((p) => ({ ...p })) },
+      away: { ...fixedAway, players: fixedAway.players.map((p) => ({ ...p })) },
+      youSide: "home", injuries: false, onEvent: () => {}, onTick: () => {}, onEnd: () => {},
+    });
+    assert.deepEqual(assumedStarters(club.players).map((p) => p.id), sim.home.onCourt.map((p) => p.id), `${code} ${year}: the assumed five is the engine's five, in order`);
+    compared += 1;
+  }
+  assert.ok(compared >= 8, `fixture: enough real rosters were found (${compared})`);
+});
+
+test("AC read-outs: the user's own saved five -- not the roster's top five -- is who the usage read-out is about", () => {
+  // The five WORST cards share nobody with the top five, so a read-out that ignored the saved five could not pass by luck.
+  const byOvr = [...MINE].sort((a, b) => overall(b) - overall(a));
+  const bottom5 = byOvr.slice(-5);
+  assert.ok(bottom5.every((p) => !byOvr.slice(0, 5).includes(p)), "fixture: the saved five shares nobody with the top five");
+  const st = unsavedCpu();
+  st.teams.YOU.starterIds = bottom5.map((p) => p.id);
+  const para = paintHtml(st, "zh").match(/<b>自适应球权<\/b>：(.*?)。<\/p>/s);
+  assert.ok(para, "fixture: somebody's usage shifts by 3% or more against this opponent");
+  const attackers = para[1].split("；").map((row) => row.split(" 对 ")[0]);
+  assert.ok(attackers.length > 0);
+  for (const a of attackers) assert.ok(bottom5.some((p) => p.name === a), `"${a}" is not in the user's saved five`);
+});
+
+// Ideographs plus the full-width , : ; ( ) and the Chinese comma / full stop: none of it belongs in the English panel.
+const WIDE = /[\u4e00-\u9fff\uff0c\uff1a\uff1b\uff08\uff09\u3001\u3002]/;
+test("English scouting panel: no Chinese characters or full-width punctuation anywhere, on every plan tab", () => {
+  const st = unsavedCpu();
+  const box = stubBox();
+  const ctl = createMatchupController({ box, getLang: () => "en", allow: () => true, commit: () => true });
+  ctl.bind(() => st);
+  ctl.paint(st);
+  for (const title of AC_TITLES.en) assert.ok(box.innerHTML.includes(title), `fixture: "${title}" is on screen, so the scan below covers it`);
+  const tabs = [...box.innerHTML.matchAll(/data-plan="(\w+)"/g)].map((m) => m[1]);
+  assert.ok(tabs.length >= 3, "fixture: the panel offers several plans");
+  for (const id of tabs) {
+    box._listener({ target: { closest: () => ({ dataset: { act: "scout-plan", plan: id } }) } });
+    const hit = WIDE.exec(box.innerHTML);
+    assert.equal(hit, null, `plan "${id}": "${hit?.[0]}" in ...${hit ? box.innerHTML.slice(Math.max(0, hit.index - 40), hit.index + 20) : ""}...`);
+  }
+});
+
+test("the second-unit sentence in the English panel is separated from the assignments before it", () => {
+  const box = stubBox();
+  const st = unsavedCpu();
+  const ctl = createMatchupController({ box, getLang: () => "en", allow: () => true, commit: () => true });
+  ctl.bind(() => st);
+  ctl.paint(st);
+  const text = box.innerHTML.replace(/<[^>]+>/g, "");
+  assert.match(text, /Assignments: .+\. \S.* leads the second unit\./, "a full stop and a space, not \"Middleton.Gal Mekel\"");
+});
+
+// Every section and branch of the panel filled at once, so none hides behind a fixture that happens not to produce it
+// (a mid-pack five never earns a cross-match; a CPU club rarely a targeted substitution).
+const FULL_PANEL = (planId, rotationKind = "matchup") => {
+  const [signature, adjusted] = Object.keys(TACTICS);
+  const plan = (id) => ({
+    id, ids: ["a", "b", "c", "d", "e"], changesFive: true, native: false, tacticId: adjusted,
+    counterEffect: 60, execution: 55, proficiency: 50, viable: id !== "exhaust",
+    tradeoffs: {
+      gains: [{ key: "shooting", from: 60, to: 66 }, { key: "creation", from: 50, to: 55 }],
+      losses: [{ key: "rebounding", from: 70, to: 64 }, { key: "benchDepth", from: 58, to: 52 }],
+      benchedStars: [{ name: "Benched Star", ovr: 82 }, { name: "Other Star", ovr: 80 }],
+    },
+    rotation: { defenders: [{ defenderId: "a", defenderName: "Alpha", threatName: "Their Star" }, { defenderId: "b", defenderName: "Bravo", threatName: "Their Wing" }], secondUnitLeaderId: "e" },
+  });
+  return {
+    scout: { name: "Opp", threats: [{ name: "Their Star", pos: "PG", ovr: 90, kind: "perimeter", level: "high", from: "handle 95" }, { name: "Their Big", pos: "C", ovr: 85, kind: "interior", level: "extreme", from: "paint 96" }] },
+    strategy: { plans: PLAN_IDS.map(plan), recommended: PLAN_IDS[0], containViable: false },
+    cards: ["Alpha", "Bravo", "Charlie", "Delta", "Echo"].map((name, i) => ({ id: "abcde"[i], name })),
+    selected: planId, applied: true,
+    series: { conf: "east", round: 1, gameNumber: 3, myWins: 1, theirWins: 1, atHome: false },
+    adaptive: [
+      { attackerName: "Handler", defenderName: "Stopper", usageMultiplier: 1.11, bestChannel: "perimeter" },
+      { attackerName: "Wing", defenderName: "Big Man", usageMultiplier: 0.9, bestChannel: "speed" },
+      { attackerName: "Noise", defenderName: "Noise", usageMultiplier: 1.01, bestChannel: "perimeter" },
+    ],
+    crossMatch: [{ attackerName: "Star Guard", defenderName: "Elite Wing", nominalDefenderName: "Weak Guard", displacedAttackerName: "Quiet Forward", channel: "perimeter" }],
+    oppOpening: { tacticId: adjusted, signatureId: signature },
+    oppStyle: { speed: "fast", magnitude: "small", cross: "selective", stickiness: "restless" },
+    oppCoverage: { coverage: "hedge", handlerName: "Handler", screenerName: "Screener" },
+    oppRotation: rotationKind === "shooting"
+      ? { kind: "shooting", inName: "Sniper", outName: "Rim Guy" }
+      : { kind: "matchup", inName: "Stopper", outName: "Weak", threatName: "Their Star", channel: "perimeter" },
+  };
+};
+const FULL_PANEL_TITLES_EN = ["Adaptive usage", "Cross-match", "Their opening system", "Their pick-and-roll coverage", "Their targeted rotation", "Their coach's adaptive style", "Starters", "System", "Price", "Assignments"];
+const plainText = (html) => html.replace(/<[^>]+>/g, "").replace(/\s+/g, " ");
+
+test("English panel, every section and branch filled at once: no Chinese characters or full-width punctuation on any plan tab", () => {
+  for (const planId of PLAN_IDS) {
+    for (const rotationKind of ["shooting", "matchup"]) {
+      const html = matchupPlanHtml({ ...FULL_PANEL(planId, rotationKind), lang: "en" });
+      for (const title of FULL_PANEL_TITLES_EN) assert.ok(html.includes(title), `fixture: "${title}" is rendered (${planId}/${rotationKind})`);
+      const hit = WIDE.exec(html);
+      assert.equal(hit, null, `${planId}/${rotationKind}: "${hit?.[0]}" in ...${hit ? html.slice(Math.max(0, hit.index - 40), hit.index + 20) : ""}...`);
+    }
+  }
+});
+
+test("English panel punctuation reads as English: colons, commas, full stops and the gap before the second-unit sentence", () => {
+  const text = plainText(matchupPlanHtml({ ...FULL_PANEL("contain"), lang: "en" }));
+  assert.match(text, /Starters: Alpha, Bravo, Charlie, Delta, Echo/);
+  assert.match(text, /Price: Heavy help can leave shooters open and put bigs in foul trouble\./);
+  assert.match(text, /Assignments: Alpha guards Their Star; Bravo guards Their Wing\. Echo leads the second unit\./);
+  assert.match(text, /Cross-match: Elite Wing takes Star Guard \(perimeter creation; Weak Guard shifts to Quiet Forward\)\./);
+  assert.match(text, /Adaptive usage: Handler vs Stopper \(perimeter creation\) usage weight \+11%; Wing vs Big Man \(speed edge\) usage weight -10%\./);
+  assert.match(text, /Their opening system: .+ \(adjusted from his signature ".+" for our starters\)\./);
+});
+
+test("Chinese panel keeps its full-width punctuation (the shared constants did not flatten it)", () => {
+  const text = plainText(matchupPlanHtml({ ...FULL_PANEL("contain"), lang: "zh" }));
+  assert.match(text, /首发：Alpha、Bravo、Charlie、Delta、Echo/);
+  assert.match(text, /代价：协防过多会放空外线投手/);
+  assert.match(text, /职责安排：Alpha 盯防 Their Star；Bravo 盯防 Their Wing。二阵容由 Echo 带队。/);
+  assert.match(text, /错位主防：Elite Wing 主防 Star Guard（外线单打，原对位 Weak Guard 改防 Quiet Forward）。/);
+  assert.match(text, /自适应球权：Handler 对 Stopper（外线单打）球权权重 \+11%；Wing 对 Big Man（速度差）球权权重 -10%。/);
 });

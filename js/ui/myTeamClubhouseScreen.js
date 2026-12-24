@@ -11,6 +11,7 @@ import { toggleStarter, MY_TEAM_RULES } from "../myteam/lineup.js";
 import { clubhouseHtml, clubhouseSummary } from "./myTeamClubhouseView.js";
 import { seasonReport } from "../myteam/seasonReport.js";
 import { createTeamIntelligence } from "./teamIntelligenceController.js";
+import { isPlayersReady, playersReady } from "../data/players.js";
 
 export function createMyTeamClubhouse({
   el,
@@ -24,11 +25,13 @@ export function createMyTeamClubhouse({
   onOpenLineup = () => {},
   onOpenCollection = () => {},
   onOpenAccounts = () => {},
+  whenPoolReady = () => (isPlayersReady() ? null : playersReady()), // () => Promise | null : null once the full card pool is built
 }) {
   if (!el) return { open() {}, refresh() {} };
   let swapFor = null;
   let notice = "";
   let ownerId = null;
+  let redrawQueued = false;
   const intel = createTeamIntelligence({ getLang, getAccount, saveLineup });
 
   function summary() {
@@ -45,6 +48,18 @@ export function createMyTeamClubhouse({
     ownerId = account?.id || null;
     const s = summary();
     el.innerHTML = clubhouseHtml({ summary: s, resume: getResume(), swapFor, notice, lang: getLang(), intel: intel.html(s) });
+    redrawWhenPoolLands();
+  }
+
+  // perf-r3: the card pool is built 3-5 s AFTER the home screen becomes clickable. A clubhouse drawn inside that window
+  // resolves no cards (five empty slots, no "Start season") and nothing redrew it once the pool landed -- draw again, once.
+  // The pool only ever goes from "being built" to "built" (loadPlayers runs once per boot), so one queued redraw is all there is.
+  function redrawWhenPoolLands() {
+    if (redrawQueued) return;
+    const pool = whenPoolReady();
+    if (!pool) return;
+    redrawQueued = true;
+    pool.then(() => render());
   }
 
   el.addEventListener("click", (e) => {

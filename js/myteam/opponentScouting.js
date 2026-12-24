@@ -23,6 +23,22 @@ function playerThreat(p) {
 const threatTier = (s) => (s >= 88 ? "extreme" : s >= 78 ? "high" : s >= 65 ? "medium" : "low");
 
 /**
+ * The five a club is assumed to start: its saved five when all five are healthy and on the roster, else the top
+ * five healthy players by overall. CPU clubs never have a saved five (the engine picks it at tip-off), so for them
+ * this is always the top five -- the rule GameSim's wrapTeam applies, as an approximation rather than a copy:
+ * wrapTeam ranks per-game copies of the players whose overall can move by 1, so a 5th and a 6th man that close
+ * may swap. Measured on real My Team seasons (30 seasons x 31 CPU clubs per league tier) this names the engine's
+ * five, as a set, for 930/930 clubs in the default "legends" tier, 929-930/930 in "professional" and 916-918/930
+ * in "development" (two runs; the league build is not fully seeded). Where a saved five has an injured starter,
+ * wrapTeam keeps the healthy four and fills the gap by overall; this falls back to the top five instead.
+ */
+export function assumedStarters(players, starterIds = []) {
+  const healthy = (players || []).filter((p) => p && !(p.injuredGames > 0));
+  const saved = (starterIds || []).map((id) => healthy.find((p) => p.id === id)).filter(Boolean);
+  return saved.length >= 5 ? saved.slice(0, 5) : [...healthy].sort((x, y) => ovr(y) - ovr(x)).slice(0, 5);
+}
+
+/**
  * @param {{players: object[], starterIds?: string[], coach?: object, name?: string}} team
  * @returns {null|{name, starters, threats, profile, weakDefenders, bench, identity}}
  */
@@ -30,8 +46,7 @@ export function scoutOpponent(team) {
   const all = (team?.players || []).filter((p) => p && !(p.injuredGames > 0));
   if (all.length < 5) return null;
   const byOvr = [...all].sort((x, y) => ovr(y) - ovr(x));
-  const saved = (team.starterIds || []).map((id) => all.find((p) => p.id === id)).filter(Boolean);
-  const starters = saved.length >= 5 ? saved.slice(0, 5) : byOvr.slice(0, 5);
+  const starters = assumedStarters(all, team.starterIds);
   const bench = byOvr.filter((p) => !starters.includes(p));
   const core = byOvr.slice(0, 8); // the people who really play
 

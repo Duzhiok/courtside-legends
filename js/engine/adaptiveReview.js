@@ -130,6 +130,8 @@ export function buildAdaptiveReview(facts, lang = "zh") {
   const L = (zh, enText) => (en ? enText : zh);
   const pick = (pair) => (en ? pair[1] : pair[0]);
   const join = (parts) => parts.join(en ? ", " : "、");
+  // English count + noun with the right number ("1 time", "2 times"). The Chinese lines need no plural.
+  const cnt = (k, one, many = `${one}s`) => `${k} ${k === 1 ? one : many}`;
   const { mine, theirs, control, oppControl } = facts;
   const lines = [];
   const suggestions = [];
@@ -156,7 +158,7 @@ export function buildAdaptiveReview(facts, lang = "zh") {
     const manual = Object.keys(CHANNEL_NAME).filter((k) => !control[k]);
     line("boundary", { myChannels, manual },
       `你这一边由教练托管的通道：${join(myChannels.map((k) => pick(CHANNEL_NAME[k])))}${manual.length ? `；其余（${join(manual.map((k) => pick(CHANNEL_NAME[k])))}）保持手动，未被自动改写` : ""}。`,
-      `Coach-managed channels on your side: ${join(myChannels.map((k) => pick(CHANNEL_NAME[k])))}${manual.length ? `; the rest (${join(manual.map((k) => pick(CHANNEL_NAME[k])))} stayed manual and were never auto-adjusted` : ""}.`);
+      `Coach-managed channels on your side: ${join(myChannels.map((k) => pick(CHANNEL_NAME[k])))}${manual.length ? `; the rest (${join(manual.map((k) => pick(CHANNEL_NAME[k])))}) stayed manual and were never auto-adjusted` : ""}.`);
   }
 
   if (mine.poss < 40) {
@@ -174,7 +176,7 @@ export function buildAdaptiveReview(facts, lang = "zh") {
     const share = pct(mine.adaptivePoss, mine.poss);
     line("usage", { adaptivePoss: mine.adaptivePoss, poss: mine.poss, share, usageShifted: facts.state.usageShifted },
       `自适应球权在 ${mine.adaptivePoss}/${mine.poss} 个进攻回合（${share}%）按对位重新分配了球权权重${facts.state.usageShifted ? `，终场时仍有 ${facts.state.usageShifted} 人的权重偏移达到 3% 以上` : ""}；命中率没有被直接加成。`,
-      `Adaptive usage re-weighted touches by matchup on ${mine.adaptivePoss}/${mine.poss} offensive possessions (${share}%)${facts.state.usageShifted ? `, with ${facts.state.usageShifted} players still shifted by 3% or more at the end` : ""}; make probability got no direct bonus.`);
+      `Adaptive usage re-weighted touches by matchup on ${mine.adaptivePoss}/${mine.poss} offensive possessions (${share}%)${facts.state.usageShifted ? `, with ${cnt(facts.state.usageShifted, "player")} still shifted by 3% or more at the end` : ""}; make probability got no direct bonus.`);
   }
 
   // Cross-match (AC3) + pacing (AC5): live share, set changes, honoured picks.
@@ -187,23 +189,30 @@ export function buildAdaptiveReview(facts, lang = "zh") {
       crossHonoured: mine.crossHonoured, heldChannels: facts.state.heldChannels,
     },
       `错位主防覆盖了对方 ${mine.crossMatchPoss}/${theirs.poss} 个进攻回合（${share}%），对位集合调整 ${mine.crossMatchChanges} 次${mine.crossTargetPicks ? `，主防人在 ${mine.crossHonoured}/${mine.crossTargetPicks} 次选人中被兑现` : ""}${held.length ? `；终场仍持有：${join(held)}` : ""}。`,
-      `A cross-match was live on ${mine.crossMatchPoss}/${theirs.poss} opponent possessions (${share}%), the assignment set changed ${mine.crossMatchChanges} times${mine.crossTargetPicks ? `, and the planned primary defender was honoured on ${mine.crossHonoured}/${mine.crossTargetPicks} picks` : ""}${held.length ? `; still held at the end: ${join(held)}` : ""}.`);
+      `A cross-match was live on ${mine.crossMatchPoss}/${theirs.poss} opponent possessions (${share}%), the assignment set changed ${cnt(mine.crossMatchChanges, "time")}${mine.crossTargetPicks ? `, and the planned primary defender was honoured on ${mine.crossHonoured}/${mine.crossTargetPicks} picks` : ""}${held.length ? `; still held at the end: ${join(held)}` : ""}.`);
   }
 
   // PnR coverage (AC7): which coverages were actually set, and how often.
   const coverageEntries = Object.entries(mine.coveragePoss).filter(([k]) => COVERAGE[k]).sort((a, b) => b[1] - a[1]);
   if (coverageEntries.length || mine.coverageChanges > 0) {
     const total = coverageEntries.reduce((s, [, v]) => s + v, 0);
+    const split = join(coverageEntries.map(([k, v]) => `${pick(COVERAGE[k])} ${v}`));
+    // The coverage choice can change without a single possession ever running under a set coverage; say exactly
+    // that instead of printing an empty "()" after "0 possessions".
     line("coverage", { coveragePoss: mine.coveragePoss, coverageChanges: mine.coverageChanges, total },
-      `挡拆覆盖共设定 ${total} 个防守回合（${join(coverageEntries.map(([k, v]) => `${pick(COVERAGE[k])} ${v}`))}），覆盖选择变更 ${mine.coverageChanges} 次。`,
-      `A set pick-and-roll coverage was live for ${total} defensive possessions (${join(coverageEntries.map(([k, v]) => `${pick(COVERAGE[k])} ${v}`))}), changing ${mine.coverageChanges} times.`);
+      total > 0
+        ? `挡拆覆盖共设定 ${total} 个防守回合（${split}），覆盖选择变更 ${mine.coverageChanges} 次。`
+        : `覆盖选择变更了 ${mine.coverageChanges} 次，但没有任何防守回合处于设定的挡拆覆盖之下。`,
+      total > 0
+        ? `A set pick-and-roll coverage was live for ${cnt(total, "defensive possession")} (${split}), changing ${cnt(mine.coverageChanges, "time")}.`
+        : `The coverage choice changed ${cnt(mine.coverageChanges, "time")}, but no defensive possession ran under a set pick-and-roll coverage.`);
   }
 
   // Opponent-aware system (AC4) + pacing suppressions (AC5).
   if (mine.planTacticChanges > 0 || mine.planTacticSuppressed > 0) {
     line("tactics", { planTacticChanges: mine.planTacticChanges, planTacticSuppressed: mine.planTacticSuppressed },
       `教练按对方阵容与比分切换站位体系 ${mine.planTacticChanges} 次${mine.planTacticSuppressed ? `，另有 ${mine.planTacticSuppressed} 次轻检切换被调整纪律（证据/冷却）拦下` : ""}。`,
-      `The coach switched the standing system against the opposing lineup and score ${mine.planTacticChanges} times${mine.planTacticSuppressed ? `, and pacing discipline (evidence/cooldown) held back ${mine.planTacticSuppressed} further light-check switches` : ""}.`);
+      `The coach switched the standing system against the opposing lineup and score ${cnt(mine.planTacticChanges, "time")}${mine.planTacticSuppressed ? `, and pacing discipline (evidence/cooldown) held back ${cnt(mine.planTacticSuppressed, "further light-check switch", "further light-check switches")}` : ""}.`);
   }
 
   // Targeted rotation (AC8), by kind.
@@ -212,7 +221,7 @@ export function buildAdaptiveReview(facts, lang = "zh") {
       ? L(`破沉退射手 ${v}`, `spacing shooter ${v}`) : L(`对位防守人 ${v}`, `matchup defender ${v}`)));
     line("rotation", { targetedSubs: mine.targetedSubs, targetedSubKinds: mine.targetedSubKinds },
       `定向换人 ${mine.targetedSubs} 次（${join(kinds)}），其余换人仍由疲劳/犯规/分钟轮换决定。`,
-      `${mine.targetedSubs} targeted substitutions (${join(kinds)}); every other sub still came from the fatigue/foul/minute rotation.`);
+      `${cnt(mine.targetedSubs, "targeted substitution")} (${join(kinds)}); every other sub still came from the fatigue/foul/minute rotation.`);
   }
 
   // What the opposing coach did — the main content for a manual side.
@@ -220,8 +229,8 @@ export function buildAdaptiveReview(facts, lang = "zh") {
   if (theirs.crossMatchPoss > 0) oppParts.push(L(`错位主防覆盖我方 ${theirs.crossMatchPoss}/${mine.poss} 个进攻回合（${pct(theirs.crossMatchPoss, mine.poss)}%）`, `cross-matched on ${theirs.crossMatchPoss}/${mine.poss} of our possessions (${pct(theirs.crossMatchPoss, mine.poss)}%)`));
   const oppCoverage = Object.entries(theirs.coveragePoss).filter(([k]) => COVERAGE[k]).sort((a, b) => b[1] - a[1]);
   if (oppCoverage.length) oppParts.push(L(`挡拆覆盖 ${join(oppCoverage.map(([k, v]) => `${pick(COVERAGE[k])} ${v}`))}`, `set coverage ${join(oppCoverage.map(([k, v]) => `${pick(COVERAGE[k])} ${v}`))}`));
-  if (theirs.planTacticChanges > 0) oppParts.push(L(`切换体系 ${theirs.planTacticChanges} 次`, `switched system ${theirs.planTacticChanges} times`));
-  if (theirs.targetedSubs > 0) oppParts.push(L(`定向换人 ${theirs.targetedSubs} 次`, `${theirs.targetedSubs} targeted substitutions`));
+  if (theirs.planTacticChanges > 0) oppParts.push(L(`切换体系 ${theirs.planTacticChanges} 次`, `switched system ${cnt(theirs.planTacticChanges, "time")}`));
+  if (theirs.targetedSubs > 0) oppParts.push(L(`定向换人 ${theirs.targetedSubs} 次`, `${cnt(theirs.targetedSubs, "targeted substitution")}`));
   if (theirs.adaptivePoss > 0) oppParts.push(L(`自适应球权 ${theirs.adaptivePoss}/${theirs.poss} 个回合`, `adaptive usage on ${theirs.adaptivePoss}/${theirs.poss} possessions`));
   if (oppParts.length) {
     const style = facts.oppState.style;

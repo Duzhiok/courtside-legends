@@ -155,3 +155,72 @@ test("AC9 facts: a managed side reports its own channels; partial/absent tally s
   assert.equal(adaptiveReviewFactsOf({ tally: { home: { poss: 90 }, away: { poss: 88 } }, tallyPartial: true }, "home"), null);
   assert.equal(adaptiveReviewFactsOf({ tally: { home: { poss: 0 }, away: { poss: 0 } } }, "home"), null);
 });
+
+// ---- Real-browser QA (B240 AC-QA): wording defects the unit fixtures never produced ----
+// A 19-game My Team season printed "1 times", "1 players", "1 targeted substitutions" and a coverage line with an
+// empty "()" after "0 defensive possessions"; a partly-manual side printed an unbalanced bracket. Pin the grammar and
+// the brackets for every count the builder prints, in both languages.
+const WRONG_SINGULAR = /\b1 (times|players|targeted substitutions|further light-check switches|defensive possessions)\b/;
+const EMPTY_BRACKET = /\(\s*\)|（\s*）/;
+const balanced = (s) => (s.match(/[(（]/g) || []).length === (s.match(/[)）]/g) || []).length;
+const everyText = (r) => [...r.lines, ...r.suggestions].map((l) => l.text);
+
+test("AC9 builder: English counts are singular at 1 and plural otherwise", () => {
+  const one = facts({
+    mine: tally({
+      adaptivePoss: 96, crossMatchPoss: 38, crossTargetPicks: 4, crossHonoured: 2, crossMatchChanges: 1,
+      planTacticChanges: 1, planTacticSuppressed: 1, coveragePoss: { blitz: 1 }, coverageChanges: 1,
+      targetedSubs: 1, targetedSubKinds: { defense: 1 },
+    }),
+    theirs: tally({ planTacticChanges: 1, targetedSubs: 1, targetedSubKinds: { defense: 1 } }),
+    state: { heldChannels: [], usageShifted: 1, coverageHeld: null, style: null },
+  });
+  const text = allText(buildAdaptiveReview(one, "en"));
+  assert.doesNotMatch(text, WRONG_SINGULAR);
+  for (const phrase of ["1 player still shifted", "changed 1 time", "1 further light-check switch", "1 targeted substitution (", "switched system 1 time", "1 defensive possession (", "changing 1 time"]) {
+    assert.ok(text.includes(phrase), `missing "${phrase}" in:\n${text}`);
+  }
+  const many = allText(buildAdaptiveReview(richFacts(), "en"));
+  for (const phrase of ["3 players still shifted", "2 targeted substitutions (", "changed 3 times", "changing 2 times"]) {
+    assert.ok(many.includes(phrase), `missing "${phrase}" in:\n${many}`);
+  }
+});
+
+test("AC9 builder: a coverage change with no set-coverage possession never prints an empty bracket", () => {
+  for (const lang of ["zh", "en"]) {
+    const r = buildAdaptiveReview(facts({ mine: tally({ coverageChanges: 1 }) }), lang);
+    const cov = r.lines.find((l) => l.kind === "coverage");
+    assert.ok(cov, `${lang}: the coverage line is still reported -- the choice did change`);
+    assert.doesNotMatch(cov.text, EMPTY_BRACKET, `${lang}: ${cov.text}`);
+    assert.doesNotMatch(cov.text, /\b0 defensive possessions\b|0 个防守回合/, `${lang}: ${cov.text}`);
+    assert.equal(cov.fact.total, 0);
+    assert.equal(cov.fact.coverageChanges, 1);
+  }
+  assert.match(buildAdaptiveReview(facts({ mine: tally({ coverageChanges: 1 }) }), "en").lines.find((l) => l.kind === "coverage").text, /no defensive possession ran under a set/);
+});
+
+test("AC9 builder: every line has balanced brackets across counts and control mixes, in both languages", () => {
+  const all = { usage: true, defense: true, tactics: true, coverage: true, rotation: true };
+  const controls = [all, { ...all, defense: false, coverage: false }, { usage: false, defense: false, tactics: false, coverage: false, rotation: false }];
+  for (const k of [0, 1, 2, 5]) {
+    for (const control of controls) {
+      for (const lang of ["zh", "en"]) {
+        const t = tally({
+          adaptivePoss: 60, crossMatchPoss: k * 10, crossTargetPicks: k, crossHonoured: Math.min(k, 1), crossMatchChanges: k,
+          planTacticChanges: k, planTacticSuppressed: k, coveragePoss: k ? { blitz: k } : {}, coverageChanges: k,
+          targetedSubs: k, targetedSubKinds: k ? { defense: k } : {},
+        });
+        const r = buildAdaptiveReview(facts({
+          control, oppControl: control, mine: t, theirs: t,
+          state: { heldChannels: [], usageShifted: k, coverageHeld: null, style: null },
+        }), lang);
+        for (const text of everyText(r)) {
+          const where = `k=${k} ${lang} ${JSON.stringify(control)}: ${text}`;
+          assert.ok(balanced(text), `unbalanced bracket -- ${where}`);
+          assert.doesNotMatch(text, EMPTY_BRACKET, `empty bracket -- ${where}`);
+          if (lang === "en") assert.doesNotMatch(text, WRONG_SINGULAR, `plural at 1 -- ${where}`);
+        }
+      }
+    }
+  }
+});
