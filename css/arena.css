@@ -653,6 +653,8 @@ body.has-tabbar .account-gate { bottom: calc(var(--tabbar-pad, 96px) + env(safe-
 :is(#screen-reborn, #screen-home, #screen-market).arena :is(.reborn-competition, .reborn-highlights, .mtc-roster-highlights, .gold-roster-highlights) details[open] > summary::before { transform: rotate(90deg); }
 @media (prefers-reduced-motion: reduce) { :is(#screen-reborn, #screen-home, #screen-market).arena :is(.reborn-competition, .reborn-highlights, .mtc-roster-highlights, .gold-roster-highlights) summary::before { transition: none; } }
 #screen-reborn.arena .reborn-competition .reborn-rivals, #screen-reborn.arena .reborn-highlights ul { list-style: none; padding-left: 0; margin: 10px 0 6px; display: grid; gap: 4px; }
+/* The teammates' panel nests one entry per man under its heading: indented like the My Team and Gold roster readers (14px), so the heading and the men do not read as equals. */
+#screen-reborn.arena .reborn-highlights details { margin-left: 14px; }
 #screen-reborn.arena .reborn-competition .reborn-rival-you b { color: var(--gold); }
 :is(#screen-reborn, #screen-home, #screen-market).arena :is(.reborn-competition, .reborn-highlights, .mtc-roster-highlights, .gold-roster-highlights) small { color: var(--text-mid); } /* the base rules paint #4a5a50, right on a white card and 2.4:1 on this dark one */
 #screen-reborn.arena .reborn-competition p { margin: 6px 0 0; }
