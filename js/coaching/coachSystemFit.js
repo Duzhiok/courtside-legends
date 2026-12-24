@@ -12,13 +12,22 @@ import { systemProficiency } from "./coachTacticalProfile.js";
 const HIT_PREFERRED = 6; // mirrors lineupFit()
 const HIT_NEED = 5;
 
+// Corrupted saves/input can carry non-array players/preferred/needs: a string
+// preferred would substring-match archetypes ("goatkeeper".includes("goat"))
+// and a number throws on .includes/.filter. Treat non-arrays as empty (B291);
+// valid arrays pass through untouched, so the sim-backed score is unchanged.
+const asArray = (v) => (Array.isArray(v) ? v : []);
+
 export function coachSystemFit(coach, tactic, players) {
-  const list = (players || []).filter(Boolean);
+  const list = asArray(players).filter(Boolean);
   if (!list.length) return { score: 0, simBacked: true, proficiency: 0, parts: [] };
-  const score = Math.max(0, Math.min(100, Math.round(lineupFit(list, coach, tactic))));
+  const preferred = asArray(coach?.preferred);
+  const needs = asArray(tactic?.needs);
+  const score = Math.max(0, Math.min(100, Math.round(
+    lineupFit(list, coach ? { ...coach, preferred } : coach, tactic ? { ...tactic, needs } : tactic))));
   const arch = list.map((p) => p.archetype);
-  const prefHits = arch.filter((a) => (coach?.preferred || []).includes(a)).length;
-  const needHits = arch.filter((a) => (tactic?.needs || []).includes(a)).length;
+  const prefHits = arch.filter((a) => preferred.includes(a)).length;
+  const needHits = arch.filter((a) => needs.includes(a)).length;
   return {
     score,
     simBacked: true,
@@ -32,5 +41,8 @@ export function coachSystemFit(coach, tactic, players) {
 
 /** Per-player system fit (sim-backed: GameSim multiplies play by hiddenPlayFactor, which reads this). */
 export function playerSystemFit(player, coach, tactic) {
-  return Math.round(systemFitScore(player, coach, tactic));
+  const score = Math.round(systemFitScore(player, coach, tactic));
+  // A corrupted (NaN) systemAdapt must not surface as a NaN fit; 50 is the
+  // same neutral systemFitScore returns for a missing player.
+  return Number.isFinite(score) ? score : 50;
 }

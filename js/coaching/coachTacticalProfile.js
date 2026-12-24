@@ -19,7 +19,8 @@ export function coachProfile(coach) {
   return {
     id: coach?.id || null,
     nativeSystems: coachTactics(coach).map((t) => t.id),
-    preferredArchetypes: [...(coach?.preferred || [])],
+    // Non-array preferred (corrupted input) is empty, not split into chars / thrown on.
+    preferredArchetypes: Array.isArray(coach?.preferred) ? [...coach.preferred] : [],
     philosophy: lean,
   };
 }
@@ -35,7 +36,9 @@ export function systemProficiency(coach, tacticId) {
 /** The systems this coach can actually run with this roster, with where each one comes from. */
 export function selectableSystems(coach, players = []) {
   const native = new Set(coachProfile(coach).nativeSystems);
-  return availableTactics(coach, players).map((t) => ({
+  // A non-array roster (corrupted input) unlocks nothing instead of throwing
+  // inside rosterTacticUnlocks, which only checks .length.
+  return availableTactics(coach, Array.isArray(players) ? players : []).map((t) => ({
     id: t.id,
     tactic: t,
     native: native.has(t.id),
