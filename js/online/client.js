@@ -8,7 +8,7 @@
 import { applyFrameDelta } from "./delta.js";
 import { loadRecord, saveRecord, recordGame, formatRecord } from "./record.js";
 import { prizeNotice } from "./prizeNotice.js";
-import { isInboundMessage, gameOverScore } from "./inbound.js";
+import { isInboundMessage, gameOverScore, marketRoster, marketListings, joinedTeams, normalizeFrame } from "./inbound.js";
 import { awardFriendMatchXp } from "../data/accountLevelOnline.js";
 import { esc } from "../core/html.js";
 import { fmtClock } from "../core/format.js";
@@ -55,7 +55,8 @@ function renderMarket() {
   $("market-gold").textContent = `联机金币：${m.gold}`;
   // 8-player unlock gate (user decision 2026-11-08; server minimum is MIN_DUEL_ROSTER in server/online-economy.mjs):
   // online-roster duels need a full 8-man roster. New accounts start with 8; listing cards can drop you under the line.
-  const n = (m.roster || []).length;
+  const roster = marketRoster(m); // missing/non-array roster or null entries degrade to empty (B302)
+  const n = roster.length;
   const need = 8 - n;
   for (const id of ["btn-online-queue", "btn-online-queue-ranked"]) {
     const b = $(id);
@@ -66,14 +67,14 @@ function renderMarket() {
     lockEl.hidden = n >= 8;
     lockEl.textContent = n >= 8 ? "" : `联机阵容还差 ${need} 人（至少 8 人才能对决）· Need ${need} more (min 8)`;
   }
-  $("market-roster").innerHTML = m.roster
+  $("market-roster").innerHTML = roster
     .map((c, i) => {
       const starter = i < 5 ? "（首发）" : "";
       const id = esc(c.id);
       return `<li>${esc(c.name)} ${esc(c.pos)} OVR ${esc(c.ovr)}${starter} <input data-list-price="${id}" placeholder="挂牌价" size="6" /> <button data-list="${id}" type="button">挂牌</button> <button data-up="${id}" type="button" class="ghost">↑</button> <button data-down="${id}" type="button" class="ghost">↓</button></li>`;
     })
     .join("");
-  $("market-board").innerHTML = m.listings
+  $("market-board").innerHTML = marketListings(m) // card-less listings are skipped, not thrown on (B302)
     .map((l) => {
       const mine = state.account && l.seller === state.account.name;
       const action = mine
@@ -95,7 +96,7 @@ function marketAction() {
       if (!Number.isInteger(price)) return setStatus("挂牌价需为整数。", true);
       send({ type: "market_list", cardId: btn.dataset.list, price, token: state.token });
     } else if (btn.dataset.up || btn.dataset.down) {
-      const ids = state.market.roster.map((c) => c.id);
+      const ids = marketRoster(state.market).map((c) => c.id);
       const id = btn.dataset.up || btn.dataset.down;
       const i = ids.indexOf(id);
       const j = btn.dataset.up ? i - 1 : i + 1;
@@ -150,7 +151,9 @@ function playerRow(framePlayer) {
   return `${esc(name)} ${esc(framePlayer.playPos)} · ${esc(st.pts)}分 ${esc(st.reb)}板 ${esc(st.ast)}助 · 体力${esc(framePlayer.fatigue)}${esc(hot)}${inj}`;
 }
 
-function renderFrame(frame) {
+function renderFrame(rawFrame) {
+  const frame = normalizeFrame(rawFrame); // missing score/timeouts/onCourt render blank/empty (B302)
+  if (!frame) return;
   state.lastFrame = frame;
   const home = frame.home;
   const away = frame.away;
@@ -328,8 +331,9 @@ function handleMessage(msg) {
       state.gameOverHandled = false;
       state.side = msg.side;
       state.rosterById = new Map();
-      for (const team of [msg.home, msg.away]) {
-        for (const p of team.roster || []) state.rosterById.set(p.id, p);
+      const teams = joinedTeams(msg); // missing home/away degrade to empty teams (B302)
+      for (const team of [teams.home, teams.away]) {
+        for (const p of team.roster) state.rosterById.set(p.id, p);
       }
       $("waiting").hidden = true;
       $("game").hidden = false;
@@ -338,7 +342,7 @@ function handleMessage(msg) {
         $("coach-card").hidden = true;
       } else {
         $("coach-card").hidden = false;
-        $("you-side").textContent = `你是${msg.side === "home" ? msg.home.name : msg.away.name}（${msg.side === "home" ? "主队" : "客队"}）`;
+        $("you-side").textContent = `你是${msg.side === "home" ? teams.home.name : teams.away.name}（${msg.side === "home" ? "主队" : "客队"}）`;
       }
       setStatus("对局开始！");
       feedLine("对局开始！");
@@ -464,13 +468,13 @@ function bind() {
   });
   $("btn-online-queue").addEventListener("click", () => {
     if (!state.token) return setStatus("联机阵容需要先登录账号。", true);
-    if (state.market && (state.market.roster || []).length < 8) return setStatus("联机阵容不足 8 人，先去市场补人。", true);
+    if (state.market && marketRoster(state.market).length < 8) return setStatus("联机阵容不足 8 人，先去市场补人。", true);
     state.name = state.account ? state.account.name : state.name;
     send({ type: "queue", name: state.name, roster: "online", token: state.token });
   });
   $("btn-online-queue-ranked").addEventListener("click", () => {
     if (!state.token) return setStatus("联机阵容需要先登录账号。", true);
-    if (state.market && (state.market.roster || []).length < 8) return setStatus("联机阵容不足 8 人，先去市场补人。", true);
+    if (state.market && marketRoster(state.market).length < 8) return setStatus("联机阵容不足 8 人，先去市场补人。", true);
     state.name = state.account ? state.account.name : state.name;
     send({ type: "queue", name: state.name, roster: "online", mode: "ranked", token: state.token });
   });

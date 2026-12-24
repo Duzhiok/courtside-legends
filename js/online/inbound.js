@@ -25,3 +25,93 @@ export function gameOverScore(msg) {
   if (!Number.isFinite(score.home) || !Number.isFinite(score.away)) return null;
   return { home: score.home, away: score.away };
 }
+
+/** Array entries that are plain objects; anything else degrades to []. */
+function objectList(value) {
+  return Array.isArray(value) ? value.filter(isInboundMessage) : [];
+}
+
+/**
+ * The market roster of a market message (B302): [] when missing/non-array,
+ * null/non-object entries skipped. renderMarket used to throw on all of
+ * those; well-formed rosters pass through entry-for-entry.
+ */
+export function marketRoster(msg) {
+  return isInboundMessage(msg) ? objectList(msg.roster) : [];
+}
+
+/**
+ * The market listings of a market message (B302): [] when missing/
+ * non-array, and listings without a plain-object card are skipped instead
+ * of throwing on `listing.card.name`. Well-formed listings pass through.
+ */
+export function marketListings(msg) {
+  if (!isInboundMessage(msg)) return [];
+  return objectList(msg.listings).filter((l) => isInboundMessage(l.card));
+}
+
+/** One joined team: empty name/roster when missing or malformed. */
+function joinedTeam(team) {
+  if (!isInboundMessage(team)) return { name: "", roster: [] };
+  const roster = objectList(team.roster);
+  // Well-formed teams pass through untouched (same object, same roster).
+  if (typeof team.name === "string" && roster.length === (Array.isArray(team.roster) ? team.roster.length : -1)) {
+    return team;
+  }
+  return { ...team, name: typeof team.name === "string" ? team.name : "", roster };
+}
+
+/**
+ * The home/away teams of a joined message (B302): the handler used to
+ * throw reading `team.roster` / `msg.home.name` when a side was missing.
+ * Missing sides degrade to an empty team; no players are fabricated.
+ */
+export function joinedTeams(msg) {
+  const m = isInboundMessage(msg) ? msg : {};
+  return { home: joinedTeam(m.home), away: joinedTeam(m.away) };
+}
+
+/** A display value: finite numbers and strings pass, the rest is blank. */
+function displayValue(value) {
+  return typeof value === "string" || Number.isFinite(value) ? value : "";
+}
+
+/** A {home, away} pair (score/timeouts): blank, never invented, when bad. */
+function displayPair(pair) {
+  const p = isInboundMessage(pair) ? pair : {};
+  return { home: displayValue(p.home), away: displayValue(p.away) };
+}
+
+/** One frame side: empty lineup and blank labels when missing/malformed. */
+function frameSide(team) {
+  if (!isInboundMessage(team)) {
+    return { name: "", chem: "", morale: "", fit: "", onCourt: [], bench: [] };
+  }
+  return {
+    ...team,
+    name: displayValue(team.name),
+    chem: displayValue(team.chem),
+    morale: displayValue(team.morale),
+    fit: displayValue(team.fit),
+    onCourt: objectList(team.onCourt),
+    bench: objectList(team.bench),
+  };
+}
+
+/**
+ * A frame safe to render (B302), or null when it is not an object at all.
+ * renderFrame used to throw on missing score/timeouts/onCourt (and on
+ * null players); those now render blank/empty — a missing score shows
+ * blank rather than a fabricated 0. Well-formed frames keep every render
+ * value identical.
+ */
+export function normalizeFrame(frame) {
+  if (!isInboundMessage(frame)) return null;
+  return {
+    ...frame,
+    home: frameSide(frame.home),
+    away: frameSide(frame.away),
+    score: displayPair(frame.score),
+    timeouts: displayPair(frame.timeouts),
+  };
+}
