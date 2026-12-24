@@ -5,15 +5,43 @@ import { settled, textContrast } from "./page.mjs";
 import { escapes } from "./myTeam.mjs";
 
 export function readerChecks(check) {
+  /** CSS transitions in flight (the chevron turns for 150ms) read, and photograph, half-way: wait for every finite animation to end (an endless one cannot hang the run: 1.5s ceiling). */
+  const animationsDone = (page) => page.evaluate(() => Promise.race([
+    Promise.all(document.getAnimations().filter((a) => Number.isFinite(a.effect?.getComputedTiming().iterations)).map((a) => a.finished.catch(() => {}))),
+    new Promise((resolve) => setTimeout(resolve, 1500)),
+  ]));
+
   const quiet = (page) => settled(page).catch(() => {});
 
-  /** A picture to LOOK at: the fixed bottom tab bar is hidden just for the shot (a full-page or element capture paints it over the middle of the page; the page itself reserves room for it) and shown again. */
+  /**
+   * A picture to LOOK at: the fixed bottom tab bar is hidden just for the shot (a full-page or element capture paints it over the middle of the page; the page itself reserves room for it) and shown again.
+   * An element shot keeps a margin around the box: a tight clip cut off the chevron (turned 90deg it sticks out ~7px past its own box) and an open marker read as a left-pointing wedge.
+   */
   async function shoot(page, path, { of, fullPage = false } = {}) {
     const bar = ".home-category-tabs[data-tabbar]";
     await page.evaluate((s) => { const b = document.querySelector(s); if (b) b.style.visibility = "hidden"; }, bar);
-    await (of ? page.locator(of) : page).screenshot({ path, ...(of ? {} : { fullPage }) });
+    await animationsDone(page);
+    if (of) {
+      const clip = await page.evaluate(([sel, pad]) => {
+        const r = document.querySelector(sel).getBoundingClientRect();
+        const root = document.documentElement;
+        const x = Math.max(0, r.left + window.scrollX - pad);
+        const y = Math.max(0, r.top + window.scrollY - pad);
+        return { x, y, width: Math.min(root.scrollWidth - x, r.width + 2 * pad), height: Math.min(root.scrollHeight - y, r.height + 2 * pad) };
+      }, [of, 12]);
+      await page.screenshot({ path, fullPage: true, clip });
+    } else {
+      await page.screenshot({ path, fullPage });
+    }
     await page.evaluate((s) => { const b = document.querySelector(s); if (b) b.style.visibility = ""; }, bar);
   }
+
+  /** How far a nested entry's line sits to the right of its panel's heading, in px (null if either is not rendered): the My Team and Gold readers indent 14px; flush, the heading and the men read as equals. */
+  const nestIndent = (page, root) => page.evaluate((sel) => {
+    const head = document.querySelector(`${sel} > summary`);
+    const inner = document.querySelector(`${sel} details > summary`);
+    return head && inner && inner.getClientRects().length ? Math.round(inner.getBoundingClientRect().left - head.getBoundingClientRect().left) : null;
+  }, root);
 
   /** Rows as a player reads them: the type id and played flag the DOM carries, the facts part of the line, the type's name, and whether the name comes last. */
   const rowsIn = (page, scope) => page.$$eval(`${scope} li[data-testid="highlight"]`, (els) => els.map((li) => {
@@ -48,12 +76,17 @@ export function readerChecks(check) {
     return !(native || drawn);
   }).map((s) => s.textContent.replace(/\s+/g, " ").trim().slice(0, 28)));
 
-  /** A drawn chevron must follow ITS OWN <details>: turned when that one is open, upright when it is closed (a rule on the outer [open] turns every nested one too). */
-  const chevronsLying = (page, root) => page.$$eval(`${root} summary`, (els) => els.filter((s) => {
-    const c = getComputedStyle(s, "::before").content;
-    if (!c || c === "none" || c === "normal") return false;
-    return (getComputedStyle(s, "::before").transform !== "none") !== s.parentElement.open;
-  }).map((s) => `${s.textContent.replace(/\s+/g, " ").trim().slice(0, 24)} (${s.parentElement.open ? "open" : "closed"})`));
+  /** A drawn chevron must follow ITS OWN <details>: a quarter turn (90deg) when that one is open, upright when it is closed (a rule on the outer [open] turns every nested one too; any other angle reads as a wedge pointing the wrong way). */
+  const chevronsLying = async (page, root) => {
+    await animationsDone(page);
+    return page.$$eval(`${root} summary`, (els) => els.filter((s) => {
+      const c = getComputedStyle(s, "::before").content;
+      if (!c || c === "none" || c === "normal") return false;
+      const t = getComputedStyle(s, "::before").transform;
+      const [a, b] = t === "none" ? [1, 0] : t.match(/matrix\(([^)]+)\)/)[1].split(",").map(Number);
+      return Math.round((Math.atan2(b, a) * 180) / Math.PI) !== (s.parentElement.open ? 90 : 0);
+    }).map((s) => `${s.textContent.replace(/\s+/g, " ").trim().slice(0, 24)} (${s.parentElement.open ? "open" : "closed"})`));
+  };
 
   const openAll = (page, root) => page.evaluate((sel) => document.querySelectorAll(`${sel}, ${sel} details`).forEach((d) => { d.open = true; }), root);
 
@@ -85,5 +118,5 @@ export function readerChecks(check) {
     check(`${label}: every line reads result + opponent -> facts -> type name (never a grade)`, bad.length === 0, bad.slice(0, 2).map((r) => r.line).join(" | "));
   }
 
-  return { quiet, shoot, rowsIn, factValues, disagreement, markerless, chevronsLying, openAll, hygiene, rowGrammar };
+  return { quiet, shoot, rowsIn, factValues, disagreement, markerless, chevronsLying, nestIndent, openAll, hygiene, rowGrammar };
 }

@@ -1,7 +1,7 @@
 // B183 AC-QA: the player "last five games" readers in a real browser, with a real account, through the real screens.
 // Every delivered reader slice shipped with "no browser on the VM, Mac QA owed"; only the Reborn hero panel had a script. This covers the rest:
 //  - My Team: the clubhouse "Roster's last five games" panel, and the player detail page's My Card tab (reached the way a player does: My Cards -> tap a card).
-// For each language x viewport (zh/en x desktop/phone): seed a collection (with a "twin": a second season's card of one man) -> start a season -> quick-sim
+// For each language x viewport (zh/en x desktop 1440 / phone 390 / narrow 320, the smallest width the handoff asks for): seed a collection (with a "twin": a second season's card of one man) -> start a season -> quick-sim
 // more games than the five-game cap -> read the SAVED rows, then check that what the player sees is exactly what was saved, and that the panels are usable:
 //  - Data: the latest five games per card, DNP rows kept, no row crossing between two cards of one player, an honest empty state for a card that never played,
 //    only the My Team section on a card that never played gold / hosted, everything restored after a reload.
@@ -23,7 +23,7 @@ const BASE = process.argv[3] || "http://127.0.0.1:5191/";
 const GAMES = Number(process.argv[4] || 7);
 const ONLY = process.argv[5] || "";
 const CAP = 5;
-const VIEWPORTS = [["desktop", { width: 1440, height: 900 }], ["phone", { width: 390, height: 844 }]];
+const VIEWPORTS = [["desktop", { width: 1440, height: 900 }], ["phone", { width: 390, height: 844 }], ["narrow", { width: 320, height: 640 }]];
 const FULL_WIDTH = /[\uff0c\uff1a\uff1b\uff08\uff09\u3001\u3002]/;
 const WHITE = [255, 255, 255];
 mkdirSync(OUT, { recursive: true });
@@ -33,7 +33,7 @@ const check = (label, ok, detail = "") => {
   if (!ok) failed += 1;
   console.log(`${ok ? "PASS" : "FAIL"} ${label}${detail ? ` — ${detail}` : ""}`);
 };
-const { quiet, shoot, rowsIn, disagreement, chevronsLying, openAll, hygiene, rowGrammar } = readerChecks(check);
+const { quiet, shoot, rowsIn, disagreement, chevronsLying, nestIndent, openAll, hygiene, rowGrammar } = readerChecks(check);
 
 // ---------------------------------------------------------------- what is saved, and what is on screen
 
@@ -115,6 +115,8 @@ async function myTeamScenario(browser, { lang, label, viewport }) {
   await quiet(page);
   const lying = await chevronsLying(page, root);
   check(`[${tag}] clubhouse reader: each chevron follows its own entry (outer open, one entry open, the rest closed)`, lying.length === 0, lying.slice(0, 3).join(" | "));
+  const indent = await nestIndent(page, root);
+  check(`[${tag}] clubhouse reader: each player is indented under the panel heading`, indent !== null && indent >= 8, `${indent}px`);
   await shoot(page, `${OUT}/${tag.replace("/", "-")}-clubhouse.png`, { of: root });
 
   const entryIds = await page.$$eval(`${root} [data-testid="mtc-roster-highlight"]`, (els) => els.map((e) => e.dataset.card));

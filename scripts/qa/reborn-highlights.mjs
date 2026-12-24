@@ -1,6 +1,6 @@
 // Browser smoke for B183 player highlights on the real Reborn home: no panel before a game; real games through the UI; the panel lists the last five
 // (oldest first, numbers match the saved log, facts before the type's name); it survives a reload; English has no Chinese; no horizontal overflow.
-// Usage: node scripts/qa/reborn-highlights.mjs [outDir] [baseUrl] [zh|en] [desktop|mobile]
+// Usage: node scripts/qa/reborn-highlights.mjs [outDir] [baseUrl] [zh|en] [desktop|mobile|narrow]   (mobile = 390px, narrow = 320px: the smallest width the handoff asks for)
 import { chromium } from "playwright-core";
 import { mkdirSync } from "node:fs";
 import { EXE, CJK, startReborn, playOne } from "./lib/reborn.mjs";
@@ -10,16 +10,17 @@ import { readerChecks } from "./lib/highlightReaders.mjs";
 const OUT = process.argv[2] || "/tmp/cls-qa/highlights";
 const BASE = process.argv[3] || "http://127.0.0.1:5191/";
 const LANG = process.argv[4] === "en" ? "en" : "zh";
-const MOBILE = process.argv[5] === "mobile";
-const [W, H] = MOBILE ? [390, 844] : [1440, 900];
-const TAG = `${LANG}-${MOBILE ? "mobile" : "desktop"}`;
+const SIZES = { desktop: [1440, 900], mobile: [390, 844], narrow: [320, 640] };
+const SIZE = SIZES[process.argv[5]] ? process.argv[5] : "desktop";
+const [W, H] = SIZES[SIZE];
+const TAG = `${LANG}-${SIZE}`;
 mkdirSync(OUT, { recursive: true });
 let failed = 0;
 const check = (label, ok, detail = "") => {
   if (!ok) failed += 1;
   console.log(`${ok ? "PASS" : "FAIL"} [${TAG}] ${label}${detail ? ` — ${detail}` : ""}`);
 };
-const { shoot, rowsIn, disagreement, chevronsLying, hygiene, rowGrammar } = readerChecks(check);
+const { shoot, rowsIn, disagreement, chevronsLying, nestIndent, hygiene, rowGrammar } = readerChecks(check);
 const browser = await chromium.launch({ executablePath: EXE });
 const { page, errors } = await startReborn(browser, { base: BASE, lang: LANG, width: W, height: H, seedName: `hl-${TAG}` });
 // The hero's panel only: the teammates' panel below reuses the same row markup and test id, so a page-wide selector counts 13 men's rows as the hero's.
@@ -73,6 +74,8 @@ check("teammates' panel: closed until tapped (one line)", await page.$eval(MATES
 await page.click(`${MATES} > summary`);
 await page.click(`${MATES} [data-testid="teammate-highlight"] > summary`);
 check("teammates' panel: each chevron follows its own drawer (panel open, one man open, the rest closed)", (await chevronsLying(page, MATES)).length === 0, (await chevronsLying(page, MATES)).join(" | "));
+const indent = await nestIndent(page, MATES);
+check("teammates' panel: each man is indented under the panel heading", indent !== null && indent >= 8, `${indent}px`);
 await shoot(page, `${OUT}/${TAG}-teammates.png`, { of: MATES });
 
 const storedMates = await page.evaluate(() => Object.values(JSON.parse(localStorage.getItem("cls_root_v3"))?.reborn?.teammateHighlights || {}));
