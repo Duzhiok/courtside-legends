@@ -2,8 +2,9 @@
 
 Companion to [human-playtest-round1.md](human-playtest-round1.md) (its session 7). B278 / Career GM 2.0 GM4-S1, behind `?exp=contracts`.
 Written 2026-12-24 from the code (`js/career/contracts.js`, `js/ui/contractsHtml.js`), the B278 board notes and the era measurement
-(`scripts/measure/contracts-leavers-by-era.mjs`). **Nobody has played this yet**: the steps below were not walked by a person, and the browser check
-(`scripts/qa/gm4-contracts-wizard.mjs`) only proves the switch reaches the saved season, not that the panel is worth reading.
+(`scripts/measure/contracts-leavers-by-era.mjs`). **No person has played this yet.** On 2026-12-24 I walked the steps below once with a throw-away browser script (real clicks, English, desktop, two clubs: a 2014
+Grizzlies and a 1996 club; the script was not kept). That proves the path and the panel's place work; it says nothing about whether the panel is worth reading.
+`scripts/qa/gm4-contracts-wizard.mjs` only proves the switch reaches the saved season.
 
 ## What it is, in one paragraph
 
@@ -16,8 +17,13 @@ roster and what he costs.
 
 1. Open the game with **`?exp=contracts`** on the address. The switch is read **once, when a career is created**; an old career, or a new one made
    without the switch, never shows contracts (that is on purpose).
-2. Start a **new** career: **Legend Career** tab (传奇生涯) -> pick a year in the drop-down -> interview -> take the job. The Franchise entry works too.
-3. Play at least **20 team games**: before that the panel says *"The season is young"* and gives no verdict (record and minutes are noise early).
+2. Start a **new** career: **Legend Career** tab (传奇生涯) -> pick a year in the drop-down (50 years; 2014 is there) -> interview -> take the job. The Franchise entry works too.
+   **Then answer two more screens before the season opens**: a foresight decision, then two key events (in my walk: a 3-choice "The Owner Wants a Direction", then a
+   2-choice one), each with a *Lock it in* button. Only then does **Enter Season Hub** appear. Do not read the missing button as a bug.
+   (The *"Contract yr 1/5"* chip at the top is **your own coach contract**, not a player's. The panel below is about the players.)
+3. Simulate weeks until you have played at least **20 team games** (6 weeks was 30 games in my walk): before that the panel says *"The season is young"* and gives no verdict (record and minutes are noise early).
+4. Open the **development** tab. The **Contracts** panel is right under the locker-room card.
+5. **It can be empty.** In my 1996 walk nobody on the club had a contract ending that season, and the panel just said *"Nobody's contract ends this season"* (about 1.6-1.7 men expire per club on average, so zero happens). Not a bug: start another career, or play on to the next season.
 
 ## Which year to pick (this matters)
 
@@ -34,6 +40,9 @@ man. In 1996 the visible effect is the price tag: 71 of 186 expiring men carried
 Do both runs if you have the time; the contrast is the question.
 
 ## What to look at
+
+For reference, what the 2014 walk showed (a 18-12 club after 30 games): one man expiring, a 36-year-old Dirk Nowitzki, OVR 88, now 432, verdict *Willing to re-sign*,
+expected new deal about 520 for 1 year. That club was winning, so no one had a reason to leave; you need a losing club to see a "no".
 
 - **The verdict line per man**, one of: *Willing to re-sign*, *Willing to re-sign, asking about N% more (money-minded)*, *... about N% off (loyal)*,
   *Will not re-sign: he leaves for free agency when the season ends*, *Too early to tell*.
