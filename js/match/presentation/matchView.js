@@ -39,7 +39,9 @@ export function formatClock(clockSeconds) {
  * `onBeatApplied(beat, { skipped })` fires for EVERY beat the cursor passes (played or skipped); `onPlayEnded(play)` when a play
  * finishes. They are how the rest of the screen (feed, scoreboard) follows the same cursor as the 3D court.
  */
-export function createMatchPresentationView({ view3d, hud = {}, scheduler = null, clock, onBeatApplied = null, onPlayEnded = null } = {}) {
+export function createMatchPresentationView(opts = {}) {
+  const { view3d, hud: rawHud = {}, scheduler = null, clock, onBeatApplied = null, onPlayEnded = null } = opts || {};
+  const hud = rawHud || {}; // hud:null made setHud throw (B306); no sinks, no writes
   if (!view3d || typeof view3d.render !== "function") {
     throw new Error("createMatchPresentationView needs a view3d with render()");
   }

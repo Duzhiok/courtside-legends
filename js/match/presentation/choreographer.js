@@ -129,7 +129,8 @@ function ballAt(p, y = 1.4) {
  * `events` must already be sequenced (see normalizer.js). `seed` is the
  * GameSim seed (number or string); per-play seeds are `${seed}:${possessionIndex}`.
  */
-export function choreograph(events = [], { seed = 0 } = {}) {
+export function choreograph(events = [], opts = {}) {
+  const { seed = 0 } = opts || {}; // null opts degrade to defaults (B306)
   const plays = [];
   let current = null;
   let possessionIndex = -1;

@@ -7,7 +7,8 @@
 export const ROAR_GAP_MS = 1400;
 export const WHISTLE_GAP_MS = 700;
 
-export function createArenaCues({ sfx, now = () => Date.now() } = {}) {
+export function createArenaCues(opts = {}) {
+  const { sfx, now = () => Date.now() } = opts || {}; // null opts degrade to defaults (B306)
   let lastRoar = -Infinity;
   let lastWhistle = -Infinity;
   return {

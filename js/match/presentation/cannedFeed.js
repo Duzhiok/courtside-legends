@@ -60,7 +60,8 @@ const HOME_SUBBED = ["home-pg", "home-sg", "home-sf", "home-6", "home-c"];
 const AWAY5 = ["away-pg", "away-sg", "away-sf", "away-pf", "away-c"];
 
 /** Build the canned feed. Returns { seed, rawEvents, domainEvents }. */
-export function buildCannedFeed({ seed = CANNED_SEED } = {}) {
+export function buildCannedFeed(opts = {}) {
+  const { seed = CANNED_SEED } = opts || {}; // null opts degrade to defaults (B306)
   const rawEvents = [];
   const domainEvents = [];
   const raw = (type, text, s, meta) => {

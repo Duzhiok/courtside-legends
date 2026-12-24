@@ -28,17 +28,38 @@ import { SKIPPABLE_BEAT_KINDS } from "./choreographer.js";
 
 export const VALID_TIME_SCALES = Object.freeze([1, 2, 3]);
 
-export function createPlaybackScheduler({
-  onBeat = () => {},
-  // A skipped beat takes no time but its outcome is still true (the ball changed hands, the other team is on offense): the view
-  // applies that outcome at once instead of losing it.
-  onSkip = () => {},
-  onPlayEnd = () => {},
-  onInterrupt = () => {},
-  onDrop = () => {},
-  clock = () => (typeof performance !== "undefined" ? performance.now() : Date.now()),
-  minBeatMs = 120,
-} = {}) {
+export function createPlaybackScheduler(opts = {}) {
+  const {
+    onBeat: rawOnBeat = () => {},
+    // A skipped beat takes no time but its outcome is still true (the ball changed hands, the other team is on offense): the view
+    // applies that outcome at once instead of losing it.
+    onSkip: rawOnSkip = () => {},
+    onPlayEnd: rawOnPlayEnd = () => {},
+    onInterrupt: rawOnInterrupt = () => {},
+    onDrop: rawOnDrop = () => {},
+    clock = () => (typeof performance !== "undefined" ? performance.now() : Date.now()),
+    minBeatMs = 120,
+  } = opts || {};
+  // Follower callbacks must never break playback (B306, same rule uiGate and
+  // matchView already apply): a throwing onPlayEnd orphaned the pending
+  // play (state idle, pending silently overwritten by the next load) and a
+  // throwing onBeat propagated out of load()/tick(). Non-function callbacks
+  // degrade to no-ops. Non-throwing callbacks are called identically.
+  const safe = (cb) =>
+    typeof cb === "function"
+      ? (...args) => {
+          try {
+            cb(...args);
+          } catch (err) {
+            console.error("[scheduler]", err);
+          }
+        }
+      : () => {};
+  const onBeat = safe(rawOnBeat);
+  const onSkip = safe(rawOnSkip);
+  const onPlayEnd = safe(rawOnPlayEnd);
+  const onInterrupt = safe(rawOnInterrupt);
+  const onDrop = safe(rawOnDrop);
   let timeScale = 1;
   let state = "idle"; // "idle" | "playing" | "paused"
   let current = null; // { play, beatIndex, beatElapsedMs, lastTickMs }
