@@ -273,12 +273,28 @@ export function drawStarterFive({ rng = Math.random, pool = PLAYERS } = {}) {
   return { players, gacha };
 }
 
-/** Side-by-side preview of an unsettled 成色 choice (survives leaving the screen). */
+/** newRollSeed yields a positive integer; anything else is a corrupt pending. */
+function pendingSeedValid(pending) {
+  return Number.isInteger(pending.seed) && pending.seed > 0;
+}
+
+/**
+ * Side-by-side preview of an unsettled 成色 choice (survives leaving the
+ * screen). A corrupt/unrenderable pending (card out of the pool, no longer
+ * owned, seed not a roll seed) is cleared here, keeping the current roll:
+ * the draw screen only calls resolvePendingRoll from the rendered choice
+ * buttons, so returning null without clearing would leave pendingRoll
+ * blocking the daily draw forever (B281, closing the B279 caveat).
+ */
 export function pendingRollChoice(account, pool = PLAYERS) {
   const pending = account?.pendingRoll;
   if (!pending) return null;
   const base = pool.find((p) => p.id === pending.playerId);
-  if (!base) return null;
+  if (!base || !pendingSeedValid(pending) || !(account.playerIds || []).includes(pending.playerId)) {
+    account.pendingRoll = null;
+    saveAccount(account);
+    return null;
+  }
   const mod = modOf(account, pending.playerId);
   const current = mod.roll || legacyRollSeed(account.id, pending.playerId);
   return compareRolls(applyCardMods(base, { ...mod, roll: null }), current, pending.seed);
@@ -291,8 +307,7 @@ export function resolvePendingRoll(account, keepNew) {
   // A corrupt/stale pending (card no longer owned, seed not a roll seed —
   // newRollSeed yields a positive integer) must not write a garbage roll
   // or linger: a pendingRoll blocks the daily draw until settled (B279).
-  const seedValid = Number.isInteger(pending.seed) && pending.seed > 0;
-  if (!seedValid || !(account.playerIds || []).includes(pending.playerId)) {
+  if (!pendingSeedValid(pending) || !(account.playerIds || []).includes(pending.playerId)) {
     account.pendingRoll = null;
     saveAccount(account);
     return null;
