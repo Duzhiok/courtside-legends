@@ -14,15 +14,24 @@ function hash(str) {
   return h >>> 0;
 }
 
-const hasAnyCoach = (account) => !!(account?.coachId || account?.coachIds?.length);
+// Only a coach id that resolves to a real coach card counts as owning one. Corrupted ownership
+// (coachIds: "kerr-2016-gsw" / [null] / ["no-such-coach"], or an unknown coachId) used to count
+// as "has a coach" by truthiness/length while resolveCoach(coachId) returned null, so the panel
+// stayed blank and no starter coach was ever granted (B290).
+const KNOWN_COACH_IDS = new Set(COACHES.map((c) => c?.id).filter(Boolean));
+const hasAnyCoach = (account) =>
+  KNOWN_COACH_IDS.has(account?.coachId) ||
+  (Array.isArray(account?.coachIds) && account.coachIds.some((id) => KNOWN_COACH_IDS.has(id)));
 
 /** @returns {{account, granted: string|null}} granted = coach id when this call handed one out. Mutates + returns `account`. */
 export function ensureStarterCoach(account, save = () => {}) {
-  if (!account || hasAnyCoach(account)) return { account, granted: null };
+  if (!account || typeof account !== "object" || hasAnyCoach(account)) return { account, granted: null };
   const pool = COACHES.filter((c) => c?.id && isStarterCoach(c)).sort((x, y) => (x.id < y.id ? -1 : 1));
   const pick = pool[hash(account.id) % pool.length];
   if (!pick) return { account, granted: null };
-  account.coachIds = [pick.id];
+  // Preserve whatever was stored (even unresolvable entries) — append, never silently delete.
+  const prior = Array.isArray(account.coachIds) ? account.coachIds : account.coachIds ? [account.coachIds] : [];
+  account.coachIds = [...prior, pick.id];
   account.coachId = pick.id;
   save(account);
   return { account, granted: pick.id };
