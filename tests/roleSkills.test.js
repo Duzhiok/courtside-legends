@@ -182,6 +182,9 @@ test("card shows one scenario line per role skill, none for star skills", () => 
   assert.ok(zh.includes(ROLE_SCENARIOS.corner_camp.zh), zh);
   const en = skillChipsHtml({ skills: ["corner_camp"], roleSkills: ["corner_camp"] }, "en");
   assert.ok(en.includes(ROLE_SCENARIOS.corner_camp.en), en);
+  // Punctuation follows the language: a full-width colon next to Latin text is wrong, and the Chinese line keeps its own.
+  assert.ok(en.includes(`Corner Camper: ${ROLE_SCENARIOS.corner_camp.en}`) && !en.includes("："), en);
+  assert.ok(zh.includes(`：${ROLE_SCENARIOS.corner_camp.zh}`), zh);
   const star = skillChipsHtml({ skills: ["rainmaker"], roleSkills: [] }, "zh");
   assert.ok(!star.includes("role-scenario"), star);
 });

@@ -2564,7 +2564,7 @@ export function skillChipsHtml(player, lang = "zh") {
     .map((id) => {
       const sc = ROLE_SCENARIOS[id];
       const s = SKILL_PACKS[id];
-      return `<div class="tiny role-scenario">${nameL(s)}：${lang === "en" ? sc.en : sc.zh}</div>`;
+      return `<div class="tiny role-scenario">${nameL(s)}${lang === "en" ? ": " : "："}${lang === "en" ? sc.en : sc.zh}</div>`;
     })
     .join("");
   return chips + scenarios;
