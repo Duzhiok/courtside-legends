@@ -288,6 +288,15 @@ export function pendingRollChoice(account, pool = PLAYERS) {
 export function resolvePendingRoll(account, keepNew) {
   const pending = account?.pendingRoll;
   if (!pending) return null;
+  // A corrupt/stale pending (card no longer owned, seed not a roll seed —
+  // newRollSeed yields a positive integer) must not write a garbage roll
+  // or linger: a pendingRoll blocks the daily draw until settled (B279).
+  const seedValid = Number.isInteger(pending.seed) && pending.seed > 0;
+  if (!seedValid || !(account.playerIds || []).includes(pending.playerId)) {
+    account.pendingRoll = null;
+    saveAccount(account);
+    return null;
+  }
   const mod = modOf(account, pending.playerId);
   if (keepNew) mod.roll = pending.seed;
   account.pendingRoll = null;
@@ -299,6 +308,9 @@ export function resolvePendingRoll(account, keepNew) {
 export function starUpWithSouls(account, playerId, { pool = PLAYERS, rng = Math.random } = {}) {
   if (!(account?.playerIds || []).includes(playerId)) throw new Error("未拥有该卡");
   const base = pool.find((p) => p.id === playerId);
+  // Owned id from an older pool: refuse cleanly instead of dereferencing
+  // base.bref into a TypeError; nothing has been mutated yet (B279).
+  if (!base) throw new Error("该卡已不在当前卡池，无法用球魂升星（This card is no longer in the current pool）");
   const gacha = gachaOf(account);
   const have = balanceOf(gacha.souls[base.bref]);
   const mod = modOf(account, playerId);
@@ -312,6 +324,7 @@ export function starUpWithSouls(account, playerId, { pool = PLAYERS, rng = Math.
 }
 
 export function setWishlist(account, bref) {
+  if (!account) throw new Error("无账号");
   account.gacha = { ...gachaOf(account), wishlist: bref || null };
   saveAccount(account);
 }
