@@ -27,3 +27,12 @@ test("memoize: array results are copies, so mutating one cannot corrupt the cach
   assert.deepEqual(ids("x"), ["a", "b"]);
   assert.notEqual(ids("x"), ids("x"));
 });
+
+test("memoize: plain-object results are copies, so mutating one cannot corrupt the cache (B298)", () => {
+  const lookup = memoize((k) => ({ id: k, n: 1 }), (k) => k);
+  const first = lookup("x");
+  first.n = 99;
+  first.extra = true;
+  assert.deepEqual(lookup("x"), { id: "x", n: 1 });
+  assert.notEqual(lookup("x"), lookup("x"));
+});

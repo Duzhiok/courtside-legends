@@ -169,3 +169,15 @@ test("photoImg retries a failed remote photo once, then falls back to the genera
   run(); // a failing data URI must not loop
   assert.equal(timers.length, 1);
 });
+
+test("img retry does not overwrite an img node reused for a new photo during the delay (B298)", async () => {
+  const { handleImgError } = await import("../js/core/imgErrorFallback.js");
+  const timers = [];
+  const schedule = (fn) => timers.push(fn);
+  const img = { src: "https://thumb.wikimedia.org/old.jpg", dataset: { fb: "data:image/svg+xml,AVATAR" } };
+  assert.equal(handleImgError(img, { schedule }), true);
+  assert.equal(timers.length, 1);
+  img.src = "https://thumb.wikimedia.org/new.jpg"; // node reused before the timer fires
+  timers[0]();
+  assert.equal(img.src, "https://thumb.wikimedia.org/new.jpg");
+});

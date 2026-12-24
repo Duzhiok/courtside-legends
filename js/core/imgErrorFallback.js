@@ -33,6 +33,9 @@ export function handleImgError(img, { retryDelayMs = RETRY_DELAY_MS, schedule = 
       img.dataset.rt = "1";
       const src = img.src;
       schedule(() => {
+        // The node may have been reused for a different photo during the
+        // delay; only retry if it still shows the photo that failed.
+        if (img.src !== src) return;
         img.src = src + (src.indexOf("?") < 0 ? "?" : "&") + "r=1";
       }, retryDelayMs);
     } else if (img.dataset.fb) {
