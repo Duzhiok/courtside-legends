@@ -21,6 +21,9 @@ export const MY_TEAM_GOLD = {
 };
 export const GOLD_LEDGER_CAP = 20;
 const PARTS = ["games", "completion", "playoffs", "champion"];
+// A crafted save can carry 1e999 (Infinity), NaN or strings where counts belong: those must earn/pay
+// nothing, never mint Infinity gold or poison the ledger. Valid counts are non-negative integers.
+const cleanCount = (v) => (Number.isFinite(v) ? Math.max(0, Math.floor(v)) : 0);
 
 /** What the season has earned so far, from its current state. Pure; null if it isn't a My Team season. */
 export function goldEntitlement(st) {
@@ -29,7 +32,7 @@ export function goldEntitlement(st) {
   const rec = st.standings?.[st.userTeamId] || {};
   const done = st.phase === "done";
   return {
-    games: Math.max(0, rec.w || 0) * table.win + Math.max(0, rec.l || 0) * table.loss,
+    games: cleanCount(rec.w) * table.win + cleanCount(rec.l) * table.loss,
     completion: done ? table.completion : 0,
     playoffs: madePlayoffs(st) ? table.playoffs : 0,
     champion: done && st.playoffs?.championId === st.userTeamId ? table.champion : 0,
@@ -43,7 +46,8 @@ const total = (parts) => PARTS.reduce((n, k) => n + (parts?.[k] || 0), 0);
  * Only the season's own account is ever credited (cross-account saves can't leak gold).
  * @returns {{gained:number, total:number, parts:object|null}} total = everything this season has paid so far
  */
-export function grantSeasonGold(st, { getAcc = getAccount, saveAcc = saveAccount } = {}) {
+export function grantSeasonGold(st, opts = {}) {
+  const { getAcc = getAccount, saveAcc = saveAccount } = opts && typeof opts === "object" ? opts : {};
   const none = { gained: 0, total: 0, parts: null };
   const ent = goldEntitlement(st);
   const account = st?.myTeam?.ownerAccountId ? getAcc(st.myTeam.ownerAccountId) : null;
@@ -55,7 +59,7 @@ export function grantSeasonGold(st, { getAcc = getAccount, saveAcc = saveAccount
   const next = {};
   let gained = 0;
   for (const k of PARTS) {
-    const before = Math.max(0, paid[k] || 0);
+    const before = cleanCount(paid[k]);
     next[k] = Math.max(before, ent[k]); // monotonic: a bad/odd state can never claw back or re-pay
     gained += next[k] - before;
   }
@@ -65,7 +69,7 @@ export function grantSeasonGold(st, { getAcc = getAccount, saveAcc = saveAccount
     const keys = Object.keys(ledger);
     for (const old of keys.slice(0, Math.max(0, keys.length - GOLD_LEDGER_CAP))) delete ledger[old];
     account.myTeamGold = ledger;
-    account.gold = (account.gold || 0) + gained;
+    account.gold = (Number.isFinite(account.gold) ? account.gold : 0) + gained;
     saveAcc(account);
   }
   return { gained, total: total(next), parts: next };
