@@ -58,3 +58,41 @@ test("non-object accounts are ignored instead of throwing", () => {
   assert.deepEqual(ensureStarterCoach("acct"), { account: "acct", granted: null });
   assert.deepEqual(ensureStarterCoach(null), { account: null, granted: null });
 });
+
+// B294 (B290 findings 1+6): owning a resolvable coach while coachId is null/unknown
+// left resolveCoach(coachId) null and the panel blank forever (gacha only appends to
+// coachIds). Onboarding keeps its pick in memory (state.onboard.coachId) and writes
+// coachIds+coachId together at finalize, so healing coachId to an owned coach cannot
+// override a pending pick. A save() failure (quota) also used to propagate through
+// the panel render and crash it; the in-memory grant/heal stands and re-applies on
+// next load, so it must not throw.
+
+test("owned resolvable coach heals a null/unknown coachId without granting", () => {
+  for (const coachId of [null, "no-such-coach", undefined]) {
+    const a = { id: "x", coachIds: ["no-such-coach", "kerr-2016-gsw"], coachId };
+    let saves = 0;
+    assert.equal(ensureStarterCoach(a, () => saves++).granted, null);
+    assert.equal(a.coachId, "kerr-2016-gsw", String(coachId));
+    assert.deepEqual(a.coachIds, ["no-such-coach", "kerr-2016-gsw"], "ownership entries preserved");
+    assert.equal(saves, 1, "heal is persisted");
+  }
+});
+
+test("a valid coachId is untouched and never re-saved", () => {
+  const a = { id: "x", coachIds: ["kerr-2016-gsw"], coachId: "kerr-2016-gsw" };
+  let saves = 0;
+  assert.equal(ensureStarterCoach(a, () => saves++).granted, null);
+  assert.equal(saves, 0);
+  assert.deepEqual(a, { id: "x", coachIds: ["kerr-2016-gsw"], coachId: "kerr-2016-gsw" });
+});
+
+test("a throwing save does not crash the grant or the heal", () => {
+  const boom = () => { throw new Error("quota"); };
+  const fresh = { id: "acct-corrupt", coachIds: [], coachId: null };
+  const { granted } = ensureStarterCoach(fresh, boom);
+  assert.ok(granted && known(granted));
+  assert.equal(fresh.coachId, granted);
+  const owner = { id: "x", coachIds: ["kerr-2016-gsw"], coachId: null };
+  assert.equal(ensureStarterCoach(owner, boom).granted, null);
+  assert.equal(owner.coachId, "kerr-2016-gsw");
+});

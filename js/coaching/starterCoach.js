@@ -23,9 +23,28 @@ const hasAnyCoach = (account) =>
   KNOWN_COACH_IDS.has(account?.coachId) ||
   (Array.isArray(account?.coachIds) && account.coachIds.some((id) => KNOWN_COACH_IDS.has(id)));
 
+// A failed save (quota) must not crash the panel render this runs inside (B294).
+// The in-memory grant/heal stands for the session and re-applies identically on
+// next load (deterministic pick / same owned coach), so nothing is lost.
+function trySave(save, account) {
+  try { save(account); } catch { /* re-applied next load */ }
+}
+
 /** @returns {{account, granted: string|null}} granted = coach id when this call handed one out. Mutates + returns `account`. */
 export function ensureStarterCoach(account, save = () => {}) {
-  if (!account || typeof account !== "object" || hasAnyCoach(account)) return { account, granted: null };
+  if (!account || typeof account !== "object") return { account, granted: null };
+  if (hasAnyCoach(account)) {
+    // Owns a resolvable coach but coachId is null/unknown: resolveCoach(coachId) is
+    // null and the panel stays blank forever (gacha only appends to coachIds).
+    // Point coachId at the first owned resolvable coach (B294). Onboarding keeps
+    // its pick in memory and writes coachIds+coachId together at finalize, so
+    // this never overrides a pending pick.
+    if (!KNOWN_COACH_IDS.has(account.coachId)) {
+      account.coachId = account.coachIds.find((id) => KNOWN_COACH_IDS.has(id));
+      trySave(save, account);
+    }
+    return { account, granted: null };
+  }
   const pool = COACHES.filter((c) => c?.id && isStarterCoach(c)).sort((x, y) => (x.id < y.id ? -1 : 1));
   const pick = pool[hash(account.id) % pool.length];
   if (!pick) return { account, granted: null };
@@ -33,6 +52,6 @@ export function ensureStarterCoach(account, save = () => {}) {
   const prior = Array.isArray(account.coachIds) ? account.coachIds : account.coachIds ? [account.coachIds] : [];
   account.coachIds = [...prior, pick.id];
   account.coachId = pick.id;
-  save(account);
+  trySave(save, account);
   return { account, granted: pick.id };
 }
