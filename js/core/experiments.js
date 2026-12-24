@@ -52,7 +52,9 @@ function save(storage, names) {
  * @param {{ search?: string, storage?: Storage }} [env] defaults to the page; pass your own in tests.
  * @returns {Set<string>}
  */
-export function activeExperiments({ search = globalThis.location?.search ?? "", storage = globalThis.localStorage } = {}) {
+export function activeExperiments(env) {
+  const { search = globalThis.location?.search ?? "", storage = globalThis.localStorage } =
+    env && typeof env === "object" ? env : {};
   const asked = new URLSearchParams(search).get("exp");
   let names = stored(storage);
   if (asked !== null) {
@@ -68,9 +70,11 @@ export const experimentOn = (name, env) => activeExperiments(env).has(name);
  * Switch ONE experiment on or off and remember it (the lab page's button; the URL can only add names or clear them all). An unknown name changes
  * nothing. Returns the set that is on afterwards.
  */
-export function setExperiment(name, on, { storage = globalThis.localStorage } = {}) {
+export function setExperiment(name, on, env) {
+  const { storage = globalThis.localStorage } = env && typeof env === "object" ? env : {};
   const names = new Set(stored(storage));
-  if (Object.hasOwn(EXPERIMENTS, name)) { if (on) names.add(name); else names.delete(name); }
+  if (!Object.hasOwn(EXPERIMENTS, name)) return names; // unknown name: changes nothing, storage untouched
+  if (on) names.add(name); else names.delete(name);
   save(storage, [...names]);
   return names;
 }

@@ -70,3 +70,9 @@ test("fmtClock: the three call sites import the shared helper", () => {
     );
   }
 });
+
+test("fmtClock: non-finite input shows 0:00 (B296, B295 finding 2)", () => {
+  assert.equal(fmtClock(Infinity), "0:00");
+  assert.equal(fmtClock(-Infinity), "0:00");
+  assert.equal(fmtClock("Infinity"), "0:00");
+});

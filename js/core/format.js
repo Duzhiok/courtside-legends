@@ -13,9 +13,10 @@
 
 /**
  * Format a game-clock value in seconds as "M:SS".
- * Fractional seconds are floored; null/undefined/NaN/negative input shows 0:00.
+ * Fractional seconds are floored; null/undefined/NaN/negative/non-finite input shows 0:00.
  */
 export function fmtClock(sec) {
-  const s = Math.max(0, Math.floor(Number(sec) || 0));
+  const n = Number(sec);
+  const s = Number.isFinite(n) ? Math.max(0, Math.floor(n)) : 0;
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 }

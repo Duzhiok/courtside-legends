@@ -6,7 +6,7 @@
  */
 
 /** True when the browser can create a WebGL context at all (checked on a throwaway canvas). */
-export function webglAvailable(doc = document) {
+export function webglAvailable(doc = globalThis.document) {
   try {
     const canvas = doc.createElement("canvas");
     return !!(canvas.getContext("webgl2") || canvas.getContext("webgl"));

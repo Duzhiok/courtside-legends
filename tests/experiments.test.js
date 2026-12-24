@@ -63,3 +63,21 @@ test("7. setExperiment turns ONE on or off and remembers it; the others stay; a 
   assert.equal(storage.map.has(EXP_KEY), false, "the last switch off clears the key rather than storing []");
   assert.deepEqual([...setExperiment("surge", false, { storage: null })], [], "no storage: nothing to remember, no throw");
 });
+
+test("8. null / non-object env is treated as the default env, never a throw (B296, B295 finding 6)", () => {
+  assert.deepEqual([...activeExperiments(null)], []);
+  assert.deepEqual([...activeExperiments("junk")], []);
+  assert.equal(experimentOn("surge", null), false);
+  assert.deepEqual(experimentOptions(null), {});
+  assert.deepEqual([...setExperiment("surge", true, null)], ["surge"], "no storage to remember in, still returns the set");
+});
+
+test("9. setExperiment with an unknown name changes nothing — including not writing storage (B296, B295 finding 6)", () => {
+  const corrupt = '["nope","surge","surge"]';
+  const storage = memory(corrupt);
+  assert.deepEqual([...setExperiment("typo", true, { storage })], ["surge"], "returns the current (cleaned) set");
+  assert.equal(storage.getItem(EXP_KEY), corrupt, "storage byte-identical: corrupt value not silently normalized");
+  const empty = memory();
+  assert.deepEqual([...setExperiment("typo", false, { storage: empty })], []);
+  assert.equal(empty.map.has(EXP_KEY), false, "no key created for an unknown name");
+});

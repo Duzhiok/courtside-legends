@@ -23,3 +23,9 @@ test("webglAvailable: false when neither context exists", () => {
 test("webglAvailable: false (not a throw) when createElement throws", () => {
   assert.equal(webglAvailable({ createElement: () => { throw new Error("no DOM"); } }), false);
 });
+
+test("webglAvailable: no-arg in a no-DOM environment returns false, not ReferenceError (B296, B295 finding 3)", () => {
+  assert.equal(typeof document, "undefined", "this test pins the node/no-DOM path");
+  assert.equal(webglAvailable(), false);
+  assert.equal(webglAvailable(null), false);
+});
