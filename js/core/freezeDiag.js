@@ -18,10 +18,12 @@ export const FREEZE_DIAG_HEARTBEAT_MS = 500;
 export const FREEZE_DIAG_HEARTBEAT_GAP_MS = 2500;
 
 /** One stall record: when, how long the thread was stuck, where, doing what. */
-export function freezeRecord({ at, blockedMs, screen, action }) {
+export function freezeRecord(input) {
+  const { at, blockedMs, screen, action } = input && typeof input === "object" ? input : {};
+  const ms = Number(blockedMs);
   return {
-    at: typeof at === "number" ? at : Date.now(),
-    blockedMs: Math.round(blockedMs),
+    at: Number.isFinite(at) ? at : Date.now(),
+    blockedMs: Number.isFinite(ms) ? Math.round(ms) : 0,
     screen: screen || null,
     action: action || null,
   };
@@ -33,7 +35,11 @@ export function freezeShouldPersist(blockedMs) {
 
 /** Append a record to a list, newest last, capped. Pure. */
 export function pushFreezeRecord(records, record, cap = FREEZE_DIAG_CAP) {
-  return [...(records || []), record].slice(-cap);
+  const list = Array.isArray(records) ? records : [];
+  const n = Number(cap);
+  const limit = Number.isFinite(n) ? Math.max(0, Math.floor(n)) : FREEZE_DIAG_CAP;
+  if (limit === 0) return [];
+  return [...list, record].slice(-limit);
 }
 
 export function readFreezeDiag(storage) {
@@ -59,13 +65,18 @@ export function writeFreezeDiag(storage, diag) {
 
 /** Short label for the element a player last touched (id wins, then text). */
 export function actionLabelFromTarget(target) {
-  if (!target) return null;
-  if (target.id) return `#${target.id}`;
-  const action = target.dataset?.action || target.getAttribute?.("data-action");
-  if (action) return action;
-  const text = (target.textContent || "").trim().replace(/\s+/g, " ").slice(0, 30);
-  if (text) return text;
-  return target.tagName ? target.tagName.toLowerCase() : null;
+  try {
+    if (!target) return null;
+    if (target.id) return `#${target.id}`;
+    const action = target.dataset?.action || target.getAttribute?.("data-action");
+    if (action) return action;
+    const rawText = typeof target.textContent === "string" ? target.textContent : "";
+    const text = rawText.trim().replace(/\s+/g, " ").slice(0, 30);
+    if (text) return text;
+    return typeof target.tagName === "string" && target.tagName ? target.tagName.toLowerCase() : null;
+  } catch {
+    return null;
+  }
 }
 
 /**
@@ -82,7 +93,7 @@ export function createFreezeDiag(deps = {}) {
     PerformanceObserverCtor = typeof PerformanceObserver !== "undefined" ? PerformanceObserver : null,
     documentRef = typeof document !== "undefined" ? document : null,
     windowRef = typeof window !== "undefined" ? window : null,
-  } = deps;
+  } = deps && typeof deps === "object" ? deps : {};
 
   let screen = null;
   let action = null;
@@ -90,13 +101,26 @@ export function createFreezeDiag(deps = {}) {
   let started = false;
   let lastTick = null;
 
+  const safeNow = () => {
+    try {
+      const t = now();
+      return Number.isFinite(t) ? t : Date.now();
+    } catch {
+      return Date.now();
+    }
+  };
+
   const persistState = () => {
-    const prev = readFreezeDiag(storage);
-    writeFreezeDiag(storage, { ...prev, state: { screen, action, at: now() } });
+    try {
+      const prev = readFreezeDiag(storage);
+      writeFreezeDiag(storage, { ...prev, state: { screen, action, at: safeNow() } });
+    } catch {
+      /* ignore */
+    }
   };
 
   const record = (blockedMs) => {
-    const rec = freezeRecord({ at: now(), blockedMs, screen, action });
+    const rec = freezeRecord({ at: safeNow(), blockedMs, screen, action });
     ring = pushFreezeRecord(ring, rec, 20);
     if (freezeShouldPersist(blockedMs)) {
       const prev = readFreezeDiag(storage);
@@ -112,14 +136,22 @@ export function createFreezeDiag(deps = {}) {
 
   const diag = {
     noteScreen(name) {
-      if (!name) return;
-      screen = name;
-      persistState();
+      try {
+        if (!name) return;
+        screen = name;
+        persistState();
+      } catch {
+        /* ignore */
+      }
     },
     noteAction(label) {
-      if (!label) return;
-      action = String(label).slice(0, 80);
-      persistState();
+      try {
+        if (!label) return;
+        action = String(label).slice(0, 80);
+        persistState();
+      } catch {
+        /* ignore */
+      }
     },
     handleStall(blockedMs) {
       return record(blockedMs);
@@ -159,8 +191,12 @@ export function createFreezeDiag(deps = {}) {
       try {
         if (PerformanceObserverCtor) {
           const po = new PerformanceObserverCtor((list) => {
-            for (const entry of list.getEntries()) {
-              if (entry.duration >= FREEZE_DIAG_LONGTASK_MS) record(entry.duration);
+            try {
+              for (const entry of list.getEntries()) {
+                if (entry.duration >= FREEZE_DIAG_LONGTASK_MS) record(entry.duration);
+              }
+            } catch {
+              /* ignore */
             }
           });
           po.observe({ entryTypes: ["longtask"] });
@@ -171,11 +207,15 @@ export function createFreezeDiag(deps = {}) {
       try {
         lastTick = perfNow();
         setIntervalFn(() => {
-          const t = perfNow();
-          const gap = t - lastTick;
-          lastTick = t;
-          if (gap >= FREEZE_DIAG_HEARTBEAT_GAP_MS && documentRef?.visibilityState !== "hidden") {
-            record(gap - FREEZE_DIAG_HEARTBEAT_MS);
+          try {
+            const t = perfNow();
+            const gap = t - lastTick;
+            lastTick = t;
+            if (gap >= FREEZE_DIAG_HEARTBEAT_GAP_MS && documentRef?.visibilityState !== "hidden") {
+              record(gap - FREEZE_DIAG_HEARTBEAT_MS);
+            }
+          } catch {
+            /* ignore */
           }
         }, FREEZE_DIAG_HEARTBEAT_MS);
       } catch {

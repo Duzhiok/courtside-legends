@@ -70,3 +70,17 @@ test("html`` inserts nested html``/raw() as markup, joins arrays, and drops null
 test("a plain string interpolated into html`` is escaped even if it looks like markup (no accidental raw)", () => {
   assert.equal(String(html`<p>${"<b>hi</b>"}</p>`), "<p>&lt;b&gt;hi&lt;/b&gt;</p>");
 });
+
+test("B297 esc/raw survive null-prototype objects instead of throwing", () => {
+  assert.equal(esc(Object.create(null)), "[object Object]");
+  assert.equal(String(raw(Object.create(null))), "[object Object]");
+  assert.equal(String(html`${Object.create(null)}`), "[object Object]");
+});
+
+test("B297 html`` cyclic array interpolation terminates; shared sub-arrays still repeat", () => {
+  const cyclic = ["x"];
+  cyclic.push(cyclic);
+  assert.equal(String(html`${cyclic}`), "x", "the cycle itself contributes nothing instead of a stack overflow");
+  const shared = ["y"];
+  assert.equal(String(html`${[shared, shared]}`), "yy", "a non-cyclic shared sub-array is not mistaken for a cycle");
+});

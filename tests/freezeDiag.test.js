@@ -152,3 +152,26 @@ test("createFreezeDiag start: surfaces last session's stalls in the console once
   assert.match(warned[0][0], /last session/);
   assert.equal(warned[0][1].stalls[0].blockedMs, 3000);
 });
+
+test("B297 freezeDiag boundaries: cap=0 empties, non-array records and NaN fields never throw or leak", () => {
+  assert.deepEqual(pushFreezeRecord([{ n: 1 }, { n: 2 }], { n: 3 }, 0), [], "cap=0 keeps nothing (slice(-0) kept the whole table)");
+  assert.deepEqual(pushFreezeRecord({ length: 2 }, { n: 3 }), [{ n: 3 }], "non-array records treated as empty, not spread-thrown");
+  assert.deepEqual(pushFreezeRecord("ab", { n: 3 }), [{ n: 3 }]);
+  const rec = freezeRecord({ at: NaN, blockedMs: NaN, screen: "season" });
+  assert.equal(Number.isFinite(rec.at), true, "NaN at falls back to a real timestamp");
+  assert.equal(rec.blockedMs, 0, "NaN blockedMs becomes 0, not NaN");
+  assert.equal(freezeRecord(null).blockedMs, 0, "null input does not throw");
+  assert.equal(actionLabelFromTarget({ dataset: {}, getAttribute: () => null, textContent: 42, tagName: "BUTTON" }), "button", "non-string textContent falls through to tag");
+});
+
+test("B297 createFreezeDiag: null deps and a throwing injected now still honor nothing-throws", () => {
+  const bare = createFreezeDiag(null);
+  bare.noteScreen("season");
+  assert.equal(bare.state().screen, "season");
+  const diag = createFreezeDiag({ now: () => { throw new Error("clock broke"); }, storage: fakeStorage() });
+  diag.noteScreen("season");
+  diag.noteAction("#btn");
+  const rec = diag.handleStall(2500);
+  assert.equal(Number.isFinite(rec.at), true);
+  assert.equal(rec.blockedMs, 2500);
+});

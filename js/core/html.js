@@ -13,8 +13,17 @@
  */
 const ENTITIES = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
 
+function stringify(value) {
+  try {
+    return String(value ?? "");
+  } catch {
+    // Null-prototype objects (and throwing toString) have no string form.
+    return "[object Object]";
+  }
+}
+
 export function esc(value) {
-  return String(value ?? "").replace(/[&<>"']/g, (ch) => ENTITIES[ch]);
+  return stringify(value).replace(/[&<>"']/g, (ch) => ENTITIES[ch]);
 }
 
 /** Markup that is already safe: html`` output or raw(). Interpolating it does not escape it again. */
@@ -29,12 +38,18 @@ class SafeHtml {
 
 /** Mark a string you built yourself (static markup, an icon, an already-escaped fragment) as safe. */
 export function raw(value) {
-  return new SafeHtml(String(value ?? ""));
+  return new SafeHtml(stringify(value));
 }
 
-function part(value) {
+function part(value, seen = new Set()) {
   if (value instanceof SafeHtml) return value.value;
-  if (Array.isArray(value)) return value.map(part).join("");
+  if (Array.isArray(value)) {
+    if (seen.has(value)) return ""; // cyclic array: the cycle contributes nothing
+    seen.add(value);
+    const out = value.map((item) => part(item, seen)).join("");
+    seen.delete(value);
+    return out;
+  }
   if (value === false) return "";
   return esc(value);
 }

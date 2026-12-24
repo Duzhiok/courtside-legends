@@ -16,14 +16,14 @@ export const GROWTH_CARRYOVER = 0.5;
 // "Buzz" is how loudly the trade market is talking about a player right now.
 // (Moved here from js/career/balance.js, A-P2-7; see that file's C4 note.)
 /** Highlight nights, one line per kind. Scoring is one ladder (a 40-point night is not also a 30). */
-export const HIGHLIGHT_SCORING = [
-  { id: "pts40", min: 40, points: 4 },
-  { id: "pts30", min: 30, points: 2 },
-];
-export const HIGHLIGHT_BLOCKS = { min: 5, points: 2 };
-export const HIGHLIGHT_THREES = { min: 8, points: 2 };
+export const HIGHLIGHT_SCORING = Object.freeze([
+  Object.freeze({ id: "pts40", min: 40, points: 4 }),
+  Object.freeze({ id: "pts30", min: 30, points: 2 }),
+]);
+export const HIGHLIGHT_BLOCKS = Object.freeze({ min: 5, points: 2 });
+export const HIGHLIGHT_THREES = Object.freeze({ min: 8, points: 2 });
 /** Ten or more in three of points / rebounds / assists / steals / blocks. */
-export const HIGHLIGHT_TRIPLE_DOUBLE = { categories: 3, min: 10, points: 3 };
+export const HIGHLIGHT_TRIPLE_DOUBLE = Object.freeze({ categories: 3, min: 10, points: 3 });
 /** One night can only add this much, however many boxes it ticks. */
 export const BUZZ_GAME_CAP = 6;
 /** Each team game, old buzz is multiplied by this before the night's points are added: a 40-point
