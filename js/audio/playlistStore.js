@@ -39,6 +39,7 @@ const tx = async (mode, fn) => {
 
 const idb = {
   all: () => tx("readonly", (s) => s.getAll()),
+  get: (id) => tx("readonly", (s) => s.get(id)),
   put: (rec) => tx("readwrite", (s) => s.put(rec)),
   del: (id) => tx("readwrite", (s) => s.delete(id)),
 };
@@ -54,16 +55,18 @@ export const _resetForTests = () => { memory = []; persistent = false; };
 const isAudioFile = (f) => !!f && (String(f.type || "").startsWith("audio/") || AUDIO_EXT.test(f.name || ""));
 const titleOf = (name) => String(name || "Untitled").replace(/\.[a-z0-9]+$/i, "").slice(0, 80) || "Untitled";
 
-/** Tracks of one profile, oldest first. Blobs are not loaded into the list (they stay in storage until played). */
+/** Tracks of one profile, oldest first. The returned list carries no blobs (getAll still reads them; B283). */
 export async function listTracks(profile) {
   const rows = (await viaIdb("all")) || memory;
   return rows.filter((r) => r.profile === profile).sort((a, b) => a.addedAt - b.addedAt).map(({ id, name, size, addedAt }) => ({ id, name, size, addedAt }));
 }
 
 export async function getBlob(profile, id) {
-  const rows = (await viaIdb("all")) || memory;
-  const rec = rows.find((r) => r.id === id && r.profile === profile);
-  return rec?.blob || null;
+  // One record by key: getAll would pull every stored song's blob into memory
+  // (up to MAX_TRACKS x MAX_BYTES) just to play one of them (B283). A missing
+  // key resolves to the request object via tx(), which has no profile/blob.
+  const rec = (await viaIdb("get", id)) || memory.find((r) => r.id === id);
+  return rec?.profile === profile ? rec.blob || null : null;
 }
 
 /** Add files; returns what was kept and what was refused (with a reason) so the UI can say so. */
@@ -85,5 +88,9 @@ export async function addFiles(profile, files) {
 
 export async function removeTrack(profile, id) {
   memory = memory.filter((r) => !(r.id === id && r.profile === profile));
-  await viaIdb("del", id);
+  // The IndexedDB delete is by key alone, so check ownership first: one
+  // profile must not be able to delete another profile's song (B283; the
+  // memory path above already scoped by profile).
+  const rec = await viaIdb("get", id);
+  if (rec?.profile === profile) await viaIdb("del", id);
 }
