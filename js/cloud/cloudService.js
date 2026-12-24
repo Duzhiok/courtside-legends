@@ -45,7 +45,7 @@ export function createCloudService({ storage, auth, makeTransport, localAccountI
     transport ||= makeTransport();
     const localId = localAccountId();
     // Everything this call will do belongs to THIS cloud user and THIS local account; if either changes while a request is in flight
-    // the late answer is dropped (see cloudSync.restore).
+    // the late answer is dropped (cloudSync sync/restore/keepLocal all check this before touching either side).
     const isCurrent = () => auth.session()?.userId === session.userId && localAccountId() === localId;
     return createCloudSync({ storage, transport, now, userId: session.userId, linkedAccountId: links.localOf(session.userId), isCurrent });
   };

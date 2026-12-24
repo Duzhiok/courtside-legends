@@ -273,3 +273,31 @@ test("the same career opened under different local account ids is not a conflict
   const phone = device({ n: 1 }, cloud, { accountId: "acc-phone", linkedAccountId: "acc-phone" });
   assert.equal((await phone.sync.sync()).status, "up-to-date");
 });
+
+test("sync/keepLocal drop a late answer after the signed-in user changed mid-request (no cross-user upload)", async () => {
+  // restore() already has this guard; sync/keepLocal must too: the real transport fetches the CURRENT
+  // session's token at put() time, so uploading after a mid-request sign-out/sign-in would send the
+  // previous user's career into the next user's cloud (overwriting it when revisions happen to match).
+  for (const method of ["sync", "keepLocal"]) {
+    const cloud = createFakeCloud();
+    let current = true;
+    let puts = 0;
+    const transport = {
+      get: async (args) => {
+        const res = await cloud.get(args);
+        current = false; // signed out and in as someone else while the request was out
+        return res;
+      },
+      put: async (args) => {
+        puts += 1;
+        return cloud.put(args);
+      },
+    };
+    const storage = createMemoryStorage();
+    writeRootSave(createRootState({ profile: { accountId: "acc-1", settings: { n: 1 }, accessibility: {} } }), storage);
+    const sync = createCloudSync({ storage, transport, userId: "user-1", linkedAccountId: "acc-1", isCurrent: () => current });
+    assert.equal((await sync[method]()).status, "stale", method);
+    assert.equal(puts, 0, `${method} must not upload under whoever is signed in now`);
+    assert.equal(cloud.rows.size, 0, `${method} wrote nothing to the cloud`);
+  }
+});

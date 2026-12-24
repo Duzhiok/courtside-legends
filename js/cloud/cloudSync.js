@@ -114,6 +114,10 @@ export function createCloudSync({ storage, transport, userId, linkedAccountId = 
     } catch (error) {
       return failure(error);
     }
+    // Same stale guard as restore(): if the signed-in user / device account changed while the request was out, this
+    // answer belongs to the previous user. Uploading now would fetch the NEW session's token at put() time and send
+    // the previous user's career into the next user's cloud.
+    if (!isCurrent()) return { status: "stale" };
     const known = readState();
     const localChanged = !!root && contentHash(root) !== known.hash;
     if (!remote) return root ? upload(root, 0) : { status: "empty" };
@@ -171,6 +175,7 @@ export function createCloudSync({ storage, transport, userId, linkedAccountId = 
     } catch (error) {
       return failure(error);
     }
+    if (!isCurrent()) return { status: "stale" }; // user changed mid-request: never upload under the next session (see sync)
     return upload(root, remote ? remote.revision : 0);
   }
 
