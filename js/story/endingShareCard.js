@@ -38,6 +38,12 @@ const FIRED_TEXT = {
   "two-bad-seasons": ["连续两季胜率低于 40%，被球队解雇", "Fired after two straight seasons under a 40% win rate"],
 };
 
+// B292 (B287 ⑤): a renewed offer / retired age with missing fields printed
+// "undefined 年 · 薪资 undefined"; show a dash for non-finite numbers instead.
+function shownNumber(value) {
+  return Number.isFinite(value) ? value : "—";
+}
+
 // Contract prose is built bilingually (offer titles stay as-is); render picks by lang.
 function contractResult(employment) {
   const withEn = (tone, text, textEn, privileges = [], privilegesEn = privileges) => ({
@@ -55,14 +61,14 @@ function contractResult(employment) {
       const en = offerText(offer, "en");
       return withEn(
         "success",
-        `接受「${zh.title}」：${offer.years} 年 · 薪资 ${offer.salary} · 权限 ${offer.authority}`,
-        `Accepted "${en.title}": ${offer.years} yrs · salary ${offer.salary} · authority ${offer.authority}`,
+        `接受「${zh.title}」：${shownNumber(offer.years)} 年 · 薪资 ${shownNumber(offer.salary)} · 权限 ${shownNumber(offer.authority)}`,
+        `Accepted "${en.title}": ${shownNumber(offer.years)} yrs · salary ${shownNumber(offer.salary)} · authority ${shownNumber(offer.authority)}`,
         zh.privileges,
         en.privileges,
       );
     }
     case "retired": {
-      const age = employment.age;
+      const age = shownNumber(employment.age);
       return employment.reason === "forced"
         ? withEn("neutral", `${age} 岁，到龄退休`, `Retired at ${age}: the age limit`)
         : withEn("neutral", `${age} 岁，自己决定挂靴`, `Retired at ${age}, by choice`);
@@ -111,8 +117,11 @@ export function buildEndingShareCard(root) {
   // the lifetime numbers and one row per job.
   if (report.legacy) return buildLegacyShareCard(root, report);
   const history = root.leagueCareer?.management?.seasonHistory || [];
-  const wins = report.seasons.reduce((sum, season) => sum + (season.record?.w || 0), 0);
-  const losses = report.seasons.reduce((sum, season) => sum + (season.record?.l || 0), 0);
+  // B292 (B287 ⑦): never let a non-finite record value concat into the sum
+  // (buildCareerReport already sanitizes its copy; this guards the sum too).
+  const finiteOrZero = (value) => (Number.isFinite(value) ? value : 0);
+  const wins = report.seasons.reduce((sum, season) => sum + finiteOrZero(season.record?.w), 0);
+  const losses = report.seasons.reduce((sum, season) => sum + finiteOrZero(season.record?.l), 0);
   const lastSeason = report.seasons.at(-1);
   return {
     ending: { ...report.ending },

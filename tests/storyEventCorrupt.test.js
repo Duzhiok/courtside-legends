@@ -216,3 +216,101 @@ test("careerDecisions corrupted string relationship does not concatenate (B287 f
   assert.equal(typeof next.relationships.owner, "number");
   assert.equal(next.relationships.gm, 4);
 });
+
+// B292: B287 findings 4/6/7 (+5, same file/pattern) -- numeric fields the
+// save validator does not cover: employment.contractYears /
+// tenureStartSeasonCount (string maxSeasons, NaN seasonsIntoContract),
+// trust/pressure read raw (string makes every threshold comparison false),
+// story.startYear non-integer (tenureYear NaN, events silently never fire),
+// share-card wins/losses string-concat and rankedSeasons NaN sort, and
+// contractResult printing "undefined" for missing offer/age fields.
+// Sanitize at read/computation only; stored ledgers are not rewritten.
+
+test("corrupted employment years do not poison the career report (B287 finding 4)", () => {
+  const root = rootFixture({
+    employment: { status: "active", contractYears: "5", tenureStartSeasonCount: "x" },
+  });
+  root.leagueCareer.management.seasonHistory = [validSeason];
+  const report = buildCareerReport(root);
+  assert.equal(report.maxSeasons, 5);
+  assert.equal(typeof report.maxSeasons, "number");
+  assert.equal(report.seasonsIntoContract, 1);
+});
+
+test("string trust/pressure do not make every ending threshold false (B287 finding 4)", () => {
+  const root = rootFixture({ frontOfficeTrust: "high", mediaPressure: "low", timelineDivergence: "x" });
+  const report = buildCareerReport(root);
+  assert.equal(report.frontOfficeTrust, 0);
+  assert.equal(report.mediaPressure, 0);
+  assert.equal(report.timelineDivergence, 0);
+  // trust sanitizes to 0, which is <= 20: departed-under-pressure, not the
+  // all-thresholds-false unfinished ending a raw string produced.
+  assert.equal(deriveEnding(root).id, "dismissed");
+});
+
+test("non-integer startYear does not silently stop story events (B287 finding 6)", () => {
+  const root = rootFixture({ startYear: "1991x" });
+  const next = queueNextStoryEvent(root, { year: 1991 });
+  assert.equal(next.story.pendingDecision?.eventId, "first-year-owner-test");
+  // Stored startYear is not rewritten by the read path.
+  assert.equal(root.story.startYear, "1991x");
+});
+
+test("string/NaN season records do not concat or destabilize the share card (B287 finding 7)", () => {
+  const root = rootFixture({ ending: { id: "history-maker", label: "历史改写者", tone: "success" } });
+  root.leagueCareer.management.seasonHistory = [
+    { ...validSeason, year: 1991, record: { w: "50", l: 32 } },
+    { ...validSeason, year: 1992, record: { w: Number.NaN, l: 40 }, championId: "LAL" },
+    { ...validSeason, year: 1993, record: { w: 60, l: 22 }, championId: "LAL" },
+  ];
+  const report = buildCareerReport(root);
+  assert.equal(report.bestSeason.year, 1993);
+  const card = buildEndingShareCard(root);
+  assert.equal(card.record.w, 60);
+  assert.equal(card.record.l, 94);
+  assert.equal(typeof card.record.w, "number");
+});
+
+test("contractResult missing offer/age fields do not print undefined (B287 finding 5)", () => {
+  const renewed = rootFixture({
+    ending: { id: "history-maker", label: "历史改写者", tone: "success" },
+    employment: { status: "renewed", offer: {} },
+  });
+  renewed.leagueCareer.management.seasonHistory = [validSeason];
+  const card = buildEndingShareCard(renewed);
+  assert.doesNotMatch(card.contract.text, /undefined/);
+  assert.doesNotMatch(card.contract.textEn, /undefined/);
+  const retired = rootFixture({
+    ending: { id: "history-maker", label: "历史改写者", tone: "success" },
+    employment: { status: "retired" },
+  });
+  retired.leagueCareer.management.seasonHistory = [validSeason];
+  const retiredCard = buildEndingShareCard(retired);
+  assert.doesNotMatch(retiredCard.contract.text, /undefined/);
+  assert.doesNotMatch(retiredCard.contract.textEn, /undefined/);
+});
+
+test("valid employment/record/offer values report exactly as before (B292 anchor)", () => {
+  const root = rootFixture({
+    employment: {
+      status: "renewed", contractYears: 4, tenureStartSeasonCount: 1,
+      offer: { id: "rebuild-extension", years: 4, salary: 7, authority: 88 },
+    },
+    ending: { id: "history-maker", label: "历史改写者", tone: "success" },
+  });
+  root.leagueCareer.management.seasonHistory = [
+    validSeason,
+    { ...validSeason, year: 1992, record: { w: 40, l: 42 }, championId: "LAL" },
+  ];
+  const report = buildCareerReport(root);
+  assert.equal(report.maxSeasons, 4);
+  assert.equal(report.seasonsIntoContract, 1);
+  assert.equal(report.frontOfficeTrust, 50);
+  assert.equal(report.bestSeason.year, 1991);
+  const card = buildEndingShareCard(root);
+  assert.equal(card.record.w, 90);
+  assert.equal(card.record.l, 74);
+  assert.match(card.contract.text, /4 年 · 薪资 7 · 权限 88/);
+  const next = queueNextStoryEvent(rootFixture(), { year: 1991 });
+  assert.equal(next.story.pendingDecision?.eventId, "first-year-owner-test");
+});

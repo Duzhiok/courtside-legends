@@ -379,9 +379,14 @@ export function queueNextStoryEvent(root, { year } = {}) {
   const startYear = root.story.startYear;
   const ctx = {
     currentYear,
-    tenureYear: currentYear - startYear + 1,
-    trust: root.story.frontOfficeTrust || 0,
-    pressure: root.story.mediaPressure || 0,
+    // B292 (B287 ⑥): a non-integer startYear made tenureYear NaN, so every
+    // minTenureYear check was false and story events silently never fired.
+    // Fall back to seasons already coached + 1; stored startYear untouched.
+    tenureYear: Number.isInteger(startYear)
+      ? currentYear - startYear + 1
+      : objectEntries(root.leagueCareer?.management?.seasonHistory).length + 1,
+    trust: finiteOrZero(root.story.frontOfficeTrust),
+    pressure: finiteOrZero(root.story.mediaPressure),
     flags: root.story.flags || {},
   };
   const next = pickNextEvent(EVENT_POOL, root.story.eventLog, ctx);
@@ -407,7 +412,11 @@ export function buildCareerReport(root) {
   const seasons = history.map((summary) => ({
     year: summary.year,
     teamName: summary.teamName,
-    record: summary.record ? { ...summary.record } : null,
+    // B292 (B287 ⑦): a string/NaN record.w concatenated in share-card sums
+    // and made the rankedSeasons sort NaN-unstable; sanitize the copy only.
+    record: summary.record && typeof summary.record === "object"
+      ? { ...summary.record, w: finiteOrZero(summary.record.w), l: finiteOrZero(summary.record.l) }
+      : null,
     finish: summary.finish,
     champion: summary.championId === summary.teamId,
   }));
@@ -431,8 +440,13 @@ export function buildCareerReport(root) {
   // 2 seasons into a brand new contract just because their lifetime total happened to cross 5.
   const employment = root.story.employment || {};
   const ending = root.story.ending || (employment.status && employment.status !== "active" ? deriveEnding(root) : null);
-  const contractYears = employment.contractYears ?? INITIAL_CONTRACT_YEARS;
-  const tenureStartSeasonCount = employment.tenureStartSeasonCount ?? 0;
+  // B292 (B287 ④): unvalidated employment numbers -- a string contractYears
+  // made maxSeasons a string, a non-numeric tenureStartSeasonCount made
+  // seasonsIntoContract NaN. Non-finite falls back like a missing field.
+  const contractYears = Number.isFinite(employment.contractYears)
+    ? employment.contractYears
+    : INITIAL_CONTRACT_YEARS;
+  const tenureStartSeasonCount = finiteOrZero(employment.tenureStartSeasonCount);
   const seasonsIntoContract = Math.max(0, seasons.length - tenureStartSeasonCount);
   const rankedSeasons = seasons
     .filter((season) => season.record)
@@ -453,9 +467,11 @@ export function buildCareerReport(root) {
     championships,
     choices,
     historyChanges,
-    timelineDivergence: root.story.timelineDivergence || 0,
-    frontOfficeTrust: root.story.frontOfficeTrust || 0,
-    mediaPressure: root.story.mediaPressure || 0,
+    // B292 (B287 ④): raw string counters made every threshold comparison
+    // false; finiteOrZero matches the old || 0 fallback for valid numbers.
+    timelineDivergence: finiteOrZero(root.story.timelineDivergence),
+    frontOfficeTrust: finiteOrZero(root.story.frontOfficeTrust),
+    mediaPressure: finiteOrZero(root.story.mediaPressure),
     ending,
     // B7: a retired career is rated as a whole. The seasons above only cover the LAST job (every new
     // stint starts a fresh history), so the lifetime view comes from the archived stints instead.
@@ -467,8 +483,8 @@ export function deriveEnding(root) {
   requireStory(root);
   const history = objectEntries(root.leagueCareer?.management?.seasonHistory);
   const championships = history.filter((summary) => summary.championId === summary.teamId).length;
-  const trust = root.story.frontOfficeTrust || 0;
-  const pressure = root.story.mediaPressure || 0;
+  const trust = finiteOrZero(root.story.frontOfficeTrust);
+  const pressure = finiteOrZero(root.story.mediaPressure);
   if (championships >= 2 && trust >= 55) return { id: "dynasty-builder", label: "王朝建筑师", labelEn: "Dynasty Builder", tone: "success" };
   if (championships >= 1) return { id: "history-maker", label: "历史改写者", labelEn: "History Maker", tone: "success" };
   if (pressure >= 85 || trust <= 20) return { id: "dismissed", label: "在压力中离任", labelEn: "Departed Under Pressure", tone: "hard" };
