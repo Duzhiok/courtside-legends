@@ -1,0 +1,10 @@
+
+== historical-debut: 1800 prospects
+focus share by need:  development 99% · financial 40% · professionalism 17% · autonomy 16% · loyalty 10% · stability 6% · teamOrientation 5% · roleAmbition 4% · mentorship 2% · championship 1%
+distinct focus pairs: 20; top five: development + financial 33% | development + professionalism 16% | development + autonomy 14% | development + loyalty 10% | financial + development 7%
+
+== generated: 1800 prospects
+focus share by need:  development 98% · financial 50% · roleAmbition 27% · autonomy 19% · stability 3% · professionalism 2% · loyalty 2% · mentorship 1% · championship 0% · teamOrientation 0%
+distinct focus pairs: 17; top five: financial + development 25% | development + roleAmbition 24% | development + financial 23% | development + autonomy 14% | roleAmbition + development 3%
+
+two random prospects of one class share the same focus pair: 18% of 52200 pairs
