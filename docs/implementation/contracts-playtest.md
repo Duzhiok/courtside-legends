@@ -41,7 +41,7 @@ Do both runs if you have the time; the contrast is the question.
 
 ## What to look at
 
-For reference, what the 2014 walk showed (a 18-12 club after 30 games): one man expiring, a 36-year-old Dirk Nowitzki, OVR 88, now 432, verdict *Willing to re-sign*,
+For reference, what the 2014 walk showed (an 18-12 club after 30 games): one man expiring, a 36-year-old Dirk Nowitzki, OVR 88, now 432, verdict *Willing to re-sign*,
 expected new deal about 520 for 1 year. That club was winning, so no one had a reason to leave; you need a losing club to see a "no".
 
 - **The verdict line per man**, one of: *Willing to re-sign*, *Willing to re-sign, asking about N% more (money-minded)*, *... about N% off (loyal)*,
