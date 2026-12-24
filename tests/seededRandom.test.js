@@ -61,3 +61,23 @@ test("clamp99 matches the old myteam one-liner on a sweep (no behavior change)",
   const old = (x) => Math.max(0, Math.min(99, Math.round(x)));
   for (let x = -50; x <= 150; x += 0.25) assert.equal(clamp99(x), old(x), `x=${x}`);
 });
+
+test("shuffle survives an out-of-range / NaN rng without corrupting the array (B295)", () => {
+  // A conforming rng returns [0, 1), but an injected stub/source that returns
+  // exactly 1, a negative, Infinity or NaN used to compute an index outside
+  // [0, i]: the swap then wrote undefined into the array, dropped an element
+  // and (for 1/negative) grew the array with stray properties.
+  for (const bad of [() => 1, () => -1, () => Infinity, () => -Infinity, () => NaN, () => undefined]) {
+    const out = shuffle([1, 2, 3, 4], bad);
+    assert.equal(out.length, 4, `length must not change for rng=${bad()}`);
+    assert.deepEqual([...out].sort((a, b) => a - b), [1, 2, 3, 4], `every element preserved for rng=${bad()}`);
+    assert.deepEqual(Object.keys(out), ["0", "1", "2", "3"], "no stray index properties");
+  }
+});
+
+test("shuffle clamps a mixed valid/invalid rng stream and stays a permutation (B295)", () => {
+  const seq = [0.9, 1, NaN, -0.5, 0];
+  let k = 0;
+  const out = shuffle([10, 20, 30, 40, 50, 60], () => seq[k++ % seq.length]);
+  assert.deepEqual([...out].sort((a, b) => a - b), [10, 20, 30, 40, 50, 60]);
+});

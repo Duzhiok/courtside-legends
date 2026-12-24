@@ -48,7 +48,12 @@ export const clamp99 = (x) => Math.max(0, Math.min(99, Math.round(x)));
 export function shuffle(arr, rng = Math.random) {
   const a = [...arr];
   for (let i = a.length - 1; i > 0; i--) {
-    const j = Math.floor(rng() * (i + 1));
+    // Clamp the swap index into [0, i]: a conforming rng returns [0, 1) and
+    // the clamp is the identity there, but an injected source returning
+    // exactly 1 / a negative / Infinity / NaN used to swap with an
+    // out-of-bounds slot — writing undefined in, dropping an element and
+    // growing the array with stray properties (B295).
+    const j = Math.min(i, Math.max(0, Math.floor(rng() * (i + 1)) || 0));
     [a[i], a[j]] = [a[j], a[i]];
   }
   return a;
