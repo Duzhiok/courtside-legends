@@ -30,6 +30,11 @@ down what you actually saw instead of guessing.
 
 Where the highlight panels are: My Team clubhouse ("Roster's last five games"), the Gold Ladder roster ("Roster's last five games"),
 and the player detail page ("Last five games", labelled by mode). Hosted League results show up in the player detail page too.
+Three things to know before you judge them:
+
+- **Reborn has its own two panels** (this round skips Reborn, but if you are in it anyway): on the hero's home, **"Last five games · NW NL"** after the first game, and **"Teammates' last five games"** below it (one drawer per man of the latest game). Same line format as the others.
+- **Hosted League cannot be hurried.** It settles on the real calendar, so its rows only appear after real days of play; judge it on the player detail page when it happens, do not wait for it in this session. (The browser checks for it use injected rows, see AGENT_CHAT, 2026-12-24 third batch.)
+- **The "story" lines are rare on purpose.** A fourth-quarter burst is 10+ points in Q4 alone, about 1.6% of players who played (measured on 80 seeded 2016 games, `scripts/measure/highlight-q4.mjs`), so a few games without one is normal. Ordinary lines ("Steady night", "Did not play") are the intended honest default, not a bug.
 
 ## What to write down
 
