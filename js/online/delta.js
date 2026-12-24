@@ -80,29 +80,44 @@ export function diffFrame(prev, next) {
   return Object.keys(patch).length > 2 ? patch : null;
 }
 
+// Patches arrive over the wire: a malformed one (buggy/hostile server) must
+// neither throw in the client's message handler nor corrupt the last frame.
+// Non-object pieces are ignored; valid patches apply exactly as before.
+const isPlainObject = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
+
 function applyTeam(prevTeam, patchTeam) {
-  const team = { ...prevTeam };
+  const prev = isPlainObject(prevTeam) ? prevTeam : {};
+  const team = { ...prev };
+  const patch = isPlainObject(patchTeam) ? patchTeam : {};
   for (const k of ["name", "chem", "fit", "morale", "focusId", "tactic"]) {
-    if (k in patchTeam) team[k] = patchTeam[k];
+    if (k in patch) team[k] = patch[k];
   }
-  const byId = new Map([...prevTeam.onCourt, ...prevTeam.bench].map((p) => [p.id, { ...p, stats: { ...p.stats } }]));
-  for (const [id, partial] of Object.entries(patchTeam.players || {})) {
+  const prevOnCourt = Array.isArray(prev.onCourt) ? prev.onCourt : [];
+  const prevBench = Array.isArray(prev.bench) ? prev.bench : [];
+  const byId = new Map(
+    [...prevOnCourt, ...prevBench]
+      .filter((p) => isPlainObject(p))
+      .map((p) => [p.id, { ...p, stats: { ...(isPlainObject(p.stats) ? p.stats : {}) } }])
+  );
+  for (const [id, partial] of Object.entries(isPlainObject(patch.players) ? patch.players : {})) {
+    if (!isPlainObject(partial)) continue;
+    const stats = isPlainObject(partial.stats) ? partial.stats : {};
     const base = byId.get(id);
     if (base) {
-      byId.set(id, { ...base, ...partial, stats: { ...base.stats, ...(partial.stats || {}) } });
+      byId.set(id, { ...base, ...partial, stats: { ...base.stats, ...stats } });
     } else {
-      byId.set(id, { ...partial, stats: { ...(partial.stats || {}) } });
+      byId.set(id, { ...partial, stats: { ...stats } });
     }
   }
-  if (patchTeam.onCourt) team.onCourt = patchTeam.onCourt.map((id) => byId.get(id)).filter(Boolean);
-  else team.onCourt = team.onCourt.map((p) => byId.get(p.id) || p);
-  if (patchTeam.bench) team.bench = patchTeam.bench.map((id) => byId.get(id)).filter(Boolean);
-  else team.bench = team.bench.map((p) => byId.get(p.id) || p);
+  if (Array.isArray(patch.onCourt)) team.onCourt = patch.onCourt.map((id) => byId.get(id)).filter(Boolean);
+  else team.onCourt = prevOnCourt.map((p) => (isPlainObject(p) ? byId.get(p.id) || p : p));
+  if (Array.isArray(patch.bench)) team.bench = patch.bench.map((id) => byId.get(id)).filter(Boolean);
+  else team.bench = prevBench.map((p) => (isPlainObject(p) ? byId.get(p.id) || p : p));
   return team;
 }
 
 export function applyFrameDelta(prev, patch) {
-  if (!prev || !patch || patch.type !== "frame_delta") return null;
+  if (!isPlainObject(prev) || !isPlainObject(patch) || patch.type !== "frame_delta") return null;
   const frame = JSON.parse(JSON.stringify(prev));
   frame.type = "frame";
   frame.tick = patch.tick;
@@ -110,10 +125,10 @@ export function applyFrameDelta(prev, patch) {
     if (k in patch) frame[k] = patch[k];
   }
   for (const k of ["score", "timeouts", "momentum"]) {
-    if (patch[k]) frame[k] = { ...frame[k], ...patch[k] };
+    if (isPlainObject(patch[k])) frame[k] = { ...(isPlainObject(frame[k]) ? frame[k] : {}), ...patch[k] };
   }
   for (const side of ["home", "away"]) {
-    if (patch[side]) frame[side] = applyTeam(frame[side], patch[side]);
+    if (side in patch) frame[side] = applyTeam(frame[side], patch[side]);
   }
   return frame;
 }
