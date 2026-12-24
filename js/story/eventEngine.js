@@ -305,8 +305,26 @@ export function getStoryEvent(eventId) {
   return clone(definitionFor(eventId));
 }
 
+// B288: a pendingDecision whose eventId is not in the event pool (the event
+// was removed in a later build, or a hand-edited save -- save validation
+// only requires a non-empty string) soft-locked the career permanently:
+// renderEvent's getStoryEvent threw with no catch, the continue button hid
+// because a decision was pending, queueNextStoryEvent returned early on any
+// pending, and resolve threw without clearing. Clear only that unrenderable
+// pending (B281 precedent for gacha); every other pending -- valid story
+// event, contract-renewal, the intro string, null -- returns the same root
+// reference, so valid paths are byte-identical.
+export function clearCorruptStoryPending(root) {
+  requireStory(root);
+  const pending = root.story.pendingDecision;
+  if (!pending || pending.type !== "story-event") return root;
+  if (EVENT_POOL.some((event) => event.id === pending.eventId)) return root;
+  return { ...root, story: { ...root.story, pendingDecision: null } };
+}
+
 export function queueStoryEvent(root, eventId, { year } = {}) {
   requireStory(root);
+  root = clearCorruptStoryPending(root);
   const event = definitionFor(eventId);
   if (root.story.pendingDecision) {
     throw new Error("another story decision is already pending");
@@ -335,6 +353,10 @@ export function resolveStoryEvent(root, choiceId) {
   if (!pending || pending.type !== "story-event") {
     throw new Error("no story event is pending");
   }
+  // B288: an unknown-event pending can never resolve; clear it (no effects,
+  // no eventLog entry) instead of throwing forever and soft-locking.
+  const cleared = clearCorruptStoryPending(root);
+  if (cleared !== root) return cleared;
   const event = definitionFor(pending.eventId);
   const choice = event.choices.find((candidate) => candidate.id === choiceId);
   if (!choice) throw new RangeError(`unknown choice for story event: ${choiceId}`);
@@ -346,6 +368,9 @@ export function resolveStoryEvent(root, choiceId) {
 
 export function queueNextStoryEvent(root, { year } = {}) {
   requireStory(root);
+  // B288: clear an unrenderable pending first; the cleared root is returned
+  // even when nothing queues, so callers persist the unlock.
+  root = clearCorruptStoryPending(root);
   if (root.story.pendingDecision) return root;
   const currentYear = Number.isInteger(year)
     ? year

@@ -22,7 +22,8 @@ import {
   acceptInterviewOffer, acceptReemploymentOffer, createTimeTravelPrologue, generateReemploymentOffers,
 } from "../../modes/timeTravelCareer.js";
 import {
-  buildCareerReport, getStoryEvent, localizeStoryEvent, queueNextStoryEvent, resolveStoryEvent,
+  buildCareerReport, clearCorruptStoryPending, getStoryEvent, localizeStoryEvent,
+  queueNextStoryEvent, resolveStoryEvent,
 } from "../../story/eventEngine.js";
 import { buildEndingShareCard, renderEndingShareCardHtml, shareCardText } from "../../story/endingShareCard.js";
 import { confirmAction } from "../confirmModal.js";
@@ -368,7 +369,16 @@ export function createTimeTravelScreen({
     const pending = state.story?.pendingDecision;
     card.hidden = pending?.type !== "story-event";
     if (card.hidden) return;
-    const event = localizeStoryEvent(getStoryEvent(pending.eventId), l);
+    let event;
+    try {
+      event = localizeStoryEvent(getStoryEvent(pending.eventId), l);
+    } catch {
+      // B288: unknown eventId (removed event / hand-edited save). renderScreen
+      // clears and saves it before painting; if that save failed, hide the
+      // card instead of crashing the whole screen render.
+      card.hidden = true;
+      return;
+    }
     $("#time-travel-event-kicker").textContent = TL(l, "本季关键事件", "Key event this season");
     $("#time-travel-event-title").textContent = event.title;
     $("#time-travel-event-prompt").textContent = event.prompt;
@@ -527,6 +537,16 @@ export function createTimeTravelScreen({
       hideHq();
       for (const selector of sections) $(selector).hidden = true;
       return;
+    }
+    // B288: a pending story event that is no longer in the pool can never
+    // render or resolve and hid the continue button -- a permanent soft-lock.
+    // Clear and persist it once, before painting anything from pending state.
+    const cleared = clearCorruptStoryPending(currentRootState());
+    if (cleared !== currentRootState()) {
+      try {
+        commit(cleared, TL(l, "存档写入失败", "Save failed"));
+        setCareerStatus();
+      } catch { /* renderEvent's guard hides the card; next open retries */ }
     }
     const root = currentRootState();
     const report = buildCareerReport(root);
