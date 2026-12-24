@@ -104,6 +104,10 @@ export function acceptJerseyExchange(stateIn, offerId, { now = null } = {}) {
   if (offer.status === "accepted" && state.collection.some((j) => j.id === instanceId)) return { ok: true, duplicate: true, state, jersey: state.collection.find((j) => j.id === instanceId) };
   if (offer.status !== "pending") return { ok: false, reason: "OFFER_NOT_PENDING", state };
   if (offer.evidence?.id !== offer.gameId || offer.evidence?.settled !== true) return { ok: false, reason: "INVALID_EVIDENCE", state };
+  // A corrupted offer without a usable template would mint an instance listOwnedJerseys filters out --
+  // invisible everywhere, yet still consuming the per-game and per-person-season slots. Refuse it and
+  // leave it pending, so it can still be declined or lapse at season end.
+  if (!offer.template || typeof offer.template !== "object" || typeof offer.template.id !== "string" || !offer.template.id) return { ok: false, reason: "INVALID_OFFER", state };
   const takenThisGame = state.collection.filter((j) => j.source === "exchange" && j.provenance?.gameId === offer.gameId).length;
   if (takenThisGame >= EXCHANGE_RULES.MAX_ACCEPTED_PER_GAME) return { ok: false, reason: "GAME_EXCHANGE_LIMIT", state };
 
