@@ -8,6 +8,7 @@
 import { applyFrameDelta } from "./delta.js";
 import { loadRecord, saveRecord, recordGame, formatRecord } from "./record.js";
 import { prizeNotice } from "./prizeNotice.js";
+import { isInboundMessage, gameOverScore } from "./inbound.js";
 import { awardFriendMatchXp } from "../data/accountLevelOnline.js";
 import { esc } from "../core/html.js";
 import { fmtClock } from "../core/format.js";
@@ -28,6 +29,10 @@ const state = {
   token: null,
   account: null,
   market: null,
+  // Once-only latch for game_over (record/XP must count once per game).
+  // Reset on `joined`: the server sends it when a game starts and on seat
+  // reclaim only while the game is not over, so it never re-arms mid-result.
+  gameOverHandled: false,
 };
 
 /**
@@ -253,6 +258,7 @@ function fillTeamSelects(presets) {
 }
 
 function handleMessage(msg) {
+  if (!isInboundMessage(msg)) return; // JSON-valid null/number/string: nothing to dispatch
   switch (msg.type) {
     case "welcome":
       state.tactics = msg.tactics || [];
@@ -319,6 +325,7 @@ function handleMessage(msg) {
       setStatus("正在匹配对手（按球队 OVR 配对）…");
       break;
     case "joined": {
+      state.gameOverHandled = false;
       state.side = msg.side;
       state.rosterById = new Map();
       for (const team of [msg.home, msg.away]) {
@@ -365,12 +372,19 @@ function handleMessage(msg) {
       setStatus(msg.reason || "指令被拒绝", true);
       break;
     case "game_over": {
+      if (state.gameOverHandled) break; // duplicate: record/XP already counted for this game
+      const score = gameOverScore(msg);
       const winner = msg.winner === "home" ? state.lastFrame?.home.name : msg.winner === "away" ? state.lastFrame?.away.name : "平局";
       $("pause-banner").hidden = false;
-      $("pause-banner").textContent = `全场比赛结束：${msg.score.home} - ${msg.score.away}，${msg.winner ? `${winner} 获胜` : "平局"}${msg.forfeit ? "（对方断线未回，判负）" : ""}`;
+      $("pause-banner").textContent = score
+        ? `全场比赛结束：${score.home} - ${score.away}，${msg.winner ? `${winner} 获胜` : "平局"}${msg.forfeit ? "（对方断线未回，判负）" : ""}`
+        : `全场比赛结束：比分未知${msg.forfeit ? "（对方断线未回，判负）" : ""}`;
       $("btn-resume").hidden = true;
-      feedLine(`全场结束 ${msg.score.home} - ${msg.score.away}`);
-      if (state.side === "home" || state.side === "away") {
+      feedLine(score ? `全场结束 ${score.home} - ${score.away}` : "全场结束（比分未知）");
+      // A missing/malformed score records nothing and pays no XP: never
+      // fabricate a win/loss. It also does not latch the flag, so a later
+      // well-formed game_over for this game can still count exactly once.
+      if (score && (state.side === "home" || state.side === "away")) {
         const next = recordGame(loadRecord(localStorage), { side: state.side, winner: msg.winner });
         saveRecord(localStorage, next);
         feedLine(`你的联机战绩：${formatRecord(next)}`);
@@ -382,6 +396,7 @@ function handleMessage(msg) {
         const axp = awardFriendMatchXp(localStorage);
         if (axp?.gained) feedLine(`🎖️ 账号经验 +${axp.gained}（累计 ${axp.totalXp}）`);
       }
+      if (score) state.gameOverHandled = true;
       break;
     }
     case "room_closed":
