@@ -26,11 +26,12 @@ const threatTier = (s) => (s >= 88 ? "extreme" : s >= 78 ? "high" : s >= 65 ? "m
  * The five a club is assumed to start: its saved five when all five are healthy and on the roster, else the top
  * five healthy players by overall. CPU clubs never have a saved five (the engine picks it at tip-off), so for them
  * this is always the top five -- the rule GameSim's wrapTeam applies, as an approximation rather than a copy:
- * wrapTeam ranks per-game copies of the players whose overall can move by 1, so a 5th and a 6th man that close
- * may swap. Measured on real My Team seasons (30 seasons x 31 CPU clubs per league tier) this names the engine's
- * five, as a set, for 930/930 clubs in the default "legends" tier, 929-930/930 in "professional" and 916-918/930
- * in "development" (two runs; the league build is not fully seeded). Where a saved five has an injured starter,
- * wrapTeam keeps the healthy four and fills the gap by overall; this falls back to the top five instead.
+ * wrapTeam ranks per-game copies of the players, whose overall can move by a point or two, so players that close at
+ * the 5th/6th spot (rarely the 4th/5th) may swap. Measured on real My Team seasons (30 seasons x 31 CPU clubs per
+ * league tier, seeded; scripts/measure/assumed-starters-vs-engine.mjs) this names the engine's five, as a set, for
+ * 930/930 clubs in the default "legends" tier, 929/930 in "professional" and 920/930 in "development"; every one of
+ * the 11 misses is within 2 overall. Where a saved five has an injured starter, wrapTeam keeps the healthy four and
+ * fills the gap by overall; this falls back to the top five instead.
  */
 export function assumedStarters(players, starterIds = []) {
   const healthy = (players || []).filter((p) => p && !(p.injuredGames > 0));

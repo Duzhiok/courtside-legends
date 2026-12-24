@@ -274,9 +274,10 @@ test("assumedStarters: a complete healthy saved five wins; otherwise the healthy
 });
 
 // The scouting panel promises "their starters". For a CPU club (no saved five) that promise is only as good as this match
-// with what wrapTeam really puts on the floor, so pin it on the real engine. Modern rosters are exact (494/494 real
-// 2010-25 team-seasons, set and order); older eras and the "development" league tier have 5th/6th-man swaps within 1 overall
-// (see the assumedStarters doc comment), which is why this does not claim every roster.
+// with what wrapTeam really puts on the floor, so pin it on the real engine. Modern rosters almost always agree (493/494
+// real 2010-25 team-seasons as a set, 492/494 in order: scripts/measure/assumed-starters-vs-engine.mjs); older eras and the
+// "development" league tier swap a 5th/6th man within a point or two of overall (see the assumedStarters doc comment),
+// which is why this pins 10 modern rosters (deterministic) rather than claiming every roster.
 test("assumedStarters is the five GameSim really starts for a club with no saved five (modern real rosters, real engine)", () => {
   const clubs = [["MIA", 2013], ["SAS", 2014], ["GSW", 2016], ["CLE", 2016], ["HOU", 2018], ["TOR", 2019], ["LAL", 2020], ["MIL", 2021], ["BOS", 2022], ["DEN", 2023]];
   const fixedAway = realTeam("LAL", 2000);
