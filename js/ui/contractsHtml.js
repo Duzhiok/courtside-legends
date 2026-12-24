@@ -5,6 +5,7 @@
  */
 import { esc as escapeHtml } from "../core/html.js";
 import { CONTRACT_TUNING } from "../career/contracts.js";
+import { foldedNoteHtml } from "./foldedNote.js";
 import { needsLineHtml } from "./needsLine.js";
 
 const say = (lang, zh, en) => (lang === "en" ? en : zh);
@@ -113,8 +114,7 @@ export function contractsHtml(board, { lang = "zh" } = {}) {
     : "";
   return `<section class="locker-room-panel" data-contracts>
     <header><h4>${say(lang, "合同", "Contracts")}</h4>
-      <details class="contracts-how"><summary class="tiny">${say(lang, "这是怎么判断的", "How this is decided")}</summary>
-        <p class="tiny">${say(lang, "合同在赛季结束时到期的球员会自己决定去留：愿意的人按市价自动续约，不愿意的人进入自由球员市场（你之后还能签他，但要有薪资空间）。他的态度来自真实数据：你对他的承诺有没有兑现、球队的战绩、想成长的年轻人有没有机会上场。这里没有「买下他的答案」的按钮：要改变结果，就得真的去做。", "A player whose contract ends with the season decides for himself: willing men re-sign automatically at market price, the others go to free agency (you can still sign them later, if you have the room). His answer comes from real numbers: whether you kept your word to him, the team's record, and whether a young man who wants to grow is getting playing time. There is no button that buys his answer: to change it you have to actually do something.")}</p></details>
+      ${foldedNoteHtml(say(lang, "这是怎么判断的", "How this is decided"), say(lang, "合同在赛季结束时到期的球员会自己决定去留：愿意的人按市价自动续约，不愿意的人进入自由球员市场（你之后还能签他，但要有薪资空间）。他的态度来自真实数据：你对他的承诺有没有兑现、球队的战绩、想成长的年轻人有没有机会上场。这里没有「买下他的答案」的按钮：要改变结果，就得真的去做。", "A player whose contract ends with the season decides for himself: willing men re-sign automatically at market price, the others go to free agency (you can still sign them later, if you have the room). His answer comes from real numbers: whether you kept your word to him, the team's record, and whether a young man who wants to grow is getting playing time. There is no button that buys his answer: to change it you have to actually do something."))}
       ${early}</header>
     <div class="locker-asked">${cards}</div>${last}
   </section>`;

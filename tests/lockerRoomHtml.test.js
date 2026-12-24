@@ -100,3 +100,11 @@ test("on a phone a number never parts from its unit: the cooldown in the rule is
   assert.ok(panel(star, "zh").includes(`婉拒后 ${whole(LOCKER_RULE.reinforce.cooldownGames, "场")}内他不会再提`));
   assert.ok(panel(star, "en").includes(`raise it again for ${whole(LOCKER_RULE.reinforce.cooldownGames, "games")}.`));
 });
+
+test("the long rules paragraph is folded by default (same shared note as the contracts panel) and still says no talk edits an attribute", () => {
+  const en = lockerRoomHtml(board(), { lang: "en" });
+  assert.match(en, /<details class="folded-note"><summary class="tiny">How this is decided<\/summary>/);
+  assert.doesNotMatch(en, /<details[^>]* open/);
+  assert.match(en, /ever changes an attribute directly/);
+  assert.match(lockerRoomHtml(board(), { lang: "zh" }), /<summary class="tiny">这是怎么判断的<\/summary>/);
+});

@@ -108,7 +108,7 @@ test("the English panel never leaks Chinese or full-width punctuation, in any st
 
 test("the long explanation is folded away by default, in a native details with a labelled summary, and still says there is no button that buys his answer", () => {
   const en = html(board([entry()]));
-  assert.match(en, /<details class="contracts-how"><summary class="tiny">How this is decided<\/summary>/);
+  assert.match(en, /<details class="folded-note"><summary class="tiny">How this is decided<\/summary>/);
   assert.doesNotMatch(en, /<details[^>]* open/, "closed until the player opens it");
   assert.match(en, /There is no button that buys his answer/);
   assert.match(html(board([entry()]), "zh"), /<summary class="tiny">这是怎么判断的<\/summary>/);

@@ -4,6 +4,7 @@
  */
 import { esc as escapeHtml } from "../core/html.js";
 import { LOCKER_RULE } from "../career/lockerRoom.js";
+import { foldedNoteHtml } from "./foldedNote.js";
 import { needsLineHtml } from "./needsLine.js";
 
 const say = (lang, zh, en) => (lang === "en" ? en : zh);
@@ -125,7 +126,7 @@ export function lockerRoomHtml(board, { lang = "zh", can = {} } = {}) {
     : "";
   return `<section class="locker-room-panel" data-locker-room>
     <header><h4>${say(lang, "更衣室", "Locker room")}</h4>
-      <p class="tiny">${say(lang, "球员只在真实数据支持时才会来找你：上场时间跟不上他的位置（想成长的年轻人迟迟得不到机会也算），或球队真的在输而他是冲着冠军来的。承诺由之后的比赛和交易记录兑现，兑现与否影响他的士气，不会直接改变能力。", "Players only come to you when the real numbers back it: playing time that lags their standing (a young man who wants to grow and never gets a chance counts too), or a team that is really losing with a title-minded star on it. Promises are judged by the games and deals that follow; keeping or breaking one moves his morale and never changes an attribute directly.")}</p>
+      ${foldedNoteHtml(say(lang, "这是怎么判断的", "How this is decided"), say(lang, "球员只在真实数据支持时才会来找你：上场时间跟不上他的位置（想成长的年轻人迟迟得不到机会也算），或球队真的在输而他是冲着冠军来的。承诺由之后的比赛和交易记录兑现，兑现与否影响他的士气，不会直接改变能力。", "Players only come to you when the real numbers back it: playing time that lags their standing (a young man who wants to grow and never gets a chance counts too), or a team that is really losing with a title-minded star on it. Promises are judged by the games and deals that follow; keeping or breaking one moves his morale and never changes an attribute directly."))}
       ${record}</header>
     <div class="locker-asked">${asked}</div>${open}${settled}
   </section>`;

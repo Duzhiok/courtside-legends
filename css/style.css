@@ -3106,7 +3106,7 @@ select, input[type="number"] {
 .locker-reason {
   color: #9a3412;
 }
-.contracts-how summary {
+.folded-note summary {
   display: flex;
   align-items: center;
   min-height: 44px;
