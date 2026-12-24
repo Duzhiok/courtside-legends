@@ -95,14 +95,36 @@ function emptyDuelRecord() {
   return { wins: 0, losses: 0, defeated: [], games: [] };
 }
 
+/**
+ * Normalize a stored record (account or guest) so a corrupted save cannot
+ * crash settlement or corrupt the counters: wins/losses become
+ * non-negative integers (a string "5" used to make `wins += 1` concatenate
+ * into "51"), defeated keeps only non-empty bref strings, and games keeps
+ * only object entries (a null entry used to throw on `g.duelId` inside
+ * recordDuelResult, losing the finished duel's result). Valid records pass
+ * through unchanged apart from the array copies.
+ */
+function sanitizeDuelRecord(raw) {
+  if (!raw || typeof raw !== "object") return emptyDuelRecord();
+  const count = (v) => {
+    const n = Math.floor(Number(v));
+    return Number.isFinite(n) && n > 0 ? n : 0;
+  };
+  return {
+    ...raw,
+    wins: count(raw.wins),
+    losses: count(raw.losses),
+    defeated: Array.isArray(raw.defeated) ? raw.defeated.filter((b) => typeof b === "string" && b) : [],
+    games: Array.isArray(raw.games) ? raw.games.filter((g) => g && typeof g === "object") : [],
+  };
+}
+
 function readGuestRecord(storage) {
   if (!storage) return emptyDuelRecord();
   try {
     const raw = storage.getItem(DUEL_RECORD_KEY);
     if (!raw) return emptyDuelRecord();
-    const parsed = JSON.parse(raw);
-    if (!parsed || typeof parsed !== "object") return emptyDuelRecord();
-    return { ...emptyDuelRecord(), ...parsed, defeated: Array.isArray(parsed.defeated) ? parsed.defeated : [], games: Array.isArray(parsed.games) ? parsed.games : [] };
+    return sanitizeDuelRecord(JSON.parse(raw));
   } catch {
     return emptyDuelRecord();
   }
@@ -123,8 +145,7 @@ function writeGuestRecord(record, storage) {
  */
 export function readDuelRecord(account = getAccount(), storage = typeof localStorage !== "undefined" ? localStorage : null) {
   if (!account) return readGuestRecord(storage);
-  if (!account.duel || typeof account.duel !== "object") return emptyDuelRecord();
-  return { ...emptyDuelRecord(), ...account.duel, defeated: Array.isArray(account.duel.defeated) ? account.duel.defeated : [], games: Array.isArray(account.duel.games) ? account.duel.games : [] };
+  return sanitizeDuelRecord(account.duel);
 }
 
 function writeDuelRecord(account, record, storage) {
