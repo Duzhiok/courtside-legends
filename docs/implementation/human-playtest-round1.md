@@ -27,6 +27,7 @@ down what you actually saw instead of guessing.
 | 4 | **A manual match** | `?exp=surge`, then again with `?exp=teamskills` | Play one full game by hand: tactics, subs, timeouts, and the takeover panel when it appears. Then play one with the autopilot. |
 | 5 | **Game memory** (highlights) | none | After sessions 1 and 2, open the "last five games" panels (below) and a player's detail page. |
 | 6 | **Adaptive coaching** (the other coach) | none | In a My Team season, read the scouting panel before a game and the **Coach review** after it: one quick-sim game, one hands-on game with every autopilot off, one with a single autopilot on. Has its own script and an optional star-five tool: [adaptive-coaching-playtest.md](adaptive-coaching-playtest.md). |
+| 7 | **Contracts** (a contract running out; Career GM) | `?exp=contracts`, a NEW career | Pick a 2014 club and let it lose, and a 1990s club for contrast; read the Contracts panel on the development page. Has its own script: [contracts-playtest.md](contracts-playtest.md). |
 
 Where the highlight panels are: My Team clubhouse ("Roster's last five games"), the Gold Ladder roster ("Roster's last five games"),
 and the player detail page ("Last five games", labelled by mode). Hosted League results show up in the player detail page too.
