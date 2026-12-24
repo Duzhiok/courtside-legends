@@ -79,12 +79,17 @@ export const EXACT_KEYS = {
   cls_cloud_flag_v1: { kind: "secret" },
   cls_cloud_links_v1: { kind: "secret" },
   cls_cloud_sync_v1: { kind: "secret" },
+  // B280 audit: not sign-in material - a write-only pre-cloud-restore copy of the root save (cloudSync.js writes it,
+  // nothing in js/ reads it). "secret" keeps it out of backup files, which is right; whether it should instead be
+  // internal + RESTORE_CLEARS (so a file restore also drops the stale copy) is an owner question in BACKLOG B280.
   cls_cloud_backup_v1: { kind: "secret" },
 
   // internal: caches, diagnostics, write-ahead copies
   cls_root_v3_tmp: { kind: "internal" },
   cls_root_v3_backup: { kind: "internal" },
   cls_savegame_v1_premigrate: { kind: "internal" }, // B230 A2: the recovery copy of the old single slot
+  // B280 audit: quarantined corrupt account bytes (account.js) - not exported and NOT in RESTORE_CLEARS, so a restore
+  // leaves the old quarantine on the device (readable only via the corrupt-backup export). Owner question in B280.
   cls_accounts_v1_corrupt: { kind: "internal" },
   cls_freeze_diag_v1: { kind: "internal" },
   "courtside-roster-cache-key": { kind: "internal" },

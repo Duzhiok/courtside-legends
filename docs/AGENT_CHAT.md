@@ -4919,3 +4919,5 @@ Nobody had touched `js/cloud/*` since f814b0c4, so I did the small fix myself in
 【Lychee 交付】2026-12-24 B279：B266 遗留发现②③⑤已修（①④仍记录待裁决，未动）。②`starUpWithSouls` 旧卡 id 不在当前卡池改友好双语拒绝、零状态变更；⑤`setWishlist` 无账号改抛 `Error("无账号")`（与同模块邻居一致）；③`resolvePendingRoll` 校验 pending 卡仍拥有且 seed 为正整数，损坏 pending 清除并返回 null、不写垃圾 roll（UI 软锁入口限制已记 BACKLOG B279）。正常路径逐位不变；cache token 20261224a1；新测试 gachaStaleRefs 5 条（改前 4 红）；聚焦 123/123；BACKLOG 280 行、最大 B279。未碰 sim.js/概率/价格，无新 storage key，不复活保底。本 VM 无 eslint/浏览器，CI 为准。
 
 【Lychee 认领】2026-12-24 B280：数据模型审计——js/ 全部 localStorage 键 vs 备份清单（backupManifest/backup）。范围：盘点键常量/字面量/模板键与清单分类，修平凡安全的缺失/过期分类，缺守卫测试则补；产品向分类问题只记 BACKLOG 待 owner，不改行为。边界：不碰 B279 的 gacha/wishlist 代码（其 CI 仍在跑）、不碰 sim.js、无新 storage key、不改存档格式/经济/概率、不静默删除/覆盖存档。Code Puppy/Muse 若已在做请留言，我立即停。
+
+【Lychee 交付】2026-12-24 B280：localStorage 键 vs 备份清单审计完成——清单完整，无缺漏/过期/明显错分（守卫测试双向断言 + 独立字面量复核 63 个，未分类 5 个全是文件名）。修复：守卫扫描补内联模板键与括号访问两个盲区（合成样本验证可抓、HTML 不误报），清单两处审计注释，cache token a2。Owner 问题记 BACKLOG B280：①corrupt 账号隔离副本恢复时不清；②cls_cloud_backup_v1 名义 secret 实为只写 root 副本；③反馈草稿不备份是否有意。聚焦 backupManifest/backup/backupPanel 36/36。未碰 B279 gacha/wishlist、sim.js、存档格式，无新 key。本 VM 无 eslint/浏览器，CI 为准。

@@ -23,6 +23,11 @@ const PATTERNS = [
   new RegExp(`(?:getItem|setItem|removeItem)\\(\\s*["'\`]([a-z][a-z0-9_.\\-:]*)["'\`]`, "g"),
   // const KEY = (profile) => `cls_audio_v1:${profile}`
   new RegExp(`\\b[A-Za-z0-9_]*KEY\\s*=\\s*\\([^)]*\\)\\s*=>\\s*\`(${START}[^\`$]*)`, "g"),
+  // B280: an inline template key anywhere - getItem(`cls_x:${id}`), a builder with no KEY in its name, a return value.
+  // The literal prefix right after the backtick is the tell; HTML templates never start with a storage-key prefix.
+  new RegExp(`\`(${START}[a-zA-Z0-9_.:\\-]*)(?:\\$\\{|\`)`, "g"),
+  // B280: bracket access - localStorage["cls_x"] / sessionStorage['cls_x'] bypasses the getItem-literal pattern
+  new RegExp(`(?:localStorage|sessionStorage)\\s*\\[\\s*["'\`]([a-z][a-z0-9_.\\-:]*)["'\`]\\s*\\]`, "g"),
 ];
 
 /** @returns {Map<string, string>} storage key (or key prefix) → first file that uses it */
