@@ -8,7 +8,7 @@
 import { applyFrameDelta } from "./delta.js";
 import { loadRecord, saveRecord, recordGame, formatRecord } from "./record.js";
 import { prizeNotice } from "./prizeNotice.js";
-import { isInboundMessage, gameOverScore, marketRoster, marketListings, joinedTeams, normalizeFrame } from "./inbound.js";
+import { isInboundMessage, gameOverScore, marketRoster, marketListings, joinedTeams, normalizeFrame, createConnectionGuard } from "./inbound.js";
 import { awardFriendMatchXp } from "../data/accountLevelOnline.js";
 import { esc } from "../core/html.js";
 import { fmtClock } from "../core/format.js";
@@ -226,15 +226,22 @@ function sendDecision(decision) {
   send({ type: "decision", decision });
 }
 
+const connectionGuard = createConnectionGuard();
+
 function connect(onOpen) {
   if (state.ws) state.ws.close();
   state.ws = new WebSocket(state.url);
+  // Events from a superseded socket (late close/message after reconnect)
+  // must not touch state; only the current socket's handlers act (B303).
+  const isCurrent = connectionGuard.adopt(state.ws);
   state.ws.addEventListener("open", () => {
+    if (!isCurrent()) return;
     state.connected = true;
     setStatus("已连接服务器，等待球队列表…");
     if (onOpen) onOpen();
   });
   state.ws.addEventListener("message", (ev) => {
+    if (!isCurrent()) return;
     let msg;
     try {
       msg = JSON.parse(ev.data);
@@ -244,6 +251,7 @@ function connect(onOpen) {
     handleMessage(msg);
   });
   state.ws.addEventListener("close", () => {
+    if (!isCurrent()) return;
     state.connected = false;
     if (state.code) {
       setStatus("连接断开，点「重新连接」回到对局（同名可认领原座位）。", true);

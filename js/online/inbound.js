@@ -115,3 +115,26 @@ export function normalizeFrame(frame) {
     timeouts: displayPair(frame.timeouts),
   };
 }
+
+/**
+ * Generation guard for reconnects (B303): connect() closes the old socket
+ * and opens a new one, but the old socket's close/message events can still
+ * fire afterwards — a stale close used to report a disconnect (and show
+ * the reconnect button) on a healthy new connection, and stale messages
+ * were processed as current. adopt() returns an isCurrent() probe bound
+ * to that socket; once a newer socket is adopted, older probes read
+ * false and their handlers bail. A single connection is always current,
+ * so its behavior is unchanged.
+ */
+export function createConnectionGuard() {
+  let current = null;
+  return {
+    adopt(socket) {
+      current = socket;
+      return () => current === socket;
+    },
+    isCurrent(socket) {
+      return current !== null && current === socket;
+    },
+  };
+}

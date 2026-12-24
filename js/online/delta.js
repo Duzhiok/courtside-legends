@@ -49,25 +49,31 @@ function sameIdList(a, b) {
 }
 
 function diffTeam(prev, next) {
+  // Malformed sides (missing team, non-array lineups) are skipped rather
+  // than throwing or inventing membership; valid teams diff as before.
+  if (!isPlainObject(prev) || !isPlainObject(next)) return null;
+  const lists = [prev.onCourt, prev.bench, next.onCourt, next.bench];
+  if (!lists.every(Array.isArray)) return null;
+  const [prevOnCourt, prevBench, nextOnCourt, nextBench] = lists.map((l) => l.filter(isPlainObject));
   const out = {};
   diffScalars(prev, next, ["name", "chem", "fit", "morale", "focusId"], out);
   const prevTactic = prev.tactic?.id ?? null;
   const nextTactic = next.tactic?.id ?? null;
   if (prevTactic !== nextTactic) out.tactic = next.tactic;
-  const prevById = new Map([...prev.onCourt, ...prev.bench].map((p) => [p.id, p]));
+  const prevById = new Map([...prevOnCourt, ...prevBench].map((p) => [p.id, p]));
   const players = {};
-  for (const p of [...next.onCourt, ...next.bench]) {
+  for (const p of [...nextOnCourt, ...nextBench]) {
     const d = diffPlayer(prevById.get(p.id), p);
     if (d) players[p.id] = d;
   }
   if (Object.keys(players).length) out.players = players;
-  if (!sameIdList(prev.onCourt, next.onCourt)) out.onCourt = next.onCourt.map((p) => p.id);
-  if (!sameIdList(prev.bench, next.bench)) out.bench = next.bench.map((p) => p.id);
+  if (!sameIdList(prevOnCourt, nextOnCourt)) out.onCourt = nextOnCourt.map((p) => p.id);
+  if (!sameIdList(prevBench, nextBench)) out.bench = nextBench.map((p) => p.id);
   return Object.keys(out).length ? out : null;
 }
 
 export function diffFrame(prev, next) {
-  if (!prev) return null;
+  if (!isPlainObject(prev) || !isPlainObject(next)) return null;
   const patch = { type: "frame_delta", tick: next.tick };
   diffScalars(prev, next, ["quarter", "clock", "possession", "paused", "breakReason"], patch);
   diffNested(prev.score || {}, next.score || {}, ["home", "away"], patch, "score");
