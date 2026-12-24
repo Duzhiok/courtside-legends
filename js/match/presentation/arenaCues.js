@@ -16,7 +16,9 @@ export function createArenaCues({ sfx, now = () => Date.now() } = {}) {
       if (!made || !sfx) return;
       sfx.swish?.();
       const t = now();
-      if (t - lastRoar < ROAR_GAP_MS) return;
+      // A non-finite clock reading must not set lastRoar to NaN, which
+      // disabled the rate limit for every later shot (B304).
+      if (!Number.isFinite(t) || t - lastRoar < ROAR_GAP_MS) return;
       lastRoar = t;
       sfx.roar?.(dunk || pts >= 3 ? 1.3 : 0.8);
     },
@@ -24,7 +26,7 @@ export function createArenaCues({ sfx, now = () => Date.now() } = {}) {
     foul() {
       if (!sfx) return;
       const t = now();
-      if (t - lastWhistle < WHISTLE_GAP_MS) return;
+      if (!Number.isFinite(t) || t - lastWhistle < WHISTLE_GAP_MS) return;
       lastWhistle = t;
       sfx.whistle?.();
     },

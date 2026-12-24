@@ -47,15 +47,30 @@ export function createPlaybackScheduler({
   let dropped = 0;
   let skipped = 0;
 
-  const effectiveDuration = (beat) => beat.durationMs / timeScale;
+  // Corrupt-input floors (B304): a non-finite/non-positive minBeatMs would
+  // silently disable the skip floor (comparisons against NaN are false), and
+  // a beat whose durationMs is missing/NaN/negative/Infinity would be
+  // advanced past on the first tick — or never — instead of being shown.
+  // Both fall back to the 120ms floor; valid durations are untouched.
+  const beatFloorMs = Number.isFinite(minBeatMs) && minBeatMs > 0 ? minBeatMs : 120;
+  const effectiveDuration = (beat) => {
+    const d = beat?.durationMs;
+    return (Number.isFinite(d) && d > 0 ? d : beatFloorMs) / timeScale;
+  };
 
   const startBeat = (nowMs = clock()) => {
     // Skip non-essential beats while compressing, or when the beat would be
     // too short to read at this timeScale. Scoring beats are never skipped.
     while (current && current.beatIndex < current.play.beats.length) {
       const beat = current.play.beats[current.beatIndex];
+      // A malformed (null / non-object) entry has no outcome to apply; step
+      // over it instead of throwing out of load()/tick() (B304).
+      if (!beat || typeof beat !== "object") {
+        current.beatIndex++;
+        continue;
+      }
       const skippable = SKIPPABLE_BEAT_KINDS.includes(beat.kind);
-      if ((compressed && skippable) || (skippable && effectiveDuration(beat) < minBeatMs)) {
+      if ((compressed && skippable) || (skippable && effectiveDuration(beat) < beatFloorMs)) {
         skipped++;
         current.beatIndex++;
         onSkip(beat, current.play);
@@ -117,7 +132,13 @@ export function createPlaybackScheduler({
     /** Advance playback to `nowMs` (defaults to the injected clock). */
     tick(nowMs = clock()) {
       if (state !== "playing" || !current) return;
-      const dt = Math.max(0, nowMs - current.lastTickMs);
+      // A non-finite timestamp must not poison lastTickMs: NaN there made
+      // every later tick advance exactly one beat regardless of elapsed
+      // time (B304). Ignore the tick; a poisoned lastTickMs (clock()
+      // returned NaN at load/resume) heals via the dt guard below.
+      if (!Number.isFinite(nowMs)) return;
+      const rawDt = nowMs - current.lastTickMs;
+      const dt = Number.isFinite(rawDt) ? Math.max(0, rawDt) : 0;
       current.lastTickMs = nowMs;
       current.beatElapsedMs += dt;
       while (current && current.beatIndex < current.play.beats.length) {
