@@ -389,10 +389,21 @@ export function queueNextStoryEvent(root, { year } = {}) {
   return queueStoryEvent(root, next.id, { year: currentYear });
 }
 
+// B289: save validation does not cover entry level, so a null/malformed
+// entry inside seasonHistory/eventLog (corrupted or hand-edited save)
+// crashed reporting, ending derivation and queueing outright. Skip
+// non-object entries at read sites; the stored ledger is not rewritten and
+// well-formed saves produce byte-identical reports.
+function objectEntries(list) {
+  return (Array.isArray(list) ? list : []).filter(
+    (entry) => entry && typeof entry === "object",
+  );
+}
+
 export function buildCareerReport(root) {
   requireStory(root);
   const career = root.leagueCareer;
-  const history = career?.management?.seasonHistory || [];
+  const history = objectEntries(career?.management?.seasonHistory);
   const seasons = history.map((summary) => ({
     year: summary.year,
     teamName: summary.teamName,
@@ -401,7 +412,7 @@ export function buildCareerReport(root) {
     champion: summary.championId === summary.teamId,
   }));
   const championships = seasons.filter((season) => season.champion).length;
-  const choices = root.story.eventLog.filter((entry) => entry.type === "story-choice").length;
+  const choices = root.story.eventLog.filter((entry) => entry?.type === "story-choice").length;
   const historyChanges = seasons.flatMap((season) => {
     const historical = historicalSeason(season.year);
     if (!historical || !season.champion) return [];
@@ -454,7 +465,7 @@ export function buildCareerReport(root) {
 
 export function deriveEnding(root) {
   requireStory(root);
-  const history = root.leagueCareer?.management?.seasonHistory || [];
+  const history = objectEntries(root.leagueCareer?.management?.seasonHistory);
   const championships = history.filter((summary) => summary.championId === summary.teamId).length;
   const trust = root.story.frontOfficeTrust || 0;
   const pressure = root.story.mediaPressure || 0;

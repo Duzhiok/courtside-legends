@@ -47,7 +47,11 @@ export function applyInboxEffects(state, effects = {}) {
   next.divergence = Math.max(0, (next.divergence ?? 0) + (effects.divergence || 0));
   next.relationships = { ...(next.relationships || {}) };
   for (const [key, value] of Object.entries(effects.relationship || {})) {
-    next.relationships[key] = (next.relationships[key] || 0) + value;
+    // B289 (B287 finding 3): same string-concat as eventEngine applyEffects
+    // had -- a corrupted relationships.owner = "5" became "52", "522", ...
+    // Treat any non-finite stored value as 0; valid numbers unchanged.
+    const current = next.relationships[key];
+    next.relationships[key] = (Number.isFinite(current) ? current : 0) + value;
   }
   next.flags = { ...(next.flags || {}), ...(effects.flags || {}) };
   return next;

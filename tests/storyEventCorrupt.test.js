@@ -135,3 +135,84 @@ test("valid pending still blocks queueNextStoryEvent unchanged", () => {
   const valid = queueStoryEvent(rootFixture(), "first-year-owner-test", { year: 1991 });
   assert.equal(queueNextStoryEvent(valid, { year: 1991 }), valid);
 });
+
+// B289: B287 finding 2 -- save validation does not cover entry level, so a
+// null/malformed entry inside eventLog / seasonHistory / transactions /
+// coach.stints crashed derived reporting and queueing outright. Corrupt
+// entries must be skipped at read sites (the stored ledger is not rewritten);
+// well-formed saves are byte-identical. Finding 3 (careerDecisions
+// relationships string-concat, same pattern B287 fixed in applyEffects) is
+// covered by the last test.
+
+import { buildCareerReport, deriveEnding } from "../js/story/eventEngine.js";
+import { buildEndingShareCard } from "../js/story/endingShareCard.js";
+import { applyInboxEffects } from "../js/career/careerDecisions.js";
+
+const validSeason = {
+  year: 1991, teamId: "BOS", teamName: "凯尔特人",
+  record: { w: 50, l: 32 }, finish: "champion", championId: "BOS", transactions: [],
+};
+
+test("null/malformed eventLog entries do not crash report or queueing", () => {
+  const root = rootFixture({
+    eventLog: [null, "junk", 42, { type: "story-choice", eventId: "other", choiceId: "x", year: 1990 }],
+  });
+  assert.equal(buildCareerReport(root).choices, 1);
+  const next = queueNextStoryEvent(root, { year: 1991 });
+  assert.equal(next.story.pendingDecision?.eventId, "first-year-owner-test");
+  const queued = queueStoryEvent(root, "first-year-owner-test", { year: 1991 });
+  assert.equal(queued.story.pendingDecision?.eventId, "first-year-owner-test");
+  // Stored ledger is not rewritten by the read paths.
+  assert.equal(root.story.eventLog.length, 4);
+});
+
+test("null/malformed seasonHistory entries do not crash report or deriveEnding", () => {
+  const root = rootFixture();
+  root.leagueCareer.management.seasonHistory = [null, validSeason, "junk"];
+  const report = buildCareerReport(root);
+  assert.equal(report.seasonCount, 1);
+  assert.equal(report.championships, 1);
+  assert.equal(report.bestSeason.year, 1991);
+  assert.equal(deriveEnding(root).id, "history-maker");
+  assert.equal(root.leagueCareer.management.seasonHistory.length, 3);
+});
+
+test("share card skips null season/transaction entries, keeps real trades", () => {
+  const root = rootFixture({ ending: { id: "history-maker", label: "历史改写者", tone: "success" } });
+  root.leagueCareer.management.seasonHistory = [
+    null,
+    { ...validSeason, transactions: [null, "junk", { type: "trade", year: 1991, description: "换回核心" }] },
+  ];
+  const card = buildEndingShareCard(root);
+  assert.equal(card.seasonCount, 1);
+  assert.equal(card.signatureTrades.length, 1);
+  assert.match(card.signatureTrades[0].description, /换回核心/);
+});
+
+test("retired legacy card skips null stint entries", () => {
+  const root = rootFixture({
+    ending: { id: "history-maker", label: "历史改写者", tone: "success" },
+    employment: { status: "retired", age: 65 },
+  });
+  root.coach = {
+    age: 65,
+    reputation: 0,
+    stints: [null, "junk", {
+      teamId: "BOS", startYear: 1994, endYear: 1998, seasons: 5, wins: 250, losses: 160, championships: 1,
+    }],
+  };
+  const card = buildEndingShareCard(root);
+  assert.equal(card.stints.length, 1);
+  assert.equal(card.seasonCount, 5);
+  assert.equal(card.record.w, 250);
+});
+
+test("careerDecisions corrupted string relationship does not concatenate (B287 finding 3)", () => {
+  const next = applyInboxEffects(
+    { trust: 50, mediaPressure: 0, divergence: 0, relationships: { owner: "5", gm: 3 }, flags: {} },
+    { relationship: { owner: 2, gm: 1 } },
+  );
+  assert.equal(next.relationships.owner, 2);
+  assert.equal(typeof next.relationships.owner, "number");
+  assert.equal(next.relationships.gm, 4);
+});

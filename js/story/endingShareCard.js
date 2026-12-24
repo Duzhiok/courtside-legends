@@ -83,16 +83,18 @@ function contractResult(employment) {
 }
 
 function signatureTrades(history) {
+  // B289: skip null/malformed season/transaction entries (entry-level save
+  // corruption) instead of crashing the whole card; valid saves unchanged.
   return history
-    .flatMap((summary) => (summary.transactions || [])
-      .filter((entry) => entry.type === "trade")
+    .flatMap((summary) => (Array.isArray(summary?.transactions) ? summary.transactions : [])
+      .filter((entry) => entry?.type === "trade")
       .map((entry) => ({ year: entry.year ?? summary.year, description: entry.description, descriptionEn: entry.descriptionEn })))
     .slice(0, MAX_SIGNATURE_TRADES);
 }
 
 /** One row per finished job that actually coached a season (a job lost before opening night isn't a line on a CV). */
 function stintRows(coach) {
-  return (coach?.stints || []).filter((stint) => stint.seasons > 0).map((stint) => ({
+  return (coach?.stints || []).filter((stint) => stint?.seasons > 0).map((stint) => ({
     teamName: teamNameFor(stint.startYear ?? stint.endYear, stint.teamId),
     span: stintSpan(stint),
     seasons: stint.seasons,

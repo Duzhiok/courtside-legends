@@ -45,7 +45,9 @@ const lastCoachedYear = (stint) => (Number.isInteger(stint.startYear) && stint.s
 /** Summarise a coach's whole career from root.coach. Stints that never finished a season count
  * toward nothing (a hire that was poached away before opening night coached no one). */
 export function buildLegacy(coach) {
-  const stints = (Array.isArray(coach?.stints) ? coach.stints : []).filter((stint) => stint.seasons > 0);
+  // B289: null/malformed stint entries (entry-level save corruption) are
+  // skipped, not crashed on; valid saves unchanged.
+  const stints = (Array.isArray(coach?.stints) ? coach.stints : []).filter((stint) => stint?.seasons > 0);
   const sum = (key) => stints.reduce((total, stint) => total + (stint[key] || 0), 0);
   const wins = sum("wins");
   const losses = sum("losses");

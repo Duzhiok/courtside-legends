@@ -52,7 +52,7 @@ export function eventMatches(event, ctx) {
 
 function resolvedYears(eventId, eventLog) {
   return eventLog
-    .filter((entry) => entry.type === "story-choice" && entry.eventId === eventId)
+    .filter((entry) => entry?.type === "story-choice" && entry.eventId === eventId)
     .map((entry) => entry.year)
     .filter((year) => Number.isInteger(year));
 }
