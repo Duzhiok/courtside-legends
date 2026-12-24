@@ -248,6 +248,11 @@ test("string trust/pressure do not make every ending threshold false (B287 findi
   assert.equal(deriveEnding(root).id, "dismissed");
 });
 
+test("out-of-range trust clamps to 0..100 in the career report (B293)", () => {
+  assert.equal(buildCareerReport(rootFixture({ frontOfficeTrust: 150 })).frontOfficeTrust, 100);
+  assert.equal(buildCareerReport(rootFixture({ frontOfficeTrust: -5 })).frontOfficeTrust, 0);
+});
+
 test("non-integer startYear does not silently stop story events (B287 finding 6)", () => {
   const root = rootFixture({ startYear: "1991x" });
   const next = queueNextStoryEvent(root, { year: 1991 });

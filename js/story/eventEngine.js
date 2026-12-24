@@ -470,7 +470,10 @@ export function buildCareerReport(root) {
     // B292 (B287 ④): raw string counters made every threshold comparison
     // false; finiteOrZero matches the old || 0 fallback for valid numbers.
     timelineDivergence: finiteOrZero(root.story.timelineDivergence),
-    frontOfficeTrust: finiteOrZero(root.story.frontOfficeTrust),
+    // B293: trust is a 0..100 value everywhere it is written; clamp the
+    // report snapshot too so a corrupted out-of-range save cannot display
+    // (or be scanned as) an unclamped frontOfficeTrust value.
+    frontOfficeTrust: clamp(finiteOrZero(root.story.frontOfficeTrust), 0, 100),
     mediaPressure: finiteOrZero(root.story.mediaPressure),
     ending,
     // B7: a retired career is rated as a whole. The seasons above only cover the LAST job (every new
