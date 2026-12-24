@@ -1,0 +1,16 @@
+played to game 70; every talk turned down (worst case for nagging); rule kid {"maxAge":22,"expect":12,"trigger":6}, promised floor 8, window 8 team games
+
+== 1996: 6 real seasons, 180 club-seasons ==
+  KID talk: club-seasons with at least one 0%; asks per club-season mean 0.0, p90 0, max 0; different men mean 0.0, max 0
+  (the ordinary top-8 minutes talk for comparison: asks per club-season mean 0.4, p90 0, max 7)
+  FARM TEST: 0 men asked; with nobody doing anything - reach the promised floor (window minutes per team game p10/p50/p90 = -/-/-)
+
+== 2004: 6 real seasons, 180 club-seasons ==
+  KID talk: club-seasons with at least one 0%; asks per club-season mean 0.0, p90 0, max 0; different men mean 0.0, max 0
+  (the ordinary top-8 minutes talk for comparison: asks per club-season mean 1.3, p90 7, max 10)
+  FARM TEST: 0 men asked; with nobody doing anything - reach the promised floor (window minutes per team game p10/p50/p90 = -/-/-)
+
+== 2014: 6 real seasons, 186 club-seasons ==
+  KID talk: club-seasons with at least one 11%; asks per club-season mean 0.4, p90 1, max 12; different men mean 0.1, max 2
+  (the ordinary top-8 minutes talk for comparison: asks per club-season mean 0.1, p90 0, max 14)
+  FARM TEST: 24 men asked; with nobody doing anything 13% reach the promised floor (window minutes per team game p10/p50/p90 = 5.3/6.5/8.1)

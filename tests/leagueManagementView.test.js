@@ -577,9 +577,9 @@ test("B273: every development row shows a character focus, flagged as a game inf
   const zh = container();
   renderDevelopmentPlans(zh, { career: model, lang: "zh" }, {});
   assert.equal((zh.innerHTML.match(/development-needs/g) || []).length, 2);
-  assert.match(zh.innerHTML, /性格倾向（游戏推断）/);
+  assert.match(zh.innerHTML, /development-needs">性格倾向（游戏推断）: <span class="nowrap">/, "the shared line keeps each label whole");
   const en = container();
   renderDevelopmentPlans(en, { career: model, lang: "en" }, {});
-  assert.match(en.innerHTML, /Character \(game inference\)/);
+  assert.match(en.innerHTML, /development-needs">Character \(game inference\): <span class="nowrap">/);
   assert.doesNotMatch(en.innerHTML, /性格倾向/);
 });

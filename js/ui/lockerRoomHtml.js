@@ -4,10 +4,12 @@
  */
 import { esc as escapeHtml } from "../core/html.js";
 import { LOCKER_RULE } from "../career/lockerRoom.js";
-import { NEED_LABELS } from "../engine/playerNeeds.js";
+import { needsLineHtml } from "./needsLine.js";
 
 const say = (lang, zh, en) => (lang === "en" ? en : zh);
 const one = (value) => (Math.round(value * 10) / 10).toFixed(1);
+// "10 games" must not break between the number and its unit: on a phone the line would otherwise end on "10".
+const games = (n, lang) => `<span class="nowrap">${say(lang, `${n} 场`, `${n} games`)}</span>`;
 
 const BLOCKS = {
   "too-many": ["已有两个未了结的承诺，先兑现再说", "Two promises are still open: keep them first"],
@@ -37,30 +39,35 @@ function talkWords(item, lang) {
       ),
       rule: say(
         lang,
-        `承诺按球队在窗口内真实的交易和签约判定：必须有一名 OVR ${item.minOvr}+（不低于你现在第 4 好的球员）的球员加入且仍在队中（窗口前完成的交易不算）；婉拒后 ${REINFORCE.cooldownGames} 场内他不会再提。`,
-        `Judged on the team's real trades and signings in the window: an OVR ${item.minOvr}+ player (as good as your 4th-best man now) must join and still be on the roster (a deal done before the promise does not count); if you turn him down he will not raise it again for ${REINFORCE.cooldownGames} games.`,
+        `承诺按球队在窗口内真实的交易和签约判定：必须有一名 OVR ${item.minOvr}+（不低于你现在第 4 好的球员）的球员加入且仍在队中（窗口前完成的交易不算）；婉拒后 ${games(REINFORCE.cooldownGames, lang)}内他不会再提。`,
+        `Judged on the team's real trades and signings in the window: an OVR ${item.minOvr}+ player (as good as your 4th-best man now) must join and still be on the roster (a deal done before the promise does not count); if you turn him down he will not raise it again for ${games(REINFORCE.cooldownGames, lang)}.`,
       ),
       role: say(lang, "只有能执行交易和签约的人才能许下补强的承诺", "Only whoever can trade and sign can promise a reinforcement"),
     };
   }
   return {
-    says: say(
-      lang,
-      `想和你谈谈上场时间：他场均只打 <b class="nowrap">${one(item.actual)} 分钟</b>，他认为自己该有 <b class="nowrap">${item.wanted} 分钟</b>左右。`,
-      `Wants a word about playing time: he averages only <b class="nowrap">${one(item.actual)} min</b> and thinks he should get about <b class="nowrap">${item.wanted} min</b>.`,
-    ),
+    says: item.kid
+      ? say(
+        lang,
+        `想和你谈谈上场时间：他还年轻、想成长，却场均只打 <b class="nowrap">${one(item.actual)} 分钟</b>，他希望能有 <b class="nowrap">${item.wanted} 分钟</b>左右。`,
+        `Wants a word about playing time: he is young and wants to grow, yet averages only <b class="nowrap">${one(item.actual)} min</b>; he hopes for about <b class="nowrap">${item.wanted} min</b>.`,
+      )
+      : say(
+        lang,
+        `想和你谈谈上场时间：他场均只打 <b class="nowrap">${one(item.actual)} 分钟</b>，他认为自己该有 <b class="nowrap">${item.wanted} 分钟</b>左右。`,
+        `Wants a word about playing time: he averages only <b class="nowrap">${one(item.actual)} min</b> and thinks he should get about <b class="nowrap">${item.wanted} min</b>.`,
+      ),
     promise: say(lang, `承诺未来 ${LOCKER_RULE.windowGames} 场每场至少 ${item.promisedMpg} 分钟`, `Promise ${item.promisedMpg}+ min a game for the next ${LOCKER_RULE.windowGames}`),
     rule: say(
       lang,
-      `承诺按他在窗口内每一场球队比赛的上场分钟平均（缺阵算 0）判定；婉拒后 ${LOCKER_RULE.cooldownGames} 场内他不会再提。`,
-      `A promise is judged on his minutes over every team game in the window (a game he sits counts 0); if you turn him down he will not raise it again for ${LOCKER_RULE.cooldownGames} games.`,
+      `承诺按他在窗口内每一场球队比赛的上场分钟平均（缺阵算 0）判定；婉拒后 ${games(LOCKER_RULE.cooldownGames, lang)}内他不会再提。`,
+      `A promise is judged on his minutes over every team game in the window (a game he sits counts 0); if you turn him down he will not raise it again for ${games(LOCKER_RULE.cooldownGames, lang)}.`,
     ),
     role: say(lang, "只有能调整轮换的人才能许下上场时间的承诺", "Only whoever sets the rotation can promise minutes"),
   };
 }
 
 function askedCard(item, { lang, can, overCap }) {
-  const focus = item.focus.map((id) => say(lang, ...NEED_LABELS[id])).join(" · ");
   const words = talkWords(item, lang);
   const canPromise = can[item.kind] !== false;
   const block = canPromise ? item.block : "role";
@@ -68,7 +75,7 @@ function askedCard(item, { lang, can, overCap }) {
   return `<article class="locker-card" data-locker-asked="${escapeHtml(item.bref)}" data-locker-kind="${item.kind}">
     <strong>${escapeHtml(item.name)}</strong>
     <p class="tiny">${words.says}</p>
-    <p class="tiny">${say(lang, "性格倾向（游戏推断）", "Character (game inference)")}: ${escapeHtml(focus)}</p>
+    <p class="tiny">${needsLineHtml(item.focus, lang)}</p>
     ${item.kind === "reinforce" && overCap ? `<p class="tiny locker-reason">${say(lang, "提示：球队已超软工资帽，签自由球员只能用最低档合同，或先腾出空间。", "Heads up: the club is over the soft cap, so a free agent can only be signed on a minimum-level deal, or after you clear room.")}</p>` : ""}
     <div class="btn-row">
       <button type="button" class="btn small primary" data-action="locker-promise" data-bref="${escapeHtml(item.bref)}"${block ? " disabled" : ""}>${words.promise}</button>
@@ -118,7 +125,7 @@ export function lockerRoomHtml(board, { lang = "zh", can = {} } = {}) {
     : "";
   return `<section class="locker-room-panel" data-locker-room>
     <header><h4>${say(lang, "更衣室", "Locker room")}</h4>
-      <p class="tiny">${say(lang, "球员只在真实数据支持时才会来找你：上场时间跟不上他的位置，或球队真的在输而他是冲着冠军来的。承诺由之后的比赛和交易记录兑现，兑现与否影响他的士气，不会直接改变能力。", "Players only come to you when the real numbers back it: playing time that lags their standing, or a team that is really losing with a title-minded star on it. Promises are judged by the games and deals that follow; keeping or breaking one moves his morale and never changes an attribute directly.")}</p>
+      <p class="tiny">${say(lang, "球员只在真实数据支持时才会来找你：上场时间跟不上他的位置（想成长的年轻人迟迟得不到机会也算），或球队真的在输而他是冲着冠军来的。承诺由之后的比赛和交易记录兑现，兑现与否影响他的士气，不会直接改变能力。", "Players only come to you when the real numbers back it: playing time that lags their standing (a young man who wants to grow and never gets a chance counts too), or a team that is really losing with a title-minded star on it. Promises are judged by the games and deals that follow; keeping or breaking one moves his morale and never changes an attribute directly.")}</p>
       ${record}</header>
     <div class="locker-asked">${asked}</div>${open}${settled}
   </section>`;

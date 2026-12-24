@@ -9,12 +9,25 @@ export const card = (id, base) => ({
 
 export const usual = (i) => (i < 5 ? 30 : i < 8 ? 22 : 5);
 
-/** A 10-man user team T3 (p0 is the best), `games` played, `left` still to play, with the given season minutes per man. */
-export function career({ games = 20, left = 60, minutes = {}, role = "GM_COACH", wins = null, titleStar = false } = {}) {
+/** A status-minded character a test can pin on a man (playerNeeds reads it): his focus leads with roleAmbition, never with growth. Ego alone: any raw stat would move his overall, and with it his rank. */
+const STATUS_HIGH = { personality: { ego: 100 } };
+
+/**
+ * A 10-man user team T3 (p0 is the best), `games` played, `left` still to play, with the given season minutes per man.
+ * `ages` pins a man's age ({index: years}; the default is an adult of 26), `status: {index: "high"}` pins a status-minded character.
+ */
+export function career({ games = 20, left = 60, minutes = {}, ages = {}, status = {}, role = "GM_COACH", wins = null, titleStar = false } = {}) {
   const ids = Array.from({ length: 4 }, (_, i) => `T${i}`);
   // A title-minded star: old, rated high, a winner (what playerNeeds reads for "championship").
   const star = (c) => (titleStar && c.id.endsWith("-p0") ? { ...c, age: 33, intangibles: { winningImpact: 100 } } : c);
-  const mk = (id) => ({ id, name: id, players: Array.from({ length: 10 }, (_, i) => star(card(`${id}-p${i}`, 90 - i * 4))) });
+  const mk = (id) => ({
+    id, name: id,
+    players: Array.from({ length: 10 }, (_, i) => ({
+      ...star(card(`${id}-p${i}`, 90 - i * 4)),
+      ...(ages[i] === undefined ? {} : { age: ages[i] }),
+      ...(status[i] === "high" ? STATUS_HIGH : {}),
+    })),
+  });
   const playerSeason = {};
   for (let i = 0; i < 10; i += 1) {
     playerSeason[`T3:T3-p${i}`] = { stats: { gp: games, min: (minutes[i] ?? usual(i)) * games } };

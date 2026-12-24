@@ -13,10 +13,18 @@
  *
  * Nothing can be farmed: a talk exists only while the concern does, one talk per player per cooldown, a few open promises at a time,
  * and a promise made to a man who is not short of minutes cannot be made at all.
+ *
+ * Reach: the minutes talk looks at the top 8 of the roster. The one exception (GM2-S3, B276) is a young man whose own character is about
+ * growing: he may ask for a chance even from the end of the bench, in the same talk and judged by the same real minutes.
  */
 import { evaluatePromise } from "./careerRelationships.js";
 import { overall } from "../data/players.js";
+import { resolvedAge } from "../data/playerAge.js";
+import { PLAYER_ROLES } from "../data/playerMinutes.js";
 import { playerNeeds } from "../engine/playerNeeds.js";
+
+// What the bench role is budgeted per game: the same table the development panel prints as "bench / 12". A young man left out there is measured against it.
+const BENCH_BUDGET = PLAYER_ROLES.bench.wantMin;
 
 export const LOCKER_RULE = Object.freeze({
   minTeamGames: 8, // before this a minutes line is noise
@@ -36,6 +44,12 @@ export const LOCKER_RULE = Object.freeze({
     askRank: 3, // only a top-3 man (by overall) speaks for the room
     bar: 4, // the arrival must be at least as good as the 4th-best player the team has right now
   }),
+  // GM2-S3: a young man who wants to grow expects a chance outside the top 8 too: he expects what the bench role is budgeted (12) and speaks up under half of it.
+  // Measured PER ERA on real seasons, every talk turned down (scripts/measure/gm2-develop.txt; the lines compared are in gm2-develop-trigger-comparison.txt): the engine's
+  // own rotation plays the 9th-12th men ~14 a game in 1996/2004, so the talk is dormant there unless an owner buries a young man; in 2014 the bench gets ~10, a line of 8
+  // would flag 53% of clubs (mean 5.4 asks per club-season: the bench's normal life, not neglect) while 6 flags 11% (mean 0.4). Of the men who then ask, only 13% reach the
+  // floor (his expectation minus the margin = 8) without anyone touching the rotation.
+  kid: Object.freeze({ maxAge: 22, expect: BENCH_BUDGET, trigger: BENCH_BUDGET / 2 }),
   keep: 30, // settled promises kept in the save (the kept/broken totals are separate and never trimmed)
 });
 
@@ -52,6 +66,15 @@ export function minutesExpectation(rank) {
 }
 
 const num = (value, fallback = 0) => (Number.isFinite(Number(value)) && value !== null && value !== "" ? Number(value) : fallback);
+
+/** Does his own character stand out for this need (one of the two dimensions of playerNeeds that rank highest against the league)? */
+const standsOutFor = (player, need) => playerNeeds(player, { overall: overall(player) }).focus.includes(need);
+
+/** The line of a young man outside the top 8 whose own character is about growing; null for everyone else (the roster's rank decides who else). */
+function kidExpectation(player) {
+  const { maxAge, expect, trigger } = LOCKER_RULE.kid;
+  return resolvedAge(player) <= maxAge && standsOutFor(player, "development") ? { expect, trigger, kid: true } : null;
+}
 
 /** The user team's games played so far (the season's own record). */
 export function teamGames(season) {
@@ -94,14 +117,14 @@ export function concerns(season, roster, lockerRoom) {
   const open = new Set((lockerRoom?.promises || []).filter((p) => p.status === "open").map((p) => p.bref));
   const out = [];
   ranked.forEach((player, rank) => {
-    const tier = minutesExpectation(rank);
+    const tier = minutesExpectation(rank) || kidExpectation(player);
     if (!tier || !player.bref || open.has(player.bref) || num(player.injuredGames) > 0) return;
     if (talks[player.bref] !== undefined && games - talks[player.bref] < LOCKER_RULE.cooldownGames) return;
     // What he sees in the games he plays: a man who is hurt is not neglected. A healthy man who has not played at all reads 0.
     const actual = perGame(seasonMinutes(season, player), seasonGamesPlayed(season, player));
     if (actual < tier.trigger) {
       const wanted = tier.expect;
-      out.push({ kind: "minutes", bref: player.bref, id: player.id, name: player.name || player.bref, wanted, actual, shortfall: wanted - actual });
+      out.push({ kind: "minutes", bref: player.bref, id: player.id, name: player.name || player.bref, wanted, actual, shortfall: wanted - actual, kid: tier.kid === true });
     }
   });
   return out.sort((a, b) => b.shortfall - a.shortfall || a.bref.localeCompare(b.bref));
@@ -130,7 +153,7 @@ export function reinforceConcerns(season, roster, lockerRoom) {
   const asker = ranked.slice(0, rule.askRank).find((player) => player.bref && num(player.injuredGames) === 0
     && !(talks[player.bref] !== undefined && games - talks[player.bref] < rule.cooldownGames)
     && !(lockerRoom?.promises || []).some((p) => p.status === "open" && p.bref === player.bref)
-    && playerNeeds(player, { overall: overall(player) }).focus.includes("championship"));
+    && standsOutFor(player, "championship"));
   if (!asker) return [];
   return [{
     kind: "reinforce", bref: asker.bref, id: asker.id, name: asker.name || asker.bref,

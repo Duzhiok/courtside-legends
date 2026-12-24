@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { lockerRoomHtml } from "../js/ui/lockerRoomHtml.js";
+import { LOCKER_RULE } from "../js/career/lockerRoom.js";
 
 const board = (over = {}) => ({
   games: 20, remaining: 62, record: { kept: 0, broken: 0 }, open: [], settled: [],
@@ -12,7 +13,7 @@ test("an ask shows his real minutes, the promise on offer, his character as an i
   const zh = lockerRoomHtml(board(), { lang: "zh" });
   assert.match(zh, /场均只打 <b class="nowrap">6\.0 分钟<\/b>/);
   assert.match(zh, /承诺未来 8 场每场至少 20 分钟/);
-  assert.match(zh, /性格倾向（游戏推断）: 渴望球权 · 重视自主/);
+  assert.match(zh, /性格倾向（游戏推断）: <span class="nowrap">渴望球权<\/span> · <span class="nowrap">重视自主<\/span>/);
   assert.doesNotMatch(zh, /Ann <b>/, "the name is escaped");
   const en = lockerRoomHtml(board(), { lang: "en" });
   assert.match(en, /averages only <b class="nowrap">6\.0 min<\/b>/);
@@ -72,4 +73,30 @@ test("the over-the-cap hint shows on a reinforcement card only, and only when th
   assert.match(lockerRoomHtml(board({ asked: [plan], overCap: true }), { lang: "zh", can }), /已超软工资帽/);
   assert.doesNotMatch(lockerRoomHtml(board({ asked: [plan], overCap: false }), { lang: "en", can }), hint);
   assert.doesNotMatch(lockerRoomHtml(board({ asked: [minutes], overCap: true }), { lang: "en", can }), hint, "a minutes promise has nothing to do with the cap");
+});
+
+test("a young man's ask says he is young and wants to grow, in both languages; an ordinary ask keeps its own wording", () => {
+  const kid = { ...board().asked[0], kid: true, wanted: 12, actual: 5, promisedMpg: 8, focus: ["development"] };
+  const zh = lockerRoomHtml(board({ asked: [kid] }), { lang: "zh" });
+  assert.match(zh, /他还年轻、想成长，却场均只打 <b class="nowrap">5\.0 分钟<\/b>，他希望能有 <b class="nowrap">12 分钟<\/b>/);
+  assert.match(zh, /承诺未来 8 场每场至少 8 分钟/);
+  assert.match(zh, /性格倾向（游戏推断）: <span class="nowrap">渴望成长<\/span>/);
+  const en = lockerRoomHtml(board({ asked: [kid] }), { lang: "en" });
+  assert.match(en, /he is young and wants to grow, yet averages only <b class="nowrap">5\.0 min<\/b>; he hopes for about <b class="nowrap">12 min<\/b>/);
+  assert.match(en, /Promise 8\+ min a game for the next 8/);
+  assert.match(en, /Character \(game inference\): <span class="nowrap">Wants to grow<\/span>/);
+  assert.doesNotMatch(en, /[\u4e00-\u9fff]/, "no Chinese leaks into the English panel");
+  assert.doesNotMatch(lockerRoomHtml(board(), { lang: "en" }), /wants to grow, yet/, "an ordinary ask keeps its own wording");
+  assert.match(lockerRoomHtml(board({ asked: [] }), { lang: "en" }), /a young man who wants to grow and never gets a chance counts too/, "the panel says up front that this is a reason he comes");
+});
+
+test("on a phone a number never parts from its unit: the cooldown in the rule is kept whole, for both kinds of talk and both languages", () => {
+  const star = { kind: "reinforce", bref: "s", name: "Star", w: 6, l: 16, minOvr: 71, windowGames: 12, block: null, focus: ["championship"] };
+  const whole = (n, unit) => `<span class="nowrap">${n} ${unit}</span>`;
+  const panel = (item, lang) => lockerRoomHtml(board({ asked: [item] }), { lang });
+  const minutes = board().asked[0];
+  assert.ok(panel(minutes, "zh").includes(`婉拒后 ${whole(LOCKER_RULE.cooldownGames, "场")}内他不会再提`));
+  assert.ok(panel(minutes, "en").includes(`raise it again for ${whole(LOCKER_RULE.cooldownGames, "games")}.`));
+  assert.ok(panel(star, "zh").includes(`婉拒后 ${whole(LOCKER_RULE.reinforce.cooldownGames, "场")}内他不会再提`));
+  assert.ok(panel(star, "en").includes(`raise it again for ${whole(LOCKER_RULE.reinforce.cooldownGames, "games")}.`));
 });

@@ -8,7 +8,8 @@ import { getLang } from "../i18n.js";
 import { canDo } from "../career/careerGuards.js";
 import { lockerBoard } from "../modes/careerLockerRoom.js";
 import { scoutingBoard } from "../modes/careerScouting.js";
-import { NEED_LABELS, playerNeeds } from "../engine/playerNeeds.js";
+import { playerNeeds } from "../engine/playerNeeds.js";
+import { needsLineHtml } from "./needsLine.js";
 import { scoutingBoardHtml, sourceLabel } from "./draftScoutingHtml.js";
 import { lockerRoomHtml } from "./lockerRoomHtml.js";
 
@@ -311,8 +312,7 @@ function developmentEffects(player, lang) {
 /** B273: what stands out about this player's character. Always flagged as the game's inference, never a claim about the person. */
 function needsLine(player, lang) {
   const { focus } = playerNeeds(player, { overall: overall(player) });
-  const names = focus.map((id) => say(lang, ...NEED_LABELS[id])).join(" · ");
-  return `<div class="tiny development-needs">${say(lang, "性格倾向（游戏推断）", "Character (game inference)")}: ${escapeHtml(names)}</div>`;
+  return `<div class="tiny development-needs">${needsLineHtml(focus, lang)}</div>`;
 }
 
 export function renderDevelopmentPlans(container, { career, lang = getLang() } = {}, handlers = {}) {

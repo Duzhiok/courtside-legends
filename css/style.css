@@ -3099,7 +3099,8 @@ select, input[type="number"] {
   max-width: 100%;
   white-space: normal;
 }
-.locker-card .nowrap {
+.locker-card .nowrap,
+.development-needs .nowrap {
   white-space: nowrap;
 }
 .locker-reason {

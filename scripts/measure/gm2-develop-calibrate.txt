@@ -1,0 +1,31 @@
+18 real seasons (1996/2004/2014 x 6 seeds), whole league, nobody manages anything; window 12 team games
+
+== young = age <= 21 and "wants to grow" in his own focus ==
+clubs: 546; such men per club: mean 2.64, p10 1, median 3, p90 5; clubs with none: 5%; outside the top 8 (the minutes talk never covers them): 58% of them
+  at game 15, outside the top 8 (n=831): minutes per game PLAYED p10/p50/p90 = 7.3/13.5/16.4; never played yet: 0%
+  at game 25, outside the top 8 (n=831): minutes per game PLAYED p10/p50/p90 = 7.3/13.6/16.3; never played yet: 0%
+  at game 35, outside the top 8 (n=831): minutes per game PLAYED p10/p50/p90 = 7.3/13.6/16.3; never played yet: 0%
+  FARM TEST (flag = outside the top 8, per-game-played minutes below T at the snapshot; then the next 12 team games with NO user action):
+   T<4 (flagged 0 man-snapshots, window mpg p50 NaN, p90 NaN): floor 4: - keep it unaided  |  floor 6: - keep it unaided  |  floor 8: - keep it unaided  |  floor 10: - keep it unaided
+   T<6 (flagged 31 man-snapshots, window mpg p50 5.9, p90 6.8): floor 4: 100% keep it unaided  |  floor 6: 42% keep it unaided  |  floor 8: 0% keep it unaided  |  floor 10: 0% keep it unaided
+   T<8 (flagged 377 man-snapshots, window mpg p50 7.0, p90 8.1): floor 4: 100% keep it unaided  |  floor 6: 88% keep it unaided  |  floor 8: 13% keep it unaided  |  floor 10: 0% keep it unaided
+
+== young = age <= 22 and "wants to grow" in his own focus ==
+clubs: 546; such men per club: mean 3.60, p10 1, median 3, p90 6; clubs with none: 2%; outside the top 8 (the minutes talk never covers them): 52% of them
+  at game 15, outside the top 8 (n=1016): minutes per game PLAYED p10/p50/p90 = 7.5/13.6/16.4; never played yet: 0%
+  at game 25, outside the top 8 (n=1016): minutes per game PLAYED p10/p50/p90 = 7.5/13.8/16.3; never played yet: 0%
+  at game 35, outside the top 8 (n=1016): minutes per game PLAYED p10/p50/p90 = 7.6/13.7/16.3; never played yet: 0%
+  FARM TEST (flag = outside the top 8, per-game-played minutes below T at the snapshot; then the next 12 team games with NO user action):
+   T<4 (flagged 0 man-snapshots, window mpg p50 NaN, p90 NaN): floor 4: - keep it unaided  |  floor 6: - keep it unaided  |  floor 8: - keep it unaided  |  floor 10: - keep it unaided
+   T<6 (flagged 31 man-snapshots, window mpg p50 5.9, p90 6.8): floor 4: 100% keep it unaided  |  floor 6: 42% keep it unaided  |  floor 8: 0% keep it unaided  |  floor 10: 0% keep it unaided
+   T<8 (flagged 405 man-snapshots, window mpg p50 7.1, p90 8.2): floor 4: 100% keep it unaided  |  floor 6: 89% keep it unaided  |  floor 8: 14% keep it unaided  |  floor 10: 0% keep it unaided
+
+== young = age <= 23 and "wants to grow" in his own focus ==
+clubs: 546; such men per club: mean 4.13, p10 2, median 4, p90 6; clubs with none: 2%; outside the top 8 (the minutes talk never covers them): 50% of them
+  at game 15, outside the top 8 (n=1127): minutes per game PLAYED p10/p50/p90 = 7.4/13.6/16.4; never played yet: 0%
+  at game 25, outside the top 8 (n=1127): minutes per game PLAYED p10/p50/p90 = 7.4/13.8/16.3; never played yet: 0%
+  at game 35, outside the top 8 (n=1127): minutes per game PLAYED p10/p50/p90 = 7.4/13.7/16.3; never played yet: 0%
+  FARM TEST (flag = outside the top 8, per-game-played minutes below T at the snapshot; then the next 12 team games with NO user action):
+   T<4 (flagged 0 man-snapshots, window mpg p50 NaN, p90 NaN): floor 4: - keep it unaided  |  floor 6: - keep it unaided  |  floor 8: - keep it unaided  |  floor 10: - keep it unaided
+   T<6 (flagged 35 man-snapshots, window mpg p50 5.9, p90 6.9): floor 4: 100% keep it unaided  |  floor 6: 49% keep it unaided  |  floor 8: 0% keep it unaided  |  floor 10: 0% keep it unaided
+   T<8 (flagged 458 man-snapshots, window mpg p50 7.0, p90 8.2): floor 4: 100% keep it unaided  |  floor 6: 89% keep it unaided  |  floor 8: 14% keep it unaided  |  floor 10: 0% keep it unaided
