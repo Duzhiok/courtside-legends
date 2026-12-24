@@ -643,17 +643,18 @@ body.has-tabbar .account-gate { bottom: calc(var(--tabbar-pad, 96px) + env(safe-
 #screen-reborn.arena .reborn-ask .btn[disabled] { opacity: 1; cursor: not-allowed; background: transparent; box-shadow: none; border: 1px dashed rgba(246, 200, 112, .45); color: var(--text-mid); }
 #screen-reborn.arena .reborn-ask small { color: var(--text-mid); }
 #screen-reborn.arena .reborn-ask p { margin: 6px 0 0; }
-/* C3: the rotation panel is one line until opened. */
-#screen-reborn.arena :is(.reborn-competition, .reborn-highlights) summary { cursor: pointer; font-weight: 700; color: var(--text-hi); min-height: 44px; display: flex; align-items: center; }
-/* A visible sign that it opens: a chevron that turns when it is open (the summary is the whole 44px tap target). */
-#screen-reborn.arena :is(.reborn-competition, .reborn-highlights) summary { list-style: none; gap: 8px; }
-#screen-reborn.arena :is(.reborn-competition, .reborn-highlights) summary::-webkit-details-marker { display: none; }
-#screen-reborn.arena :is(.reborn-competition, .reborn-highlights) summary::before { content: "\25B8"; color: var(--gold); flex: none; font-size: 1.5em; line-height: 1; margin-top: -.12em; align-self: flex-start; transition: transform .15s; }
-#screen-reborn.arena :is(.reborn-competition, .reborn-highlights)[open] summary::before { transform: rotate(90deg); }
-@media (prefers-reduced-motion: reduce) { #screen-reborn.arena :is(.reborn-competition, .reborn-highlights) summary::before { transition: none; } }
+/* C3 / B183: the rotation panel and every "last five games" panel (Reborn hero + teammates, the My Team clubhouse roster, the Gold market roster box) are one line until opened, with one look. */
+:is(#screen-reborn, #screen-home, #screen-market).arena :is(.reborn-competition, .reborn-highlights, .mtc-roster-highlights, .gold-roster-highlights) summary { cursor: pointer; font-weight: 700; color: var(--text-hi); min-height: 44px; display: flex; align-items: center; }
+/* A visible sign that it opens (a flex <summary> loses the native marker): a chevron that turns when ITS OWN <details> is open, so a nested entry keeps its own state (the summary is the whole 44px tap target). */
+:is(#screen-reborn, #screen-home, #screen-market).arena :is(.reborn-competition, .reborn-highlights, .mtc-roster-highlights, .gold-roster-highlights) summary { list-style: none; gap: 8px; }
+:is(#screen-reborn, #screen-home, #screen-market).arena :is(.reborn-competition, .reborn-highlights, .mtc-roster-highlights, .gold-roster-highlights) summary::-webkit-details-marker { display: none; }
+:is(#screen-reborn, #screen-home, #screen-market).arena :is(.reborn-competition, .reborn-highlights, .mtc-roster-highlights, .gold-roster-highlights) summary::before { content: "\25B8"; color: var(--gold); flex: none; font-size: 1.5em; line-height: 1; align-self: center; transition: transform .15s; }
+:is(#screen-reborn, #screen-home, #screen-market).arena :is(.reborn-competition, .reborn-highlights, .mtc-roster-highlights, .gold-roster-highlights)[open] > summary::before,
+:is(#screen-reborn, #screen-home, #screen-market).arena :is(.reborn-competition, .reborn-highlights, .mtc-roster-highlights, .gold-roster-highlights) details[open] > summary::before { transform: rotate(90deg); }
+@media (prefers-reduced-motion: reduce) { :is(#screen-reborn, #screen-home, #screen-market).arena :is(.reborn-competition, .reborn-highlights, .mtc-roster-highlights, .gold-roster-highlights) summary::before { transition: none; } }
 #screen-reborn.arena .reborn-competition .reborn-rivals, #screen-reborn.arena .reborn-highlights ul { list-style: none; padding-left: 0; margin: 10px 0 6px; display: grid; gap: 4px; }
 #screen-reborn.arena .reborn-competition .reborn-rival-you b { color: var(--gold); }
-#screen-reborn.arena :is(.reborn-competition, .reborn-highlights) small { color: var(--text-mid); }
+:is(#screen-reborn, #screen-home, #screen-market).arena :is(.reborn-competition, .reborn-highlights, .mtc-roster-highlights, .gold-roster-highlights) small { color: var(--text-mid); } /* the base rules paint #4a5a50, right on a white card and 2.4:1 on this dark one */
 #screen-reborn.arena .reborn-competition p { margin: 6px 0 0; }
 #screen-reborn.arena .reborn-awakening ul, #screen-reborn.arena #reborn-body > section ul { padding-left: 18px; color: var(--text-mid); }
 

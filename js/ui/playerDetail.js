@@ -38,6 +38,9 @@ import { TL } from "../i18n.js";
 import { careerPhaseLabelL, playerCardFaceHtml } from "./playerCard.js";
 import { mountScreen } from "./screenShell.js";
 
+/** "Label：value" in Chinese, "Label: value" in English (a full-width colon next to Latin text is wrong punctuation). */
+const colon = (lang) => (lang === "en" ? ": " : "：");
+
 /** Tab ids, in display order. */
 export const PLAYER_DETAIL_TABS = Object.freeze(["bio", "seasons", "honors", "card"]);
 export const PLAYER_DETAIL_TITLE = Object.freeze({ zh: "球员详情", en: "Player Detail" });
@@ -138,8 +141,8 @@ export function bioTabHtml(model, lang = "zh") {
     ${face ? `<div class="pd-face">${face}</div>` : ""}
     <h3 class="pd-name">${esc(bio.name)}${nickname}</h3>
     <p class="pd-line">${esc(span)}</p>
-    ${teams ? `<p class="pd-line">${TL(lang, "效力球队", "Teams")}：${esc(teams)}</p>` : ""}
-    ${phase ? `<p class="pd-line">${TL(lang, "生涯阶段", "Career phase")}：${esc(phase)}</p>` : ""}
+    ${teams ? `<p class="pd-line">${TL(lang, "效力球队", "Teams")}${colon(lang)}${esc(teams)}</p>` : ""}
+    ${phase ? `<p class="pd-line">${TL(lang, "生涯阶段", "Career phase")}${colon(lang)}${esc(phase)}</p>` : ""}
     ${birth}
     <table class="pd-stats">
       <thead><tr><th scope="col"></th><th scope="col">${TL(lang, "生涯总计", "Career total")}</th><th scope="col">${TL(lang, "场均", "Per game")}</th></tr></thead>
@@ -148,7 +151,7 @@ export function bioTabHtml(model, lang = "zh") {
         ${rows}
       </tbody>
     </table>
-    ${unknown ? `<p class="pd-line">${TL(lang, "未知", "Unknown")}：</p><p class="pd-chips">${unknown}</p>` : ""}
+    ${unknown ? `<p class="pd-line">${TL(lang, "未知", "Unknown")}${colon(lang)}</p><p class="pd-chips">${unknown}</p>` : ""}
     <p class="pd-note">${TL(lang, "生涯总计按 roster.json 赛季数据加权求和；场均数据保留 1 位小数，合计与现实生涯总计或有几分出入。", "Career totals are gp-weighted sums of the roster.json season rows; per-game figures are rounded to 1 decimal, so totals may differ slightly from real-world career totals.")}</p>
   </div>`;
 }
@@ -194,7 +197,7 @@ export function seasonsTabHtml(model, lang = "zh") {
 /** Tab 3 — 荣誉高光: no honors dataset exists yet — honest unknown, never invented. Career honors and current-card-season honors are kept separate. */
 export function honorsTabHtml(model, lang = "zh") {
   const cardLine = model?.card
-    ? `<p class="pd-line">${TL(lang, "本卡", "This card")}：${esc([model.card.season, model.card.teamLabel || model.card.team, model.card.pos].filter(Boolean).join(" · "))}</p>`
+    ? `<p class="pd-line">${TL(lang, "本卡", "This card")}${colon(lang)}${esc([model.card.season, model.card.teamLabel || model.card.team, model.card.pos].filter(Boolean).join(" · "))}</p>`
     : "";
   return `<div class="pd-honors">
     <section class="pd-section">
@@ -248,8 +251,8 @@ export function cardTabHtml(model, lang = "zh") {
     </section>`;
   return `<div class="pd-card">
     <p class="pd-line"><strong>${esc(card.name)}</strong>${identity ? ` · ${esc(identity)}` : ""}${model.ovr != null ? ` · OVR ${esc(String(model.ovr))}` : ""}</p>
-    <p class="pd-line">${TL(lang, "星级", "Stars")}：<span class="pd-stars" aria-label="${model.stars}/${MAX_STARS}">${stars}</span> ${model.stars}/${MAX_STARS}</p>
-    <p class="pd-line">${TL(lang, "球魂", "Souls")}：${esc(String(model.souls))}</p>
+    <p class="pd-line">${TL(lang, "星级", "Stars")}${colon(lang)}<span class="pd-stars" aria-label="${model.stars}/${MAX_STARS}">${stars}</span> ${model.stars}/${MAX_STARS}</p>
+    <p class="pd-line">${TL(lang, "球魂", "Souls")}${colon(lang)}${esc(String(model.souls))}</p>
     <div class="pd-skills">${chips || `<span class="pd-unknown-val">${TL(lang, "暂无技能", "No skills yet")}</span>`}</div>${recentHtml}
   </div>`;
 }

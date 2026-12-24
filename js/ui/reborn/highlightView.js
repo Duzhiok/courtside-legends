@@ -1,6 +1,7 @@
 // B183 / B3: the hero's last five games, one line each, on the Reborn home: the numbers first, the type's name second, never a grade. A closed <details>
 // like the rotation panel. Everything comes from engine/highlights.js (derived from his own log, nothing stored); this file only renders it, per language.
 import { esc } from "../../core/html.js";
+import { teamNameL } from "../../i18n.js";
 import { cleanHighlights, recentHighlights } from "../../engine/highlights.js";
 import { teammateHighlightsOf } from "../../reborn/teammateHighlights.js";
 
@@ -24,7 +25,9 @@ const word = (table, id, lang) => (table[id] ? L(table[id][0], table[id][1], lan
 const factText = (f, lang) => (lang === "en" ? `${f.v} ${FACT[f.k][1]}` : `${f.v} ${FACT[f.k][0]}`);
 
 export function highlightLineHtml(h, lang = "zh") {
-  const where = `${L("对", "vs", lang)} ${esc(h.opp || "?")}`;
+  // Rows store the opponent as the display name of the day (a Chinese team name); translate it when read, here once, for every reader.
+  // A name that is not in the table (a custom team, a hosted "2008 SuperSonics" label) passes through unchanged.
+  const where = `${L("对", "vs", lang)} ${esc(teamNameL(h.opp, lang) || "?")}`;
   const result = h.won ? L("胜", "W", lang) : L("负", "L", lang);
   const facts = h.facts.map((f) => factText(f, lang)).join(" · ");
   const name = h.type ? word(TYPE, h.type, lang) : L("（早期记录，只有基本数据）", "(older game: basic line only)", lang);
