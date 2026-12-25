@@ -44,7 +44,7 @@ export function myPlayerLines(st) {
 /** Simple objectives from data we already have. status: open | done | failed. */
 export function seasonObjectives(st) {
   if (!st?.myTeam) return [];
-  const games = [st.rsGames, st.myTeam.rules?.seasonLength].find((g) => Number.isFinite(g) && g > 0) || 20;
+  const games = Math.floor([st.rsGames, st.myTeam.rules?.seasonLength].find((g) => Number.isFinite(g) && g >= 1) || 20); // whole games only (B355)
   const rec = st.standings?.[st.userTeamId] || { w: 0, l: 0 };
   const over = st.phase === "done";
   const finish = seasonFinish(st);
@@ -60,7 +60,7 @@ export function seasonObjectives(st) {
 }
 
 const OBJ_TEXT = {
-  wins60: (o, en) => (en ? `Win ${o.target}+ games` : `赢下 ${o.target}+ 场`),
+  wins60: (o, en) => (Number.isFinite(o.target) && o.target > 0 ? (en ? `Win ${o.target}+ games` : `赢下 ${o.target}+ 场`) : "wins60"), // corrupt target: id fallback, never print undefined/Infinity (B355)
   playoffs: (_o, en) => (en ? "Make the playoffs" : "打进季后赛"),
   star20: (_o, en) => (en ? "A 20+ PPG scorer" : "出一位场均 20+ 分的球员"),
   title: (_o, en) => (en ? "Win the title" : "夺得总冠军"),
@@ -86,7 +86,7 @@ export function seasonReport(st) {
     finish: seasonFinish(st),
     players,
     star: players[0] || null,
-    mvp: st.awards?.mvp && typeof st.awards.mvp === "object" ? { name: typeof st.awards.mvp.name === "string" ? st.awards.mvp.name : null, mine: !!mine(st.awards.mvp), ppg: Number.isFinite(st.awards.mvp.ppg) ? st.awards.mvp.ppg : 0 } : null,
+    mvp: st.awards?.mvp && typeof st.awards.mvp === "object" ? { name: typeof st.awards.mvp.name === "string" ? st.awards.mvp.name : null, mine: !!mine(st.awards.mvp), ppg: Number.isFinite(st.awards.mvp.ppg) ? Math.max(0, st.awards.mvp.ppg) : 0 } : null,
     objectives: seasonObjectives(st),
   };
 }
