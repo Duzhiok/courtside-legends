@@ -100,9 +100,16 @@ const DEFS = {
   },
 };
 
+/**
+ * Own-key DEFS lookup only (B349): a corrupt goal id of "__proto__" /
+ * "constructor" / "toString" must read as an unknown goal, not as an
+ * inherited Object.prototype value whose missing text/cur/met then throws.
+ */
+const defOf = (id) => (Object.hasOwn(DEFS, id) ? DEFS[id] : undefined);
+
 /** A goal as the language wants it, e.g. "赢下 10 分以上". */
 export function goalText(goal, lang = "zh") {
-  const def = DEFS[goal?.id];
+  const def = defOf(goal?.id);
   return def ? def.text(goal)[lang === "en" ? 1 : 0] : "";
 }
 
@@ -112,7 +119,7 @@ export function goalText(goal, lang = "zh") {
  * or "open". Read from the same `met` as the final verdict, so the panel and the result card never disagree.
  */
 export function goalProgress(report, goal) {
-  const def = DEFS[goal?.id];
+  const def = defOf(goal?.id);
   if (!def || !report) return null;
   const cur = def.cur(report, goal);
   const met = Boolean(def.met(report, goal));
@@ -131,7 +138,7 @@ export function liveGoalProgress(snap, goals) {
 
 /** A stored goal must be one we know with sane numbers: a save is not trusted. */
 const isGoal = (goal) => Boolean(
-  goal && DEFS[goal.id] && Number.isFinite(goal.n) && goal.n > 0
+  goal && defOf(goal.id) && Number.isFinite(goal.n) && goal.n > 0
   && (goal.id !== "rookie" || (typeof goal.playerId === "string" && typeof goal.name === "string")),
 );
 

@@ -57,7 +57,11 @@ export const prophecySeed = (story) => hashSeed(story?.storyId || "");
  * those classes, too few decoys, or classes so late that the third season is past the roster).
  * Never returns the answer: no best-OVR field leaves this module.
  */
-export function sleeperCandidates({ year, seed, players = PLAYERS }) {
+export function sleeperCandidates(arg) {
+  const { year, seed, players = PLAYERS } = arg ?? {};
+  // A corrupt year must not fabricate a board (B349): with year=NaN every
+  // class-window comparison is false, so all classes passed the filter.
+  if (!Number.isInteger(year) || !Array.isArray(players)) return [];
   const careers = careersOf(players);
   let lastSeason = 0;
   for (const cards of careers.values()) lastSeason = Math.max(lastSeason, cards.at(-1).season);
@@ -141,7 +145,12 @@ export function pledgeProphecy(root, bref, players = PLAYERS) {
  */
 export function settleProphecy(root, { year, players = PLAYERS } = {}) {
   const prophecy = root?.story?.prophecy;
-  if (!prophecy || prophecy.status !== "pending" || !Number.isInteger(year) || year <= prophecy.judgeYear) return root;
+  // A corrupt judgeYear/rookieSeason must not pay out early or judge the
+  // whole career (B349): year <= undefined/NaN is false, so a missing
+  // judgeYear settled at once; "1996" + 2 concatenated to "19962".
+  if (!prophecy || prophecy.status !== "pending" || !Number.isInteger(year)
+    || !Number.isInteger(prophecy.judgeYear) || !Number.isInteger(prophecy.rookieSeason)
+    || year <= prophecy.judgeYear) return root;
   const cards = careersOf(players).get(prophecy.bref);
   const best = cards ? bestEarlyOvr(cards, prophecy.rookieSeason) : null;
   if (best === null) return root;
