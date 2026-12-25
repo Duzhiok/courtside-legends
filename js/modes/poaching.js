@@ -23,6 +23,7 @@ import {
   POACH_COOLDOWN_SEASONS, POACH_DECLINE_TRUST_BONUS, POACH_MAX_CHANCE, POACH_MIN_REPUTATION,
   POACH_MIN_SEASONS_IN_STINT, POACH_SIGNING_SALARY, POACH_SIGNING_TRUST_BONUS,
 } from "../career/balance.js";
+import { historicalSeason } from "../data/historicalSeasons.js";
 import { userGamesPlayed } from "../engine/season.js";
 import { careerPerformance } from "./careerContract.js";
 import { generateInterviewOffers, startNewStint } from "./timeTravelCareer.js";
@@ -39,6 +40,15 @@ const cleanReputation = (value) =>
   typeof value === "number" && Number.isFinite(value) ? value : COACH_START_REPUTATION;
 
 const reputationOf = (root) => cleanReputation(root.coach?.reputation);
+
+// B321: a corrupt eventLog (missing, non-array, null entries) reads as the
+// entries it really has; a corrupt front-office trust reads as the existing
+// 0 base the `|| 0` default already used -- a string "50" used to concatenate
+// ("50" + 5) and clamp to a fabricated 100.
+const logOf = (root) =>
+  (Array.isArray(root?.story?.eventLog) ? root.story.eventLog : [])
+    .filter((entry) => Boolean(entry) && typeof entry === "object");
+const cleanTrust = (value) => (typeof value === "number" && Number.isFinite(value) ? value : 0);
 
 /** Chance an eligible coach is poached this offseason: 0 below the threshold, then BASE rising by
  * PER_REPUTATION per point, capped -- nobody is ever guaranteed an offer. */
@@ -57,9 +67,11 @@ export function poachBlocker(root) {
   if (root.story.pendingDecision) return "pending-decision";
   if (root.story.poachOffer) return "has-offer";
   if (reputationOf(root) < POACH_MIN_REPUTATION) return "low-reputation";
-  if (careerPerformance(root).seasons < POACH_MIN_SEASONS_IN_STINT) return "too-early";
+  // careerPerformance filters the log raw; hand it the cleaned log.
+  const performance = careerPerformance({ ...root, story: { ...root.story, eventLog: logOf(root) } });
+  if (performance.seasons < POACH_MIN_SEASONS_IN_STINT) return "too-early";
   const year = root.leagueCareer.season?.year;
-  const lastOffer = [...(root.story.eventLog || [])].reverse().find((entry) => entry.type === "poach-offer");
+  const lastOffer = [...logOf(root)].reverse().find((entry) => entry?.type === "poach-offer");
   if (lastOffer && year - lastOffer.year < POACH_COOLDOWN_SEASONS) return "cooldown";
   return null;
 }
@@ -71,23 +83,29 @@ export function maybeCreatePoachOffer(root) {
   const rng = seededStream(hashSeed(`${root.story.storyId}:poach:${year}`));
   if (rng() >= poachChance(reputationOf(root))) return root;
 
+  const excludeTeamIds = [root.story.employer, ...burnedBridgeTeamIds(root)];
+  // Every club excluded (employer plus a career of burned bridges) leaves no
+  // poacher: that is no offer, not a throw inside generateInterviewOffers.
+  const historical = historicalSeason(year);
+  if (historical && historical.teams.every((team) => excludeTeamIds.includes(team.id))) return root;
   const board = generateInterviewOffers({
     year,
     philosophy: root.story.philosophy,
     seed: hashSeed(`${root.story.storyId}:poach-board:${year}`),
     origin: root.story.origin,
-    excludeTeamIds: [root.story.employer, ...burnedBridgeTeamIds(root)],
+    excludeTeamIds,
   });
   // Poachers come from the top: a contender if the year has one to offer, else a solid middle team.
   const offer = board.find((candidate) => candidate.archetype === "contender")
     ?? board.find((candidate) => candidate.archetype === "middle")
     ?? board[0];
+  if (!offer) return root;
   return {
     ...root,
     story: {
       ...root.story,
       poachOffer: { ...offer, year },
-      eventLog: [...root.story.eventLog, { type: "poach-offer", year, teamId: offer.teamId, teamName: offer.teamName, at: Date.now() }],
+      eventLog: [...logOf(root), { type: "poach-offer", year, teamId: offer.teamId, teamName: offer.teamName, at: Date.now() }],
     },
   };
 }
@@ -104,13 +122,16 @@ export function expirePoachOffer(root) {
   const offer = root?.story?.poachOffer;
   if (!offer) return root;
   const year = root.leagueCareer?.season?.year;
-  if (offer.year >= year) return root;
+  // B321: with either year unreadable, staleness cannot be shown -- the
+  // comparison used to fall through false and falsely expire a live offer,
+  // logging year=undefined. Leave it untouched.
+  if (!Number.isFinite(offer.year) || !Number.isFinite(year) || offer.year >= year) return root;
   return {
     ...root,
     story: {
       ...root.story,
       poachOffer: null,
-      eventLog: [...root.story.eventLog, { type: "poach-expired", year: offer.year, teamId: offer.teamId, teamName: offer.teamName, at: Date.now() }],
+      eventLog: [...logOf(root), { type: "poach-expired", year: offer.year, teamId: offer.teamId, teamName: offer.teamName, at: Date.now() }],
     },
   };
 }
@@ -125,8 +146,8 @@ export function declinePoachOffer(root) {
     story: {
       ...root.story,
       poachOffer: null,
-      frontOfficeTrust: clamp((root.story.frontOfficeTrust || 0) + POACH_DECLINE_TRUST_BONUS, 0, 100),
-      eventLog: [...root.story.eventLog, { type: "poach-declined", year: offer.year, teamId: offer.teamId, teamName: offer.teamName, at: Date.now() }],
+      frontOfficeTrust: clamp(cleanTrust(root.story.frontOfficeTrust) + POACH_DECLINE_TRUST_BONUS, 0, 100),
+      eventLog: [...logOf(root), { type: "poach-declined", year: offer.year, teamId: offer.teamId, teamName: offer.teamName, at: Date.now() }],
     },
   };
 }
@@ -154,7 +175,7 @@ export function acceptPoachOffer(root) {
     ...signed,
     story: {
       ...signed.story,
-      frontOfficeTrust: clamp((signed.story.frontOfficeTrust || 0) + POACH_SIGNING_TRUST_BONUS, 0, 100),
+      frontOfficeTrust: clamp(cleanTrust(signed.story.frontOfficeTrust) + POACH_SIGNING_TRUST_BONUS, 0, 100),
       employment: {
         ...signed.story.employment,
         offer: {

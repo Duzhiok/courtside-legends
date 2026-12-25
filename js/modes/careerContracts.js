@@ -18,7 +18,12 @@ import { playerNeeds } from "../engine/playerNeeds.js";
 import { SEASON_MIN_ROSTER, playerSalary } from "../engine/seasonMarket.js";
 import { lockerBoard } from "./careerLockerRoom.js";
 
-const rosterOf = (career) => career?.season?.teams?.[career?.season?.userTeamId]?.players || [];
+// B321: a corrupt roster (non-array players, null/junk entries) reads as the
+// real men on it, never a filter/map throw or a phantom roster spot.
+const asList = (value) => (Array.isArray(value) ? value : []);
+const isCard = (value) => Boolean(value) && typeof value === "object" && !Array.isArray(value);
+const rosterOf = (career) =>
+  asList(career?.season?.teams?.[career?.season?.userTeamId]?.players).filter(isCard);
 
 /** Is this career playing by the contract rules? Only one created with the experiment on is. */
 export const contractsOn = (career) => career?.season?.contractRule === CONTRACT_RULE;
@@ -27,16 +32,23 @@ export const contractsOn = (career) => career?.season?.contractRule === CONTRACT
 export const enableContracts = (season, careerId) => stampContracts(season, careerId, playerSalary);
 
 /** Every promise as the locker-room board reads it: settled ones, and open ones (a due-but-unwritten promise already shows its outcome). */
-const promisesOf = (career) => {
-  const board = lockerBoard(career);
-  return [...board.settled, ...board.open];
+const promisesOf = (career, roster) => {
+  // lockerBoard reads the roster itself, raw: hand it the cleaned roster so a
+  // corrupt players shape cannot throw there before answers() even runs.
+  const season = career.season;
+  const team = season?.teams?.[season?.userTeamId];
+  const view = isCard(team)
+    ? { ...career, season: { ...season, teams: { ...season.teams, [season.userTeamId]: { ...team, players: roster } } } }
+    : career;
+  const board = lockerBoard(view);
+  return [...asList(board.settled), ...asList(board.open)];
 };
 
 /** Every man on the user's club whose deal ends this season, best first, each with the answer he would give now. */
 function answers(career) {
   const season = career.season;
   const roster = rosterOf(career);
-  const promises = promisesOf(career);
+  const promises = promisesOf(career, roster);
   return roster
     .filter((player) => isExpiring(player, season.year))
     .map((player) => ({ player, stance: contractStance({ season, player, roster, promises }) }))
@@ -73,9 +85,13 @@ export function contractBoard(career) {
     expiring: entries.map(({ player, stance }) => {
       const stats = season.playerSeason?.[`${season.userTeamId}:${player.id}`]?.stats ?? null;
       const estimate = computeRenewalSalary(player, { beforeOvr: overall(player), beforeSalary: priorSalary(player), stats }).salary;
+      const salary = playerSalary(player);
+      const ask = Math.round(estimate * stance.markup);
       return {
         bref: player.bref, id: player.id, name: player.name || player.bref, overall: overall(player), age: resolvedAge(player),
-        salary: playerSalary(player), ask: Math.round(estimate * stance.markup), years: stance.years, stance,
+        // B321: a corrupt market estimate (e.g. a string salaryMult) made ask
+        // NaN; fall back to the salary already on his card, never invent one.
+        salary, ask: Number.isFinite(ask) && ask >= 0 ? ask : salary, years: stance.years, stance,
         focus: playerNeeds(player, { overall: overall(player) }).focus,
       };
     }),
@@ -89,20 +105,35 @@ export function contractBoard(career) {
  * The CPU clubs renew everyone into a real contract; the user's men answer.
  */
 export function startRollover(career) {
+  // B321: no rule (or no career) is "nothing to do", like contractBoard's
+  // null: nobody answers, nobody is noted, and settle renews a man at his own
+  // price the way a CPU club's does. A card that is not a card, or a signing
+  // with no readable year, gets no deal rather than a fabricated one.
+  const renew = (card, { year, seed } = {}) =>
+    isCard(card) && year != null && Number.isFinite(Number(year))
+      ? renewedContract(card, { year, seed, stance: null })
+      : null;
+  if (!contractsOn(career)) return { leavers: [], notes: [], settle: renew };
   const userTeamId = career.season.userTeamId;
   const entries = answers(career);
   holdMinimum(entries, rosterOf(career).length);
-  const decided = new Map(entries.map(({ player, stance }) => [player.bref, stance]));
+  // Entries are best first: on a duplicate bref the best man's answer stands,
+  // a weaker namesake later in the list does not overrule him.
+  const decided = new Map();
+  for (const { player, stance } of entries) {
+    if (!decided.has(player.bref)) decided.set(player.bref, stance);
+  }
   const rollover = {
     leavers: [],
     notes: [],
-    settle(card, { teamId, year, seed }) {
+    settle(card, { teamId, year, seed } = {}) {
+      if (!isCard(card) || year == null || !Number.isFinite(Number(year))) return null;
       const stance = teamId === userTeamId ? decided.get(card.bref) ?? null : null;
       const contract = renewedContract(card, { year, seed, stance });
       if (stance) {
         rollover.notes.push({
           bref: card.bref, name: card.name || card.bref, outcome: contract ? "resigned" : "left",
-          salary: contract ? contract.salary : Math.round(Number(card.salary) || 0), years: contract ? contract.years : 0,
+          salary: contract ? contract.salary : Math.max(0, Math.round(Number(card.salary) || 0)), years: contract ? contract.years : 0,
           tags: stance.tags, reasons: stance.reasons,
         });
       }
@@ -124,8 +155,18 @@ function asFreeAgent(card) {
  * record of what happened. Mutates `working`, which is a clone the caller owns.
  */
 export function finishRollover(working, rollover, year) {
-  const walked = new Set(rollover.leavers.map((card) => card.bref));
-  working.season.freeAgents = [...rollover.leavers.map(asFreeAgent), ...(working.season.freeAgents || []).filter((card) => !walked.has(card.bref))];
-  working.management = { ...working.management, contracts: { year, notes: rollover.notes } };
+  // B321: corrupt working/rollover shapes settle nothing rather than throw;
+  // repeat leavers land in the pool once, junk entries never land at all.
+  if (!isCard(working) || !isCard(working.season)) return working;
+  const seen = new Set();
+  const leavers = asList(rollover?.leavers).filter(isCard).filter((card) => {
+    if (seen.has(card.bref)) return false;
+    seen.add(card.bref);
+    return true;
+  });
+  const pool = asList(working.season.freeAgents).filter(isCard).filter((card) => !seen.has(card.bref));
+  working.season.freeAgents = [...leavers.map(asFreeAgent), ...pool];
+  const management = isCard(working.management) ? working.management : {};
+  working.management = { ...management, contracts: { year, notes: asList(rollover?.notes) } };
   return working;
 }
