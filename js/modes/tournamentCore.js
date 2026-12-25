@@ -37,8 +37,10 @@ function emptyMatch(tid, round, slot) {
 export function createTournament({ id, seed, entrants, shuffle = true }) {
   if (!id || typeof id !== "string") throw new Error("tournament needs an id");
   if (!Array.isArray(entrants) || !SIZES.includes(entrants.length)) throw new Error(`tournament size must be one of ${SIZES.join("/")}`);
-  const ids = new Set(entrants.map((e) => e?.id));
-  if (ids.size !== entrants.length || ids.has(undefined) || ids.has("") || ids.has(null)) throw new Error("entrant ids must be unique and non-empty");
+  // Uniqueness is judged on the converted string id: 1 and "1" (or two object ids) are one entrant, not two.
+  if (entrants.some((e) => e?.id == null || e.id === "")) throw new Error("entrant ids must be unique and non-empty");
+  const ids = new Set(entrants.map((e) => String(e.id)));
+  if (ids.size !== entrants.length) throw new Error("entrant ids must be unique and non-empty");
   const clean = entrants.map((e) => ({ id: String(e.id), name: String(e.name ?? e.id), kind: e.kind === "human" ? "human" : "cpu" }));
   const seedStr = String(seed ?? id);
   // Deterministic "draw": order by a hash of seed + id (stable under input order, different per seed).
@@ -158,15 +160,32 @@ export function restoreTournament(raw) {
     if (!raw || raw.v !== VERSION || !SIZES.includes(raw.size) || typeof raw.id !== "string") return null;
     const t = clone(raw);
     if (!Array.isArray(t.entrants) || t.entrants.length !== t.size || !Array.isArray(t.withdrawn)) return null;
+    // Clean entrants/seed/withdrawn to the shapes createTournament writes, so the restored
+    // bracket is internally consistent: ids are strings (entrantOf looks up by string),
+    // kind is human only when it says so, name/seed fall back as in createTournament.
+    if (t.entrants.some((e) => !e || typeof e !== "object" || e.id == null || e.id === "")) return null;
+    t.entrants = t.entrants.map((e) => ({ id: String(e.id), name: String(e.name ?? e.id), kind: e.kind === "human" ? "human" : "cpu" }));
+    t.seed = String(t.seed ?? t.id);
     const ids = new Set(t.entrants.map((e) => e.id));
+    t.withdrawn = [...new Set(t.withdrawn.map((w) => String(w)))];
     if (ids.size !== t.size || t.withdrawn.some((w) => !ids.has(w))) return null;
+    if (t.championId != null) t.championId = String(t.championId);
+    if (t.championId != null && t.withdrawn.includes(t.championId)) return null;
     if (!Array.isArray(t.rounds) || t.rounds.length !== roundCount(t.size)) return null;
     const first = new Set();
     for (let r = 0; r < t.rounds.length; r++) {
       if (!Array.isArray(t.rounds[r]) || t.rounds[r].length !== t.size / 2 ** (r + 1)) return null;
       for (let s = 0; s < t.rounds[r].length; s++) {
         const m = t.rounds[r][s];
+        if (!m || typeof m !== "object") return null;
         if (m.id !== `${t.id}:r${r + 1}:m${s}` || m.round !== r + 1 || m.slot !== s) return null;
+        for (const k of ["a", "b", "winner"]) if (m[k] != null) m[k] = String(m[k]);
+        // score is a "home-away" string, gameId a string: anything else is dropped, never invented.
+        // `how` is exactly what record() writes -- played/forfeit settled, null otherwise -- so an
+        // unknown value is an inconsistent save, not a third way a match can end.
+        if (typeof m.score !== "string" || m.winner == null) m.score = null;
+        if (typeof m.gameId !== "string" || m.winner == null) m.gameId = null;
+        if (m.winner != null ? m.how !== "played" && m.how !== "forfeit" : m.how != null) return null;
         if (r === 0) {
           if (!ids.has(m.a) || !ids.has(m.b) || m.a === m.b || first.has(m.a) || first.has(m.b)) return null;
           first.add(m.a); first.add(m.b);
