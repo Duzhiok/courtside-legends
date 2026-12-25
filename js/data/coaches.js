@@ -337,6 +337,23 @@ export const TACTICS = {
 // (the existing `|| default` still maps 0/missing to the default).
 const finiteOr = (v, fallback) => (typeof v === "number" && Number.isFinite(v) ? v : fallback);
 const isRecord = (v) => typeof v === "object" && v !== null && !Array.isArray(v);
+// B372: structuredClone throws on function values and throwing getters;
+// a corrupt coach/assistant must fall back, not crash the caller.
+const safeClone = (v) => {
+  try {
+    return structuredClone(v);
+  } catch {
+    return undefined;
+  }
+};
+// Throwing-getter-safe field read for un-cloned inputs (philosophy/opts/team).
+const readField = (obj, key) => {
+  try {
+    return obj?.[key];
+  } catch {
+    return undefined;
+  }
+};
 // Own-key tactic lookup: prototype keys ("__proto__"/"constructor"/"toString")
 // must not resolve to inherited Object.prototype values.
 const tacticById = (id) => (Object.hasOwn(TACTICS, id) ? TACTICS[id] : undefined);
@@ -1068,22 +1085,33 @@ function rollRandomAssistant({ excludeIds = [], preferObscure = true } = {}) {
   return pick ? structuredClone(pick) : null;
 }
 
+const idOf = (v) => readField(v, "id");
+
 /** 球队没有主教练时自动 roll 一位，写回 team.coach。 */
 function ensureTeamCoach(team, opts = {}) {
-  if (!team) return null;
-  if (team.coach?.id) return team.coach;
-  const exclude = [...(opts.excludeIds || []), team.assistant?.id].filter(Boolean);
-  team.coach = rollRandomCoach({ ...opts, excludeIds: exclude });
-  return team.coach;
+  if (!isRecord(team)) return null;
+  if (idOf(readField(team, "coach"))) return readField(team, "coach");
+  const exclude = [...opts.excludeIds, idOf(readField(team, "assistant"))].filter(Boolean);
+  try {
+    team.coach = rollRandomCoach({ ...opts, excludeIds: exclude });
+  } catch {
+    // Frozen / getter-only team: report no staff instead of throwing (B372).
+    return readField(team, "coach") || null;
+  }
+  return readField(team, "coach") || null;
 }
 
 /** 球队没有助教时自动 roll 一位，写回 team.assistant。 */
 function ensureTeamAssistant(team, opts = {}) {
-  if (!team) return null;
-  if (team.assistant?.id) return team.assistant;
-  const exclude = [...(opts.excludeIds || []), team.coach?.id].filter(Boolean);
-  team.assistant = rollRandomAssistant({ ...opts, excludeIds: exclude });
-  return team.assistant;
+  if (!isRecord(team)) return null;
+  if (idOf(readField(team, "assistant"))) return readField(team, "assistant");
+  const exclude = [...opts.excludeIds, idOf(readField(team, "coach"))].filter(Boolean);
+  try {
+    team.assistant = rollRandomAssistant({ ...opts, excludeIds: exclude });
+  } catch {
+    return readField(team, "assistant") || null;
+  }
+  return readField(team, "assistant") || null;
 }
 
 /**
@@ -1091,19 +1119,27 @@ function ensureTeamAssistant(team, opts = {}) {
  * @returns {{ coach: object|null, assistant: object|null, rolledCoach: boolean, rolledAsst: boolean }}
  */
 export function ensureTeamStaff(team, opts = {}) {
-  if (!team) return { coach: null, assistant: null, rolledCoach: false, rolledAsst: false };
-  const hadCoach = !!team.coach?.id;
-  const hadAsst = !!team.assistant?.id;
-  ensureTeamCoach(team, opts);
+  if (!isRecord(team)) return { coach: null, assistant: null, rolledCoach: false, rolledAsst: false };
+  // Corrupt opts (null, non-array excludeIds, throwing getters) read as empty.
+  const rawExclude = readField(opts, "excludeIds");
+  const cleanOpts = {
+    excludeIds: Array.isArray(rawExclude) ? rawExclude.filter(Boolean) : [],
+    preferStarter: readField(opts, "preferStarter"),
+  };
+  const hadCoach = !!idOf(readField(team, "coach"));
+  const hadAsst = !!idOf(readField(team, "assistant"));
+  ensureTeamCoach(team, cleanOpts);
   ensureTeamAssistant(team, {
-    preferObscure: opts.preferStarter !== false,
-    excludeIds: [...(opts.excludeIds || []), team.coach?.id].filter(Boolean),
+    preferObscure: cleanOpts.preferStarter !== false,
+    excludeIds: [...cleanOpts.excludeIds, idOf(readField(team, "coach"))].filter(Boolean),
   });
+  const coach = readField(team, "coach") || null;
+  const assistant = readField(team, "assistant") || null;
   return {
-    coach: team.coach || null,
-    assistant: team.assistant || null,
-    rolledCoach: !hadCoach && !!team.coach?.id,
-    rolledAsst: !hadAsst && !!team.assistant?.id,
+    coach,
+    assistant,
+    rolledCoach: !hadCoach && !!idOf(coach),
+    rolledAsst: !hadAsst && !!idOf(assistant),
   };
 }
 
@@ -1170,43 +1206,56 @@ export function coachSpecialtyLabel(coach, lang = "zh") {
 
 /** Combine HC + assistant into effective staff profile for sim. */
 export function composeStaff(coach, assistant) {
-  const hc = coach ? structuredClone(coach) : null;
+  // B372: only finite numbers count — string/Infinity buffs, autonomy or fame
+  // must not coerce into fabricated staff strength ("10"+3, fame "90" -> 8191).
+  // An uncloneable/non-record coach is the existing no-coach shape (null);
+  // a corrupt assistant is dropped, keeping the real head coach.
+  const hc = isRecord(coach) ? safeClone(coach) : null;
   if (!hc) return null;
-  const asst = assistant ? structuredClone(assistant) : null;
+  const asst = (isRecord(assistant) ? safeClone(assistant) : null) || null;
   if (asst) {
     hc.assistant = asst;
     hc.buffs = {
-      offense: (hc.buffs?.offense || 0) + (asst.buffs?.offense || 0),
-      defense: (hc.buffs?.defense || 0) + (asst.buffs?.defense || 0),
-      morale: (hc.buffs?.morale || 0) + (asst.buffs?.morale || 0),
-      stamina: (hc.buffs?.stamina || 0) + (asst.buffs?.stamina || 0),
+      offense: finiteOr(hc.buffs?.offense, 0) + finiteOr(asst.buffs?.offense, 0),
+      defense: finiteOr(hc.buffs?.defense, 0) + finiteOr(asst.buffs?.defense, 0),
+      morale: finiteOr(hc.buffs?.morale, 0) + finiteOr(asst.buffs?.morale, 0),
+      stamina: finiteOr(hc.buffs?.stamina, 0) + finiteOr(asst.buffs?.stamina, 0),
     };
     // Obscure assistants raise autonomy/spark; famous HC alone is more rigid
     hc.playerAutonomy = clamp(
-      (hc.playerAutonomy ?? fameToAutonomy(hc.fame)) + (asst.playerAutonomy || 0) * 0.85,
+      (finiteOr(hc.playerAutonomy, undefined) ?? fameToAutonomy(hc.fame)) + finiteOr(asst.playerAutonomy, 0) * 0.85,
       5,
       99
     );
     hc.sparkPotential = clamp(
-      (hc.sparkPotential ?? fameToSpark(hc.fame)) + (asst.sparkPotential || 0) * 0.9,
+      (finiteOr(hc.sparkPotential, undefined) ?? fameToSpark(hc.fame)) + finiteOr(asst.sparkPotential, 0) * 0.9,
       5,
       99
     );
-    hc.fame = Math.round(((hc.fame ?? 50) + (asst.fame || 0) * 0.25) / 1.1);
-    hc.note = `${hc.note || ""}｜助教：${asst.name}（${asst.note || asst.role}）`;
+    hc.fame = Math.round((finiteOr(hc.fame, 50) + finiteOr(asst.fame, 0) * 0.25) / 1.1);
+    const asstNote = typeof asst.note === "string" && asst.note ? asst.note : typeof asst.role === "string" ? asst.role : "";
+    hc.note = `${typeof hc.note === "string" ? hc.note : ""}｜助教：${typeof asst.name === "string" ? asst.name : ""}（${asstNote}）`;
   } else {
-    hc.playerAutonomy = hc.playerAutonomy ?? fameToAutonomy(hc.fame);
-    hc.sparkPotential = hc.sparkPotential ?? fameToSpark(hc.fame);
+    hc.playerAutonomy = finiteOr(hc.playerAutonomy, undefined) ?? fameToAutonomy(hc.fame);
+    hc.sparkPotential = finiteOr(hc.sparkPotential, undefined) ?? fameToSpark(hc.fame);
+    if (hc.fame != null) hc.fame = finiteOr(hc.fame, 50);
+    if (isRecord(hc.buffs)) {
+      for (const key of ["offense", "defense", "morale", "stamina"]) {
+        if (key in hc.buffs) hc.buffs[key] = finiteOr(hc.buffs[key], 0);
+      }
+    } else if (hc.buffs != null) {
+      hc.buffs = { offense: 0, defense: 0, morale: 0, stamina: 0 };
+    }
   }
   return hc;
 }
 
 function fameToAutonomy(fame = 50) {
   // Famous coaches control more; unknowns free the floor
-  return clamp(Math.round(100 - fame * 0.75), 15, 95);
+  return clamp(Math.round(100 - finiteOr(fame, 50) * 0.75), 15, 95);
 }
 function fameToSpark(fame = 50) {
-  return clamp(Math.round(70 - fame * 0.35 + 20), 20, 90);
+  return clamp(Math.round(70 - finiteOr(fame, 50) * 0.35 + 20), 20, 90);
 }
 
 export function isObscureStaff(coach) {
@@ -1216,29 +1265,42 @@ export function isObscureStaff(coach) {
 
 /** Build / override a coach with custom philosophy sliders. */
 export function applyCoachPhilosophy(coach, philosophy = {}) {
-  const c = structuredClone(coach || {
-    id: "custom-coach",
-    name: "自定义教头",
-    season: 2025,
-    team: "自由身",
-    style: "自定义",
-    buffs: { offense: 5, defense: 5, morale: 5, stamina: 3 },
-    specialTactics: ["balanced"],
-    preferred: [],
-    note: "玩家自定义执教方针",
-    hiddenTier: "starter",
-    customizable: true,
-  });
-  const off = clamp(Number(philosophy.offense ?? c.buffs.offense), 0, 18);
-  const def = clamp(Number(philosophy.defense ?? c.buffs.defense), 0, 18);
-  const morale = clamp(Number(philosophy.morale ?? c.buffs.morale), 0, 18);
-  const stamina = clamp(Number(philosophy.stamina ?? c.buffs.stamina), -10, 12);
-  c.buffs = { offense: off, defense: def, morale, stamina };
-  c.style = philosophy.styleName || c.style || "自定义方针";
-  if (Array.isArray(philosophy.tactics) && philosophy.tactics.length) {
-    c.specialTactics = philosophy.tactics.filter((id) => tacticById(id));
+  // B372: sliders only accept finite numbers — Number("18")/Number(true)/
+  // Infinity must not fabricate buffs; corrupt sliders fall back to the
+  // coach's own buffs, then the custom-coach defaults. An uncloneable or
+  // non-record coach reads as no coach (the existing custom default).
+  let c = isRecord(coach) ? safeClone(coach) : undefined;
+  if (!c) {
+    c = {
+      id: "custom-coach",
+      name: "自定义教头",
+      season: 2025,
+      team: "自由身",
+      style: "自定义",
+      buffs: { offense: 5, defense: 5, morale: 5, stamina: 3 },
+      specialTactics: ["balanced"],
+      preferred: [],
+      note: "玩家自定义执教方针",
+      hiddenTier: "starter",
+      customizable: true,
+    };
   }
-  if (philosophy.note) c.note = philosophy.note;
+  const slider = (key, fallback, lo, hi) =>
+    clamp(finiteOr(readField(philosophy, key), finiteOr(c.buffs?.[key], fallback)), lo, hi);
+  const off = slider("offense", 5, 0, 18);
+  const def = slider("defense", 5, 0, 18);
+  const morale = slider("morale", 5, 0, 18);
+  const stamina = slider("stamina", 3, -10, 12);
+  c.buffs = { offense: off, defense: def, morale, stamina };
+  const styleName = readField(philosophy, "styleName");
+  c.style = typeof styleName === "string" && styleName ? styleName : typeof c.style === "string" && c.style ? c.style : "自定义方针";
+  const tactics = readField(philosophy, "tactics");
+  if (Array.isArray(tactics) && tactics.length) {
+    c.specialTactics = tactics.filter((id) => tacticById(id));
+  }
+  if (!Array.isArray(c.specialTactics)) c.specialTactics = ["balanced"];
+  const note = readField(philosophy, "note");
+  if (typeof note === "string" && note) c.note = note;
   c.philosophy = { offense: off, defense: def, morale, stamina, tactics: c.specialTactics };
   return c;
 }

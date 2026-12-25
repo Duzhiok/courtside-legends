@@ -1,11 +1,14 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
+  ASSISTANTS,
   COACHES,
   TACTICS,
   applyCoachPhilosophy,
   availableTactics,
   coachTactics,
+  composeStaff,
+  ensureTeamStaff,
   isQualityCenter,
   isQualityPasser,
   rosterTacticUnlocks,
@@ -115,4 +118,126 @@ test("applyCoachPhilosophy: prototype-key tactics are not kept as a playbook", (
     applyCoachPhilosophy(null, { tactics: ["__proto__", "constructor", "triangle"] }).specialTactics,
     ["triangle"],
   );
+});
+
+// B372: B371 residual — coaches.js remaining exports' corrupt-input surface
+// (composeStaff buffs/autonomy/fame coercion, ensureTeamStaff /
+// applyCoachPhilosophy slider Number() coercion, structuredClone throwing
+// on getter/function values). Same rule: valid input byte-identical, corrupt
+// input falls back to the existing default/empty/refusal shape.
+
+const asst = ASSISTANTS[0]; // asst-kerr-young: buffs 3/0/2/1, fame 40, autonomy 15, spark 20
+const throwGetter = (obj, key) =>
+  Object.defineProperty(obj, key, { enumerable: true, get() { throw new Error("boom"); } });
+
+test("anchor: valid composeStaff/applyCoachPhilosophy/ensureTeamStaff unchanged", () => {
+  const s = composeStaff(phil, asst);
+  assert.deepEqual(s.buffs, { offense: 11, defense: 6, morale: 12, stamina: 5 });
+  assert.equal(s.fame, 95);
+  assert.equal(s.playerAutonomy, 37.75);
+  assert.equal(s.sparkPotential, 58);
+  assert.equal(s.note, "三角为核；高球商阵容吃满｜助教：助教·科尔（早期）（空间与投射细节）");
+  assert.equal(s.assistant.id, "asst-kerr-young");
+  const solo = composeStaff(phil, null);
+  assert.deepEqual(solo.buffs, { offense: 8, defense: 6, morale: 10, stamina: 4 });
+  assert.equal(solo.playerAutonomy, 25);
+  assert.equal("assistant" in solo, false);
+  assert.equal(composeStaff(null, asst), null);
+  const p = applyCoachPhilosophy(phil, { offense: 0, defense: 18, morale: 7, stamina: -3, styleName: "X", note: "N", tactics: ["flex"] });
+  assert.deepEqual(p.buffs, { offense: 0, defense: 18, morale: 7, stamina: -3 });
+  assert.equal(p.style, "X");
+  assert.equal(p.note, "N");
+  assert.deepEqual(p.specialTactics, ["flex"]);
+  assert.deepEqual(applyCoachPhilosophy(phil, {}).buffs, { offense: 8, defense: 6, morale: 10, stamina: 4 });
+  const team = { coach: phil, assistant: asst };
+  assert.deepEqual(ensureTeamStaff(team), { coach: phil, assistant: asst, rolledCoach: false, rolledAsst: false });
+  const fresh = {};
+  const rolled = ensureTeamStaff(fresh, { preferStarter: true });
+  assert.ok(COACHES.some((c) => c.id === rolled.coach.id));
+  assert.ok(ASSISTANTS.some((a) => a.id === rolled.assistant.id));
+  assert.equal(rolled.rolledCoach, true);
+  assert.equal(rolled.rolledAsst, true);
+});
+
+test("composeStaff: string/Infinity/NaN buffs, autonomy, spark, fame do not coerce", () => {
+  const s = composeStaff(
+    { ...phil, buffs: { offense: "10", defense: Infinity, morale: NaN, stamina: true }, fame: "90", playerAutonomy: "80", sparkPotential: Infinity },
+    { ...asst, buffs: { offense: 3, defense: "4", morale: 2, stamina: 1 }, fame: "40", playerAutonomy: "15", sparkPotential: NaN },
+  );
+  assert.deepEqual(s.buffs, { offense: 3, defense: 0, morale: 2, stamina: 1 });
+  assert.equal(s.fame, 45); // (50 + 0) / 1.1 rounded — corrupt fame reads as the 50/0 defaults
+  assert.equal(s.playerAutonomy, 63); // fameToAutonomy(50), corrupt assistant adds 0
+  assert.equal(s.sparkPotential, 73); // fameToSpark(50), corrupt assistant adds 0
+});
+
+test("composeStaff: corrupt solo coach fields fall back, valid ones untouched", () => {
+  const solo = composeStaff({ ...phil, buffs: { offense: "10", defense: 6, morale: 10, stamina: 4 }, fame: "90", playerAutonomy: Infinity, sparkPotential: "40" }, null);
+  assert.deepEqual(solo.buffs, { offense: 0, defense: 6, morale: 10, stamina: 4 });
+  assert.equal(solo.fame, 50);
+  assert.equal(solo.playerAutonomy, 63); // fameToAutonomy(50)
+  assert.equal(solo.sparkPotential, 73); // fameToSpark(50) = round(70-17.5+20)=73 (72.5 rounds up)
+});
+
+test("composeStaff: uncloneable/non-record coach is null, corrupt assistant is dropped", () => {
+  assert.equal(composeStaff({ ...phil, fn: () => 1 }, asst), null);
+  assert.equal(composeStaff(throwGetter({ id: "x" }, "buffs"), asst), null);
+  for (const bad of ["phil", 42, true, [phil]]) assert.equal(composeStaff(bad, asst), null, String(bad));
+  for (const badAsst of ["helper", 42, { ...asst, fn: () => 1 }, throwGetter({ id: "a" }, "buffs")]) {
+    const s = composeStaff(phil, badAsst);
+    assert.equal(s.id, phil.id);
+    assert.equal("assistant" in s, false);
+    assert.deepEqual(s.buffs, { offense: 8, defense: 6, morale: 10, stamina: 4 });
+  }
+  const named = composeStaff(phil, { ...asst, name: 42, note: null, role: 42 });
+  assert.equal(named.note, "三角为核；高球商阵容吃满｜助教：（）");
+});
+
+test("applyCoachPhilosophy: sliders only accept finite numbers, else coach/default buffs", () => {
+  const p = applyCoachPhilosophy(phil, { offense: "18", defense: true, morale: Infinity, stamina: NaN });
+  assert.deepEqual(p.buffs, { offense: 8, defense: 6, morale: 10, stamina: 4 });
+  assert.deepEqual(applyCoachPhilosophy(phil, { offense: [12], defense: "", morale: null, stamina: undefined }).buffs,
+    { offense: 8, defense: 6, morale: 10, stamina: 4 });
+  for (const bad of [null, "x", 42, true]) {
+    assert.deepEqual(applyCoachPhilosophy(phil, bad).buffs, { offense: 8, defense: 6, morale: 10, stamina: 4 }, String(bad));
+  }
+  assert.deepEqual(applyCoachPhilosophy({ id: "x" }, {}).buffs, { offense: 5, defense: 5, morale: 5, stamina: 3 });
+  assert.deepEqual(applyCoachPhilosophy({ id: "x", buffs: "nope" }, { offense: 9 }).buffs,
+    { offense: 9, defense: 5, morale: 5, stamina: 3 });
+  assert.deepEqual(applyCoachPhilosophy(phil, throwGetter({}, "offense")).buffs,
+    { offense: 8, defense: 6, morale: 10, stamina: 4 });
+  const styled = applyCoachPhilosophy(phil, { styleName: 42, note: { toString() { throw new Error("boom"); } } });
+  assert.equal(styled.style, "禅师");
+  assert.equal(styled.note, "三角为核；高球商阵容吃满");
+});
+
+test("applyCoachPhilosophy: uncloneable/non-record coach falls back to the custom default", () => {
+  for (const bad of [{ ...phil, fn: () => 1 }, throwGetter({ id: "x" }, "buffs"), "phil", 42, true]) {
+    const p = applyCoachPhilosophy(bad, {});
+    assert.equal(p.id, "custom-coach", String(bad));
+    assert.deepEqual(p.buffs, { offense: 5, defense: 5, morale: 5, stamina: 3 });
+    assert.deepEqual(p.specialTactics, ["balanced"]);
+  }
+  const corruptTactics = applyCoachPhilosophy({ ...phil, specialTactics: "triangle" }, {});
+  assert.deepEqual(corruptTactics.specialTactics, ["balanced"]);
+  assert.deepEqual(corruptTactics.philosophy.tactics, ["balanced"]);
+});
+
+test("ensureTeamStaff: corrupt team/opts/frozen never throws, no fabricated staff", () => {
+  const empty = { coach: null, assistant: null, rolledCoach: false, rolledAsst: false };
+  for (const bad of [null, undefined, "team", 42, true, []]) {
+    assert.deepEqual(ensureTeamStaff(bad), empty, String(bad));
+  }
+  for (const badOpts of [null, "x", 42, { excludeIds: 42 }, { excludeIds: "abc" }, throwGetter({}, "excludeIds")]) {
+    const team = {};
+    const r = ensureTeamStaff(team, badOpts);
+    assert.ok(COACHES.some((c) => c.id === r.coach.id), String(badOpts));
+    assert.ok(ASSISTANTS.some((a) => a.id === r.assistant.id), String(badOpts));
+  }
+  assert.deepEqual(ensureTeamStaff(Object.freeze({})), empty);
+  const frozenFull = Object.freeze({ coach: phil, assistant: asst });
+  assert.deepEqual(ensureTeamStaff(frozenFull), { coach: phil, assistant: asst, rolledCoach: false, rolledAsst: false });
+  const getterTeam = throwGetter({}, "coach");
+  const gr = ensureTeamStaff(getterTeam);
+  assert.equal(gr.coach, null);
+  assert.equal(gr.rolledCoach, false);
 });
