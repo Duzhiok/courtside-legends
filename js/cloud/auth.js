@@ -17,6 +17,8 @@ export function createSupabaseAuth({ url, key, fetch: doFetch = globalThis.fetch
   };
   const write = (s) => (s ? storage.setItem(SESSION_KEY, JSON.stringify(s)) : storage.removeItem(SESSION_KEY));
   let refreshing = null; // in-flight refresh promise: concurrent accessToken() callers share it (B284-1)
+  let generation = 0; // bumped when the session is replaced/removed: a refresh started for an older session is stale
+  let refreshingGeneration = -1;
 
   async function call(path, body, token) {
     const res = await doFetch(`${url}/auth/v1${path}`, {
@@ -47,6 +49,7 @@ export function createSupabaseAuth({ url, key, fetch: doFetch = globalThis.fetch
     const j = await call(path, body);
     if (!j.access_token) return { needsConfirmation: true }; // sign-up with e-mail confirmation on: no session yet
     const s = toSession(j);
+    generation += 1; // a new session supersedes any refresh still in flight for the previous one
     write(s);
     return { userId: s.userId, email: s.email };
   }
@@ -56,6 +59,7 @@ export function createSupabaseAuth({ url, key, fetch: doFetch = globalThis.fetch
     signIn: ({ email, password }) => enter("/token?grant_type=password", { email, password }),
     async signOut() {
       const s = read();
+      generation += 1; // a refresh still in flight must not resurrect this session when it settles
       write(null); // local first: signing out must work offline
       if (s) await call("/logout", null, s.accessToken).catch(() => {});
     },
@@ -71,14 +75,22 @@ export function createSupabaseAuth({ url, key, fetch: doFetch = globalThis.fetch
       // Refresh tokens rotate: two parallel refreshes spend the same token and can mutually
       // invalidate the session family, and the slower writer would overwrite the newer session.
       // Share one in-flight refresh; once it settles, later calls refresh/reuse as before.
-      if (!refreshing) {
-        refreshing = (async () => {
+      if (!refreshing || refreshingGeneration !== generation) {
+        const startedGeneration = generation;
+        refreshingGeneration = startedGeneration;
+        const refresh = (async () => {
           const j = await call("/token?grant_type=refresh_token", { refresh_token: s.refreshToken });
           const next = toSession({ ...j, user: j.user || { id: s.userId, email: s.email } });
+          // Signed out / signed in as someone else while this refresh was out: the result belongs to a
+          // session that is no longer current, so discard it instead of resurrecting/overwriting (same
+          // stale-result rule as cloudSync). The waiter rejects "not signed in" — transport classifies
+          // that as auth and the caller re-checks the current session rather than using the old token.
+          if (startedGeneration !== generation) throw new Error("not signed in");
           write(next);
           return next.accessToken;
         })();
-        refreshing.catch(() => {}).finally(() => { refreshing = null; });
+        refreshing = refresh;
+        refresh.catch(() => {}).finally(() => { if (refreshing === refresh) refreshing = null; });
       }
       return refreshing;
     },

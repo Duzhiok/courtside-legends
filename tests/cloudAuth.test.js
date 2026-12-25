@@ -214,3 +214,54 @@ test("auth: a failed shared refresh rejects all waiters once and the next call r
   assert.equal(await auth.accessToken(), "AT2", "a later call retries the refresh as before");
   assert.equal(refreshes, 2);
 });
+
+test("auth: refresh settling after signOut must not resurrect the session (B379)", async () => {
+  const storage = createMemoryStorage();
+  let t = 0;
+  let release;
+  const fetch = async (url) => {
+    if (url.includes("/logout")) return reply(200, {});
+    if (!url.includes("refresh_token")) return reply(200, { access_token: "AT1", refresh_token: "RT1", expires_in: 60, user: { id: "u1", email: "a@b.c" } });
+    await new Promise((r) => { release = r; }); // hold the refresh in flight
+    return reply(200, { access_token: "AT2", refresh_token: "RT2", expires_in: 3600, user: { id: "u1", email: "a@b.c" } });
+  };
+  const auth = createSupabaseAuth({ url: "https://x.co", key: "pub", fetch, storage, now: () => t });
+  await auth.signIn({ email: "a@b.c", password: "pw" });
+  t = 100_000; // past expiry: accessToken starts a refresh
+  const p = auth.accessToken();
+  await new Promise((r) => setImmediate(r));
+  await auth.signOut();
+  assert.equal(auth.session(), null);
+  release(); // the stale refresh now completes
+  await assert.rejects(p, /not signed in/, "stale refresh is discarded, not handed out as a live token");
+  assert.equal(auth.session(), null, "late refresh must not resurrect the signed-out session");
+  assert.equal(storage.getItem(SESSION_KEY), null);
+});
+
+test("auth: refresh settling after signIn as another user must not overwrite the new session (B379)", async () => {
+  const storage = createMemoryStorage();
+  let t = 0;
+  let release;
+  const fetch = async (url, init) => {
+    if (url.includes("refresh_token")) {
+      await new Promise((r) => { release = r; }); // hold the refresh in flight
+      return reply(200, { access_token: "AT2", refresh_token: "RT2", expires_in: 3600, user: { id: "u1", email: "a@b.c" } });
+    }
+    const email = JSON.parse(init.body).email;
+    return email === "b@b.c"
+      ? reply(200, { access_token: "AT9", refresh_token: "RT9", expires_in: 3600, user: { id: "u2", email: "b@b.c" } })
+      : reply(200, { access_token: "AT1", refresh_token: "RT1", expires_in: 60, user: { id: "u1", email: "a@b.c" } });
+  };
+  const auth = createSupabaseAuth({ url: "https://x.co", key: "pub", fetch, storage, now: () => t });
+  await auth.signIn({ email: "a@b.c", password: "pw" });
+  t = 100_000; // past expiry: accessToken starts a refresh for u1
+  const p = auth.accessToken();
+  await new Promise((r) => setImmediate(r));
+  await auth.signIn({ email: "b@b.c", password: "pw" }); // new session while u1 refresh is in flight
+  assert.deepEqual(auth.session(), { userId: "u2", email: "b@b.c" });
+  release(); // u1's stale refresh now completes
+  await assert.rejects(p, /not signed in/, "stale refresh is discarded; caller re-checks the current session");
+  assert.deepEqual(auth.session(), { userId: "u2", email: "b@b.c" }, "late refresh must not overwrite the new session");
+  assert.equal(JSON.parse(storage.getItem(SESSION_KEY)).refreshToken, "RT9");
+  assert.equal(await auth.accessToken(), "AT9", "the new session's fresh token is served as before");
+});
