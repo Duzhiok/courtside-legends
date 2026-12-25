@@ -43,7 +43,8 @@ const furniturePrice = (id) => FURNITURE_PRICES.get(id) ?? 0;
 export function furnitureLeg(ids) {
   // Owned furniture is a set: a duplicated id in a corrupt save is one piece,
   // counted and valued once (B324).
-  const list = [...new Set(Array.isArray(ids) ? ids : [])];
+  // Only string ids are furniture; a corrupt non-string entry is not a piece.
+  const list = [...new Set((Array.isArray(ids) ? ids : []).filter((id) => typeof id === "string"))];
   let value = 0;
   for (const id of list) value += furniturePrice(id);
   return { count: list.length, value };
@@ -93,7 +94,8 @@ export function netWorthLine(readout, lang = "zh") {
       : (en ? "No house" : "无住房");
     parts.push(`${label} ¤${legValue(r.house.value)}`);
   }
-  const furnitureCount = Number.isFinite(furniture.count) && furniture.count > 0 ? furniture.count : 0;
+  // Pieces are whole: a corrupt fractional count (x2.5) truncates, never displays.
+  const furnitureCount = Number.isFinite(furniture.count) && furniture.count > 0 ? Math.floor(furniture.count) : 0;
   parts.push(en
     ? `Furniture${furnitureCount > 0 ? ` ×${furnitureCount}` : ""} ¤${legValue(furniture.value)}`
     : `家具${furnitureCount > 0 ? ` ×${furnitureCount}` : ""} ¤${legValue(furniture.value)}`);

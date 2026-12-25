@@ -77,10 +77,11 @@ export function buyHouse(coach, tierId) {
 /** Investment asset classes unlocked by the in-story year -- an era can't invest in something
  * that doesn't exist yet (no crypto in 1960). */
 export function availableAssetClasses(year) {
-  // A corrupt Infinity year would unlock every era's assets at once.
-  if (!Number.isFinite(Number(year)) || year === null || year === "") return [];
+  // A corrupt Infinity year would unlock every era's assets at once, and a
+  // string year ("2020") is not a year either (B337): only a finite number.
+  if (!Number.isFinite(year)) return [];
   return Object.entries(INVESTMENT_ASSET_CLASSES)
-    .filter(([unlockYear]) => Number(year) >= Number(unlockYear))
+    .filter(([unlockYear]) => year >= Number(unlockYear))
     .flatMap(([, classes]) => classes);
 }
 
@@ -92,9 +93,11 @@ export function availableAssetClasses(year) {
  */
 export function investmentForecastAccuracy(divergence) {
   // NaN divergence used to read as 0 divergence: accuracy 1, a noiseless
-  // forecast leaking the true return. Unknown divergence is least reliable.
-  if (typeof divergence === "number" && Number.isNaN(divergence)) return INVESTMENT_FORECAST_MIN_ACCURACY;
-  return clamp(1 - (Number(divergence) || 0) / INVESTMENT_FORECAST_DIVERGENCE_FALLOFF, INVESTMENT_FORECAST_MIN_ACCURACY, 1);
+  // forecast leaking the true return; -Infinity clamped to the same perfect
+  // 1 and a string divergence was coerced (B337). Unknown divergence is
+  // least reliable.
+  if (!Number.isFinite(divergence)) return INVESTMENT_FORECAST_MIN_ACCURACY;
+  return clamp(1 - divergence / INVESTMENT_FORECAST_DIVERGENCE_FALLOFF, INVESTMENT_FORECAST_MIN_ACCURACY, 1);
 }
 
 /** The season this settlement is for: the one just PLAYED (last history entry -- the same key
@@ -114,11 +117,20 @@ export function financeRng(root, scope, year, assetId) {
 
 /** A preview shown before investing: the asset's advertised return, blurred by how much the
  * timeline has diverged from what the coach remembers. Never used to resolve an actual payout. */
+// An injected rng returning NaN/Infinity/a string (or not a function at all)
+// must not poison the forecast/payout; internal callers pass a trusted
+// stream, so valid draws are untouched (B337).
+const rngDraw = (rng) => {
+  const draw = typeof rng === "function" ? rng() : NaN;
+  return Number.isFinite(draw) ? clamp(draw, 0, 1) : null;
+};
+
 export function investmentForecast(assetId, divergence, rng = Math.random) {
   const assetClass = assetClassById(assetId);
   if (!assetClass) throw new RangeError(`unknown asset class: ${assetId}`);
   const accuracy = investmentForecastAccuracy(divergence);
-  const noise = (rng() * 2 - 1) * assetClass.volatility * (1 - accuracy);
+  const draw = rngDraw(rng);
+  const noise = draw === null ? 0 : (draw * 2 - 1) * assetClass.volatility * (1 - accuracy);
   return assetClass.baseReturn + noise;
 }
 
@@ -127,7 +139,11 @@ export function investmentForecast(assetId, divergence, rng = Math.random) {
 export function rollInvestmentReturn(assetId, rng = Math.random) {
   const assetClass = assetClassById(assetId);
   if (!assetClass) throw new RangeError(`unknown asset class: ${assetId}`);
-  return assetClass.baseReturn + (rng() * 2 - 1) * assetClass.volatility;
+  const draw = rngDraw(rng);
+  // Corrupt draw: roll 0, the same no-gain-no-loss fallback settleCoachFinances
+  // uses for an unknown asset -- never an invented payout.
+  if (draw === null) return 0;
+  return assetClass.baseReturn + (draw * 2 - 1) * assetClass.volatility;
 }
 
 export function canAffordInvestment(coach, amount) {
@@ -161,16 +177,24 @@ export function placeInvestment(coach, assetId, amount, year) {
  * frontOfficeTrust, goals never touch cash, and the caller composes both.
  */
 export function settleCoachFinances(root, rng) {
+  // No root, no settlement: return it untouched like the already-settled
+  // path below, instead of throwing on root.story (B337).
+  if (!root || typeof root !== "object" || Array.isArray(root)) return root;
   const year = settledSeasonYear(root);
   // A season pays once. (The log entry was always written; nothing ever read it.)
   const eventLog = Array.isArray(root?.story?.eventLog) ? root.story.eventLog : [];
   if (eventLog.some((e) => e?.type === "finances-settled" && e.seasonYear === year)) return root;
   const coach = ensureCoachProfile(root);
   const salary = currentCoachSalary(root);
-  const pending = coach.pendingInvestments || [];
-  let cash = (coach.cash || 0) + salary;
+  const pending = Array.isArray(coach.pendingInvestments) ? coach.pendingInvestments : [];
+  // Corrupt cash is not money (same rule as canAffordHouse): a string would
+  // concatenate with the salary, Infinity would mint (B337).
+  let cash = (Number.isFinite(coach.cash) ? coach.cash : 0) + salary;
   const settledInvestments = [];
   for (const position of pending) {
+    // A corrupt position (null, string/Infinity amount) has no principal to
+    // refund or pay out on: skip it rather than throw or fabricate proceeds.
+    if (!position || typeof position !== "object" || !Number.isFinite(position.amount) || position.amount <= 0) continue;
     // ensureCoachProfile shape-checks pendingInvestments only, so a corrupt
     // save can hold an assetId no class matches. Throwing here would soft-lock
     // every season's settlement (salary included); refund the principal at
@@ -183,12 +207,12 @@ export function settleCoachFinances(root, rng) {
     settledInvestments.push({ assetId: position.assetId, amount: position.amount, roll, proceeds });
   }
   const ownedTier = houseTier(coach.housing);
-  const mood = clamp((coach.mood ?? 0) + (ownedTier?.moodBonus || 0), 0, 100);
+  const mood = clamp((Number.isFinite(coach.mood) ? coach.mood : 0) + (ownedTier?.moodBonus || 0), 0, 100);
   return {
     ...root,
     coach: { ...coach, cash, mood, pendingInvestments: [] },
     story: {
-      ...root.story,
+      ...(root.story && typeof root.story === "object" && !Array.isArray(root.story) ? root.story : {}),
       eventLog: [
         ...eventLog,
         {

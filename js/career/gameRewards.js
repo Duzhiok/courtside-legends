@@ -18,14 +18,18 @@ export const STAR_COUNT = 3;
 export const emptyRewards = () => ({ playerXp: [], epiphanies: [], heat: [], highlights: [], hot: [], insights: [], coachXp: null, goal: null });
 
 // Non-finite is not a stat: Number(Infinity) || 0 stayed Infinity, so a
-// corrupt score fabricated a win with an infinite margin (B336). NaN already
-// fell back to 0; Infinity/-Infinity now take the same existing fallback.
-const num = (value) => {
-  const n = Number(value);
-  return Number.isFinite(n) ? n : 0;
-};
+// corrupt score fabricated a win with an infinite margin (B336). A string
+// number is not a stat either ("101" coerced to a fabricated win, B337):
+// only a finite number counts, everything else takes the existing 0 fallback.
+const num = (value) => (Number.isFinite(value) ? value : 0);
+const isRecord = (value) => value != null && typeof value === "object" && !Array.isArray(value);
+const asArray = (value) => (Array.isArray(value) ? value : []);
 const line = (player) => {
-  const s = player.stats || {};
+  const s = isRecord(player.stats) ? player.stats : {};
+  // gameScore coerces raw stats, so hand it num()-cleaned values only: a
+  // corrupt string/Infinity stat must not carry a fabricated score into
+  // sorting/foldBatch totals even with num() on the displayed fields.
+  const rawScore = gameScore(Object.fromEntries(Object.entries(s).map(([key, value]) => [key, num(value)])));
   return {
     id: player.id,
     // When the same player is on BOTH teams the engine renames its copies for the play-by-play
@@ -41,9 +45,7 @@ const line = (player) => {
     // Not shown on the card; the epiphany streak rules count threes and twos.
     fgm: num(s.fgm),
     tpm: num(s.tpm),
-    // gameScore reads the raw stats, so a corrupt Infinity stat would carry
-    // an Infinity score into sorting/foldBatch totals even with num() above.
-    score: Number.isFinite(gameScore(s)) ? Math.round(gameScore(s) * 10) / 10 : 0,
+    score: Number.isFinite(rawScore) ? Math.round(rawScore * 10) / 10 : 0,
   };
 };
 
@@ -53,10 +55,10 @@ const line = (player) => {
  * be in the lines or the totals stop adding up.
  */
 const TRACE_KEYS = ["min", "fga", "fta", "pts", "reb", "ast", "stl", "blk", "tov", "pf"];
-const played = (player) => TRACE_KEYS.some((key) => num(player.stats?.[key]) > 0);
+const played = (player) => isRecord(player) && TRACE_KEYS.some((key) => num(player.stats?.[key]) > 0);
 
 /** Your players who actually played, best box-score night first (ties: more points). */
-const playedLines = (roster) => (roster || [])
+const playedLines = (roster) => asArray(roster)
   .filter(played)
   .map(line)
   .sort((a, b) => b.score - a.score || b.pts - a.pts);
@@ -69,7 +71,7 @@ const playedLines = (roster) => (roster || [])
 export function settleGame(snap, youSide) {
   const side = youSide === "away" ? "away" : "home";
   const other = side === "home" ? "away" : "home";
-  if (!snap?.score || !Array.isArray(snap[side]?.roster) || !snap[other]) return null;
+  if (!isRecord(snap?.score) || !Array.isArray(snap[side]?.roster) || !isRecord(snap[other])) return null;
   const you = num(snap.score[side]);
   const opp = num(snap.score[other]);
   const lines = playedLines(snap[side].roster);
@@ -79,8 +81,8 @@ export function settleGame(snap, youSide) {
     tied: you === opp,
     score: { you, opp },
     margin: you - opp,
-    teamName: snap[side].name || "",
-    opponentName: snap[other].name || "",
+    teamName: typeof snap[side].name === "string" ? snap[side].name : "",
+    opponentName: typeof snap[other].name === "string" ? snap[other].name : "",
     stars: lines.slice(0, STAR_COUNT),
     // Everyone who played (best night first): `foldBatch` needs the whole rotation, not just the top
     // three, or a bench player's one good night would average out as a season-long star.
@@ -91,14 +93,14 @@ export function settleGame(snap, youSide) {
 
 /** C5 over a stretch: XP and level-ups add up; level, bar and points are as of the last paid game. */
 function foldCoachXp(games) {
-  const paid = games.map((report) => report.rewards?.coachXp).filter(Boolean);
+  const paid = games.map((report) => report.rewards?.coachXp).filter(isRecord);
   if (!paid.length) return null;
   const last = paid.at(-1);
   return {
-    xp: paid.reduce((sum, entry) => sum + entry.xp, 0),
+    xp: paid.reduce((sum, entry) => sum + num(entry.xp), 0),
     games: paid.length,
-    upsets: paid.filter((entry) => entry.parts?.some((part) => part.id === "upset")).length,
-    leveledUp: paid.reduce((sum, entry) => sum + (entry.leveledUp || 0), 0),
+    upsets: paid.filter((entry) => asArray(entry.parts).some((part) => part?.id === "upset")).length,
+    leveledUp: paid.reduce((sum, entry) => sum + num(entry.leveledUp), 0),
     level: last.level,
     progress: last.progress,
     perkPoints: last.perkPoints,
@@ -107,11 +109,11 @@ function foldCoachXp(games) {
 
 /** C6 over a stretch: how many of the goals that were judged were met. Null when none were judged. */
 function foldGoals(games) {
-  const judged = games.map((report) => report.rewards?.goal).filter((goal) => goal?.goals?.length);
+  const judged = games.map((report) => report.rewards?.goal).filter((goal) => isRecord(goal) && asArray(goal.goals).length);
   if (!judged.length) return null;
   return {
     games: judged.length,
-    done: judged.reduce((sum, goal) => sum + goal.done, 0),
+    done: judged.reduce((sum, goal) => sum + num(goal.done), 0),
     total: judged.reduce((sum, goal) => sum + goal.goals.length, 0),
   };
 }
@@ -122,57 +124,63 @@ function foldGoals(games) {
  * `best` is the single best night, with its game attached.
  */
 export function foldBatch(reports) {
-  const games = (reports || []).filter(Boolean);
+  // Reports should only come from settleGame; a corrupt entry without a
+  // score record is skipped, never counted as a fabricated win/tie (B337).
+  const games = asArray(reports).filter((report) => isRecord(report) && isRecord(report.score));
   const out = { games: games.length, wins: 0, losses: 0, pointDiff: 0, log: [], leaders: [], best: null, growth: [], epiphanies: [], heat: [], highlights: [], hot: [] };
   const byPlayer = new Map();
   const growthBy = new Map();
   const highlightsBy = new Map();
   for (const report of games) {
     if (!report.tied) out[report.won ? "wins" : "losses"] += 1;
-    out.pointDiff += report.margin;
+    out.pointDiff += num(report.margin);
     // One line per game, in order: the stretch card shows every result, not just the last box score.
-    const star = report.stars?.[0];
+    const star = asArray(report.stars)[0];
     out.log.push({
       n: out.log.length + 1,
       won: report.won,
       tied: report.tied,
-      you: report.score.you,
-      opp: report.score.opp,
-      opponentName: report.opponentName,
-      star: star ? { name: star.name, pts: star.pts, reb: star.reb, ast: star.ast } : null,
+      you: num(report.score.you),
+      opp: num(report.score.opp),
+      opponentName: typeof report.opponentName === "string" ? report.opponentName : "",
+      star: isRecord(star) ? { name: star.name, pts: num(star.pts), reb: num(star.reb), ast: num(star.ast) } : null,
     });
     // Every epiphany of the stretch counts; "heating up" is only meaningful as of the LAST game.
-    out.epiphanies.push(...(report.rewards?.epiphanies || []));
-    out.heat = report.rewards?.heat || [];
+    out.epiphanies.push(...asArray(report.rewards?.epiphanies));
+    out.heat = asArray(report.rewards?.heat);
     // Same for the market: every highlight of the stretch is kept, who is hot is read after the last game.
-    out.hot = report.rewards?.hot || [];
-    for (const entry of report.rewards?.highlights || []) {
+    out.hot = asArray(report.rewards?.hot);
+    for (const entry of asArray(report.rewards?.highlights)) {
+      if (!isRecord(entry)) continue;
       const acc = highlightsBy.get(entry.id) || { id: entry.id, name: entry.name, tags: [], gain: 0 };
-      acc.tags.push(...entry.tags);
-      acc.gain += entry.gain;
+      acc.tags.push(...asArray(entry.tags));
+      acc.gain += num(entry.gain);
       highlightsBy.set(entry.id, acc);
     }
-    for (const entry of report.rewards?.playerXp || []) {
+    for (const entry of asArray(report.rewards?.playerXp)) {
+      if (!isRecord(entry)) continue;
       const acc = growthBy.get(entry.id) || { id: entry.id, name: entry.name, xp: 0, leveled: new Map() };
-      acc.xp += entry.xp;
+      acc.xp += num(entry.xp);
       Object.assign(acc, { total: entry.total, progress: entry.progress, capped: entry.capped });
       // Level-ups of the same attribute across the stretch read as one gain: 72 -> 74, not two lines.
-      for (const up of entry.leveled) {
+      for (const up of asArray(entry.leveled)) {
+        if (!isRecord(up)) continue;
         const seen = acc.leveled.get(up.attribute);
         acc.leveled.set(up.attribute, { attribute: up.attribute, from: seen ? seen.from : up.from, to: up.to });
       }
       growthBy.set(entry.id, acc);
     }
-    for (const player of report.lines) {
+    for (const player of asArray(report.lines)) {
+      if (!isRecord(player)) continue;
       const acc = byPlayer.get(player.id) || { id: player.id, name: player.name, games: 0, pts: 0, reb: 0, ast: 0, total: 0 };
       acc.games += 1;
-      acc.pts += player.pts;
-      acc.reb += player.reb;
-      acc.ast += player.ast;
-      acc.total += player.score;
+      acc.pts += num(player.pts);
+      acc.reb += num(player.reb);
+      acc.ast += num(player.ast);
+      acc.total += num(player.score);
       byPlayer.set(player.id, acc);
-      if (!out.best || player.score > out.best.score) {
-        out.best = { ...player, opponentName: report.opponentName, won: report.won, game: { you: report.score.you, opp: report.score.opp } };
+      if (!out.best || num(player.score) > out.best.score) {
+        out.best = { ...player, pts: num(player.pts), reb: num(player.reb), ast: num(player.ast), score: num(player.score), opponentName: typeof report.opponentName === "string" ? report.opponentName : "", won: report.won, game: { you: num(report.score.you), opp: num(report.score.opp) } };
       }
     }
   }
