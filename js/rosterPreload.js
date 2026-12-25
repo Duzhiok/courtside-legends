@@ -14,6 +14,11 @@
 (function () {
   try {
     if (localStorage.getItem("courtside-roster-cache-key")) return;
+    // B348: a duplicate include must not append a second preload link, and
+    // a missing head is a quiet no-preload (the app loads the roster itself).
+    if (!document.head) return;
+    if (typeof document.querySelector === "function" &&
+        document.querySelector('link[rel="preload"][href$="js/data/roster.json"]')) return;
     var l = document.createElement("link");
     l.rel = "preload";
     l.as = "fetch";

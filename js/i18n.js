@@ -25,7 +25,9 @@ export function getLang() {
 }
 
 export function setLang(lang) {
-  current = lang === "en" ? "en" : "zh";
+  // B348: a corrupt value ("EN"/null) must not clobber a stored preference.
+  if (lang !== "en" && lang !== "zh") return getLang();
+  current = lang;
   try {
     localStorage.setItem(LS_KEY, current);
   } catch {
@@ -36,7 +38,7 @@ export function setLang(lang) {
 
 /** Pick the string for the current language. */
 export function L(zh, en) {
-  return getLang() === "en" ? en : zh;
+  return getLang() === "en" ? (en ?? zh) : zh;
 }
 
 /**
@@ -47,7 +49,7 @@ export function L(zh, en) {
  * A-P2-17: replaces the local T/tr/L copies that used to live in every view.
  */
 export function TL(lang, zh, en) {
-  return lang === "en" ? en : zh;
+  return lang === "en" ? (en ?? zh) : zh;
 }
 
 const phraseMap = new Map(PHRASES);
@@ -72,12 +74,16 @@ export function translateStatic(zh) {
 
 const origText = new WeakMap();
 const origAttrs = new WeakMap();
+// B348: what applyStaticLang itself last wrote, so a later pass can tell
+// its own translation apart from a legitimate dynamic rewrite.
+const writtenText = new WeakMap();
+const writtenAttrs = new WeakMap();
 const SKIP_TAGS = new Set(["SCRIPT", "STYLE", "TEXTAREA"]);
 
 function translatableText(node) {
   const parent = node.parentElement;
   if (!parent || SKIP_TAGS.has(parent.tagName)) return false;
-  if (parent.closest("[data-no-i18n]")) return false;
+  if (typeof parent.closest === "function" && parent.closest("[data-no-i18n]")) return false;
   return /[\u4e00-\u9fff]/.test(node.nodeValue || "");
 }
 
@@ -86,26 +92,50 @@ function translatableText(node) {
  * plus placeholder / title / aria-label. Dynamic JS-rendered strings are
  * handled at their source with L(); this walker owns index.html chrome.
  */
-export function applyStaticLang(root = document.body) {
-  if (!root) return;
+export function applyStaticLang(root = typeof document !== "undefined" ? document.body : null) {
+  // B348: a non-DOM/corrupt root is a no-op, not a throw part-way through
+  // leaving half-translated chrome behind.
+  if (!root || typeof root.querySelectorAll !== "function") return;
+  if (typeof document === "undefined" || typeof document.createTreeWalker !== "function") return;
   const lang = getLang();
   try {
     document.documentElement.lang = lang === "en" ? "en" : "zh-CN";
   } catch {
     /* non-DOM environment (tests) */
   }
-  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  let walker;
+  try {
+    walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  } catch {
+    return;
+  }
   const nodes = [];
   while (walker.nextNode()) {
     if (translatableText(walker.currentNode) || origText.has(walker.currentNode)) nodes.push(walker.currentNode);
   }
   for (const node of nodes) {
     if (!origText.has(node)) origText.set(node, node.nodeValue);
-    const original = origText.get(node);
+    let original = origText.get(node);
+    // B348: if dynamic code legitimately rewrote the node since we saved
+    // the original (current text is neither the original nor its
+    // translation), the new text is the original now — never overwrite it
+    // with the stale saved string.
+    if (node.nodeValue !== original && node.nodeValue !== writtenText.get(node)) {
+      original = node.nodeValue;
+      origText.set(node, original);
+    }
     node.nodeValue = lang === "en" ? translateStatic(original) : original;
+    writtenText.set(node, node.nodeValue);
   }
-  for (const el of root.querySelectorAll("[placeholder], [title], [aria-label]")) {
-    if (el.closest("[data-no-i18n]")) continue;
+  let attrEls;
+  try {
+    attrEls = root.querySelectorAll("[placeholder], [title], [aria-label]");
+  } catch {
+    return;
+  }
+  for (const el of attrEls ?? []) {
+    if (!el || typeof el.hasAttribute !== "function") continue;
+    if (typeof el.closest === "function" && el.closest("[data-no-i18n]")) continue;
     let saved = origAttrs.get(el);
     if (!saved) {
       saved = {};
@@ -114,14 +144,25 @@ export function applyStaticLang(root = document.body) {
     for (const attr of ["placeholder", "title", "aria-label"]) {
       if (!el.hasAttribute(attr)) continue;
       if (!(attr in saved)) saved[attr] = el.getAttribute(attr);
-      const original = saved[attr];
+      let original = saved[attr];
+      const currentAttr = el.getAttribute(attr);
+      if (currentAttr !== original && currentAttr !== writtenAttrs.get(el)?.[attr]) {
+        original = currentAttr;
+        saved[attr] = original;
+      }
       el.setAttribute(attr, lang === "en" ? translateStatic(original) : original);
+      let written = writtenAttrs.get(el);
+      if (!written) {
+        written = {};
+        writtenAttrs.set(el, written);
+      }
+      written[attr] = el.getAttribute(attr);
     }
   }
 }
 
 /** Skill names in English, keyed by skill id (source of truth: skills.js). */
-export const SKILL_EN = {
+export const SKILL_EN = Object.assign(Object.create(null), {
   clutch_killer: "Clutch Killer", mid_maestro: "Mid-Range Maestro", freeze_iso: "Unstoppable Iso",
   dime_dropper: "Dime Magician", rainmaker: "Rain Maker", paint_bully: "Paint Bully",
   nerve_blade: "Live Wire",
@@ -155,7 +196,7 @@ export const SKILL_EN = {
   dame_time: "Dame Time", splash_spot: "Splash Spot-Up", coast_to_coast: "Coast to Coast",
   soft_touch: "Soft Touch", midrange_assassin: "Mid-Range Assassin", glove: "The Glove",
   board_man: "Board Man", big_shot: "Mr. Big Shot", rim_rush: "Rim Rush",
-};
+});
 
 const SKILL_ZH_BY_ID = {
   clutch_killer: "杀手时刻", mid_maestro: "中投大师", freeze_iso: "无解单打", dime_dropper: "传球魔术",

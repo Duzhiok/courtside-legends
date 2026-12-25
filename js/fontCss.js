@@ -5,6 +5,10 @@
  * the entry pages stay CSP-ready (tests/cspReadiness.test.js). Pinned by tests/fontLoading.test.js. No imports, no exports.
  */
 (function () {
-  var link = document.getElementById("font-css");
-  if (link) link.media = "all";
+  try {
+    var link = document.getElementById("font-css");
+    if (link) link.media = "all";
+  } catch {
+    // font CSS is progressive enhancement: never break boot over it
+  }
 })();

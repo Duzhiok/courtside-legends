@@ -165,7 +165,10 @@ test("script error: shows the fixed reload button, which reloads normally", () =
   const h = makeHarness();
   h.localStore.set("courtside-roster-cache-key", "v73|1|2026-10-15d|23452");
   h.listeners.error[0]({ message: "boom" });
-  assert.match(h.el("load-status").textContent, /脚本错误：boom/);
+  // B348: the message lives in the tip — status is the progress signal and
+  // writing it made poll() hide the refresh remedy as "progress resumed".
+  assert.match(h.el("load-watchdog").innerHTML, /脚本错误：boom/);
+  assert.doesNotMatch(h.el("load-status").textContent, /脚本错误/);
   assert.equal(h.el("load-watchdog").hidden, false);
   h.el("btn-force-reload").onclick();
   assert.equal(h.localStore.has("courtside-roster-cache-key"), false, "the marker must be cleared");

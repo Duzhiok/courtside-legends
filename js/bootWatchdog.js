@@ -62,7 +62,10 @@
       localStorage.removeItem("courtside-roster-cache-key");
     } catch {}
     try {
-      if (typeof caches !== "undefined") caches.delete("courtside-roster-raw").catch(function () {});
+      if (typeof caches !== "undefined") {
+        var del = caches.delete("courtside-roster-raw");
+        if (del && typeof del.catch === "function") del.catch(function () {});
+      }
     } catch {}
     var cleared = false;
     try {
@@ -126,15 +129,33 @@
     if (tip) tip.hidden = true;
   }
 
+  // B348: the error text goes in the tip, never in `status` — status is the
+  // progress signal poll() watches, so writing it counted as progress and
+  // hideStuck() silently hid the force-refresh remedy. The message itself
+  // can be corrupt (Symbol, throwing toString/message getter), so extract
+  // it defensively and escape it for the tip's innerHTML.
+  function safeMessage(value, fallback) {
+    try {
+      var msg = value && typeof value === "object" ? value.message : value;
+      if (typeof msg === "string" && msg) {
+        return msg.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+      }
+    } catch {}
+    return fallback;
+  }
   window.addEventListener("error", function (e) {
     if (window.__rosterBootOk) return;
-    if (status) status.textContent = "脚本错误：" + (e.message || "unknown");
-    showTipWithReload("请点下方强制刷新重试（会清除名册缓存，页面脚本缓存保留）。若仍失败，打开控制台查看报错。");
+    showTipWithReload(
+      "脚本错误：" + safeMessage(e && e.message, "unknown") +
+        "<br/>请点下方强制刷新重试（会清除名册缓存，页面脚本缓存保留）。若仍失败，打开控制台查看报错。",
+    );
   });
   window.addEventListener("unhandledrejection", function (e) {
     if (window.__rosterBootOk) return;
-    var msg = (e.reason && (e.reason.message || e.reason)) || "promise rejected";
-    if (status) status.textContent = "加载失败：" + msg;
+    showTipWithReload(
+      "加载失败：" + safeMessage(e && e.reason, "promise rejected") +
+        "<br/>请点下方强制刷新重试（会清除名册缓存，页面脚本缓存保留）。若仍失败，打开控制台查看报错。",
+    );
   });
 
   function poll() {
