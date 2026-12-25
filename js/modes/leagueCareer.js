@@ -88,6 +88,16 @@ function setOwn(map, key, value) {
   });
 }
 
+// B333: only finite-number years count — a string/NaN year from a
+// damaged save never coerces into a real season year.
+function isFiniteYear(value) {
+  return Number.isFinite(value);
+}
+
+function stringOrNull(value) {
+  return typeof value === "string" && value ? value : null;
+}
+
 function cloneCategoryMap(groups, category) {
   const clean = asPlainMap(groups);
   return {
@@ -211,11 +221,11 @@ export function applyRecommendation(career, category, recommendations) {
 
   const manualOverrides = cloneCategoryMap(career.manualOverrides, category);
   const nextRecommendations = cloneCategoryMap(career.recommendations, category);
-  nextRecommendations[category] = {
+  setOwn(nextRecommendations, category, {
     ...nextRecommendations[category],
     ...recommendations,
     ...manualOverrides[category],
-  };
+  });
 
   return {
     ...career,
@@ -247,6 +257,7 @@ export function recoverCareerPhase(career) {
   const draft = career.management.draft;
   if (
     !draft ||
+    !isFiniteYear(draft.year) ||
     draft.year !== career.season.year ||
     !["in_progress", "complete"].includes(draft.status)
   ) {
@@ -255,7 +266,8 @@ export function recoverCareerPhase(career) {
   const offseasonCompleted = asArray(career.history).some(
     (event) =>
       event?.type === "offseason-completed" &&
-      Number(event.year) >= Number(draft.year),
+      isFiniteYear(event.year) &&
+      event.year >= draft.year,
   );
   if (draft.status === "complete" && offseasonCompleted) return career;
   if (career.phase === "draft") return career;
@@ -310,11 +322,27 @@ function careerManagement(career) {
 }
 
 function compactAward(entry) {
-  if (!entry) return null;
+  // B333: a corrupt award (non-object, or no real name) reads as no
+  // award — the existing null fallback — never a fabricated winner;
+  // corrupt id fields drop to null while a real name is kept.
+  if (!entry || typeof entry !== "object" || Array.isArray(entry)) return null;
+  const name = stringOrNull(entry.name);
+  if (!name) return null;
   return {
-    playerId: entry.playerId,
-    name: entry.name,
-    teamId: entry.teamId,
+    playerId: stringOrNull(entry.playerId),
+    name,
+    teamId: stringOrNull(entry.teamId),
+  };
+}
+
+function compactFinalsMvp(entry) {
+  if (!entry || typeof entry !== "object" || Array.isArray(entry)) return null;
+  const name = stringOrNull(entry.name);
+  if (!name) return null;
+  return {
+    playerId: stringOrNull(entry.id),
+    name,
+    teamId: stringOrNull(entry.teamId),
   };
 }
 
@@ -376,6 +404,7 @@ export function transactionDescription(entry, lang = "zh") {
 }
 
 function compactTransactions(season, includeLegacy) {
+  if (!isFiniteYear(season.year)) return [];
   return asArray(season.tradeLog)
     .filter(
       (entry) =>
@@ -391,7 +420,7 @@ function compactTransactions(season, includeLegacy) {
       return {
         type: String(entry.type),
         year: season.year,
-        day: Number.isInteger(entry.day) ? entry.day : 0,
+        day: Number.isInteger(entry.day) && entry.day >= 0 ? entry.day : 0,
         description,
         descriptionEn,
       };
@@ -418,14 +447,16 @@ function buildChampionshipTrophy(season, teamId) {
   const championIsLow = finals.low?.id === teamId;
   if (!championIsHigh && !championIsLow) return null;
   const opponentId = championIsHigh ? finals.low?.id : finals.high?.id;
-  if (!opponentId) return null;
-  const winsHigh = Number.isFinite(finals.winsHigh) ? finals.winsHigh : 0;
-  const winsLow = Number.isFinite(finals.winsLow) ? finals.winsLow : 0;
+  if (!stringOrNull(opponentId)) return null;
+  const cleanWins = (wins) =>
+    Number.isInteger(wins) && wins >= 0 ? wins : 0;
+  const winsHigh = cleanWins(finals.winsHigh);
+  const winsLow = cleanWins(finals.winsLow);
   const championWins = championIsHigh ? winsHigh : winsLow;
   const championLosses = championIsHigh ? winsLow : winsHigh;
   const opponentName =
-    season.teams?.[opponentId]?.name
-    || season.league?.labels?.[opponentId]
+    stringOrNull(season.teams?.[opponentId]?.name)
+    || stringOrNull(season.league?.labels?.[opponentId])
     || opponentId;
   const roster = asArray(season.teams?.[teamId]?.players)
     .filter((player) => player && typeof player.name === "string" && player.name)
@@ -451,7 +482,7 @@ export function annualSummary(season, { includeLegacyTransactions = false } = {}
   ) {
     throw new TypeError("completed season requires a valid user-team record");
   }
-  const championId = season.playoffs?.championId || null;
+  const championId = stringOrNull(season.playoffs?.championId);
   const finals = season.playoffs?.finals;
   const finalist =
     finals?.high?.id === teamId || finals?.low?.id === teamId;
@@ -464,11 +495,11 @@ export function annualSummary(season, { includeLegacyTransactions = false } = {}
           ? "playoffs"
           : "lottery";
   const summary = {
-    year: season.year,
+    year: isFiniteYear(season.year) ? season.year : null,
     teamId,
     teamName:
-      season.teams?.[teamId]?.name
-      || season.league?.labels?.[teamId]
+      stringOrNull(season.teams?.[teamId]?.name)
+      || stringOrNull(season.league?.labels?.[teamId])
       || teamId,
     record: { w: record.w, l: record.l },
     championId,
@@ -477,9 +508,7 @@ export function annualSummary(season, { includeLegacyTransactions = false } = {}
       mvp: compactAward(season.awards?.mvp),
       dpoy: compactAward(season.awards?.dpoy),
       roy: compactAward(season.awards?.roy),
-      finalsMvp: season.finalsMvp
-        ? { playerId: season.finalsMvp.id, name: season.finalsMvp.name, teamId: season.finalsMvp.teamId }
-        : null,
+      finalsMvp: compactFinalsMvp(season.finalsMvp),
     },
     transactions: compactTransactions(season, includeLegacyTransactions),
   };
@@ -501,7 +530,7 @@ function appendSeasonCompletedEvent(history, year) {
     ...(existing || {}),
     type: "season-completed",
     year,
-    at: year * 10000 - 1,
+    at: isFiniteYear(year) ? year * 10000 - 1 : 0,
   };
   const draftIndex = events.findIndex(
     (entry) =>
@@ -526,6 +555,9 @@ export function prepareCareerOffseason(career) {
     throw new Error("managed career data is required for staged offseason preparation");
   }
   const year = career.season.year;
+  if (!isFiniteYear(year)) {
+    throw new TypeError("season year must be a finite number");
+  }
   if (
     asArray(career.management.seasonHistory).some(
       (summary) => summary?.year === year,

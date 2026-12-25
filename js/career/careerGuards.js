@@ -139,7 +139,12 @@ export const OVERRIDE_CAPABILITIES = {
 
 /** Capability guarding a manual-override category, or null when ungated. */
 export function capabilityForOverrideCategory(category) {
-  return OVERRIDE_CAPABILITIES[category] ?? null;
+  // Own-key lookup only (B333): "__proto__"/"constructor"/"toString"
+  // must read as ungated, not as inherited Object.prototype values that
+  // then misjudge as a required capability nobody holds.
+  return Object.hasOwn(OVERRIDE_CAPABILITIES, category)
+    ? OVERRIDE_CAPABILITIES[category]
+    : null;
 }
 
 /**
@@ -211,7 +216,9 @@ const DENY_MESSAGES = {
 };
 
 export function denyMessage(role, capability, lang = "zh") {
-  const entry = DENY_MESSAGES[capability];
+  const entry = Object.hasOwn(DENY_MESSAGES, capability)
+    ? DENY_MESSAGES[capability]
+    : undefined;
   if (!entry) return lang === "en" ? "This role may not do that." : "这个身份不能执行该操作。";
   return lang === "en" ? entry[1] : entry[0];
 }
