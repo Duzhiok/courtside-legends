@@ -60,16 +60,33 @@ export const RIVALRY_TAKEOVER_WINDOW = Object.freeze({ clock: 180, margin: 8 });
 
 const EMPTY = Object.freeze({ version: 1, watch: {}, rivals: [] });
 
+const isRecord = (v) => !!v && typeof v === "object" && !Array.isArray(v);
+const finiteOr = (v, fallback) => (Number.isFinite(v) ? v : fallback);
+const intOrNull = (v) => (Number.isInteger(v) ? v : null);
+
 /** The ledger on a run; missing or malformed reads as empty. */
 export function rivalryLedger(reborn) {
   const raw = reborn?.rivalries;
-  if (!raw || typeof raw !== "object") return { version: 1, watch: {}, rivals: [] };
+  if (!isRecord(raw)) return { version: 1, watch: {}, rivals: [] };
   return {
     version: 1,
-    watch: raw.watch && typeof raw.watch === "object" ? raw.watch : {},
+    watch: isRecord(raw.watch) ? raw.watch : {},
     rivals: Array.isArray(raw.rivals) ? raw.rivals : [],
   };
 }
+
+/** A cloned ledger with a usable shape; corrupt watch/rivals read as empty, entries kept. */
+function cloneLedger(ledgerIn) {
+  const ledger = structuredClone(ledgerIn || EMPTY);
+  if (!isRecord(ledger)) return { version: 1, watch: {}, rivals: [] };
+  if (!isRecord(ledger.watch)) ledger.watch = {};
+  if (!Array.isArray(ledger.rivals)) ledger.rivals = [];
+  return ledger;
+}
+
+/** Opponents who really played: real records with finite minutes. */
+const playedOpponents = (report) => (Array.isArray(report?.opponents) ? report.opponents : [])
+  .filter((o) => isRecord(o) && Number.isFinite(o.min) && o.min > 0);
 
 /** The last season this rival was faced (or formed). Null when the ledger has no year for him. */
 function lastMetYear(rival) {
@@ -97,12 +114,12 @@ function posGroup(pos) {
   return "F";
 }
 
-const isRival = (ledger, bref) => ledger.rivals.some((r) => r.bref === bref);
+const isRival = (ledger, bref) => (Array.isArray(ledger?.rivals) ? ledger.rivals : []).some((r) => isRecord(r) && r.bref === bref);
 
 /** Active rivals on an opponent roster (cards with bref). */
 export function rivalsOnRoster(ledger, cards = []) {
-  const onRoster = new Set(cards.map((c) => c.bref).filter(Boolean));
-  return ledger.rivals.filter((r) => onRoster.has(r.bref));
+  const onRoster = new Set((Array.isArray(cards) ? cards : []).filter(isRecord).map((c) => c.bref).filter(Boolean));
+  return (Array.isArray(ledger?.rivals) ? ledger.rivals : []).filter((r) => isRecord(r) && onRoster.has(r.bref));
 }
 
 /** The takeover window for a game against these cards. */
@@ -112,15 +129,15 @@ export function takeoverWindowFor(ledger, cards) {
 
 /** W-L and meetings against one rival. */
 export function headToHead(rival) {
-  const games = Array.isArray(rival?.games) ? rival.games : [];
-  const wins = games.filter((g) => g.won).length;
+  const games = (Array.isArray(rival?.games) ? rival.games : []).filter(isRecord);
+  const wins = games.filter((g) => g.won === true).length;
   return { meetings: games.length, wins, losses: games.length - wins };
 }
 
 /** This season's series against one rival, derived from his meetings' `won` — pure derivation, no engine change (#6 S3). */
 export function seasonHeadToHead(rival, year) {
-  const games = (Array.isArray(rival?.games) ? rival.games : []).filter((g) => g?.year === year);
-  const wins = games.filter((g) => g.won).length;
+  const games = (Array.isArray(rival?.games) ? rival.games : []).filter((g) => isRecord(g) && g.year === year);
+  const wins = games.filter((g) => g.won === true).length;
   return { meetings: games.length, wins, losses: games.length - wins };
 }
 
@@ -136,7 +153,8 @@ export function seasonHeadToHead(rival, year) {
 // carry. A fringe bench player does not duel the rival at all: his goal is to
 // beat his own role's expectation (expectedGameScore, the same bar the
 // standout fragment rule uses).
-export function duelGoalFor({ build = "allround", role = "bench" } = {}) {
+export function duelGoalFor(opts) {
+  const { build = "allround", role = "bench" } = isRecord(opts) ? opts : {};
   const fringe = role === "bench" || role === "garbage" || role === "dnp";
   if (fringe) return { kind: "expectation", build, expected: expectedGameScore(role) };
   if ((build === "scorer" || build === "shooter") && role === "starter") return { kind: "pts", build };
@@ -146,14 +164,14 @@ export function duelGoalFor({ build = "allround", role = "bench" } = {}) {
 /** Settle a goal from the meeting's own numbers only. A tie is not a win. Returns { kind, build, expected?, won, tied }. */
 export function settleDuel(goal, meeting) {
   const g = goal || { kind: "gs", build: "allround" };
-  const you = meeting?.you || {};
-  const rival = meeting?.rival || {};
-  if (g.kind === "pts") return { kind: "pts", build: g.build, won: (you.pts || 0) > (rival.pts || 0), tied: (you.pts || 0) === (rival.pts || 0) };
+  const you = isRecord(meeting?.you) ? meeting.you : {};
+  const rival = isRecord(meeting?.rival) ? meeting.rival : {};
+  if (g.kind === "pts") return { kind: "pts", build: g.build, won: finiteOr(you.pts, 0) > finiteOr(rival.pts, 0), tied: finiteOr(you.pts, 0) === finiteOr(rival.pts, 0) };
   if (g.kind === "expectation") {
     const expected = Number.isFinite(g.expected) ? g.expected : 0;
-    return { kind: "expectation", build: g.build, expected, won: (you.gs || 0) > expected, tied: (you.gs || 0) === expected };
+    return { kind: "expectation", build: g.build, expected, won: finiteOr(you.gs, 0) > expected, tied: finiteOr(you.gs, 0) === expected };
   }
-  return { kind: "gs", build: g.build, won: (you.gs || 0) > (rival.gs || 0), tied: (you.gs || 0) === (rival.gs || 0) };
+  return { kind: "gs", build: g.build, won: finiteOr(you.gs, 0) > finiteOr(rival.gs, 0), tied: finiteOr(you.gs, 0) === finiteOr(rival.gs, 0) };
 }
 
 /** The pre-game goal line: what tonight's duel is, and what judges it. */
@@ -238,14 +256,15 @@ export function directMatchup(report) {
 const personOf = (o) => ({ bref: o.bref, name: o.name, nameEn: o.nameEn || o.name, pos: o.pos, team: o.team || null });
 
 function meetingRecord(report, opp) {
+  // Only real values are recorded: a corrupt "false"/"3" invents no win or close game (B369).
   return {
     gameId: report.gameId,
-    year: report.year,
-    game: report.game,
-    won: !!report.won,
-    margin: report.margin,
-    you: { pts: report.line?.pts || 0, gs: report.gameScore || 0 },
-    rival: { pts: opp.pts || 0, gs: opp.gs || 0 },
+    year: intOrNull(report.year),
+    game: intOrNull(report.game),
+    won: report.won === true,
+    margin: finiteOr(report.margin, null),
+    you: { pts: finiteOr(report.line?.pts, 0), gs: finiteOr(report.gameScore, 0) },
+    rival: { pts: finiteOr(opp.pts, 0), gs: finiteOr(opp.gs, 0) },
   };
 }
 
@@ -254,7 +273,7 @@ function formRival(ledger, opp, report, origin, reason) {
     ...personOf(opp),
     origin,
     reason,
-    since: { year: report.year, game: report.game, gameId: report.gameId },
+    since: { year: intOrNull(report.year), game: intOrNull(report.game), gameId: report.gameId },
     games: [meetingRecord(report, opp)],
   };
   delete ledger.watch[opp.bref];
@@ -264,9 +283,9 @@ function formRival(ledger, opp, report, origin, reason) {
 
 /** The story beat this game offers against the matchup, or null. */
 function storyBeat(report, opp) {
-  const youGs = report.gameScore || 0;
-  if (!report.won && (opp.pts || 0) >= TAUNT_MIN_PTS && (opp.gs || 0) - youGs >= TAUNT_GS_GAP) return "taunt";
-  if (report.takeover?.attempted && Math.abs(report.margin ?? 99) <= 3) return "clutch";
+  const youGs = finiteOr(report.gameScore, 0);
+  if (report.won === false && finiteOr(opp.pts, 0) >= TAUNT_MIN_PTS && finiteOr(opp.gs, 0) - youGs >= TAUNT_GS_GAP) return "taunt";
+  if (report.takeover?.attempted === true && Number.isFinite(report.margin) && Math.abs(report.margin) <= 3) return "clutch";
   return null;
 }
 
@@ -276,14 +295,15 @@ function storyBeat(report, opp) {
  * { ledger, formed: [rival], met: [{ rival, meeting }] }.
  */
 export function recordRivalryMeetings(ledgerIn, report) {
-  const ledger = structuredClone(ledgerIn || EMPTY);
+  const ledger = cloneLedger(ledgerIn);
   const out = { ledger, formed: [], met: [] };
-  if (!report?.gameId || (report.line?.min || 0) <= 0) return out;
+  if (!isRecord(report) || !report.gameId || !Number.isFinite(report.line?.min) || report.line.min <= 0) return out;
 
   // 1. Every active rival who really played tonight: one more meeting.
   for (const rival of ledger.rivals) {
-    const opp = (report.opponents || []).find((o) => o.bref === rival.bref && o.min > 0);
-    if (!opp || rival.games.some((g) => g.gameId === report.gameId)) continue;
+    if (!isRecord(rival) || !Array.isArray(rival.games)) continue;
+    const opp = playedOpponents(report).find((o) => o.bref === rival.bref);
+    if (!opp || rival.games.some((g) => isRecord(g) && g.gameId === report.gameId)) continue;
     const meeting = meetingRecord(report, opp);
     rival.games.push(meeting);
     out.met.push({ rival, meeting });
@@ -292,14 +312,14 @@ export function recordRivalryMeetings(ledgerIn, report) {
   // 2. The direct matchup heats up toward a rivalry (auto or story).
   const opp = directMatchup(report);
   if (!opp || isRival(ledger, opp.bref) || slotsFull(ledger, report.year)) return out;
-  const prev = ledger.watch[opp.bref];
+  const prev = isRecord(ledger.watch[opp.bref]) ? ledger.watch[opp.bref] : null;
   if (prev?.lastGameId === report.gameId) return out;
-  const close = Math.abs(report.margin ?? 99) <= CLOSE_GAME_MARGIN;
-  const duel = (report.gameScore || 0) >= DUEL_GAME_SCORE && (opp.gs || 0) >= DUEL_GAME_SCORE;
+  const close = Number.isFinite(report.margin) && Math.abs(report.margin) <= CLOSE_GAME_MARGIN;
+  const duel = finiteOr(report.gameScore, 0) >= DUEL_GAME_SCORE && finiteOr(opp.gs, 0) >= DUEL_GAME_SCORE;
   const watch = {
     ...personOf(opp),
-    meetings: (prev?.meetings || 0) + 1,
-    heat: (prev?.heat || 0) + 1 + (close ? 1 : 0) + (duel ? 1 : 0),
+    meetings: finiteOr(prev?.meetings, 0) + 1,
+    heat: finiteOr(prev?.heat, 0) + 1 + (close ? 1 : 0) + (duel ? 1 : 0),
     lastGameId: report.gameId,
   };
   ledger.watch[opp.bref] = watch;
@@ -318,8 +338,8 @@ export function recordRivalryMeetings(ledgerIn, report) {
  * { ledger, rival } or { ledger, rival: null, reason }.
  */
 export function challengeRival(ledgerIn, report, bref) {
-  const ledger = structuredClone(ledgerIn || EMPTY);
-  const opp = (report?.opponents || []).find((o) => o.bref === bref && o.min > 0);
+  const ledger = cloneLedger(ledgerIn);
+  const opp = typeof bref === "string" && bref ? playedOpponents(report).find((o) => o.bref === bref) : null;
   if (!opp || !report?.gameId) return { ledger, rival: null, reason: "not-faced" };
   if (isRival(ledger, bref)) return { ledger, rival: null, reason: "already" };
   if (slotsFull(ledger, report.year)) return { ledger, rival: null, reason: "full" };
@@ -329,15 +349,16 @@ export function challengeRival(ledgerIn, report, bref) {
 /** Who can be challenged after this game: the top performers you faced, not yet rivals. */
 export function challengeCandidates(ledger, report, limit = 3) {
   if (!report?.gameId || slotsFull(ledger, report.year)) return [];
-  return (report.opponents || [])
-    .filter((o) => o.bref && o.min > 0 && !isRival(ledger, o.bref))
-    .sort((a, b) => (b.gs || 0) - (a.gs || 0))
-    .slice(0, limit);
+  const cap = Number.isInteger(limit) && limit >= 0 ? limit : 3;
+  return playedOpponents(report)
+    .filter((o) => typeof o.bref === "string" && o.bref && !isRival(ledger, o.bref))
+    .sort((a, b) => finiteOr(b.gs, 0) - finiteOr(a.gs, 0))
+    .slice(0, cap);
 }
 
 /** A timeline event per newly formed rival (the view appends them). */
 export function rivalryTimelineEvent(rival) {
-  return { year: rival.since.year, event: "rivalry", origin: rival.origin, reason: rival.reason, bref: rival.bref, name: rival.name, nameEn: rival.nameEn, game: rival.since.game };
+  return { year: rival?.since?.year ?? null, event: "rivalry", origin: rival?.origin, reason: rival?.reason, bref: rival?.bref, name: rival?.name, nameEn: rival?.nameEn, game: rival?.since?.game ?? null };
 }
 
 /** A timeline event for a season series this game just tied (#6 S3). */
@@ -359,18 +380,20 @@ export function mirrorRivalriesToAccount(account, reborn) {
   // an unrevealed run must not leak who you are.
   if (!personById(account, selfId)) recordPerson(account, { id: selfId, kind: "player", name: "你", nameEn: "You" });
   for (const rival of rivalryLedger(reborn).rivals) {
+    if (!isRecord(rival) || typeof rival.bref !== "string" || !rival.bref) continue;
     recordPerson(account, { id: rival.bref, kind: "player", name: rival.name, nameEn: rival.nameEn, bref: rival.bref, teamId: rival.team || undefined });
-    addRelationship(account, { aId: selfId, bId: rival.bref, kind: "rivalry", season: rival.since.year });
+    addRelationship(account, { aId: selfId, bId: rival.bref, kind: "rivalry", season: rival.since?.year });
     appendLegacyEvent(account, {
       id: `rivalry:${reborn.seed}:${rival.bref}`,
       type: "rivalry",
-      season: rival.since.year,
+      season: rival.since?.year,
       summary: `宿敌诞生：${rival.name}`,
       summaryEn: `Rivalry born: ${rival.nameEn || rival.name}`,
       data: { bref: rival.bref, origin: rival.origin, reason: rival.reason },
     });
-    for (const g of rival.games) {
-      recordRivalryGame(account, { season: g.year, opponentBref: rival.bref, won: g.won, gameId: g.gameId });
+    for (const g of Array.isArray(rival.games) ? rival.games : []) {
+      if (!isRecord(g)) continue;
+      recordRivalryGame(account, { season: g.year, opponentBref: rival.bref, won: g.won === true, gameId: g.gameId });
     }
   }
   return account;
