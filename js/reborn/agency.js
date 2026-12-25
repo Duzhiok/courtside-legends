@@ -276,12 +276,17 @@ export function optionValues(sim, playerId, instruction, offer = null, spot = nu
   return values;
 }
 
-/** Quality of one option in [-1, 1]: its EV against the median of what was on the table. */
+/** A corrupt number reads as its default, never coerced: "9" is not a great read and Infinity is not the cap. */
+const finiteOr = (v, d) => (Number.isFinite(v) ? v : d);
+
+/** Quality of one option in [-1, 1]: its EV against the median of what was on the table. Corrupt values/choice: NaN (no grade). */
 export function decisionQuality(values, choiceId, baseline = null) {
-  const evs = Object.values(withoutTeamOptions(values)).sort((a, b) => a - b); // the baseline is the pre-PA3 options only
+  const table = values && typeof values === "object" ? values : {};
+  const evs = Object.values(withoutTeamOptions(table)).filter(Number.isFinite).sort((a, b) => a - b); // the baseline is the pre-PA3 options only
   // A defensive question has two options and a fixed baseline (staying home = 0); a median of two would call a bad gamble "neutral".
-  const median = baseline ?? evs[Math.floor((evs.length - 1) / 2)];
-  return clamp((values[choiceId] - median) / QUALITY_SPAN, -1, 1);
+  const median = Number.isFinite(baseline) ? baseline : evs[Math.floor((evs.length - 1) / 2)];
+  const ev = Object.hasOwn(table, choiceId) ? table[choiceId] : NaN;
+  return Number.isFinite(ev) && Number.isFinite(median) ? clamp((ev - median) / QUALITY_SPAN, -1, 1) : NaN;
 }
 
 /** What the player believes he sees: the true values blurred by his basketball IQ (seeded, never re-rolled). */
@@ -369,11 +374,13 @@ const tidy = (options, withMoves) => (withMoves && options.length > SOFT_OPTIONS
 
 /** Execution in [-1, 1] from what the sim did: a shot the clutch log settled, or the points of the possession. */
 export function executionQuality({ clutch = null, points = 0 } = {}) {
-  if (clutch) {
-    if (clutch.attempted) return clutch.made ? 1 : -0.4;
-    return { turnover: -1, foul: 0.3, doubled: -0.2, kicked_out: -0.2 }[clutch.reason] ?? 0;
+  if (clutch && typeof clutch === "object") {
+    if (clutch.attempted === true) return clutch.made === true ? 1 : -0.4;
+    const reasons = { turnover: -1, foul: 0.3, doubled: -0.2, kicked_out: -0.2 };
+    return Object.hasOwn(reasons, clutch.reason) ? reasons[clutch.reason] : 0;
   }
-  return points >= 2 ? 1 : points === 1 ? 0.3 : -0.4;
+  const pts = finiteOr(points, 0);
+  return pts >= 2 ? 1 : pts === 1 ? 0.3 : -0.4;
 }
 
 /**
@@ -381,6 +388,10 @@ export function executionQuality({ clutch = null, points = 0 } = {}) {
  * for the coach's feedback line.
  */
 export function evaluateDecision({ hadInstruction, followed, quality, execution, tolerance = 0.5, leverage = CLUTCH_LEVERAGE }) {
+  quality = clamp(finiteOr(quality, 0), -1, 1);
+  execution = clamp(finiteOr(execution, 0), -1, 1);
+  tolerance = clamp(finiteOr(tolerance, 0.5), 0, 1);
+  leverage = Number.isFinite(leverage) && leverage >= 0 ? leverage : CLUTCH_LEVERAGE;
   const good = quality > 0.3;
   const poor = quality < -0.3;
   const scored = execution > 0;
@@ -423,9 +434,10 @@ export function gradeTakeover(takeover, clutchOutcome = null) {
   const followed = choiceId === "follow";
   const quality = decisionQuality(ctx.values, choiceId, ctx.baseline ?? null);
   const execution = takeover.execution ?? executionQuality({ clutch: clutchOutcome, points: takeover.points ?? 0 });
-  const graded = evaluateDecision({ hadInstruction: !!ctx.coachInstruction, followed, quality, execution, tolerance: Math.min(1, (ctx.coach?.tolerance ?? 0.5) + (ctx.playerState?.autonomy ?? 0) * AUTONOMY_TOLERANCE_PER_POINT) });
+  if (!Number.isFinite(quality) || !Number.isFinite(execution)) return null; // a corrupt context is not a decision to grade
+  const graded = evaluateDecision({ hadInstruction: !!ctx.coachInstruction, followed, quality, execution, tolerance: Math.min(1, finiteOr(ctx.coach?.tolerance, 0.5) + finiteOr(ctx.playerState?.autonomy, 0) * AUTONOMY_TOLERANCE_PER_POINT) });
   const round2 = (v) => Math.round(v * 100) / 100;
-  return { decisionId: ctx.decisionId, tier: ctx.tier || null, auto: !!takeover.auto, side: ctx.side || "offense", choiceId, followed, instruction: ctx.coachInstruction, observation: ctx.observation, coach: ctx.coach, quality: round2(quality), execution: round2(execution), points: takeover.points ?? clutchOutcome?.points ?? 0, ...graded };
+  return { decisionId: ctx.decisionId, tier: ctx.tier || null, auto: !!takeover.auto, side: ctx.side || "offense", choiceId, followed, instruction: ctx.coachInstruction, observation: ctx.observation, coach: ctx.coach, quality: round2(quality), execution: round2(execution), points: finiteOr(takeover.points, finiteOr(clutchOutcome?.points, 0)), ...graded };
 }
 
 /**
@@ -443,7 +455,7 @@ export const ORDINARY_TRUST_SOFT_CAP = 3;
 export const ORDINARY_AUTONOMY_SOFT_CAP = 4;
 const squeeze = (sum, cap) => cap * Math.tanh(sum / cap);
 export function combineGrades(grades) {
-  const list = (grades || []).filter(Boolean);
+  const list = (Array.isArray(grades) ? grades : []).filter((g) => g && typeof g === "object" && Number.isFinite(g.trustDelta) && Number.isFinite(g.autonomyDelta));
   if (list.length <= 1) return list[0] || null;
   const headline = list.reduce((a, b) => (Math.abs(b.trustDelta) + Math.abs(b.autonomyDelta) > Math.abs(a.trustDelta) + Math.abs(a.autonomyDelta) ? b : a));
   const total = (key, soft) => {
