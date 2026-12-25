@@ -119,7 +119,7 @@ export function completionFromRoot(root, { prestige = false } = {}) {
 export function recordCareerCompletion(account, completion) {
   if (!account || !completion || typeof completion.careerId !== "string") return account;
   const list = careerCompletions(account);
-  if (list.some((entry) => entry.careerId === completion.careerId)) return account;
+  if (list.some((entry) => entry?.careerId === completion.careerId)) return account;
   account.careerCompletions = [...list, { ...completion }];
   return account;
 }
@@ -127,8 +127,8 @@ export function recordCareerCompletion(account, completion) {
 /** Which of the two Architect qualifications the account holds. Derived. */
 export function architectProgress(account) {
   const list = careerCompletions(account);
-  const coach = list.some((entry) => entry.role === "COACH");
-  const gm = list.some((entry) => entry.role === "GM");
+  const coach = list.some((entry) => entry?.role === "COACH");
+  const gm = list.some((entry) => entry?.role === "GM");
   return { coach, gm, completed: (coach ? 1 : 0) + (gm ? 1 : 0) };
 }
 
@@ -152,8 +152,10 @@ export function architectTitlesFor(account) {
   const titles = [];
   if (!architectUnlocked(account)) return titles;
   titles.push(ARCHITECT_TITLES.architect);
-  const prestige = careerCompletions(account).filter((entry) => entry.prestige === true);
-  if (prestige.some((entry) => (entry.championships || 0) >= 1)) {
+  const prestige = careerCompletions(account).filter((entry) => entry?.prestige === true);
+  // Only a real integer title count earns Dynasty Master: a corrupt
+  // championships ("1", Infinity, true) must not fabricate the title.
+  if (prestige.some((entry) => Number.isInteger(entry.championships) && entry.championships >= 1)) {
     titles.push(ARCHITECT_TITLES.dynasty);
   }
   if (prestige.length > 0) titles.push(ARCHITECT_TITLES.immortal);
