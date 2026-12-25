@@ -21,7 +21,7 @@ const byStrength = (a, b) => overall(b) - overall(a) || String(a.id).localeCompa
 export function ownedCards(account) {
   if (!account) return [];
   const seen = new Set();
-  const ids = (account.playerIds || []).filter((id) => (seen.has(id) ? false : (seen.add(id), true)));
+  const ids = (Array.isArray(account.playerIds) ? account.playerIds : []).filter((id) => (seen.has(id) ? false : (seen.add(id), true)));
   return resolvePlayers(ids, account).sort(byStrength);
 }
 
@@ -81,8 +81,17 @@ export function resolveSavedLineup(account, rules = MY_TEAM_RULES) {
   return { draft: autoLineup(account, rules), source: "auto", dropped: 0 };
 }
 
+// Corrupt draft/rules (null from a crafted save, default params only guard undefined) degrade to an
+// empty draft / the default rules; a well-formed draft passes through as the same object.
+const safeDraft = (draft) => (draft && Array.isArray(draft.rosterIds) && Array.isArray(draft.starterIds)
+  ? draft
+  : { rosterIds: Array.isArray(draft?.rosterIds) ? draft.rosterIds : [], starterIds: Array.isArray(draft?.starterIds) ? draft.starterIds : [] });
+const safeRules = (rules) => (rules && typeof rules === "object" ? rules : MY_TEAM_RULES);
+
 /** Add/remove a card from the roster. A second card of the same person REPLACES the first. */
-export function toggleRoster(account, draft, cardId, rules = MY_TEAM_RULES) {
+export function toggleRoster(account, rawDraft, cardId, rawRules = MY_TEAM_RULES) {
+  const draft = safeDraft(rawDraft);
+  const rules = safeRules(rawRules);
   const card = ownedCards(account).find((c) => c.id === cardId);
   if (!card) return { draft, blocked: "not_owned" };
   if (draft.rosterIds.includes(cardId)) {
@@ -99,7 +108,9 @@ export function toggleRoster(account, draft, cardId, rules = MY_TEAM_RULES) {
 }
 
 /** Mark/unmark a rostered card as a starter (at most `rules.starters`). */
-export function toggleStarter(draft, cardId, rules = MY_TEAM_RULES) {
+export function toggleStarter(rawDraft, cardId, rawRules = MY_TEAM_RULES) {
+  const draft = safeDraft(rawDraft);
+  const rules = safeRules(rawRules);
   if (!draft.rosterIds.includes(cardId)) return { draft, blocked: "not_on_roster" };
   if (draft.starterIds.includes(cardId)) return { draft: { ...draft, starterIds: draft.starterIds.filter((id) => id !== cardId) } };
   if (draft.starterIds.length >= rules.starters) return { draft, blocked: "starters_full" };
@@ -136,7 +147,7 @@ export function validateMyTeamLineup(account, draft, rules = MY_TEAM_RULES) {
   const starters = [...new Set(starterIds)].filter((id) => rosterSet.has(id)).map((id) => owned.get(id));
   if (starters.length !== rules.starters) issues.push({ level: "block", code: "starters_count", have: starters.length, need: rules.starters });
 
-  if (account.coachId && !(account.coachIds || []).includes(account.coachId)) issues.push({ level: "block", code: "coach_not_owned" });
+  if (account.coachId && !(Array.isArray(account.coachIds) ? account.coachIds : []).includes(account.coachId)) issues.push({ level: "block", code: "coach_not_owned" });
 
   if (starters.length === rules.starters) {
     const bySlot = {};
