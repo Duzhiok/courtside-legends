@@ -93,7 +93,7 @@ export function askContext(reborn, { rows, year, week, card }) {
 
 /** The coach's words. `talk`: what he would say if asked now (nothing happens); otherwise his answer; `bare`: the words without that lead. Every number is one he really used. */
 export function describeAsk({ reason }, f, lang = "zh", { talk = false, bare = false } = {}) {
-  const tier = ROLE_LABEL[f.role] || ROLE_LABEL.bench;
+  const tier = Object.hasOwn(ROLE_LABEL, f.role) ? ROLE_LABEL[f.role] : ROLE_LABEL.bench; // B362: prototype keys are not tiers
   const lead = bare ? "" : talk ? L("如果你现在去问：", "If you asked now: ", lang) : L("教练的答复：", "The coach's answer: ", lang);
   const g = f.meanGs;
   const say = {

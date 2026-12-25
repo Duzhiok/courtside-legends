@@ -97,7 +97,12 @@ export function updateTrust(trust, opts = {}) {
   // throwing (null opts), coercing ("20" Game Score, "false" training/takeover) or
   // writing NaN/Infinity trust back.
   const o = opts && typeof opts === "object" ? opts : {};
-  const { role = "bench", standing = role, minutes = null, decided = null } = o;
+  const { minutes = null, decided = null } = o;
+  // B362: a corrupt role reads as the default bench (the expectation
+  // expectedGameScore already used) instead of passing through to the caller;
+  // a corrupt standing reads as omitted, i.e. standing = role.
+  const role = Object.hasOwn(ROLE_LABEL, o.role) ? o.role : "bench";
+  const standing = Object.hasOwn(ROLE_LABEL, o.standing) ? o.standing : role;
   const gs = finiteOr(o.gameScore, 0);
   const trainingDone = o.trainingDone === true;
   const takeover = o.takeover && typeof o.takeover === "object" ? o.takeover : null;

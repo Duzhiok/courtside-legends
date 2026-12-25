@@ -231,7 +231,7 @@ export function applyNegotiation(reborn, { players, year, card, to, ask, action 
 
 /** The team's words. `talk`: what they would say if asked now (nothing happens); otherwise their answer; `bare`: the words without that lead. */
 export function describeNegotiation(result, f, lang = "zh", { talk = false, bare = false } = {}) {
-  const tierName = (tier) => (ROLE_LABEL[tier] || ROLE_LABEL.bench)[lang === "en" ? "en" : "zh"];
+  const tierName = (tier) => (Object.hasOwn(ROLE_LABEL, tier) ? ROLE_LABEL[tier] : ROLE_LABEL.bench)[lang === "en" ? "en" : "zh"]; // B362: own-key only
   const lead = bare ? "" : talk ? L("如果你现在去问：", "If you asked now: ", lang) : L("对方的答复：", "Their answer: ", lang);
   const target = f.ask?.kind === "role" && f.ask.tier ? tierName(f.ask.tier) : null;
   const say = {

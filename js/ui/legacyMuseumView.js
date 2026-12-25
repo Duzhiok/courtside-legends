@@ -68,7 +68,7 @@ const fmtDate = (ms, lang) => {
 /** One completed career: the role plus one chip per REAL field. Missing fields are skipped, never filled in. */
 export function museumCareerLine(career, lang) {
   if (!career) return "";
-  const role = ROLE_LABEL[career.role] || [career.role || "", career.role || ""];
+  const role = Object.hasOwn(ROLE_LABEL, career.role) ? ROLE_LABEL[career.role] : [career.role || "", career.role || ""]; // B362: prototype keys shown as-is, not blanked
   const tier = career.tier && LEGACY_TIERS[career.tier] ? LEGACY_TIERS[career.tier] : null;
   const reason = career.reason ? REASON_LABEL[career.reason] || [career.reason, career.reason] : null;
   const facts = [];

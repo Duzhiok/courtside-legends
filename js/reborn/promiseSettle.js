@@ -20,7 +20,12 @@ import { roleForTrust } from "./trust.js";
 
 /** Promise kinds a Reborn run can settle from its own record. */
 
-const clampTrust = (v) => Math.max(0, Math.min(100, Math.round(v)));
+// B362: finite numbers only (Math.round coerced "80"/true/[80] and passed NaN
+// through as NaN trust). Overflow from huge finite deltas still clamps by
+// sign; anything else corrupt reads as the floor 0, as in trust.js (B361).
+const clampTrust = (v) => (Number.isFinite(v)
+  ? Math.max(0, Math.min(100, Math.round(v)))
+  : v === Infinity ? 100 : 0);
 
 /**
  * (promise) => the Reborn player's evidence snapshot over that promise's own window.

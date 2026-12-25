@@ -23,8 +23,11 @@ export const NEGOTIATION_ASKS = [
 ];
 const askKey = (ask) => (ask?.kind === "role" ? `role:${ask.tier}` : "security");
 const parseAsk = (key) => (key === "security" ? { kind: "security" } : key?.startsWith("role:") ? { kind: "role", tier: key.slice(5) } : null);
+// B362: own-key lookup -- a corrupt/prototype tier reads as the rotation
+// fallback the struck/take lines already use, never "undefined".
+const tierLabel = (tier) => (Object.hasOwn(ROLE_LABEL, tier) ? ROLE_LABEL[tier] : ROLE_LABEL.rotation);
 const askLabel = (ask, lang) => (ask.kind === "role"
-  ? L(`起步${ROLE_LABEL[ask.tier].zh}（信任 ${tierFloor(ask.tier)}）`, `Start at ${ROLE_LABEL[ask.tier].en} (trust ${tierFloor(ask.tier)})`, lang)
+  ? L(`起步${tierLabel(ask.tier).zh}（信任 ${tierFloor(ask.tier)}）`, `Start at ${tierLabel(ask.tier).en} (trust ${tierFloor(ask.tier)})`, lang)
   : L(`要求保障：下赛季信任不到 ${NEGOTIATION_CUT_LINE} 不被裁`, `Ask for security: cut only below trust ${NEGOTIATION_CUT_LINE} next season`, lang));
 
 /** The struck deal, in one line: what was signed, and what it does not promise. */
@@ -33,7 +36,7 @@ function struckLine(neg, year, lang) {
   if (neg.ask?.kind === "security") {
     return L(`你和 ${to} 谈成了：下赛季信任不到 ${NEGOTIATION_CUT_LINE} 不会被裁——但这只保你不被裁，不保你上场。`, `You struck a deal with ${to}: next season you will not be cut above trust ${NEGOTIATION_CUT_LINE} — but that only saves you from the cut, not from the bench.`, lang);
   }
-  const tier = ROLE_LABEL[neg.grantedTier] || ROLE_LABEL.rotation;
+  const tier = tierLabel(neg.grantedTier);
   return L(`你和 ${to} 谈成了：下赛季从「${tier.zh}」（信任 ${neg.negotiatedTrust}）起步——这是机会，不是升职，打得不好还是会掉下来。`, `You struck a deal with ${to}: next season you start at "${tier.en}" (trust ${neg.negotiatedTrust}) — a chance, not a promotion: play badly and you still fall.`, lang);
 }
 
@@ -51,7 +54,7 @@ function teamRow({ reborn, year, rows, card, teamId, ask, last, lang }) {
   const canAsk = result.verdict === "grant";
   const canTake = !!f.grantedTier; // an interim grant stands until it is taken, even when the rounds are spent
   const buttons = `${canAsk ? `<br><button type="button" class="btn primary" data-neg-ask-now="${esc(teamId)}">${esc(L(`向 ${name} 提这个要求`, `Ask ${name} for this`, lang))}</button>` : ""}`
-    + `${canTake ? ` <button type="button" class="btn" data-neg-take="${esc(teamId)}">${esc(L(`就按「${(ROLE_LABEL[f.grantedTier] || ROLE_LABEL.rotation).zh}」签下来`, `Take the "${(ROLE_LABEL[f.grantedTier] || ROLE_LABEL.rotation).en}" deal`, lang))}</button>` : ""}`;
+    + `${canTake ? ` <button type="button" class="btn" data-neg-take="${esc(teamId)}">${esc(L(`就按「${tierLabel(f.grantedTier).zh}」签下来`, `Take the "${tierLabel(f.grantedTier).en}" deal`, lang))}</button>` : ""}`;
   return `<div class="reborn-negotiation-row"><b>${esc(name)}</b>${chance ? ` · ${esc(chance)}` : ""}${factsLine}${talk}${answer}${buttons}</div>`;
 }
 

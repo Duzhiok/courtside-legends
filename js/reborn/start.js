@@ -32,7 +32,7 @@ export function applyStart(reborn, { year, card, facts }) {
 /** The coach's words for it; every number is one the rule really uses. */
 export function describeStart({ reason }, f, lang = "zh", { talk = false, bare = false } = {}) {
   const lead = bare ? "" : talk ? L("如果你现在去争首发：", "If you asked for a start now: ", lang) : L("教练的答复：", "The coach's answer: ", lang);
-  const tier = ROLE_LABEL[f.role] || ROLE_LABEL.bench;
+  const tier = Object.hasOwn(ROLE_LABEL, f.role) ? ROLE_LABEL[f.role] : ROLE_LABEL.bench; // B362: prototype keys are not tiers
   const say = {
     open: L(`好。接下来 ${REVIEW_GAMES} 场他会盯着你，四项要求里要达成 ${REVIEW_GOALS_NEEDED} 项（下面是具体项目）。通过：再 ${START_TRIAL_GAMES} 场按首发上，信任仍按你真实的档位评价，不送信任、不加属性。没通过：维持现状，${REVIEW_COOLDOWN_GAMES} 场后才能再来。`,
       `All right. He will watch your next ${REVIEW_GAMES} games, and ${REVIEW_GOALS_NEEDED} of the four goals must be met (they are listed below). Pass: ${START_TRIAL_GAMES} more games as a starter, trust still judged at your real tier, no trust and no rating handed out. Fail: nothing changes, and you can ask again after ${REVIEW_COOLDOWN_GAMES} games.`, lang),
