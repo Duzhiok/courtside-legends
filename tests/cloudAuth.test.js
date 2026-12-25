@@ -133,3 +133,36 @@ test("account store: a store from before versioning still loads and gets stamped
   createAccount("another");
   assert.equal(mem.getItem("cls_accounts_v1"), future, "a newer build's store is left byte-for-byte alone");
 });
+
+test("config: credentials/query/fragment in the url are refused; a whitespace-padded key is trimmed before the secret check (B284-8)", () => {
+  const s = createMemoryStorage();
+  s.setItem(CLOUD_FLAG_KEY, "1");
+  for (const url of ["https://user:pw@x.supabase.co", "https://x.supabase.co?apikey=1", "https://x.supabase.co#frag", " https://x.supabase.co "]) {
+    s.setItem(CLOUD_CONFIG_KEY, JSON.stringify({ url, key: "pub" }));
+    const cfg = cloudConfig(s, { globals: {} });
+    if (url.startsWith(" ")) assert.deepEqual(cfg, { url: "https://x.supabase.co", key: "pub" }, "padded url trims to the same config");
+    else assert.equal(cfg.off, "config", `${url} is refused`);
+  }
+  s.setItem(CLOUD_CONFIG_KEY, JSON.stringify({ url: "https://x.supabase.co", key: "  sb_secret_abc  " }));
+  assert.equal(cloudConfig(s, { globals: {} }).off, "secret-key", "padding cannot smuggle a secret key past isSecretKey");
+  s.setItem(CLOUD_CONFIG_KEY, JSON.stringify({ url: "https://x.supabase.co", key: ` ${jwt("service_role")}\n` }));
+  assert.equal(cloudConfig(s, { globals: {} }).off, "secret-key", "padded service_role JWT is refused");
+  s.setItem(CLOUD_CONFIG_KEY, JSON.stringify({ url: "https://x.supabase.co", key: "  pub  " }));
+  assert.deepEqual(cloudConfig(s, { globals: {} }), { url: "https://x.supabase.co", key: "pub" }, "padded publishable key trims");
+});
+
+test("transport: a 200 with a non-JSON or wrong-shaped body is classified, never a raw SyntaxError/TypeError (B284-5)", async () => {
+  let next;
+  const fetch = async () => next;
+  const t = createSupabaseTransport({ url: "https://x.co", key: "pub", auth: { accessToken: async () => "TOKEN" }, fetch });
+  next = { ok: true, status: 200, json: async () => { throw new SyntaxError("Unexpected end of JSON input"); } };
+  await assert.rejects(t.get({ slot: "career" }), (e) => e.kind === "offline" && !(e instanceof SyntaxError), "empty/non-JSON 200 body");
+  next = reply(200, null);
+  await assert.rejects(t.get({ slot: "career" }), (e) => e.kind === "offline", "get: null body is not a row list");
+  next = reply(200, { revision: 1 });
+  await assert.rejects(t.get({ slot: "career" }), (e) => e.kind === "offline", "get: object body is not a row list");
+  next = reply(200, null);
+  await assert.rejects(t.put({ slot: "career", expectedRevision: 0, schemaVersion: 4, data: "D", idempotencyKey: "K" }), (e) => e.kind === "offline", "put: null body never reaches res.conflict");
+  next = reply(200, { conflict: true, revision: 7 });
+  assert.deepEqual(await t.put({ slot: "career", expectedRevision: 0, schemaVersion: 4, data: "D", idempotencyKey: "K" }), { conflict: true, revision: 7 }, "valid put body unchanged");
+});

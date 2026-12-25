@@ -32,9 +32,12 @@ export function cloudConfig(storage, { search = "", globals = globalThis } = {})
   const flagged = storage.getItem(CLOUD_FLAG_KEY) === "1" || /(?:^|[?&])cloud=1(?:&|$)/.test(search);
   if (!flagged) return { off: "flag" };
   const raw = readJson(storage, CLOUD_CONFIG_KEY) || globals.CLS_CLOUD || null;
-  const url = typeof raw?.url === "string" ? raw.url.replace(/\/+$/, "") : "";
-  const key = typeof raw?.key === "string" ? raw.key : "";
-  if (!/^https:\/\/[^/\s]+$/.test(url) || !key) return { off: "config" };
+  // Trim first: a pasted config often carries padding, and an untrimmed key would slip past isSecretKey below
+  // (a padded secret must still be refused) while an untrimmed url would fail the shape check for no real reason.
+  const url = typeof raw?.url === "string" ? raw.url.trim().replace(/\/+$/, "") : "";
+  const key = typeof raw?.key === "string" ? raw.key.trim() : "";
+  // Host only: credentials, a query or a fragment in the url would deform every auth/rest path built from it.
+  if (!/^https:\/\/[^/\s@?#]+$/.test(url) || !key) return { off: "config" };
   if (isSecretKey(key)) return { off: "secret-key" };
   return { url, key };
 }

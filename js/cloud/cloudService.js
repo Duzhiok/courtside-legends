@@ -63,12 +63,17 @@ export function createCloudService({ storage, auth, makeTransport, localAccountI
     status() {
       const session = auth.session();
       const g = gate();
+      // Reading stored sync state needs no transport: build the syncer state-only (transport null, state() never
+      // touches it) so a throwing makeTransport cannot break status(), and read it once, not twice.
+      const state = session
+        ? createCloudSync({ storage, transport: null, now, userId: session.userId, linkedAccountId: links.localOf(session.userId) }).state()
+        : null;
       return {
         signedIn: !!session,
         email: session?.email || null,
         blocked: g.blocked || null,
-        lastSyncAt: session ? (syncer().state().at ?? null) : null,
-        revision: session ? syncer().state().revision : 0,
+        lastSyncAt: state?.at ?? null,
+        revision: state ? state.revision : 0,
         last,
       };
     },

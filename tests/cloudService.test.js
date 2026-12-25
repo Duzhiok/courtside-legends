@@ -209,3 +209,24 @@ test("a late answer for a signed-out user never touches the next user's save (re
   assert.equal(readRootSave(storage).profile.settings.who, "B-local");
   assert.equal(storage.getItem("cls_cloud_backup_v1"), null, "no backup was written either");
 });
+
+test("status() reads sync state without building a transport, and a throwing transport factory cannot break it (B284-6)", async () => {
+  const backend = createFakeBackend();
+  const d = device(backend, { settings: { n: 1 } });
+  await signInAndLink(d);
+  d.clock.t = 5_000;
+  await d.svc.sync();
+  let builds = 0;
+  const svc = createCloudService({
+    storage: d.storage,
+    auth: d.auth,
+    makeTransport: () => { builds += 1; throw new Error("transport factory exploded"); },
+    localAccountId: () => "acc-1",
+    now: () => d.clock.t,
+  });
+  const status = svc.status();
+  assert.equal(status.signedIn, true);
+  assert.equal(status.lastSyncAt, 5_000, "last sync time still read from stored state");
+  assert.equal(status.revision, 1);
+  assert.equal(builds, 0, "status() never builds a transport just to read state");
+});
