@@ -24,11 +24,12 @@ const P_MAX = 0.9;
 const round1 = (v) => Math.round(v * 10) / 10;
 
 /** The trust he arrives with: part of what he had above camp; a hero below camp starts at camp, as a cut one does. */
-export const carriedTrust = (trust) => (Number(trust) > TRUST_START ? TRUST_START + Math.round((Number(trust) - TRUST_START) * TRADE_TRUST_KEEP) : TRUST_START);
+// B364: only a real finite trust carries; "80"/Infinity/[80] arrive at camp, never at a fabricated standing.
+export const carriedTrust = (trust) => (Number.isFinite(trust) && trust > TRUST_START ? TRUST_START + Math.round((trust - TRUST_START) * TRADE_TRUST_KEEP) : TRUST_START);
 
 /** The one rating that is "his kind" (the type the tryout uses): what a team that lacks it would want from him. */
 export function skillOf(type, card) {
-  const n = (k) => Number(card?.[k]) || 0;
+  const n = (k) => (Number.isFinite(card?.[k]) ? card[k] : 0);
   if (type === "big") return (n("paint") + n("interiorDef")) / 2;
   if (type === "playmaker") return (n("pass") + n("handle")) / 2;
   if (type === "defender") return (n("defense") + Math.max(n("perimDef"), n("interiorDef")) + Math.max(n("steal"), n("block"))) / 3;
@@ -37,29 +38,33 @@ export function skillOf(type, card) {
 
 /** What a team looks like to him, from its real rows of the season he would join. Null when the data holds too few men for it. */
 export function teamFacts(rows, card, type) {
-  if ((rows || []).length < MIN_ROWS) return null;
-  const cards = rows.map((r) => ({ row: r, card: seasonToCard(r) }));
-  const rotation = cards.filter(({ row }) => Number(row.mpg) >= MIN_RIVAL_MPG);
+  const clean = (Array.isArray(rows) ? rows : []).filter((r) => r && typeof r === "object" && !Array.isArray(r));
+  if (!card || typeof card !== "object" || clean.length < MIN_ROWS) return null;
+  const cards = clean.map((r) => ({ row: r, card: seasonToCard(r) }));
+  const rotation = cards.filter(({ row }) => Number.isFinite(row.mpg) && row.mpg >= MIN_RIVAL_MPG);
   if (!rotation.length) return null;
   const line = rotation.filter(({ row }) => coversPosition(card.pos, row.pos));
-  const ovrs = cards.map(({ card: c }) => overall(c)).sort((a, b) => b - a);
-  const [rival = null] = rivalsFor(rows, { id: card.id, pos: card.pos }, { limit: 1 }); // the man most in his way there: same position first, then the most minutes
+  const ovrs = cards.map(({ card: c }) => overall(c)).filter(Number.isFinite).sort((a, b) => b - a);
+  if (!ovrs.length || !rotation.some(({ card: c }) => Number.isFinite(overall(c)))) return null;
+  const [rival = null] = rivalsFor(clean, { id: card.id, pos: card.pos }, { limit: 1 }); // the man most in his way there: same position first, then the most minutes
   return {
     rival: rival && { name: rival.name, pos: rival.pos, ovr: rival.ovr, mpg: rival.mpg },
-    crowd: round1(line.reduce((s, { row }) => s + Number(row.mpg), 0)), // minutes a game the men at his position line already take
+    crowd: round1(line.reduce((s, { row }) => s + (Number.isFinite(row.mpg) ? row.mpg : 0), 0)), // minutes a game the men at his position line already take
     line: line.length,
     supply: Math.round(Math.max(0, ...line.map(({ card: c }) => skillOf(type, c)))), // the best of his kind they have at his position line
-    weakest: Math.round(Math.min(...rotation.map(({ card: c }) => overall(c)))), // the weakest man they play at all
+    weakest: Math.round(Math.min(...rotation.map(({ card: c }) => overall(c)).filter(Number.isFinite))), // the weakest man they play at all
     strength: round1(ovrs.slice(0, 8).reduce((s, v) => s + v, 0) / Math.min(8, ovrs.length)), // average overall of their best eight
   };
 }
 
 /** How much a team wants him: his overall against its weakest rotation man, more for a hero who was cut. Always a chance, never a certainty. */
-export function interestOf(heroOvr, facts, { freeAgent = false } = {}) {
-  const p = 0.5 + (heroOvr - facts.weakest) / 40 + (freeAgent ? FREE_AGENT_BONUS : 0);
+export function interestOf(heroOvr, facts, opts = {}) {
+  const { freeAgent = false } = opts || {};
+  const diff = Number.isFinite(heroOvr) && Number.isFinite(facts?.weakest) ? (heroOvr - facts.weakest) / 40 : 0;
+  const p = 0.5 + diff + (freeAgent === true ? FREE_AGENT_BONUS : 0);
   return Math.round(clamp(p, P_MIN, P_MAX) * 100) / 100;
 }
-export const interestLabel = (p) => (p >= 0.65 ? "good" : p >= 0.4 ? "fair" : "slim");
+export const interestLabel = (p) => (Number.isFinite(p) && p >= 0.65 ? "good" : Number.isFinite(p) && p >= 0.4 ? "fair" : "slim");
 
 const SCORE = {
   // The weakest man in front of him (the most-used at his position line), then the fewest minutes already taken there. (Ranking by minutes
@@ -88,7 +93,10 @@ export function tradeCandidates(reborn, { players, year, card, motive, limit = C
 }
 
 /** Why he cannot ask now: one request per offseason, so a "no" cannot simply be asked again until it is a "yes". */
-export const tradeBlocker = (reborn, { year }) => (reborn?.player?.tradeRequest?.year === Number(year) ? "used" : null);
+export const tradeBlocker = (reborn, opts = {}) => {
+  const { year } = opts || {};
+  return Number.isFinite(year) && reborn?.player?.tradeRequest?.year === year ? "used" : null;
+};
 
 /**
  * Ask one of the teams. The answer is a seeded roll against what the team wants him for (replayable, nothing else in the game moves), the
@@ -120,8 +128,8 @@ export function requestTrade(reborn, { players, year, card, motive, to }) {
  * the old coach's chances or reviews does) and a fresh contract. Mutates the clone `next` the rollover is building. Returns whether it moved him.
  */
 export function applyTransfer(next, seasonYear) {
-  const move = next.player.transfer;
-  if (!move || move.year !== Number(seasonYear)) return false;
+  const move = next?.player && typeof next.player === "object" ? next.player.transfer : null;
+  if (!move || typeof move !== "object" || !Number.isFinite(seasonYear) || move.year !== seasonYear || typeof move.to !== "string" || !move.to) return false;
   next.player.teamId = move.to;
   next.player.coachTrust = carriedTrust(next.player.coachTrust);
   next.player.contractStatus = "camp";

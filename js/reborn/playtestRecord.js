@@ -36,21 +36,27 @@ export function watchErrors(win = globalThis.window) {
 export const recordedErrors = () => [...errorList];
 
 // Number(null) is 0: a missing value must stay missing (no games is unknown minutes, not zero minutes).
-const num = (x, d = 1) => (x === null || x === undefined || x === "" || !Number.isFinite(Number(x)) ? null : Number(Number(x).toFixed(d)));
+const num = (x, d = 1) => (!Number.isFinite(x) ? null : Number(x.toFixed(d))); // B364: only a real finite number; "50"/true/[50] stay unknown
 const show = (v) => (v === null || v === undefined || v === "" ? "n/a" : String(v));
 const mean = (xs) => (xs.length ? xs.reduce((s, x) => s + x, 0) / xs.length : null);
 
 /** Build the record. Pure: everything it needs is passed in, so a test can pin every line. */
-export function playtestRecord({ reborn, card = null, experiments = [], participation = null, autoDefense = null, page = {}, errors = [], now = new Date() } = {}) {
-  const p = reborn?.player || {};
-  const log = Array.isArray(p.seasonLog) ? p.seasonLog : [];
-  const counts = countsOf(reborn);
+export function playtestRecord(opts = {}) {
+  const { reborn, card: rawCard = null, experiments: rawExperiments = [], participation = null, autoDefense = null, page: rawPage = {}, errors: rawErrors = [], now = new Date() } = opts || {};
+  const card = rawCard && typeof rawCard === "object" ? rawCard : null;
+  const experiments = (Array.isArray(rawExperiments) ? rawExperiments : []).filter((e) => typeof e === "string");
+  const page = rawPage && typeof rawPage === "object" ? rawPage : {};
+  const errors = Array.isArray(rawErrors) ? rawErrors : [];
+  const p = reborn?.player && typeof reborn.player === "object" && !Array.isArray(reborn.player) ? reborn.player : {};
+  const log = (Array.isArray(p.seasonLog) ? p.seasonLog : []).filter((e) => e && typeof e === "object" && !Array.isArray(e));
+  const rawCounts = countsOf(reborn);
+  const counts = rawCounts && typeof rawCounts === "object" ? rawCounts : {};
   const lines = [];
   const put = (k, v) => lines.push(`${k}: ${show(v)}`);
   const head = (t) => lines.push("", `## ${t}`);
 
   lines.push(`== Courtside Legends playtest record (format ${RECORD_FORMAT}) ==`);
-  put("when", now instanceof Date ? now.toISOString() : String(now));
+  put("when", now instanceof Date ? (Number.isFinite(now.getTime()) ? now.toISOString() : null) : typeof now === "string" ? now : null);
   put("page", `${show(page.styles)} | lang ${show(page.lang)} | ${show(page.viewport)}`);
   lines.push("note: the game has no build number; the stylesheet versions above are the closest marker");
 
@@ -58,14 +64,14 @@ export function playtestRecord({ reborn, card = null, experiments = [], particip
   put("experiments on", experiments.length ? [...experiments].sort().join(", ") : "none");
   put("mode", "Reborn");
   put("participation", participation);
-  put("also defend on his own", autoDefense === null ? "n/a (not in Automatic mode)" : autoDefense ? "on" : "off");
+  put("also defend on his own", autoDefense === true ? "on" : autoDefense === false ? "off" : "n/a (not in Automatic mode)");
 
   head("hero");
-  const trust = Number.isFinite(Number(p.coachTrust)) ? Number(p.coachTrust) : null;
+  const trust = Number.isFinite(p.coachTrust) ? p.coachTrust : null; // B364: Number(null) is 0 — missing trust is unknown, not zero
   put("name", reborn?.identity?.name);
   put("position / OVR", card ? `${show(card.pos)} / ${show(overall(card))}` : null);
   put("build (as the game classifies him)", card ? buildOf(card) : null);
-  const year = p.seasonYear ?? (Number.isFinite(reborn?.startYear) ? reborn.startYear + 1 : null);
+  const year = Number.isFinite(p.seasonYear) ? p.seasonYear : Number.isFinite(reborn?.startYear) ? reborn.startYear + 1 : null;
   put("team / season year", `${show(p.teamId)} / ${show(year)}`);
   put("trust / role", trust === null ? null : `${trust} / ${roleForTrust(trust)}`);
   put("autonomy", num(p.autonomy, 0));
@@ -74,11 +80,11 @@ export function playtestRecord({ reborn, card = null, experiments = [], particip
   put("tactical status", rung);
 
   head("progress");
-  const played = log.filter((e) => e.min > 0 && !e.po);
+  const played = log.filter((e) => Number.isFinite(e.min) && e.min > 0 && e.po !== true);
   const thisYear = log.filter((e) => e.year === year);
   put("games booked by the lab", counts.games || 0);
-  put("games in the log (all seasons / this season / played this season)", `${log.length} / ${thisYear.length} / ${thisYear.filter((e) => e.min > 0).length}`);
-  put("record this season", `${thisYear.filter((e) => e.won).length}-${thisYear.filter((e) => !e.won).length}`);
+  put("games in the log (all seasons / this season / played this season)", `${log.length} / ${thisYear.length} / ${thisYear.filter((e) => Number.isFinite(e.min) && e.min > 0).length}`);
+  put("record this season", `${thisYear.filter((e) => Number.isFinite(e.min) && e.won === true).length}-${thisYear.filter((e) => Number.isFinite(e.min) && e.won === false).length}`);
   const recent = played.slice(-RECENT);
   const trusts = recent.map((e) => e.trust).filter(Number.isFinite);
   put(`minutes per game, last ${recent.length} played`, num(mean(recent.map((e) => e.min)), 1));
@@ -87,12 +93,12 @@ export function playtestRecord({ reborn, card = null, experiments = [], particip
 
   head("fragments");
   const ledger = fragmentLedger(reborn);
-  const paid = ledger.history;
-  const reasons = {};
-  for (const h of paid) for (const r of h.reasons || []) reasons[r] = (reasons[r] || 0) + 1;
+  const paid = Array.isArray(ledger.history) ? ledger.history : [];
+  const reasons = new Map(); // B364: "__proto__"/"constructor" reasons count plainly, never through the prototype
+  for (const h of paid) for (const r of Array.isArray(h?.reasons) ? h.reasons : []) if (typeof r === "string") reasons.set(r, (reasons.get(r) || 0) + 1);
   put("balance", ledger.balance);
-  put(`earned in the last ${paid.length} paid games`, paid.reduce((s, h) => s + (h.earned || 0), 0));
-  put("reasons in those games", Object.keys(reasons).length ? Object.entries(reasons).map(([k, v]) => `${k} ${v}`).join(", ") : "none");
+  put(`earned in the last ${paid.length} paid games`, paid.reduce((s, h) => s + (Number.isFinite(h?.earned) ? h.earned : 0), 0));
+  put("reasons in those games", reasons.size ? [...reasons].map(([k, v]) => `${k} ${v}`).join(", ") : "none");
   put("this week's purchases", [ledger.intensiveWeek !== null && "intensive training", ledger.specialSkill && `specialisation ${ledger.specialSkill}`, ledger.studySkill && `${ledger.studyKind} study ${ledger.studySkill}`].filter(Boolean).join(", ") || "none");
   lines.push("note: lifetime earned and spent are not stored by the game (only the balance and the last paid games)");
 
@@ -105,9 +111,9 @@ export function playtestRecord({ reborn, card = null, experiments = [], particip
   put("awakened", awakened.join(", ") || "none");
   put("tree skills", tree.join(", ") || "none");
   put("on the shelf", shelf.join(", ") || "none");
-  put("waiting free awakenings", (p.awakening?.ready || []).map((r) => r.skillId).join(", ") || "none");
+  put("waiting free awakenings", (Array.isArray(p.awakening?.ready) ? p.awakening.ready : []).map((r) => r?.skillId).filter((id) => typeof id === "string").join(", ") || "none");
   put("equipped (signature moves)", (loadout.equipped || []).join(", ") || "none");
-  const usage = Object.entries(loadout.stats || {}).map(([id, s]) => `${id} used ${s.u ?? "?"} made ${s.m ?? "?"}`);
+  const usage = Object.entries(loadout.stats || {}).map(([id, s]) => `${id} used ${s?.u ?? "?"} made ${s?.m ?? "?"}`);
   put("signature usage (used / made)", usage.join("; ") || "none recorded");
 
   head("what the games asked (all options)");
