@@ -31,12 +31,19 @@ function requireRoot(root) {
   if (!root?.story || !root?.leagueCareer) throw new TypeError("root with a career story is required");
 }
 
-const reputationOf = (root) => root.coach?.reputation ?? COACH_START_REPUTATION;
+// A corrupt saved reputation (NaN, a string, Infinity) reads as the start
+// default, which sits below the poach bar: NaN comparisons are all false, so
+// raw NaN slipped past the low-reputation gate and made poachChance NaN --
+// and rng() >= NaN is false, guaranteeing an offer the design caps at 0.75.
+const cleanReputation = (value) =>
+  typeof value === "number" && Number.isFinite(value) ? value : COACH_START_REPUTATION;
+
+const reputationOf = (root) => cleanReputation(root.coach?.reputation);
 
 /** Chance an eligible coach is poached this offseason: 0 below the threshold, then BASE rising by
  * PER_REPUTATION per point, capped -- nobody is ever guaranteed an offer. */
 export function poachChance(reputation) {
-  if (reputation < POACH_MIN_REPUTATION) return 0;
+  if (typeof reputation !== "number" || !Number.isFinite(reputation) || reputation < POACH_MIN_REPUTATION) return 0;
   return clamp(POACH_BASE_CHANCE + (reputation - POACH_MIN_REPUTATION) * POACH_CHANCE_PER_REPUTATION, 0, POACH_MAX_CHANCE);
 }
 
@@ -136,7 +143,7 @@ export function acceptPoachOffer(root) {
     ...root,
     coach: {
       ...coach,
-      reputation: clamp(Math.round(coach.reputation ?? 0) + POACH_ACCEPT_REPUTATION_DELTA, 0, 100),
+      reputation: clamp(Math.round(cleanReputation(coach.reputation)) + POACH_ACCEPT_REPUTATION_DELTA, 0, 100),
       stints: [...(coach.stints || []), stint],
     },
   };
