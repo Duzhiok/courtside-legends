@@ -29,10 +29,12 @@ export const FAMILY_DUEL_MIN_TO_START = 5;
 
 /** One card per real person: their highest-OVR season, cloned so callers can mutate freely. */
 function bestCardsByBref(brefs, source) {
+  // B317: an explicit null source (overriding the PLAYERS default) or null entries used to throw.
+  const src = (Array.isArray(source) ? source : []).filter((p) => p && typeof p === "object");
   const unique = [...new Set(brefs)];
   const out = [];
   for (const bref of unique) {
-    const cards = source.filter((p) => p.bref === bref);
+    const cards = src.filter((p) => p.bref === bref);
     if (!cards.length) continue;
     const best = cards.reduce((a, b) => (overall(b) > overall(a) ? b : a));
     out.push(clonePlayer(best));
@@ -91,6 +93,9 @@ export function brotherPools(source = PLAYERS) {
 
 /** Candidate list for a given family-duel theme + side, already priced like the regular market. */
 export function familyDuelPool(theme, side, source = PLAYERS) {
+  // B317: any side other than "A" used to silently receive the B pool; unknown sides now get
+  // the same empty pool as an unknown theme instead of the wrong team's candidates.
+  if (side !== "A" && side !== "B") return [];
   if (theme === "fatherSon") {
     const { fathers, sons } = fatherSonPools(source);
     return side === "A" ? fathers : sons;
@@ -118,10 +123,14 @@ export function freshFamilySide(name) {
  * of the whole roster, so there is no risk of a father showing up in the sons' shop or vice versa.
  */
 export function familyDuelShop(pool, excludeIds, gold, size = 10) {
-  const exclude = excludeIds || new Set();
-  const available = pool.filter((p) => !exclude.has(p.id));
+  // B317: null pool / array excludeIds used to throw, NaN size emptied the shop, NaN gold
+  // poisoned every price band (only the topup saved it). Corrupt inputs fall back to
+  // empty pool / id set / default size / the existing 60-gold budget floor.
+  const exclude = excludeIds instanceof Set ? excludeIds : new Set(Array.isArray(excludeIds) ? excludeIds : []);
+  const available = (Array.isArray(pool) ? pool : []).filter((p) => p && typeof p === "object" && !exclude.has(p.id));
   const priced = available.map((p) => ({ p, price: playerPrice(p) }));
-  const budget = Math.max(60, gold);
+  const budget = Math.max(60, Number.isFinite(gold) ? gold : 0);
+  if (!Number.isFinite(size) || size < 0) size = 10;
   const cheap = priced.filter((x) => x.price <= budget * 0.55).map((x) => x.p);
   const mid = priced.filter((x) => x.price > budget * 0.55 && x.price <= budget).map((x) => x.p);
   const stretch = priced.filter((x) => x.price > budget).map((x) => x.p);
@@ -151,28 +160,37 @@ export function familyDuelShop(pool, excludeIds, gold, size = 10) {
 /** Buy one player into a side, deducting gold. Returns { ok, reason? }. */
 export function buyIntoFamilySide(side, player, pool) {
   if (!side || !player) return { ok: false, reason: "缺少球员" };
+  // B317: missing/non-array side.players or a null pool used to throw; a NaN price (corrupt
+  // market data) passed the affordability check and poisoned gold to NaN. Reject through the
+  // existing failure shape; prices floor at 0 so buying can never add gold.
+  if (!Array.isArray(side.players)) return { ok: false, reason: "缺少球员" };
   if (side.players.length >= FAMILY_DUEL_ROSTER_SIZE) return { ok: false, reason: "名单已满" };
-  if (side.players.some((p) => p.id === player.id)) return { ok: false, reason: "已经在名单里" };
-  const stillInPool = pool.some((p) => p.id === player.id);
+  if (side.players.some((p) => p?.id === player.id)) return { ok: false, reason: "已经在名单里" };
+  const stillInPool = (Array.isArray(pool) ? pool : []).some((p) => p?.id === player.id);
   if (!stillInPool) return { ok: false, reason: "不在该队候选池里" };
-  const price = playerPrice(player);
-  if (price > (side.gold || 0)) return { ok: false, reason: "金币不够" };
-  side.gold -= price;
+  const price = Math.max(0, playerPrice(player));
+  const gold = Number.isFinite(side.gold) ? side.gold : 0;
+  if (!(price <= gold)) return { ok: false, reason: "金币不够" };
+  side.gold = gold - price;
   side.players.push(clonePlayer(player));
   return { ok: true };
 }
 
 /** Auto-complete a side up to FAMILY_DUEL_ROSTER_SIZE using whatever gold is left, best value first. */
 export function autoFillFamilySide(side, pool) {
-  const used = new Set(side.players.map((p) => p.id));
-  const candidates = pool
-    .filter((p) => !used.has(p.id))
-    .map((p) => ({ p, price: playerPrice(p) }))
+  // B317: null side/pool or missing players used to throw; NaN prices poisoned gold.
+  // Corrupt state is returned untouched, corrupt-priced candidates are skipped, prices floor at 0.
+  if (!side || !Array.isArray(side.players)) return side;
+  const used = new Set(side.players.map((p) => p?.id));
+  const candidates = (Array.isArray(pool) ? pool : [])
+    .filter((p) => p && typeof p === "object" && !used.has(p.id))
+    .map((p) => ({ p, price: Math.max(0, playerPrice(p)) }))
     .sort((a, b) => b.p && overall(b.p) / Math.max(40, b.price) - overall(a.p) / Math.max(40, a.price));
   for (const { p, price } of candidates) {
     if (side.players.length >= FAMILY_DUEL_ROSTER_SIZE) break;
-    if (price > (side.gold || 0)) continue;
-    side.gold -= price;
+    const gold = Number.isFinite(side.gold) ? side.gold : 0;
+    if (!(price <= gold)) continue;
+    side.gold = gold - price;
     side.players.push(clonePlayer(p));
     used.add(p.id);
   }
