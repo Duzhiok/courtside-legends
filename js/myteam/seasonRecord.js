@@ -12,6 +12,8 @@ import { SLOT_ORDER } from "./courtSlots.js";
 
 export const MAX_SEASON_RECORDS = 20;
 
+const cleanCount = (v) => (Number.isFinite(v) ? Math.max(0, Math.floor(v)) : 0);
+
 /**
  * The five who started when the season ended, copied from the season's OWN team (the cards were cloned from the
  * collection when the season began, so later sales / upgrades cannot change them). Display fields only — id, name,
@@ -23,7 +25,9 @@ export function startingFiveSnapshot(st) {
   const ids = Array.isArray(team?.starterIds) && team.starterIds.length ? team.starterIds : st?.myTeam?.start?.starterIds;
   if (!team || !Array.isArray(team.players) || !Array.isArray(ids)) return null;
   const byId = new Map(team.players.map((p) => [p?.id, p]));
-  const five = ids.map((id) => byId.get(id)).filter(Boolean);
+  // Duplicate ids cannot fill five slots: dedupe keeping first occurrence,
+  // and fewer than five distinct starters is the existing null, never padded.
+  const five = [...new Set(ids)].map((id) => byId.get(id)).filter(Boolean);
   if (five.length !== SLOT_ORDER.length) return null;
   return five.map((c) => ({
     id: String(c.id), bref: String(c.bref || ""), name: String(c.name || ""), nameEn: String(c.nameEn || ""),
@@ -48,9 +52,11 @@ export function myTeamResult(st) {
     ...(lineup ? { lineup } : {}),
     seasonId: st.myTeam.seasonId,
     variant: st.myTeam.rules?.variant || "quick",
-    games: st.myTeam.rules?.seasonLength || 0,
-    w: rec.w || 0,
-    l: rec.l || 0,
+    // Corrupt counts never enter history verbatim (same cleanCount pattern
+    // as seasonRewards): string/Infinity/negative read as 0.
+    games: cleanCount(st.myTeam.rules?.seasonLength),
+    w: cleanCount(rec.w),
+    l: cleanCount(rec.l),
     champion: !!st.userTeamId && st.playoffs?.championId === st.userTeamId,
     finish: seasonFinish(st),
     rank: seasonRank(st).rank,
