@@ -88,12 +88,31 @@ export function counterStrategies(input) {
   return withRoleScoreMemo(() => counterStrategiesOf(input)); // ~800 lineups x the same dozen cards: score each (card, job) once
 }
 
-function counterStrategiesOf({ coach, roster, opponent, currentIds = [], currentTacticId = null }) {
-  const pool = (roster || []).filter(Boolean);
+const PROFILE_FIELDS = ["interiorThreat", "perimeterThreat", "reboundThreat", "rimProtection", "perimeterDefense", "stamina"];
+
+/**
+ * A scouted opponent we can honestly plan against, or null. Malformed
+ * threats/profile (corrupt save, hand-edited input) yields no
+ * recommendation rather than a fabricated one; null threat entries are
+ * skipped, the real ones keep driving the plans.
+ */
+function cleanOpponent(opponent) {
+  if (!opponent || typeof opponent !== "object" || !Array.isArray(opponent.threats)) return null;
+  const profile = opponent.profile;
+  if (!profile || typeof profile !== "object" || !PROFILE_FIELDS.every((k) => Number.isFinite(profile[k]))) return null;
+  return { threats: opponent.threats.filter((t) => t && typeof t === "object"), profile };
+}
+
+function counterStrategiesOf(input) {
+  const { coach, roster, opponent: rawOpponent, currentIds = [], currentTacticId = null } =
+    input && typeof input === "object" ? input : {};
+  const pool = (Array.isArray(roster) ? roster : []).filter(Boolean);
+  const opponent = cleanOpponent(rawOpponent);
   if (pool.length < 5 || !opponent) return null;
   const sys = selectableSystems(coach, pool);
   const selectable = new Map(sys.map((s) => [s.id, s]));
-  const cur = currentIds.map((id) => pool.find((p) => p.id === id)).filter(Boolean);
+  if (!selectable.size) return null; // no system to plan around: no recommendation, never a fabricated one
+  const cur = (Array.isArray(currentIds) ? currentIds : []).map((id) => pool.find((p) => p.id === id)).filter(Boolean);
   const hasCur = cur.length === 5;
   const all = [...fives(pool)];
   const cache = new Map(); // `${tactic}|${fiveIndex}` -> utility; plans that share a system share the work

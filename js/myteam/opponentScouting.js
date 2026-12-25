@@ -34,8 +34,14 @@ const threatTier = (s) => (s >= 88 ? "extreme" : s >= 78 ? "high" : s >= 65 ? "m
  * fills the gap by overall; this falls back to the top five instead.
  */
 export function assumedStarters(players, starterIds = []) {
-  const healthy = (players || []).filter((p) => p && !(p.injuredGames > 0));
-  const saved = (starterIds || []).map((id) => healthy.find((p) => p.id === id)).filter(Boolean);
+  const healthy = (Array.isArray(players) ? players : []).filter((p) => p && !(p.injuredGames > 0));
+  // Duplicate saved ids dedupe keeping first occurrence; a deduped saved
+  // five under five distinct players falls through to the existing
+  // healthy-top-five fallback below -- never the same player twice.
+  const seen = new Set();
+  const saved = (Array.isArray(starterIds) ? starterIds : [])
+    .map((id) => healthy.find((p) => p.id === id))
+    .filter((p) => p && !seen.has(p.id) && seen.add(p.id));
   return saved.length >= 5 ? saved.slice(0, 5) : [...healthy].sort((x, y) => ovr(y) - ovr(x)).slice(0, 5);
 }
 
@@ -44,7 +50,7 @@ export function assumedStarters(players, starterIds = []) {
  * @returns {null|{name, starters, threats, profile, weakDefenders, bench, identity}}
  */
 export function scoutOpponent(team) {
-  const all = (team?.players || []).filter((p) => p && !(p.injuredGames > 0));
+  const all = (Array.isArray(team?.players) ? team.players : []).filter((p) => p && !(p.injuredGames > 0));
   if (all.length < 5) return null;
   const byOvr = [...all].sort((x, y) => ovr(y) - ovr(x));
   const starters = assumedStarters(all, team.starterIds);
