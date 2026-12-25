@@ -27,7 +27,9 @@ const cleanCount = (v) => (Number.isFinite(v) ? Math.max(0, Math.floor(v)) : 0);
 
 /** What the season has earned so far, from its current state. Pure; null if it isn't a My Team season. */
 export function goldEntitlement(st) {
-  const table = MY_TEAM_GOLD[st?.myTeam?.rules?.variant];
+  // B312: "__proto__"/"constructor" variants resolved to inherited values (truthy, no rates) and paid NaN parts.
+  const variant = st?.myTeam?.rules?.variant;
+  const table = Object.hasOwn(MY_TEAM_GOLD, variant) ? MY_TEAM_GOLD[variant] : null;
   if (!table || !st.userTeamId) return null;
   const rec = st.standings?.[st.userTeamId] || {};
   const done = st.phase === "done";
@@ -49,12 +51,17 @@ const total = (parts) => PARTS.reduce((n, k) => n + (parts?.[k] || 0), 0);
 export function grantSeasonGold(st, opts = {}) {
   const { getAcc = getAccount, saveAcc = saveAccount } = opts && typeof opts === "object" ? opts : {};
   const none = { gained: 0, total: 0, parts: null };
+  // B312: an explicitly broken dependency is a no-op (never throw, never fall through to the real
+  // account store and credit/persist a phantom account); omitted deps keep the existing defaults.
+  if (typeof getAcc !== "function" || typeof saveAcc !== "function") return none;
   const ent = goldEntitlement(st);
   const account = st?.myTeam?.ownerAccountId ? getAcc(st.myTeam.ownerAccountId) : null;
   const id = st?.myTeam?.seasonId;
   if (!ent || !account || !id) return none;
 
-  const ledger = account.myTeamGold && typeof account.myTeamGold === "object" ? account.myTeamGold : {};
+  // B312: an array ledger took named props that JSON.stringify drops, so paid gold was re-payable after reload.
+  const ledger = account.myTeamGold && typeof account.myTeamGold === "object" && !Array.isArray(account.myTeamGold)
+    ? account.myTeamGold : {};
   const paid = ledger[id] || {};
   const next = {};
   let gained = 0;

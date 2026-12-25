@@ -37,7 +37,11 @@ export function buildMyTeamSeason(account, { variant = "quick", seed = Date.now(
   const tacticId = account.tacticId || "balanced";
   // The season reads its default tactic from coach.specialTactics[0] (same trick as ranked): put the chosen one first.
   coach.specialTactics = [tacticId, ...(coach.specialTactics || []).filter((t) => t !== tacticId)];
-  const games = variant === "full" ? FULL_GAMES : QUICK_GAMES;
+  // B312: an unknown variant used to build a 20-game season but record the bogus variant in rules, so the
+  // seasonStore shape gate treated the built season as no save and goldEntitlement was null. Normalise to
+  // the existing default ("quick") so build/save/rewards always agree; valid variants are unchanged.
+  const seasonVariant = variant === "full" ? "full" : "quick";
+  const games = seasonVariant === "full" ? FULL_GAMES : QUICK_GAMES;
 
   const st = createSeason({
     userTeamId: "LAS",
@@ -60,7 +64,7 @@ export function buildMyTeamSeason(account, { variant = "quick", seed = Date.now(
     mode: "myTeamSeason",
     ownerAccountId: account.id,
     createdAt: Date.now(),
-    rules: { variant, seasonLength: games, leagueTier: st.leagueTier ?? null, injuries: true, market: false, allowMidSeasonPickups: false },
+    rules: { variant: seasonVariant, seasonLength: games, leagueTier: st.leagueTier ?? null, injuries: true, market: false, allowMidSeasonPickups: false },
     roster: check.roster.map((c) => ({ ownedCardId: c.id, personId: c.bref || c.id, startOvr: overall(c) })),
     start: { starterIds: [...team.starterIds], coachId: account.coachId || null, tacticId },
     result: null,

@@ -76,7 +76,9 @@ export function saveMyTeamSeason(st, storage) {
 }
 
 /** Delete the slot. `release` = the player confirmed deleting an unlinked save. Throws ForeignSaveError if protected. */
-export function clearMyTeamSeason({ release = false } = {}, storage) {
+export function clearMyTeamSeason(opts, storage) {
+  // B312: default params only guard undefined; clearMyTeamSeason(null) threw destructuring.
+  const { release = false } = opts && typeof opts === "object" ? opts : {};
   assertSlotWritable(SLOT, hasMyTeamSeason(storage), storage, { release });
   store(storage).removeItem(MYTEAM_SEASON_KEY);
   clearSaveOwner(SLOT, storage);
