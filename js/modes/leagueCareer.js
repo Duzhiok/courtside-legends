@@ -24,6 +24,7 @@ import {
   pruneDevelopmentPlans,
   reconcileDevelopmentPlans,
   validateDevelopmentPlans,
+  validateExecutableDevelopmentPlans,
 } from "./playerDevelopment.js";
 import { rolloverEpiphany } from "../career/seasonEpiphany.js";
 
@@ -545,6 +546,10 @@ export function completeCareerOffseason(career) {
   ) {
     throw new Error("current-year season summary is required");
   }
+  // B330: reject an invalid executable stored plan before reconcile drops
+  // it (B328) and before anything mutates; non-rostered and manual-shadowed
+  // stored plans stay prune/override cases, not errors.
+  validateExecutableDevelopmentPlans(career);
   // B274: promises are judged on this season's minutes BEFORE the growth rules read morale, and before the stat rows reset.
   const reconciled = reconcileDevelopmentPlans(settleLockerRoom(career));
   validateDevelopmentPlans(reconciled);

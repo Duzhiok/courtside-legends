@@ -77,6 +77,27 @@ export function validateDevelopmentPlans(career) {
   return true;
 }
 
+// B330: offseason completion must reject an invalid EXECUTABLE stored plan
+// before reconcile runs — since B328 reconcile drops invalid stored plans
+// (pinned by modesGuardsCorrupt), validating only the reconciled result
+// would silently swallow a plan the player actually had queued. Executable
+// means rostered and not shadowed by a manualOverrides.training entry (the
+// manual entry wins in reconcile, valid or not); non-rostered stored plans
+// are pruned by reconcile and never validated here. This restores the
+// pre-B328 completion behavior without weakening validateDevelopmentPlans.
+export function validateExecutableDevelopmentPlans(career) {
+  const roster = requireCareerRoster(career);
+  const active = new Set(roster.map((player) => player.bref));
+  const manual = plainMap(plainMap(career.manualOverrides).training);
+  for (const [bref, plan] of Object.entries(
+    plainMap(career.management?.developmentPlans),
+  )) {
+    if (!active.has(bref) || Object.hasOwn(manual, bref)) continue;
+    validatePlanForRoster(plan, bref, roster);
+  }
+  return true;
+}
+
 // B328: corrupt training-map shapes (string/array) used to spread into
 // index-keyed objects; only plain objects carry over, anything else reads
 // as empty. Bref-keyed writes go through setOwn so a "__proto__" bref is

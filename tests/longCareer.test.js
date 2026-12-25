@@ -592,6 +592,27 @@ test("managed completion validates every executable plan before mutation", () =>
   assert.deepEqual(drafted, before);
 });
 
+test("managed completion prunes or overrides non-executable invalid stored plans", () => {
+  // B330: only executable (rostered, non-manual-shadowed) stored plans are
+  // validated at completion. A non-rostered invalid plan is pruned and a
+  // manual-shadowed invalid stored plan is overridden by the manual entry;
+  // neither throws (pre-B328 completion behavior).
+  const pruned = finishDraft(prepareCareerOffseason(managedCareer()));
+  pruned.management.developmentPlans = {
+    ghost: { ...developmentPlan(), focus: "invalid" },
+  };
+  const prunedResult = completeCareerOffseason(pruned).career;
+  assert.equal(prunedResult.management.developmentPlans.ghost, undefined);
+
+  const planned = setDevelopmentPlan(managedCareer(), "B-1", developmentPlan());
+  const shadowed = finishDraft(prepareCareerOffseason(planned));
+  shadowed.management.developmentPlans = {
+    "B-1": { ...developmentPlan(), focus: "invalid" },
+  };
+  const shadowedResult = completeCareerOffseason(shadowed).career;
+  assert.equal(shadowedResult.management.developmentPlans["B-1"].focus, "shooting");
+});
+
 test("successful career completion prunes only plans for players no longer rostered", () => {
   const original = managedCareer();
   original.season.teams.B.players.push(player("stay"));
