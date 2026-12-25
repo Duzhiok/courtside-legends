@@ -13,14 +13,22 @@ const NEUTRAL = 0.85; // balanced / stance tactics every coach can run
 
 export function coachProfile(coach) {
   const buffs = coach?.buffs || {};
-  const off = buffs.offense ?? 5;
-  const def = buffs.defense ?? 5;
+  // Only finite numbers are buffs: "20"/Infinity/true used to coerce into a
+  // fabricated philosophy lean. Corrupt/missing falls back to the neutral 5.
+  const buff = (v) => (Number.isFinite(v) ? v : 5);
+  const off = buff(buffs.offense);
+  const def = buff(buffs.defense);
   const lean = off - def >= 3 ? "offense" : def - off >= 3 ? "defense" : "balanced";
   return {
-    id: coach?.id || null,
-    nativeSystems: coachTactics(coach).map((t) => t.id),
-    // Non-array preferred (corrupted input) is empty, not split into chars / thrown on.
-    preferredArchetypes: Array.isArray(coach?.preferred) ? [...coach.preferred] : [],
+    id: typeof coach?.id === "string" && coach.id ? coach.id : null,
+    // coachTactics maps corrupt specialTactics (e.g. "constructor") through a
+    // bare TACTICS lookup to inherited values whose .id is undefined; a native
+    // system is a tactic id string or it is nothing (B370).
+    nativeSystems: coachTactics(coach).map((t) => t.id).filter((id) => typeof id === "string"),
+    // Non-array preferred (corrupted input) is empty, not split into chars / thrown on;
+    // non-string entries are not archetypes.
+    preferredArchetypes: Array.isArray(coach?.preferred)
+      ? coach.preferred.filter((a) => typeof a === "string") : [],
     philosophy: lean,
   };
 }
@@ -28,7 +36,10 @@ export function coachProfile(coach) {
 /** 0..1 — how at home this coach is with a system. */
 export function systemProficiency(coach, tacticId) {
   if (coachProfile(coach).nativeSystems.includes(tacticId)) return 1;
-  const t = TACTICS[tacticId];
+  // Own-key lookup: TACTICS["constructor"/"__proto__"/"toString"] are inherited
+  // values, not tactics — they read as off-system (0.6) instead of the
+  // unknown-tactic neutral every other unknown id gets (B370).
+  const t = typeof tacticId === "string" && Object.hasOwn(TACTICS, tacticId) ? TACTICS[tacticId] : undefined;
   if (!t || t.group === "stance" || t.group === "team_state" || tacticId === "balanced") return NEUTRAL;
   return OFF_SYSTEM;
 }

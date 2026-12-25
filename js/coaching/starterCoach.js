@@ -32,7 +32,13 @@ function trySave(save, account) {
 
 /** @returns {{account, granted: string|null}} granted = coach id when this call handed one out. Mutates + returns `account`. */
 export function ensureStarterCoach(account, save = () => {}) {
-  if (!account || typeof account !== "object") return { account, granted: null };
+  // Arrays are not accounts, and a frozen account cannot hold a grant/heal:
+  // assigning used to throw through the panel render, and reporting a grant
+  // that was never stored would fabricate ownership. Reject with the
+  // existing no-grant shape (B370).
+  if (!account || typeof account !== "object" || Array.isArray(account) || Object.isFrozen(account)) {
+    return { account, granted: null };
+  }
   if (hasAnyCoach(account)) {
     // Owns a resolvable coach but coachId is null/unknown: resolveCoach(coachId) is
     // null and the panel stays blank forever (gacha only appends to coachIds).
