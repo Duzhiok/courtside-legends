@@ -16,6 +16,7 @@ export function createSupabaseAuth({ url, key, fetch: doFetch = globalThis.fetch
     }
   };
   const write = (s) => (s ? storage.setItem(SESSION_KEY, JSON.stringify(s)) : storage.removeItem(SESSION_KEY));
+  let refreshing = null; // in-flight refresh promise: concurrent accessToken() callers share it (B284-1)
 
   async function call(path, body, token) {
     const res = await doFetch(`${url}/auth/v1${path}`, {
@@ -67,10 +68,19 @@ export function createSupabaseAuth({ url, key, fetch: doFetch = globalThis.fetch
       const s = read();
       if (!s) throw new Error("not signed in");
       if (s.expiresAt - EXPIRY_SKEW_MS > now()) return s.accessToken;
-      const j = await call("/token?grant_type=refresh_token", { refresh_token: s.refreshToken });
-      const next = toSession({ ...j, user: j.user || { id: s.userId, email: s.email } });
-      write(next);
-      return next.accessToken;
+      // Refresh tokens rotate: two parallel refreshes spend the same token and can mutually
+      // invalidate the session family, and the slower writer would overwrite the newer session.
+      // Share one in-flight refresh; once it settles, later calls refresh/reuse as before.
+      if (!refreshing) {
+        refreshing = (async () => {
+          const j = await call("/token?grant_type=refresh_token", { refresh_token: s.refreshToken });
+          const next = toSession({ ...j, user: j.user || { id: s.userId, email: s.email } });
+          write(next);
+          return next.accessToken;
+        })();
+        refreshing.catch(() => {}).finally(() => { refreshing = null; });
+      }
+      return refreshing;
     },
   };
 }

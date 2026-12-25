@@ -166,3 +166,51 @@ test("transport: a 200 with a non-JSON or wrong-shaped body is classified, never
   next = reply(200, { conflict: true, revision: 7 });
   assert.deepEqual(await t.put({ slot: "career", expectedRevision: 0, schemaVersion: 4, data: "D", idempotencyKey: "K" }), { conflict: true, revision: 7 }, "valid put body unchanged");
 });
+
+test("auth: concurrent accessToken() calls share ONE refresh; after settle, later calls behave as before (B284-1)", async () => {
+  const storage = createMemoryStorage();
+  let t = 0;
+  let refreshes = 0;
+  let release;
+  const fetch = async (url) => {
+    if (!url.includes("refresh_token")) return reply(200, { access_token: "AT1", refresh_token: "RT1", expires_in: 100, user: { id: "u1", email: "a@b.c" } });
+    refreshes += 1;
+    await new Promise((r) => { release = r; }); // hold the refresh in flight
+    return reply(200, { access_token: "AT2", refresh_token: "RT2", expires_in: 100, user: { id: "u1", email: "a@b.c" } });
+  };
+  const auth = createSupabaseAuth({ url: "https://x.co", key: "pub", fetch, storage, now: () => t });
+  await auth.signIn({ email: "a@b.c", password: "pw" });
+  t = 100_000; // past expiry: both callers need a refresh
+  const p1 = auth.accessToken();
+  const p2 = auth.accessToken();
+  await new Promise((r) => setImmediate(r));
+  assert.equal(refreshes, 1, "two parallel callers must not both spend the rotating refresh_token");
+  release();
+  assert.equal(await p1, "AT2");
+  assert.equal(await p2, "AT2", "both callers get the shared refresh result");
+  assert.equal(JSON.parse(storage.getItem(SESSION_KEY)).refreshToken, "RT2", "the one rotated session is stored");
+  assert.equal(await auth.accessToken(), "AT2", "after settle the stored fresh token is reused, no extra refresh");
+  assert.equal(refreshes, 1);
+});
+
+test("auth: a failed shared refresh rejects all waiters once and the next call retries (B284-1)", async () => {
+  const storage = createMemoryStorage();
+  let t = 0;
+  let refreshes = 0;
+  const fetch = async (url) => {
+    if (!url.includes("refresh_token")) return reply(200, { access_token: "AT1", refresh_token: "RT1", expires_in: 100, user: { id: "u1", email: "a@b.c" } });
+    refreshes += 1;
+    if (refreshes === 1) return reply(400, { error_description: "refresh token already used" });
+    return reply(200, { access_token: "AT2", refresh_token: "RT2", expires_in: 100, user: { id: "u1", email: "a@b.c" } });
+  };
+  const auth = createSupabaseAuth({ url: "https://x.co", key: "pub", fetch, storage, now: () => t });
+  await auth.signIn({ email: "a@b.c", password: "pw" });
+  t = 100_000;
+  const p1 = auth.accessToken();
+  const p2 = auth.accessToken();
+  await assert.rejects(p1, /refresh token already used/);
+  await assert.rejects(p2, /refresh token already used/, "waiters share the failure, no second spend of the token");
+  assert.equal(refreshes, 1);
+  assert.equal(await auth.accessToken(), "AT2", "a later call retries the refresh as before");
+  assert.equal(refreshes, 2);
+});
