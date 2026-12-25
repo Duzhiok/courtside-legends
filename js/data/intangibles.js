@@ -950,27 +950,36 @@ export function applyLineupPositionEffects(players) {
   return notes;
 }
 
+// Corrupt-input guards for the fit functions below (B374): only records,
+// strings and finite numbers are read; anything else falls back to the
+// existing defaults (adapt 50, neutral buffs 5, empty name/style, 0 stats)
+// instead of coercing ("100"/Infinity/true, substring preferred/needs,
+// throwing-toString name/style) into a fabricated fit score/bonus.
+const isRecord = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
+const finiteOr = (v, d) => (Number.isFinite(v) ? v : d);
+const strOr = (v) => (typeof v === "string" ? v : "");
+
 /**
  * How well this player's skills unlock under current coach + tactic (0–100).
  * Bargains (Manu) keep a high floor; overpaid stars (Embiid) swing hard with scheme.
  */
 export function systemFitScore(player, coach = null, tactic = null) {
-  if (!player) return 50;
-  const arch = player.archetype || "";
-  const adapt = player.intangibles?.systemAdapt ?? 50;
+  if (!isRecord(player)) return 50;
+  const arch = strOr(player.archetype);
+  const adapt = finiteOr(isRecord(player.intangibles) ? player.intangibles.systemAdapt : undefined, 50);
   const value = player.valueArchetype || "fair";
   let score = 36 + adapt * 0.28;
 
-  if (coach?.preferred?.includes(arch)) score += 18;
-  if (tactic?.needs?.includes(arch)) score += 16;
+  if (arch && Array.isArray(coach?.preferred) && coach.preferred.includes(arch)) score += 18;
+  if (arch && Array.isArray(tactic?.needs) && tactic.needs.includes(arch)) score += 16;
 
   // Named / positional scheme hints (Embiid loves post iso / grind, hates pure smallball)
   score += schemeHintBonus(player, coach, tactic);
 
   // Philosophy alignment
-  const buffs = coach?.buffs || {};
-  const offB = buffs.offense ?? 5;
-  const defB = buffs.defense ?? 5;
+  const buffs = isRecord(coach?.buffs) ? coach.buffs : {};
+  const offB = finiteOr(buffs.offense, 5);
+  const defB = finiteOr(buffs.defense, 5);
   if (["iso_scorer", "iso_creator", "mamba", "creator", "dominant_big", "engine"].includes(arch)) {
     if (offB >= 11) score += 7;
     if (offB <= 4) score -= 6;
@@ -994,17 +1003,19 @@ export function systemFitScore(player, coach = null, tactic = null) {
 }
 
 function schemeHintBonus(player, coach, tactic) {
-  const tid = tactic?.id || "";
-  const style = `${coach?.style || ""} ${coach?.note || ""}`.toLowerCase();
-  const name = `${player.nameEn || ""} ${player.name || ""}`.toLowerCase();
-  const arch = player.archetype || "";
-  const pos = player.playPos || player.pos;
+  const tid = strOr(tactic?.id);
+  const style = `${strOr(coach?.style)} ${strOr(coach?.note)}`.toLowerCase();
+  const name = `${strOr(player.nameEn)} ${strOr(player.name)}`.toLowerCase();
+  const arch = strOr(player.archetype);
+  const pos = strOr(player.playPos) || strOr(player.pos);
   let b = 0;
 
   // Embiid / post stars — need the rock + paint touches to earn the max
   if (
     /embiid|恩比德/.test(name) ||
-    (["C", "PF"].includes(player.pos) && (player.raw?.ppg || 0) >= 25 && (player.paint || 0) >= 80)
+    (["C", "PF"].includes(strOr(player.pos)) &&
+      finiteOr(isRecord(player.raw) ? player.raw.ppg : undefined, 0) >= 25 &&
+      finiteOr(player.paint, 0) >= 80)
   ) {
     if (tid === "iso_heavy" || tid === "grind" || tid === "triangle") b += 22;
     if (tid === "balanced" || tid === "motion") b += 6;
@@ -1028,7 +1039,7 @@ function schemeHintBonus(player, coach, tactic) {
     if (tid === "pace_space" || tid === "iso_heavy") b -= 10;
   }
   // Generic big in smallball
-  if (["C", "PF"].includes(pos) && (player.three || 0) < 60 && tid === "smallball") b -= 6;
+  if (["C", "PF"].includes(pos) && finiteOr(player.three, 0) < 60 && tid === "smallball") b -= 6;
   // Catch-shoot wings love space
   if ((arch.includes("shooter") || arch.includes("spacing")) && (tid === "smallball" || tid === "pace_space" || tid === "motion")) {
     b += 8;
@@ -1038,23 +1049,24 @@ function schemeHintBonus(player, coach, tactic) {
 
 /** Short UI line: whether this star is unlocked or wasted in current staff/scheme. */
 export function systemFitNote(player, coach, tactic, lang = "zh") {
-  if (!player) return "";
+  if (!isRecord(player)) return "";
+  const name = strOr(player.name);
   const en = lang === "en";
   const fit = systemFitScore(player, coach, tactic);
   const value = player.valueArchetype;
   if (value === "overpaid") {
-    if (fit >= 72) return en ? `${player.name}: system fit — plays up to his paper value` : `${player.name}：体系对口，纸面身价能打出来`;
-    if (fit >= 55) return en ? `${player.name}: decent fit, above-average efficiency` : `${player.name}：体系尚可，效率一般偏上`;
-    if (fit >= 40) return en ? `${player.name}: average fit, big salary not fully earned` : `${player.name}：体系一般，高薪未完全兑现`;
-    return en ? `${player.name}: poor fit — strong on paper, held back in practice` : `${player.name}：体系不合，纸面强但效率受阻`;
+    if (fit >= 72) return en ? `${name}: system fit — plays up to his paper value` : `${name}：体系对口，纸面身价能打出来`;
+    if (fit >= 55) return en ? `${name}: decent fit, above-average efficiency` : `${name}：体系尚可，效率一般偏上`;
+    if (fit >= 40) return en ? `${name}: average fit, big salary not fully earned` : `${name}：体系一般，高薪未完全兑现`;
+    return en ? `${name}: poor fit — strong on paper, held back in practice` : `${name}：体系不合，纸面强但效率受阻`;
   }
   if (value === "bargain") {
     // Keep wording neutral — never say「妖人」in UI
-    if (fit >= 70) return en ? `${player.name}: fits most systems` : `${player.name}：与多数体系都合拍`;
-    return en ? `${player.name}: still contributes in any system` : `${player.name}：换体系仍能贡献`;
+    if (fit >= 70) return en ? `${name}: fits most systems` : `${name}：与多数体系都合拍`;
+    return en ? `${name}: still contributes in any system` : `${name}：换体系仍能贡献`;
   }
-  if (fit >= 75) return en ? `${player.name}: fits the current scheme very well` : `${player.name}：与当前方针很合拍`;
-  if (fit <= 35) return en ? `${player.name}: clashes with the current scheme` : `${player.name}：与当前方针较拧`;
+  if (fit >= 75) return en ? `${name}: fits the current scheme very well` : `${name}：与当前方针很合拍`;
+  if (fit <= 35) return en ? `${name}: clashes with the current scheme` : `${name}：与当前方针较拧`;
   return "";
 }
 
@@ -1063,9 +1075,11 @@ export function systemFitNote(player, coach, tactic, lang = "zh") {
  * ctx: { coach, tactic } — right system can unlock overpaid paper stars.
  */
 export function hiddenPlayFactor(player, ctx = {}) {
-  const impact = player.intangibles?.winningImpact ?? 50;
-  const ceil = player.intangibles?.ceiling ?? 55;
-  const fit = systemFitScore(player, ctx.coach, ctx.tactic);
+  if (!isRecord(player)) return 1;
+  const intangibles = isRecord(player.intangibles) ? player.intangibles : {};
+  const impact = finiteOr(intangibles.winningImpact, 50);
+  const ceil = finiteOr(intangibles.ceiling, 55);
+  const fit = systemFitScore(player, isRecord(ctx) ? ctx.coach : null, isRecord(ctx) ? ctx.tactic : null);
   // unlock ≈ -0.3 .. 1.0
   const unlock = clamp((fit - 42) / 50, -0.35, 1);
 
@@ -1083,7 +1097,9 @@ export function hiddenPlayFactor(player, ctx = {}) {
     if (unlock > 0.22) {
       // Partial paper unlock: scoring / paint / iq bleed through ceiling cap
       const paper =
-        ((player.scoring || 50) + (player.paint || player.mid || 50) + (player.iq || 50)) / 3;
+        ((finiteOr(player.scoring, 0) || 50) +
+          (finiteOr(player.paint, 0) || finiteOr(player.mid, 0) || 50) +
+          (finiteOr(player.iq, 0) || 50)) / 3;
       f += (paper - 66) * 0.0014 * Math.max(0, unlock);
       // Soften the baked-in low ceiling when scheme fits
       f += Math.max(0, 58 - ceil) * 0.0016 * Math.max(0, unlock);
