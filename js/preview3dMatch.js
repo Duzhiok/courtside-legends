@@ -52,6 +52,10 @@ function loop() {
   if (!view) return;
   view.tick();
   highlightCurrentBeat();
+  // Paused: tick() is a no-op and pendingCount stays > 0, so without this
+  // guard the loop reschedules itself every frame forever. The resume
+  // handler restarts exactly one loop.
+  if (view.scheduler.isPaused()) return;
   if (!view.scheduler.isIdle() || view.scheduler.pendingCount() > 0) {
     rafId = requestAnimationFrame(loop);
   } else {
@@ -96,28 +100,31 @@ for (const m of [1, 2, 3]) {
   $("btn-" + m + "x").addEventListener("click", () => setSpeed(m));
 }
 
-let view3d;
+let view3d = null;
 try {
   view3d = await CourtView3D.create($("court-root"));
 } catch (err) {
+  // No rethrow: the status line already explains the fallback and the beat
+  // list above still shows; rethrowing only added an unhandled rejection.
   console.warn("[3d-preview] WebGL unavailable:", err);
   statusEl.textContent = "3D is not available on this device/browser (WebGL required). The beat list below still shows the deterministic choreography.";
-  $("btn-play").disabled = true;
-  $("btn-pause").disabled = true;
-  $("btn-interrupt").disabled = true;
-  throw err;
+  for (const id of ["btn-play", "btn-pause", "btn-interrupt", "btn-1x", "btn-2x", "btn-3x"]) {
+    $(id).disabled = true;
+  }
 }
-view = createMatchPresentationView({
-  view3d,
-  hud: {
-    scoreHome: $("score-home"),
-    scoreAway: $("score-away"),
-    clock: $("clock"),
-    quarter: $("quarter"),
-    beatLabel: $("beat-label"),
-  },
-});
-view3d.resize?.();
-globalThis.__preview3d = view3d; // dev page only: QA scripts (.rvqa / scripts/qa) read the ball / hand / plates from here
-statusEl.textContent = "Ready — press “Play from start”.";
-playFromStart();
+if (view3d) {
+  view = createMatchPresentationView({
+    view3d,
+    hud: {
+      scoreHome: $("score-home"),
+      scoreAway: $("score-away"),
+      clock: $("clock"),
+      quarter: $("quarter"),
+      beatLabel: $("beat-label"),
+    },
+  });
+  view3d.resize?.();
+  globalThis.__preview3d = view3d; // dev page only: QA scripts (.rvqa / scripts/qa) read the ball / hand / plates from here
+  statusEl.textContent = "Ready — press “Play from start”.";
+  playFromStart();
+}
