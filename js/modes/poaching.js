@@ -159,7 +159,9 @@ export function acceptPoachOffer(root) {
   if (!offer) throw new Error("no poach offer is pending");
   if (!poachWindowOpen(root)) throw new Error("the poach offer has lapsed");
   const coach = ensureCoachProfile(root);
-  const stint = buildStintRecord(root, careerPerformance(root), "poached");
+  // B322 (B321 residual): hand careerPerformance the cleaned log, as
+  // poachBlocker already does -- a corrupt eventLog threw here raw.
+  const stint = buildStintRecord(root, careerPerformance({ ...root, story: { ...root.story, eventLog: logOf(root) } }), "poached");
   const archived = {
     ...root,
     coach: {

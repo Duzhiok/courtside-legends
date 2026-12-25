@@ -22,7 +22,9 @@ import { WORKOUT_COST, WORKOUT_ROSTER_MIN, workoutRead } from "../engine/draftWo
 
 /** The one draft seed of a career's season (beginCareerDraft and the preview must agree). */
 export function careerDraftSeed(career) {
-  return `${career.careerId}:${career.season.year}:draft`;
+  // B322: a null career/season (corrupt save) reads as the inert
+  // "undefined:undefined:draft" instead of throwing; valid seeds unchanged.
+  return `${career?.careerId}:${career?.season?.year}:draft`;
 }
 
 /** Scouting goes with taking part in the draft: the GM picks, the coach suggests (ADR-006 R4). */
@@ -36,21 +38,23 @@ export function rosterCanWorkout(career) {
   return Array.isArray(roster) && roster.length >= WORKOUT_ROSTER_MIN;
 }
 
-let previewMemo = { key: null, prospects: null };
+let previewMemo = { key: null, pool: null, prospects: null };
 
 function previewClass(career, players) {
   const seed = careerDraftSeed(career);
   const size = buildNaturalPicks(career.season).length;
   // The pool size is in the key: a class drawn from another pool is another class.
+  // B322: PLAYERS is reassigned wholesale when the pool loads, so pool identity
+  // joins the key -- a same-length replacement pool is another class too.
   const key = players ? null : `${seed}|${size}|${PROSPECT_GENERATOR}|${PLAYERS.length}`;
-  if (key && previewMemo.key === key) return previewMemo.prospects;
+  if (key && previewMemo.key === key && previewMemo.pool === PLAYERS) return previewMemo.prospects;
   const prospects = rookieClassForYear(career.season.year, {
     seed,
     minimumSize: size,
     generator: PROSPECT_GENERATOR,
     ...(players ? { players } : {}),
   });
-  if (key) previewMemo = { key, prospects };
+  if (key) previewMemo = { key, pool: PLAYERS, prospects };
   return prospects;
 }
 
@@ -66,7 +70,11 @@ export function scoutingClass(career, { players } = {}) {
   const draft = career.management.draft;
   if (draft && draft.year === year) {
     if (draft.status !== "in_progress" || draft.scouting !== SCOUTING_RULE) return null;
-    return { year, seed: draft.seed, live: true, prospects: draft.prospects || [] };
+    // B322: a corrupt live board (non-array prospects, null/junk entries)
+    // reads as the real prospects only; downstream reads prospectId raw.
+    const prospects = (Array.isArray(draft.prospects) ? draft.prospects : [])
+      .filter((prospect) => prospect && typeof prospect === "object" && prospect.prospectId != null);
+    return { year, seed: draft.seed, live: true, prospects };
   }
   // No standings = no season to draw a class for (a bare fixture, a half-built save): nothing to scout rather than a throw.
   const standings = career.season.standings;
@@ -93,14 +101,24 @@ export function scoutingWorkouts(career, year) {
 
 function gamesPlayed(career) {
   const record = career.season?.standings?.[career.season?.userTeamId];
-  return (Number(record?.w) || 0) + (Number(record?.l) || 0);
+  // B322: only a finite non-negative count is games played -- Infinity used
+  // to mint earned=Infinity, negatives/strings passed through Number().
+  const count = (value) => (typeof value === "number" && Number.isFinite(value) && value > 0 ? Math.floor(value) : 0);
+  return count(record?.w) + count(record?.l);
 }
+
+// B322: no real prospectId is a prototype key; a forged own "__proto__" /
+// "constructor" / "prototype" level or workout must not count as spent.
+const PROTOTYPE_KEYS = new Set(["__proto__", "constructor", "prototype"]);
+const realKeys = (held) => Object.fromEntries(Object.entries(held).filter(([id]) => !PROTOTYPE_KEYS.has(id)));
 
 /** {earned, spent, available}: all derived from games played, levels held and workouts held. */
 export function scoutingBudget(career, year = career?.season?.year) {
   const earned = pointsEarned(gamesPlayed(career), GAMES_PER_WEEK);
-  const spent = pointsSpent(scoutingLevels(career, year)) + WORKOUT_COST * Object.keys(scoutingWorkouts(career, year)).length;
-  return { earned, spent, available: earned - spent };
+  const spent = pointsSpent(realKeys(scoutingLevels(career, year)))
+    + WORKOUT_COST * Object.keys(realKeys(scoutingWorkouts(career, year))).length;
+  // Overspent (forged levels) blocks at zero; available never displays negative.
+  return { earned, spent, available: Math.max(0, earned - spent) };
 }
 
 /** Everything the board shows: the class with the front office's bands, best potential ceiling first. */

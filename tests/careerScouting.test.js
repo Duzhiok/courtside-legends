@@ -95,7 +95,7 @@ test("last season's levels do not count this year, and damaged levels cannot min
   assert.deepEqual(scoutingBudget(stale), { earned: 2, spent: 0, available: 2 });
   const damaged = career({}, { games: 0 });
   damaged.management.scouting = { year: 2030, levels: { a: -9, b: "lots", c: 99 } };
-  assert.equal(scoutingBudget(damaged).available, 2 - 6);
+  assert.equal(scoutingBudget(damaged).available, 0, "B322: overspent blocks at zero, never negative");
 });
 
 test("scouting carries into the draft board, and the board sorts by the front office's bands, never the truth", () => {

@@ -31,18 +31,28 @@ import { overall } from "../data/players.js";
 const clampMorale = (value) => Math.max(0, Math.min(100, value));
 
 function rosterOf(career) {
-  return career?.season?.teams?.[career?.season?.userTeamId]?.players || [];
+  // B322: a corrupt roster (non-array players, null/junk entries) reads as
+  // the real men only; downstream maps/finds read bref raw.
+  const players = career?.season?.teams?.[career?.season?.userTeamId]?.players;
+  return (Array.isArray(players) ? players : []).filter((player) => player && typeof player === "object");
 }
+
+// B322: kept/broken are counts -- Infinity/negative/fraction/string values
+// in a corrupt save read as zero (fractions floor), never pass through.
+const cleanCount = (value) =>
+  typeof value === "number" && Number.isFinite(value) && value > 0 ? Math.floor(value) : 0;
 
 /** The saved locker-room state, normalised (a save without it reads as empty). */
 export function lockerRoomState(career) {
   const raw = career?.management?.lockerRoom;
-  const list = (value) => (Array.isArray(value) ? value : []);
+  // B322: null/junk promise entries are not promises; board and settle read
+  // promise fields raw.
+  const list = (value) => (Array.isArray(value) ? value : []).filter((entry) => entry && typeof entry === "object");
   return {
     talks: raw?.talks && typeof raw.talks === "object" && !Array.isArray(raw.talks) ? raw.talks : {},
     promises: list(raw?.promises),
-    kept: Number(raw?.kept) || 0,
-    broken: Number(raw?.broken) || 0,
+    kept: cleanCount(raw?.kept),
+    broken: cleanCount(raw?.broken),
   };
 }
 
@@ -88,7 +98,10 @@ export function lockerBoard(career) {
     record: { kept: state.kept + pendingKept, broken: state.broken + pendingBroken },
     // The market refuses anything above a minimum deal once payroll reaches the soft cap (seasonMarket's own test: pay >= cap), which is
     // what a reinforcement promise would have to get around. Said on the card so nobody promises blind.
-    overCap: payrollSummary(season?.teams?.[season?.userTeamId]).space <= 0,
+    // B322: payrollSummary reads team.players raw; hand it the cleaned roster.
+    overCap: payrollSummary(
+      season?.teams?.[season?.userTeamId] ? { ...season.teams[season.userTeamId], players: roster } : undefined,
+    ).space <= 0,
   };
 }
 
@@ -104,7 +117,7 @@ function askedFor(career, bref) {
 
 /** What answering this concern takes: whoever can keep the promise (minutes: the rotation; a reinforcement: trades and signings). */
 export function requireToAnswer(career, concern) {
-  if (concern.kind === "reinforce") {
+  if (concern?.kind === "reinforce") {
     requireCapability(career, "trade");
     requireCapability(career, "signFreeAgent");
   } else {
@@ -155,7 +168,11 @@ export function settleLockerRoom(career) {
       const player = roster.find((entry) => entry.bref === promise.bref);
       return { promise, status: player ? promiseProgress(promise, career.season, roster).status : "void" };
     })
-    .filter((entry) => entry.status !== "open");
+    .filter((entry) => entry.status !== "open")
+    // B322: a duplicated open promise id is one promise -- count and move
+    // morale once (the settled map below already settles every copy).
+    .filter((entry, index, all) =>
+      all.findIndex((other) => (other.promise.id ?? other.promise) === (entry.promise.id ?? entry.promise)) === index);
   if (!due.length) return career;
   const working = structuredClone(career);
   const settled = new Map(due.map((entry) => [entry.promise.id, entry.status]));
@@ -164,7 +181,8 @@ export function settleLockerRoom(career) {
   for (const entry of due) {
     if (entry.status === "fulfilled") kept += 1;
     if (entry.status === "broken") broken += 1;
-    const card = working.season.teams[working.season.userTeamId].players.find((player) => player.bref === entry.promise.bref);
+    const squad = working.season.teams?.[working.season.userTeamId]?.players;
+    const card = (Array.isArray(squad) ? squad : []).find((player) => player?.bref === entry.promise.bref);
     if (card) {
       const morale = Number.isFinite(Number(card.morale)) && card.morale !== null && card.morale !== "" ? Number(card.morale) : 50;
       card.morale = clampMorale(morale + moraleFor(entry.status));

@@ -48,7 +48,7 @@ export function buildStintRecord(root, performance, reason) {
  */
 export function burnedBridgeTeamIds(root) {
   const stints = Array.isArray(root?.coach?.stints) ? root.coach.stints : [];
-  return stints.filter((stint) => stint.reason === "poached").map((stint) => stint.teamId);
+  return stints.filter((stint) => stint?.reason === "poached").map((stint) => stint.teamId); // B322: a null/junk stint is no bridge
 }
 
 /**
