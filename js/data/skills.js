@@ -2941,7 +2941,7 @@ export function rollSkillShopOffers(size = 6, excludeIds = [], avoidIds = null, 
     take(pool[Math.floor(rand() * pool.length)]);
   }
 
-  return shuffle(picks);
+  return shuffle(picks, rand);
 }
 
 export function skillMakeBonus(baller, shot, { quarter = 1, scoreDiff = 0, open = 0.5, onCourt = null } = {}) {

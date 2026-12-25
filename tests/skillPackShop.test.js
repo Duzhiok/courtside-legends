@@ -6,6 +6,7 @@ import { readFileSync } from "node:fs";
 import { GameSim } from "../js/engine/sim.js";
 import { rosterCards } from "../js/reborn/season.js";
 import { hashSeed, seededStream } from "../js/core/seededRandom.js";
+import { withRng } from "../js/core/rng.js";
 import { buySkillOffer } from "../js/engine/skillShopPurchase.js";
 import {
   MAX_SKILL_SLOTS,
@@ -128,4 +129,13 @@ test("a purchased pack is read by the real GameSim (same seed, with vs without)"
     assert.ok(changed >= 2, `${skill} changed ${changed}/3 seeded games`);
   }
   assert.equal(simScore(1, null), simScore(1, null), "baseline is deterministic");
+});
+
+test("B341: the shelf is fully deterministic under withRng (final shuffle uses core rand)", () => {
+  for (const seed of [4242, 20261225, 7]) {
+    const a = withRng(seededStream(seed), () => rollSkillShopOffers(6, []).map((o) => o.id));
+    const b = withRng(seededStream(seed), () => rollSkillShopOffers(6, []).map((o) => o.id));
+    assert.deepEqual(a, b, `seed ${seed}: same seed, same shelf in the same order`);
+    assert.equal(new Set(a).size, a.length, "still unique offers");
+  }
 });
