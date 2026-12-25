@@ -26,7 +26,7 @@ export const PROMISE_EFFECTS = Object.freeze({
   }),
 });
 
-/** The effect pair for one promise type; unknown types fall back to "inbox". */
+/** The effect pair for one promise type; unknown types fall back to "inbox" (own-key lookup, so prototype keys fall back too). */
 export function effectsForType(promiseType) {
-  return PROMISE_EFFECTS[promiseType] || PROMISE_EFFECTS.inbox;
+  return Object.hasOwn(PROMISE_EFFECTS, promiseType) ? PROMISE_EFFECTS[promiseType] : PROMISE_EFFECTS.inbox;
 }

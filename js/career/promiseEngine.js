@@ -213,8 +213,11 @@ const COACHING_CHECKS = Object.freeze({
 export function settleCoachingPromises(state, evidence = {}, { at = null } = {}) {
   const settled = [];
   const promises = (state?.promises || []).map((p) => {
-    if (p.status !== "open" || !COACHING_CHECKS[p.kind]) return p;
-    const done = { ...p, status: COACHING_CHECKS[p.kind](p, evidence) ? "kept" : "broken", settledAt: Number.isInteger(at) ? at : null };
+    // Own-key lookup: a corrupt kind like "constructor"/"toString" is an unknown kind (stays open),
+    // never an inherited function whose truthy return would fabricate a "kept" ("__proto__" threw).
+    const check = Object.hasOwn(COACHING_CHECKS, p.kind) ? COACHING_CHECKS[p.kind] : null;
+    if (p.status !== "open" || !check) return p;
+    const done = { ...p, status: check(p, evidence) ? "kept" : "broken", settledAt: Number.isInteger(at) ? at : null };
     settled.push(done);
     return done;
   });
