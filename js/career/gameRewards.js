@@ -17,7 +17,13 @@ export const STAR_COUNT = 3;
 /** The reward slots later steps fill. Rendering skips any that are empty. */
 export const emptyRewards = () => ({ playerXp: [], epiphanies: [], heat: [], highlights: [], hot: [], insights: [], coachXp: null, goal: null });
 
-const num = (value) => Number(value) || 0;
+// Non-finite is not a stat: Number(Infinity) || 0 stayed Infinity, so a
+// corrupt score fabricated a win with an infinite margin (B336). NaN already
+// fell back to 0; Infinity/-Infinity now take the same existing fallback.
+const num = (value) => {
+  const n = Number(value);
+  return Number.isFinite(n) ? n : 0;
+};
 const line = (player) => {
   const s = player.stats || {};
   return {
@@ -35,7 +41,9 @@ const line = (player) => {
     // Not shown on the card; the epiphany streak rules count threes and twos.
     fgm: num(s.fgm),
     tpm: num(s.tpm),
-    score: Math.round(gameScore(s) * 10) / 10,
+    // gameScore reads the raw stats, so a corrupt Infinity stat would carry
+    // an Infinity score into sorting/foldBatch totals even with num() above.
+    score: Number.isFinite(gameScore(s)) ? Math.round(gameScore(s) * 10) / 10 : 0,
   };
 };
 

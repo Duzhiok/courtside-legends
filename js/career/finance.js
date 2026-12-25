@@ -131,7 +131,11 @@ export function rollInvestmentReturn(assetId, rng = Math.random) {
 }
 
 export function canAffordInvestment(coach, amount) {
-  return Number.isFinite(amount) && amount > 0 && (coach?.cash ?? 0) >= amount;
+  // Same corrupt-cash rule as canAffordHouse: string/Infinity/NaN cash is
+  // not money. Infinity cash used to afford every bet forever (cash stayed
+  // Infinity after placing, settlement paid proceeds on top -- money from
+  // nothing), and string cash was silently coerced (B336).
+  return Number.isFinite(amount) && amount > 0 && Number.isFinite(coach?.cash) && coach.cash >= amount;
 }
 
 /**
