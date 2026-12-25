@@ -6,7 +6,7 @@
  * fatigue / stats accumulate on). They are cloned from the collection here, so later upgrades, sales or new pulls
  * never touch a season in progress. `myTeam.roster` is only the reference list (audit + a future explicit write-back).
  */
-import { COACHES } from "../data/coaches.js";
+import { COACHES, TACTICS } from "../data/coaches.js";
 import { resolveCoach } from "../data/account.js";
 import { applyPlayerPrefs } from "../data/playerPrefs.js";
 import { overall } from "../data/players.js";
@@ -24,7 +24,9 @@ const newSeasonId = () => `mts_${Date.now().toString(36)}${Math.random().toStrin
  * @param {{variant?: "quick"|"full", seed?: number, acceptRepaired?: boolean}} opts
  * @returns {{ok: true, season: object} | {ok: false, reason: "guest"|"invalid"|"repaired", issues?: object[], draft?: object}}
  */
-export function buildMyTeamSeason(account, { variant = "quick", seed = Date.now(), acceptRepaired = false, leagueTier } = {}) {
+export function buildMyTeamSeason(account, opts = {}) {
+  const { variant = "quick", acceptRepaired = false, leagueTier } = opts && typeof opts === "object" ? opts : {};
+  const seed = Number.isFinite(opts?.seed) ? opts.seed : Date.now();
   if (!account) return { ok: false, reason: "guest" };
   // Never trust what was saved earlier: re-check against the collection as it is right now.
   const { draft, dropped } = resolveSavedLineup(account);
@@ -34,9 +36,9 @@ export function buildMyTeamSeason(account, { variant = "quick", seed = Date.now(
 
   const players = check.roster.map((card) => applyPlayerPrefs(structuredClone(card), account.playerPrefs?.[card.id]) ?? card);
   const coach = structuredClone(resolveCoach(account.coachId) || COACHES[0]);
-  const tacticId = account.tacticId || "balanced";
+  const tacticId = typeof account.tacticId === "string" && Object.hasOwn(TACTICS, account.tacticId) ? account.tacticId : "balanced";
   // The season reads its default tactic from coach.specialTactics[0] (same trick as ranked): put the chosen one first.
-  coach.specialTactics = [tacticId, ...(coach.specialTactics || []).filter((t) => t !== tacticId)];
+  coach.specialTactics = [tacticId, ...(Array.isArray(coach.specialTactics) ? coach.specialTactics : []).filter((t) => t !== tacticId)];
   // B312: an unknown variant used to build a 20-game season but record the bogus variant in rules, so the
   // seasonStore shape gate treated the built season as no save and goldEntitlement was null. Normalise to
   // the existing default ("quick") so build/save/rewards always agree; valid variants are unchanged.

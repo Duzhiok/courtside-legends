@@ -44,7 +44,7 @@ export function myPlayerLines(st) {
 /** Simple objectives from data we already have. status: open | done | failed. */
 export function seasonObjectives(st) {
   if (!st?.myTeam) return [];
-  const games = st.rsGames || st.myTeam.rules?.seasonLength || 20;
+  const games = [st.rsGames, st.myTeam.rules?.seasonLength].find((g) => Number.isFinite(g) && g > 0) || 20;
   const rec = st.standings?.[st.userTeamId] || { w: 0, l: 0 };
   const over = st.phase === "done";
   const finish = seasonFinish(st);
@@ -65,12 +65,12 @@ const OBJ_TEXT = {
   star20: (_o, en) => (en ? "A 20+ PPG scorer" : "出一位场均 20+ 分的球员"),
   title: (_o, en) => (en ? "Win the title" : "夺得总冠军"),
 };
-export const objectiveText = (o, lang = "zh") => (o && typeof o === "object" ? OBJ_TEXT[o.id]?.(o, lang === "en") || o.id || "" : "");
+export const objectiveText = (o, lang = "zh") => (o && typeof o === "object" ? (Object.hasOwn(OBJ_TEXT, o.id) ? OBJ_TEXT[o.id](o, lang === "en") : typeof o.id === "string" ? o.id : "") : "");
 const MARK = { done: "✓", failed: "✗", open: "·" };
 
 /** One compact line for the season hub while playing. */
 export function objectivesLine(list, lang = "zh") {
-  return (Array.isArray(list) ? list : []).filter((o) => o && typeof o === "object").map((o) => `${MARK[o.status] || MARK.open} ${objectiveText(o, lang)}`).join("  ");
+  return (Array.isArray(list) ? list : []).filter((o) => o && typeof o === "object").map((o) => `${(Object.hasOwn(MARK, o.status) ? MARK[o.status] : MARK.open)} ${objectiveText(o, lang)}`).join("  ");
 }
 
 /** Everything the end-of-season panel shows. */
@@ -86,7 +86,7 @@ export function seasonReport(st) {
     finish: seasonFinish(st),
     players,
     star: players[0] || null,
-    mvp: st.awards?.mvp ? { name: st.awards.mvp.name, mine: !!mine(st.awards.mvp), ppg: st.awards.mvp.ppg } : null,
+    mvp: st.awards?.mvp && typeof st.awards.mvp === "object" ? { name: typeof st.awards.mvp.name === "string" ? st.awards.mvp.name : null, mine: !!mine(st.awards.mvp), ppg: Number.isFinite(st.awards.mvp.ppg) ? st.awards.mvp.ppg : 0 } : null,
     objectives: seasonObjectives(st),
   };
 }

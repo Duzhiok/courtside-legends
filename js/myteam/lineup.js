@@ -15,6 +15,17 @@ import { playerSlotPos } from "../engine/gameplan.js";
 export const MY_TEAM_RULES = Object.freeze({ minRoster: 8, maxRoster: 12, starters: 5 });
 
 const personOf = (card) => card.bref || card.id;
+// Corrupt rules (null/NaN/string/Infinity fields from a crafted save) fall
+// back per-field to MY_TEAM_RULES; valid custom rules pass through (B335).
+const ruleField = (v, d, min) => (Number.isFinite(v) && v >= min ? Math.floor(v) : d);
+const safeRules = (rules) => {
+  const r = rules && typeof rules === "object" ? rules : {};
+  return {
+    minRoster: ruleField(r.minRoster, MY_TEAM_RULES.minRoster, 0),
+    maxRoster: ruleField(r.maxRoster, MY_TEAM_RULES.maxRoster, 1),
+    starters: ruleField(r.starters, MY_TEAM_RULES.starters, 1),
+  };
+};
 const byStrength = (a, b) => overall(b) - overall(a) || String(a.id).localeCompare(String(b.id));
 
 /** The account's owned cards as playable cards, strongest first. [] for a guest. */
@@ -26,7 +37,8 @@ export function ownedCards(account) {
 }
 
 /** Best-first roster (one card per person) with a starting five that covers the five slots where it can. */
-export function autoLineup(account, rules = MY_TEAM_RULES) {
+export function autoLineup(account, rawRules = MY_TEAM_RULES) {
+  const rules = safeRules(rawRules);
   const roster = uniqueByPerson(ownedCards(account)).sort(byStrength).slice(0, rules.maxRoster);
   const starters = [];
   const taken = new Set();
@@ -49,7 +61,8 @@ export function autoLineup(account, rules = MY_TEAM_RULES) {
  * the same person are dropped, the roster is capped, starters must be on the roster. Never throws.
  * @returns {{ draft: {rosterIds: string[], starterIds: string[]}, dropped: number }}
  */
-export function sanitizeDraft(account, raw, rules = MY_TEAM_RULES) {
+export function sanitizeDraft(account, raw, rawRules = MY_TEAM_RULES) {
+  const rules = safeRules(rawRules);
   const owned = new Map(ownedCards(account).map((c) => [c.id, c]));
   const rosterIds = [];
   const people = new Set();
@@ -72,7 +85,8 @@ export function sanitizeDraft(account, raw, rules = MY_TEAM_RULES) {
  * The lineup to show when the editor opens: the saved preference (repaired if the collection changed under it)
  * or the automatic one. `source` tells the UI which, so it can say so instead of silently swapping.
  */
-export function resolveSavedLineup(account, rules = MY_TEAM_RULES) {
+export function resolveSavedLineup(account, rawRules = MY_TEAM_RULES) {
+  const rules = safeRules(rawRules);
   const saved = account?.myTeamLineup;
   if (saved && typeof saved === "object") {
     const { draft, dropped } = sanitizeDraft(account, saved, rules);
@@ -86,7 +100,6 @@ export function resolveSavedLineup(account, rules = MY_TEAM_RULES) {
 const safeDraft = (draft) => (draft && Array.isArray(draft.rosterIds) && Array.isArray(draft.starterIds)
   ? draft
   : { rosterIds: Array.isArray(draft?.rosterIds) ? draft.rosterIds : [], starterIds: Array.isArray(draft?.starterIds) ? draft.starterIds : [] });
-const safeRules = (rules) => (rules && typeof rules === "object" ? rules : MY_TEAM_RULES);
 
 /** Add/remove a card from the roster. A second card of the same person REPLACES the first. */
 export function toggleRoster(account, rawDraft, cardId, rawRules = MY_TEAM_RULES) {
@@ -123,7 +136,8 @@ export function toggleStarter(rawDraft, cardId, rawRules = MY_TEAM_RULES) {
  * @returns {{ eligible: boolean, issues: {level: string, code: string, [k: string]: any}[],
  *            counts: {roster: number, starters: number}, roster: object[], starters: object[] }}
  */
-export function validateMyTeamLineup(account, draft, rules = MY_TEAM_RULES) {
+export function validateMyTeamLineup(account, draft, rawRules = MY_TEAM_RULES) {
+  const rules = safeRules(rawRules);
   const none = { counts: { roster: 0, starters: 0 }, roster: [], starters: [] };
   if (!account) return { eligible: false, issues: [{ level: "block", code: "guest" }], ...none };
   const owned = new Map(ownedCards(account).map((c) => [c.id, c]));

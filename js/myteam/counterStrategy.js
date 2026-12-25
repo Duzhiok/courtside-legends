@@ -100,19 +100,23 @@ function cleanOpponent(opponent) {
   if (!opponent || typeof opponent !== "object" || !Array.isArray(opponent.threats)) return null;
   const profile = opponent.profile;
   if (!profile || typeof profile !== "object" || !PROFILE_FIELDS.every((k) => Number.isFinite(profile[k]))) return null;
-  return { threats: opponent.threats.filter((t) => t && typeof t === "object"), profile };
+  const seenThreat = new Set();
+  const threats = opponent.threats.filter((t) => t && typeof t === "object" && !seenThreat.has(t.id) && seenThreat.add(t.id));
+  return { threats, profile };
 }
 
 function counterStrategiesOf(input) {
   const { coach, roster, opponent: rawOpponent, currentIds = [], currentTacticId = null } =
     input && typeof input === "object" ? input : {};
-  const pool = (Array.isArray(roster) ? roster : []).filter(Boolean);
+  const seenPool = new Set();
+  const pool = (Array.isArray(roster) ? roster : []).filter((p) => p && typeof p === "object" && !seenPool.has(p.id) && seenPool.add(p.id));
   const opponent = cleanOpponent(rawOpponent);
   if (pool.length < 5 || !opponent) return null;
   const sys = selectableSystems(coach, pool);
   const selectable = new Map(sys.map((s) => [s.id, s]));
   if (!selectable.size) return null; // no system to plan around: no recommendation, never a fabricated one
-  const cur = (Array.isArray(currentIds) ? currentIds : []).map((id) => pool.find((p) => p.id === id)).filter(Boolean);
+  const seenCur = new Set();
+  const cur = (Array.isArray(currentIds) ? currentIds : []).map((id) => pool.find((p) => p.id === id)).filter((p) => p && !seenCur.has(p.id) && seenCur.add(p.id));
   const hasCur = cur.length === 5;
   const all = [...fives(pool)];
   const cache = new Map(); // `${tactic}|${fiveIndex}` -> utility; plans that share a system share the work

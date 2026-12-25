@@ -43,7 +43,7 @@ function conflictsFor({ tactic, starters, assignment, native }) {
   if ((id === "smallball" || id === "five_out") && bigs >= 3) out.push({ code: "bigs_in_small", severity: "high", simBacked: id === "smallball", data: { bigs } });
   if (["zone_drop", "grind", "pack_paint", "twin_towers"].includes(id) && !rim) out.push({ code: "no_rim", severity: "high", simBacked: false, data: {} });
   for (const p of starters) {
-    const r = assignment[p.id];
+    const r = Object.hasOwn(assignment, p.id) ? assignment[p.id] : undefined;
     if (r?.mismatch) out.push({ code: "role_mismatch", severity: "medium", simBacked: false, data: { id: p.id, name: p.name, roleId: r.roleId, score: r.score, kind: r.mismatchKind, natural: r.natural.id } });
   }
   if (!native) out.push({ code: "off_system", severity: "low", simBacked: false, data: {} }); // GameSim applies no off-system penalty
@@ -51,7 +51,7 @@ function conflictsFor({ tactic, starters, assignment, native }) {
 }
 
 function synergiesFor({ starters, assignment }) {
-  const roles = (id) => starters.filter((p) => assignment[p.id]?.roleId === id);
+  const roles = (id) => starters.filter((p) => (Object.hasOwn(assignment, p.id) ? assignment[p.id] : undefined)?.roleId === id);
   const out = [];
   const [c] = roles("creator");
   const [rb] = roles("rollBig");
@@ -71,7 +71,7 @@ export function analyzeTeam(input) {
     input && typeof input === "object" ? input : {};
   // Unknown tactic string (or id-less object) falls back to balanced, the
   // same default a missing system already got, instead of throwing (B309).
-  const found = typeof tacticalSystem === "string" ? TACTICS[tacticalSystem] : tacticalSystem;
+  const found = typeof tacticalSystem === "string" && Object.hasOwn(TACTICS, tacticalSystem) ? TACTICS[tacticalSystem] : tacticalSystem;
   const tactic = found && typeof found.id === "string" ? found : TACTICS.balanced;
   const five = (Array.isArray(starters) ? starters : []).filter(Boolean).slice(0, 5);
   const lean = coachProfile(coach).philosophy;
@@ -80,9 +80,10 @@ export function analyzeTeam(input) {
   const native = fit.proficiency >= 1;
   const roleFits = {};
   for (const p of five) {
-    const r = assignment[p.id];
+    const r = Object.hasOwn(assignment, p.id) ? assignment[p.id] : undefined;
     const sys = playerSystemFit(p, coach, tactic);
-    roleFits[p.id] = { ...r, systemFit: sys, simBacked: false, fit: Math.round(0.7 * r.score + 0.3 * sys) };
+    // defineProperty: id="__proto__" must be an own entry, not a prototype swap (B335).
+    Object.defineProperty(roleFits, p.id, { value: { ...r, systemFit: sys, simBacked: false, fit: Math.round(0.7 * r.score + 0.3 * sys) }, enumerable: true, writable: true, configurable: true });
   }
   const conflicts = conflictsFor({ tactic, starters: five, assignment, native });
   const penalty = conflicts.reduce((t, c) => t + (c.severity === "high" ? 8 : c.severity === "medium" ? 4 : 0), 0);

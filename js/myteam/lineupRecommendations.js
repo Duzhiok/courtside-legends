@@ -33,12 +33,13 @@ const mean = (xs) => xs.reduce((s, x) => s + x, 0) / (xs.length || 1);
 
 /** Utility with its parts, from a fresh (override-free) analysis of the five. */
 export function lineupUtility(coach, tactic, five) {
-  const a = analyzeTeam({ coach, tacticalSystem: tactic, starters: five });
+  const cleanFive = (Array.isArray(five) ? five : []).filter(Boolean);
+  const a = analyzeTeam({ coach, tacticalSystem: tactic, starters: cleanFive });
   const strengths = Object.entries(a.intrinsicStrengths).filter(([k, v]) => k !== "benchDepth" && v.score != null).map(([, v]) => v.score);
-  const Q = 0.5 * mean(five.map(ovr)) + 0.5 * mean(strengths);
+  const Q = 0.5 * mean(cleanFive.map(ovr)) + 0.5 * mean(strengths);
   const F = 0.5 * a.coachSystemFit.score + 0.5 * a.roleFitAverage;
   const S = Math.min(100, a.roleFitAverage + a.tacticalSynergies.length * 4);
-  const R = Math.min(100, a.conflicts.reduce((t, c) => t + (SEV[c.severity] || 0), 0) * 3);
+  const R = Math.min(100, a.conflicts.reduce((t, c) => t + ((Object.hasOwn(SEV, c.severity) ? SEV[c.severity] : 0) || 0), 0) * 3);
   const U = W.Q * Q + W.F * F + W.S * S - W.R * R;
   return { U: Math.round(U * 10) / 10, parts: { Q: Math.round(Q), F: Math.round(F), S: Math.round(S), R: Math.round(R) }, analysis: a };
 }
@@ -58,14 +59,19 @@ function bestBy(roster, score) {
 export function tradeoffs(fromAnalysis, toAnalysis, outPlayers, inPlayers) {
   const gains = [];
   const losses = [];
-  for (const [k, v] of Object.entries(toAnalysis.intrinsicStrengths)) {
-    const was = fromAnalysis.intrinsicStrengths[k]?.score;
-    if (v.score == null || was == null) continue;
+  const fromStrengths = fromAnalysis?.intrinsicStrengths && typeof fromAnalysis.intrinsicStrengths === "object" ? fromAnalysis.intrinsicStrengths : {};
+  const toStrengths = toAnalysis?.intrinsicStrengths && typeof toAnalysis.intrinsicStrengths === "object" ? toAnalysis.intrinsicStrengths : {};
+  const outs = (Array.isArray(outPlayers) ? outPlayers : []).filter(Boolean);
+  const ins = (Array.isArray(inPlayers) ? inPlayers : []).filter(Boolean);
+  for (const [k, v] of Object.entries(toStrengths)) {
+    const was = fromStrengths[k]?.score;
+    if (!v || typeof v !== "object" || v.score == null || was == null) continue;
     if (v.score - was >= TRADEOFF_DELTA) gains.push({ key: k, from: was, to: v.score });
     else if (was - v.score >= TRADEOFF_DELTA) losses.push({ key: k, from: was, to: v.score });
   }
-  const benchedStars = outPlayers.filter((p) => ovr(p) >= STAR_OVR).map((p) => ({ id: p.id, name: p.name, ovr: ovr(p), role: fromAnalysis.playerRoleFits[p.id]?.natural?.id || null }));
-  const drop = outPlayers.length ? mean(outPlayers.map(ovr)) - mean(inPlayers.map(ovr)) : 0;
+  const fits = fromAnalysis?.playerRoleFits && typeof fromAnalysis.playerRoleFits === "object" ? fromAnalysis.playerRoleFits : {};
+  const benchedStars = outs.filter((p) => ovr(p) >= STAR_OVR).map((p) => ({ id: p.id, name: p.name, ovr: ovr(p), role: (Object.hasOwn(fits, p.id) ? fits[p.id] : undefined)?.natural?.id || null }));
+  const drop = outs.length ? mean(outs.map(ovr)) - mean(ins.map(ovr)) : 0;
   return { gains, losses, benchedStars, ovrDrop: Math.round(drop * 10) / 10 };
 }
 
@@ -79,7 +85,7 @@ export function recommendLineups(input) {
     input && typeof input === "object" ? input : {};
   // Unknown tactic string (or id-less object) falls back to balanced, the
   // same default a missing system already got, instead of throwing (B309).
-  const found = typeof tacticalSystem === "string" ? TACTICS[tacticalSystem] : tacticalSystem;
+  const found = typeof tacticalSystem === "string" && Object.hasOwn(TACTICS, tacticalSystem) ? TACTICS[tacticalSystem] : tacticalSystem;
   const tactic = found && typeof found.id === "string" ? found : TACTICS.balanced;
   // Dedupe by id keeping first occurrence: a duplicated roster/current entry
   // must never put the same player twice in a five, and a current list that
