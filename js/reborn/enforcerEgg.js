@@ -52,8 +52,10 @@ const ENFORCER_EGG_MORALE_DIP = 3;
 const ENFORCER_EGG_MAX_PER_GAME = 1;
 
 function hasEnforcerSkill(p) {
-  return (p?.skills || []).includes("enforcer");
+  return Array.isArray(p?.skills) && p.skills.includes("enforcer"); // a corrupt string skills field must not substring-match
 }
+
+const rivalsOf = (rivalBrefs) => new Set(Array.isArray(rivalBrefs) || rivalBrefs instanceof Set ? rivalBrefs : []);
 
 const personOf = (p) => ({
   id: p?.id || null,
@@ -68,10 +70,10 @@ const personOf = (p) => ({
  * Deterministic: first enforcer on court, first rival on court.
  */
 export function findEggPair(youOnCourt = [], oppOnCourt = [], rivalBrefs = []) {
-  const rivals = new Set(rivalBrefs || []);
+  const rivals = rivalsOf(rivalBrefs);
   if (!rivals.size) return null;
-  const enforcer = (youOnCourt || []).find(hasEnforcerSkill) || null;
-  const rival = (oppOnCourt || []).find((p) => p?.bref && rivals.has(p.bref)) || null;
+  const enforcer = (Array.isArray(youOnCourt) ? youOnCourt : []).find(hasEnforcerSkill) || null;
+  const rival = (Array.isArray(oppOnCourt) ? oppOnCourt : []).find((p) => p?.bref && rivals.has(p.bref)) || null;
   if (!enforcer || !rival) return null;
   return { enforcer, rival };
 }
@@ -99,7 +101,7 @@ export function eggCopy(incident, lang = "zh") {
  * the floor; `rng` is the egg's own seeded stream (never the sim's).
  */
 export function createEggWatcher({ sim, rivalBrefs = [], rng = Math.random } = {}) {
-  const rivals = new Set(rivalBrefs || []);
+  const rivals = rivalsOf(rivalBrefs);
   let fired = 0;
   let decided = false;
   return {

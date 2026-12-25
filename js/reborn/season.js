@@ -88,9 +88,10 @@ export function buildSeason(reborn, _players, { games = null } = {}) {
   // The season being played: rolloverSeason moves player.seasonYear on, and a new run starts at startYear + 1 (the same value). Reading
   // startYear alone replayed the first year forever: identical game ids (every gameId-idempotent settlement skipped them) and a resume
   // count that read the finished season's log as the new season's, so the second season opened already "complete".
-  const year = reborn.player?.seasonYear ?? reborn.startYear + 1;
-  const teamId = reborn.player.teamId;
-  if (games) return { year, teamId, games: [...games], index: 0 };
+  const year = reborn?.player?.seasonYear ?? (Number.isFinite(reborn?.startYear) ? reborn.startYear + 1 : null);
+  const teamId = reborn?.player?.teamId ?? null;
+  if (games) return { year, teamId, games: Array.isArray(games) ? [...games] : [], index: 0 };
+  if (year == null || !teamId) return { year, teamId, games: [], index: 0 }; // no player, no schedule to fabricate
   const schedule = leagueSchedule(reborn.seed, year).nights;      // the clubs that existed that season (an expansion team only from its first year)
   const myGames = [];
   schedule.forEach((night, day) => {
@@ -116,12 +117,16 @@ function startersFor(cards, playerCard, isMyTeam, role) {
  */
 export function takeoverEligible(sim, playerId, window = DEFAULT_TAKEOVER_WINDOW) {
   if (!sim || !sim.running) return false;
+  const w = window && typeof window === "object" ? window : DEFAULT_TAKEOVER_WINDOW;
+  const clockLimit = Number.isFinite(w.clock) ? w.clock : DEFAULT_TAKEOVER_WINDOW.clock;
+  const marginLimit = Number.isFinite(w.margin) ? w.margin : DEFAULT_TAKEOVER_WINDOW.margin;
   if (sim.quarter < 4) return false;
-  if (sim.clock > window.clock) return false;
-  if (Math.abs(sim.score.home - sim.score.away) > window.margin) return false;
+  if (!(sim.clock <= clockLimit)) return false;
+  if (!Number.isFinite(sim.score?.home) || !Number.isFinite(sim.score?.away)) return false;
+  if (Math.abs(sim.score.home - sim.score.away) > marginLimit) return false;
   if (sim.possession !== sim.youSide) return false;
   const you = sim.youSide === "home" ? sim.home : sim.away;
-  if (!you.onCourt?.some((p) => p.id === playerId)) return false;
+  if (!you?.onCourt?.some((p) => p?.id === playerId)) return false;
   if (sim.clutchDecision) return false;
   return true;
 }
@@ -140,13 +145,15 @@ const PLAYED_KINDS = ["plan", "audible", "pass", "screen", "spot", "feed", "sign
  */
 export async function attemptTakeover(sim, playerId, onTakeover, window = DEFAULT_TAKEOVER_WINDOW, context = null, force = false) {
   // `force`: a participation-mode ask outside the clutch window (the gate already decided it is worth asking).
-  if (force ? !sim.running || sim.clutchDecision : !takeoverEligible(sim, playerId, window)) return null;
+  if (force ? !sim?.running || sim.clutchDecision : !takeoverEligible(sim, playerId, window)) return null;
   if (typeof onTakeover !== "function") return null;
   const decision = await onTakeover({ sim, playerId, context });
   // Player Agency: following the coach's call or reading the defense is a choice too, played through the normal offense.
-  if (context && decision?.choiceId && !context.options.includes(decision.choiceId)) return null;
+  const options = Array.isArray(context?.options) ? context.options : [];
+  if (context && decision?.choiceId && !options.includes(decision.choiceId)) return null;
   if (context && decision?.choiceId && !decision.shooterId) {
-    return { choiceId: decision.choiceId, kind: CHOICE_KIND[decision.choiceId] || "pass", accepted: true, context };
+    const kind = Object.prototype.hasOwnProperty.call(CHOICE_KIND, decision.choiceId) ? CHOICE_KIND[decision.choiceId] : "pass";
+    return { choiceId: decision.choiceId, kind, accepted: true, context };
   }
   if (!decision || !decision.shooterId || !decision.actionHint) return null;
   // The hook may carry the attempt id it already issued (the takeover UI's

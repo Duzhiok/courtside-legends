@@ -6,14 +6,20 @@
 import { seasonDevelopment } from "./contract.js";
 import { fragmentLedger } from "./fragments.js";
 
-const stepsOf = (summer) => Object.values(summer.spent || {}).reduce((sum, n) => sum + n, 0);
+const stepsOf = (summer) => {
+  const spent = summer?.spent;
+  if (!spent || typeof spent !== "object" || Array.isArray(spent)) return 0;
+  return Object.values(spent).reduce((sum, n) => sum + (Number.isFinite(n) ? n : 0), 0); // a corrupt string/NaN step never concatenates or poisons the diff
+};
 
 /** { points, steps } the boost adds (both 0 = nothing to buy), or null when there is no summer for him. */
 export function summerBoostGain(reborn, options) {
+  if (!reborn?.player || typeof reborn.player !== "object") return null;
   const base = seasonDevelopment(reborn, options);
   if (!base) return null;
   const boosted = structuredClone(reborn);
   boosted.player.fragments = { ...fragmentLedger(boosted), summerBoost: true };
   const more = seasonDevelopment(boosted, options);
+  if (!more) return null;
   return { points: more.points - base.points, steps: stepsOf(more) - stepsOf(base) };
 }

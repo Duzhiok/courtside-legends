@@ -35,7 +35,7 @@ export function rosterRows(players, team, season) {
  */
 export const withoutPlayer = (cards, bref) => (bref ? (cards || []).filter((c) => c?.bref !== bref) : cards);
 
-export const bestFive = (cards) => [...cards].sort((a, b) => overall(b) - overall(a)).slice(0, 5).map((p) => p.id);
+export const bestFive = (cards) => (Array.isArray(cards) ? cards.filter((c) => c && typeof c === "object" && c.id != null) : []).sort((a, b) => overall(b) - overall(a)).slice(0, 5).map((p) => p.id);
 
 /** A game nobody plays by hand: the same three automatic coaching switches the player's own games run with. */
 export function autoCoach(sim) {

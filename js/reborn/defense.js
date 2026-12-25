@@ -64,7 +64,7 @@ export function defenseValues(facts) {
 }
 
 /** How much any option on the table differs from staying home (points per possession): what decides whether the question is worth asking. */
-export const defenseStakes = (values) => Math.max(0, ...Object.entries(values || {}).filter(([id]) => id !== "stay").map(([, v]) => Math.abs(v)));
+export const defenseStakes = (values) => Math.max(0, ...Object.entries(values || {}).filter(([id, v]) => id !== "stay" && Number.isFinite(v)).map(([, v]) => Math.abs(v)));
 
 /**
  * The decision, in the shape agency.js grades and the dialog renders (side: "defense").
@@ -74,6 +74,7 @@ export function buildDefenseContext(sim, playerId, { coach = null, iq = 50, deci
   const facts = defenseFacts(sim, playerId);
   const base = defenseValues(facts);
   if (!base) return null;
+  moves = (Array.isArray(moves) ? moves : []).filter((m) => m && typeof m === "object");
   const values = { ...Object.fromEntries(moves.map((m) => [m.move, moveValue(m.move, facts, { boost: m.boost, applies: APPLIES[m.move] })])), ...base };
   return {
     side: "defense",

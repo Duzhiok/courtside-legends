@@ -39,15 +39,17 @@ export function loadoutOf(player) {
  * (a move that arrives while the slots are full waits in the collection until he swaps). Idempotent.
  */
 export function syncLoadout(loadout, owned) {
-  const have = new Set(owned);
-  const equipped = loadout.equipped.filter((id) => have.has(id)).slice(0, LOADOUT_SLOTS);
-  const known = new Set(loadout.known.filter((id) => have.has(id)));
-  for (const id of owned) {
+  const base = loadout && typeof loadout === "object" ? loadout : {};
+  const ownedList = list(owned); // a corrupt owned list (string/object) owns nothing, never equips per character
+  const have = new Set(ownedList);
+  const equipped = list(base.equipped).filter((id) => have.has(id)).slice(0, LOADOUT_SLOTS);
+  const known = new Set(list(base.known).filter((id) => have.has(id)));
+  for (const id of ownedList) {
     if (known.has(id)) continue;
     known.add(id);
     if (equipped.length < LOADOUT_SLOTS) equipped.push(id);
   }
-  return { ...loadout, equipped, known: [...known] };
+  return { ...base, equipped, known: [...known] };
 }
 
 /** The moves he carries into a game, in equip order. */
@@ -56,7 +58,7 @@ export const equippedOf = (player, owned) => syncLoadout(loadoutOf(player), owne
 /** Equip one owned move into a free slot. `ok:false` with a plain reason otherwise (nothing changes). */
 export function equipSkill(loadout, owned, id) {
   const synced = syncLoadout(loadout, owned);
-  if (!owned.includes(id)) return { ok: false, reason: "not-owned", loadout: synced };
+  if (!list(owned).includes(id)) return { ok: false, reason: "not-owned", loadout: synced };
   if (synced.equipped.includes(id)) return { ok: false, reason: "already", loadout: synced };
   if (synced.equipped.length >= LOADOUT_SLOTS) return { ok: false, reason: "full", loadout: synced };
   return { ok: true, reason: null, loadout: { ...synced, equipped: [...synced.equipped, id] } };
@@ -72,16 +74,28 @@ export function unequipSkill(loadout, owned, id) {
  * Add one settled game's engine counts (`zones.sig`: { move: { u, m } }, random procs AND purposeful uses alike) to the ledger.
  * Once per `gameKey`; a report with no log changes nothing. `boost` = `{ skillId, multiplier }`: a week of practice on one move (M3a).
  */
+const PROTO_KEYS = new Set(["__proto__", "constructor", "prototype"]); // never real move ids; assigning them would poison the ledger's prototype
+
 export function recordUsage(loadout, gameKey, sig, boost = null) {
-  if (!gameKey || loadout.settled.includes(gameKey)) return loadout;
-  const stats = { ...loadout.stats };
+  if (!gameKey || !loadout || typeof loadout !== "object") return loadout;
+  const settled = list(loadout.settled);
+  if (settled.includes(gameKey)) return loadout;
+  const stats = { ...(loadout.stats && typeof loadout.stats === "object" && !Array.isArray(loadout.stats) ? loadout.stats : {}) };
+  const cleanSig = {};
   for (const [id, s] of Object.entries(sig && typeof sig === "object" ? sig : {})) {
-    if (!Number.isFinite(s?.u) || s.u <= 0) continue;
-    const before = stats[id] || { u: 0, m: 0 };
-    stats[id] = { u: before.u + s.u, m: before.m + Math.max(0, Math.min(s.m || 0, s.u)) };
+    if (PROTO_KEYS.has(id) || !Number.isFinite(s?.u) || s.u <= 0) continue;
+    cleanSig[id] = s;
+    const before = Object.prototype.hasOwnProperty.call(stats, id) ? stats[id] : null;
+    const bu = Number.isFinite(before?.u) ? before.u : 0;
+    const bm = Number.isFinite(before?.m) ? before.m : 0;
+    stats[id] = { u: bu + s.u, m: bm + Math.max(0, Math.min(s.m || 0, s.u)) };
   }
-  return { ...loadout, stats, xp: addGameXp(loadout.xp, sig, boost), settled: [...loadout.settled, gameKey].slice(-SETTLED_KEEP) };
+  const xp = loadout.xp && typeof loadout.xp === "object" && !Array.isArray(loadout.xp) ? loadout.xp : {};
+  return { ...loadout, stats, xp: addGameXp(xp, cleanSig, boost), settled: [...settled, gameKey].slice(-SETTLED_KEEP) };
 }
 
 /** What the engine has counted for one move, or null when it has never been used (unknown, not zero). */
-export const usageOf = (loadout, id) => loadout.stats[id] || null;
+export const usageOf = (loadout, id) => {
+  const stats = loadout?.stats;
+  return stats && typeof stats === "object" && Object.prototype.hasOwnProperty.call(stats, id) ? stats[id] || null : null;
+};
