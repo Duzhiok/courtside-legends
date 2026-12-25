@@ -331,36 +331,46 @@ export const TACTICS = {
   },
 };
 
+// Corrupt-input guards (B371): only finite numbers count toward quality
+// reads — a string/Infinity rating must not fabricate a passer/center and
+// the tactic unlocks that follow. Valid numbers pass through unchanged
+// (the existing `|| default` still maps 0/missing to the default).
+const finiteOr = (v, fallback) => (typeof v === "number" && Number.isFinite(v) ? v : fallback);
+const isRecord = (v) => typeof v === "object" && v !== null && !Array.isArray(v);
+// Own-key tactic lookup: prototype keys ("__proto__"/"constructor"/"toString")
+// must not resolve to inherited Object.prototype values.
+const tacticById = (id) => (Object.hasOwn(TACTICS, id) ? TACTICS[id] : undefined);
+
 /** 高质量传球手：可解锁动态传导 / 魔球. */
 export function isQualityPasser(p) {
-  if (!p) return false;
-  const pass = Number(p.pass) || 50;
-  const apg = Number(p.raw?.apg) || 0;
-  const iq = Number(p.iq) || 50;
+  if (!isRecord(p)) return false;
+  const pass = finiteOr(p.pass, 0) || 50;
+  const apg = finiteOr(isRecord(p.raw) ? p.raw.apg : undefined, 0) || 0;
+  const iq = finiteOr(p.iq, 0) || 50;
   return pass >= 78 || apg >= 6.5 || (pass >= 72 && apg >= 5) || (pass >= 74 && iq >= 82);
 }
 
 /** 能掩护/终结的内线（挡拆搭档）. */
 function isQualityBig(p) {
-  if (!p) return false;
+  if (!isRecord(p)) return false;
   const pos = p.playPos || p.pos;
   if (!["C", "PF"].includes(pos)) return false;
-  const reb = Number(p.rebound) || 50;
-  const paint = Number(p.paint) || 50;
-  const def = Number(p.defense) || 50;
-  const blk = Number(p.block) || 40;
-  const str = Number(p.strength) || 50;
+  const reb = finiteOr(p.rebound, 0) || 50;
+  const paint = finiteOr(p.paint, 0) || 50;
+  const def = finiteOr(p.defense, 0) || 50;
+  const blk = finiteOr(p.block, 0) || 40;
+  const str = finiteOr(p.strength, 0) || 50;
   return reb >= 72 || paint >= 78 || def >= 78 || blk >= 70 || str >= 82;
 }
 
 /** 真正能撑双塔/低位的中锋级大个子. */
 export function isQualityCenter(p) {
-  if (!p) return false;
+  if (!isRecord(p)) return false;
   const pos = p.playPos || p.pos;
-  const reb = Number(p.rebound) || 50;
-  const paint = Number(p.paint) || 50;
-  const blk = Number(p.block) || 40;
-  const str = Number(p.strength) || 50;
+  const reb = finiteOr(p.rebound, 0) || 50;
+  const paint = finiteOr(p.paint, 0) || 50;
+  const blk = finiteOr(p.block, 0) || 40;
+  const str = finiteOr(p.strength, 0) || 50;
   if (pos === "C") return reb >= 70 || paint >= 75 || blk >= 68 || str >= 80;
   // 够壮的 PF 也算第二塔
   if (pos === "PF") return reb >= 78 && (paint >= 78 || str >= 84 || blk >= 72);
@@ -373,7 +383,8 @@ export function isQualityCenter(p) {
  */
 export function rosterTacticUnlocks(players = [], lang = "zh") {
   const en = lang === "en";
-  const list = players.filter(Boolean);
+  const list = (Array.isArray(players) ? players : []).filter(isRecord);
+  const nameOf = (p) => (typeof p?.name === "string" ? p.name : "");
   const passers = list.filter(isQualityPasser);
   const bigs = list.filter(isQualityBig);
   const centers = list.filter(isQualityCenter);
@@ -383,13 +394,13 @@ export function rosterTacticUnlocks(players = [], lang = "zh") {
   if (passers.length >= 2) {
     ids.add("motion");
     ids.add("pace_space");
-    reasons.motion = en ? `Two playmakers (${passers.slice(0, 2).map((p) => p.name).join(" / ")}) → Motion Offense` : `双组织（${passers.slice(0, 2).map((p) => p.name).join(" / ")}）→ 动态传导`;
+    reasons.motion = en ? `Two playmakers (${passers.slice(0, 2).map(nameOf).join(" / ")}) → Motion Offense` : `双组织（${passers.slice(0, 2).map(nameOf).join(" / ")}）→ 动态传导`;
     reasons.pace_space = en ? `Two playmakers → smoother Moreyball pace` : `双组织 → 魔球节奏更流畅`;
   }
   if (bigs.length >= 1 || centers.length >= 1) {
     ids.add("pnr_spam");
     ids.add("horns");
-    const who = (centers[0] || bigs[0])?.name || "内线";
+    const who = nameOf(centers[0] || bigs[0]) || "内线";
     reasons.pnr_spam = en ? `Quality big ${who} → PnR Spam` : `优质内线 ${who} → 挡拆轰炸`;
     reasons.horns = en ? `Quality big → Horns PnR` : `优质内线 → 牛角挡拆`;
   }
@@ -401,7 +412,7 @@ export function rosterTacticUnlocks(players = [], lang = "zh") {
     reasons.zone_drop = en ? `Rim-protecting big → Drop defense` : `护框内线 → 沉退/收缩防守`;
     reasons.paint_attack = en ? `Quality big → Paint Attack` : `优质内线 → 内线进攻`;
   }
-  if (centers.length >= 2 || bigs.filter((p) => (p.playPos || p.pos) === "C" || (p.rebound || 0) >= 80).length >= 2) {
+  if (centers.length >= 2 || bigs.filter((p) => (p.playPos || p.pos) === "C" || finiteOr(p.rebound, 0) >= 80).length >= 2) {
     ids.add("twin_towers");
     ids.add("crash_boards");
     ids.add("second_chance");
@@ -410,7 +421,7 @@ export function rosterTacticUnlocks(players = [], lang = "zh") {
     ids.add("paint_attack");
     const names = centers
       .slice(0, 2)
-      .map((p) => p.name)
+      .map(nameOf)
       .join(" / ");
     reasons.twin_towers = en ? `Twin towers (${names || "two bigs"})` : `双塔（${names || "两名大个子"}）`;
     reasons.crash_boards = en ? `Multiple bigs → Crash the Boards` : `多名内线 → 冲抢篮板`;
@@ -427,16 +438,16 @@ export function rosterTacticUnlocks(players = [], lang = "zh") {
  */
 export function availableTactics(coach, players = null) {
   const fromCoach = coachTactics(coach).map((t) => t.id);
-  const fromRoster = players?.length ? rosterTacticUnlocks(players).ids : [];
+  const fromRoster = Array.isArray(players) && players.length ? rosterTacticUnlocks(players).ids : [];
   // Pack the paint is a stance, not a coach system: every team can choose it.
   const ids = [...new Set(["balanced", "pack_paint", ...fromCoach, ...fromRoster])];
-  return ids.map((id) => TACTICS[id]).filter(Boolean);
+  return ids.map(tacticById).filter(Boolean);
 }
 
 /** 短说明：为何能选某战术. */
 export function tacticUnlockHint(tacticId, players = [], lang = "zh") {
   const { reasons } = rosterTacticUnlocks(players, lang);
-  return reasons[tacticId] || "";
+  return Object.hasOwn(reasons, tacticId) ? reasons[tacticId] : "";
 }
 
 export const COACHES = [
@@ -1098,9 +1109,9 @@ export function ensureTeamStaff(team, opts = {}) {
 
 /** Only this coach's playbook — no longer auto-adds「均衡」to everyone. */
 export function coachTactics(coach) {
-  const raw = coach?.specialTactics?.length ? coach.specialTactics : ["balanced"];
+  const raw = Array.isArray(coach?.specialTactics) && coach.specialTactics.length ? coach.specialTactics : ["balanced"];
   const ids = [...new Set(raw)];
-  return ids.map((id) => TACTICS[id]).filter(Boolean);
+  return ids.map(tacticById).filter(Boolean);
 }
 
 /**
@@ -1225,7 +1236,7 @@ export function applyCoachPhilosophy(coach, philosophy = {}) {
   c.buffs = { offense: off, defense: def, morale, stamina };
   c.style = philosophy.styleName || c.style || "自定义方针";
   if (Array.isArray(philosophy.tactics) && philosophy.tactics.length) {
-    c.specialTactics = philosophy.tactics.filter((id) => TACTICS[id]);
+    c.specialTactics = philosophy.tactics.filter((id) => tacticById(id));
   }
   if (philosophy.note) c.note = philosophy.note;
   c.philosophy = { offense: off, defense: def, morale, stamina, tactics: c.specialTactics };
