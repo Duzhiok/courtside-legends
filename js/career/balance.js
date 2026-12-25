@@ -17,7 +17,9 @@ export const COACH_START_REPUTATION = 50;
 export const COACH_START_MOOD = 60;
 
 /** The four perk lines from the roadmap: tactics / player development / negotiation / media. */
-export const COACH_PERK_LINES = ["tactics", "development", "negotiation", "media"];
+// Tuning tables are frozen (B353): they are read-only constants, and a stray
+// mutation would silently retune the economy for every later reader.
+export const COACH_PERK_LINES = Object.freeze(["tactics", "development", "negotiation", "media"]);
 
 /** Each perk line caps at 3 levels (roadmap §2.3). */
 export const COACH_PERK_MAX_LEVEL = 3;
@@ -109,11 +111,11 @@ export const COACH_BASE_SALARY = 5;
  * touch a "family satisfaction" stat -- nothing in the game reads one yet, so inventing it here
  * would be the same unwired-field mistake A1 warns against; that belongs with a future
  * relationships-focused increment. */
-export const HOUSE_TIERS = {
-  apartment: { label: "公寓", cost: 20, moodBonus: 2 },
-  house: { label: "独栋别墅", cost: 60, moodBonus: 5 },
-  mansion: { label: "豪宅", cost: 150, moodBonus: 9 },
-};
+export const HOUSE_TIERS = Object.freeze({
+  apartment: Object.freeze({ label: "公寓", cost: 20, moodBonus: 2 }),
+  house: Object.freeze({ label: "独栋别墅", cost: 60, moodBonus: 5 }),
+  mansion: Object.freeze({ label: "豪宅", cost: 150, moodBonus: 9 }),
+});
 
 /**
  * Investment asset classes, keyed by the in-story year they become available (an era can't
@@ -121,12 +123,12 @@ export const HOUSE_TIERS = {
  * baseReturn/volatility drive the REAL roll (finance.js's rollInvestmentReturn), which is always
  * divergence-independent -- divergence only blurs the forecast preview, never the market itself.
  */
-export const INVESTMENT_ASSET_CLASSES = {
-  1950: [{ id: "bonds", label: "国债", baseReturn: 0.03, volatility: 0.02 }],
-  1980: [{ id: "blue-chip", label: "蓝筹股", baseReturn: 0.08, volatility: 0.12 }],
-  2000: [{ id: "tech-stocks", label: "科技股", baseReturn: 0.11, volatility: 0.25 }],
-  2012: [{ id: "crypto", label: "加密货币", baseReturn: 0.18, volatility: 0.55 }],
-};
+export const INVESTMENT_ASSET_CLASSES = Object.freeze({
+  1950: Object.freeze([Object.freeze({ id: "bonds", label: "国债", baseReturn: 0.03, volatility: 0.02 })]),
+  1980: Object.freeze([Object.freeze({ id: "blue-chip", label: "蓝筹股", baseReturn: 0.08, volatility: 0.12 })]),
+  2000: Object.freeze([Object.freeze({ id: "tech-stocks", label: "科技股", baseReturn: 0.11, volatility: 0.25 })]),
+  2012: Object.freeze([Object.freeze({ id: "crypto", label: "加密货币", baseReturn: 0.18, volatility: 0.55 })]),
+});
 
 /** Forecast accuracy decays to this floor as timelineDivergence climbs -- never hits exactly 0,
  * so there is always SOME signal in the hint, just a very noisy one. */
@@ -224,7 +226,7 @@ export const LEGACY_SEASON_CAP = 30;
 /** Reputation is 0-100, so at most 25 points. */
 export const LEGACY_REPUTATION_POINTS = 0.25;
 /** Lowest score of each tier above "brief". */
-export const LEGACY_TIER_MIN = { hallOfFame: 80, great: 55, solid: 35, journeyman: 15 };
+export const LEGACY_TIER_MIN = Object.freeze({ hallOfFame: 80, great: 55, solid: 35, journeyman: 15 });
 
 // ---------------------------------------------------------------- C2: player XP and in-season growth
 /** XP a player needs for one level. A starter earns ~35-45 XP a game, so a young starter levels about
@@ -243,13 +245,13 @@ export const GROWTH_PERF_MIN = 0.5;
 export const GROWTH_PERF_MAX = 2;
 /** By age: how fast XP comes in, and how many +1 levels a player can bank in ONE season. Veterans
  * past 32 earn nothing in-season: the real curve already has them declining, we don't fight it. */
-export const GROWTH_AGE_TABLE = [
-  { maxAge: 21, xp: 1.6, levels: 4 },
-  { maxAge: 24, xp: 1.35, levels: 3 },
-  { maxAge: 28, xp: 1.0, levels: 2 },
-  { maxAge: 32, xp: 0.7, levels: 1 },
-  { maxAge: Infinity, xp: 0.45, levels: 0 },
-];
+export const GROWTH_AGE_TABLE = Object.freeze([
+  Object.freeze({ maxAge: 21, xp: 1.6, levels: 4 }),
+  Object.freeze({ maxAge: 24, xp: 1.35, levels: 3 }),
+  Object.freeze({ maxAge: 28, xp: 1.0, levels: 2 }),
+  Object.freeze({ maxAge: 32, xp: 0.7, levels: 1 }),
+  Object.freeze({ maxAge: Infinity, xp: 0.45, levels: 0 }),
+]);
 /** An attribute may climb to the best value it ever had on the player's REAL later cards, plus this.
  * The slack is the "you changed his timeline" part; without a real career (generated rookies) only
  * the per-season level cap applies. */
@@ -319,5 +321,5 @@ export const PROPHECY_DECOY_BEST_MAX = 70;
 /** What you remember is a band this wide around the truth, shifted by up to +/-SHIFT. */
 export const PROPHECY_MEMORY_WIDTH = 12;
 export const PROPHECY_MEMORY_SHIFT = 5;
-export const PROPHECY_HIT = { trust: 6, reputation: 2 };
-export const PROPHECY_MISS = { trust: -5, reputation: 0 };
+export const PROPHECY_HIT = Object.freeze({ trust: 6, reputation: 2 });
+export const PROPHECY_MISS = Object.freeze({ trust: -5, reputation: 0 });

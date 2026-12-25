@@ -61,7 +61,7 @@ const legValue = (v) => (Number.isFinite(v) ? v : 0);
  * so the total is honestly furniture-only.
  */
 export function netWorthReadout(coach, account) {
-  const hasCareer = coach != null && typeof coach === "object";
+  const hasCareer = coach != null && typeof coach === "object" && !Array.isArray(coach);
   const tier = hasCareer ? houseTierOf(coach.housing) : null;
   const house = hasCareer ? { tierId: tier ? coach.housing : null, value: tier?.cost ?? 0 } : null;
   const furniture = furnitureLeg(ownedFurnitureIds(account));
@@ -87,7 +87,10 @@ export function netWorthLine(readout, lang = "zh") {
   const total = Number.isFinite(r.total) ? r.total : 0;
   const en = lang === "en";
   const parts = [];
-  if (r.house) {
+  // Only real leg objects render: a truthy corrupt leg ("x") is omitted,
+  // never shown as a fabricated ¤0 house/cash leg.
+  const isLeg = (leg) => leg != null && typeof leg === "object" && !Array.isArray(leg);
+  if (isLeg(r.house)) {
     const tier = r.house.tierId ? houseTierOf(r.house.tierId) : null;
     const label = tier
       ? (en ? HOUSE_LABEL_EN[r.house.tierId] || r.house.tierId : tier.label)
@@ -99,7 +102,7 @@ export function netWorthLine(readout, lang = "zh") {
   parts.push(en
     ? `Furniture${furnitureCount > 0 ? ` ×${furnitureCount}` : ""} ¤${legValue(furniture.value)}`
     : `家具${furnitureCount > 0 ? ` ×${furnitureCount}` : ""} ¤${legValue(furniture.value)}`);
-  if (r.cash) parts.push(en ? `Cash ¤${legValue(r.cash.value)}` : `现金 ¤${legValue(r.cash.value)}`);
+  if (isLeg(r.cash)) parts.push(en ? `Cash ¤${legValue(r.cash.value)}` : `现金 ¤${legValue(r.cash.value)}`);
   const bracket = parts.length ? (en ? ` (${parts.join(" · ")})` : `（${parts.join(" · ")}）`) : "";
   return (en ? "Net worth: " : "净资产：") + `¤${total}` + bracket;
 }
