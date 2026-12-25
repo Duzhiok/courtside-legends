@@ -60,12 +60,19 @@ export const LOCKER_RULE = Object.freeze({
  * Ranks beyond 8 ask for nothing: null.
  */
 export function minutesExpectation(rank) {
+  // A corrupt rank (null/-1/"0"/NaN) is no rank at all: it must not read as a starter's expectation.
+  if (!Number.isInteger(rank) || rank < 0) return null;
   if (rank < 5) return { expect: 24, trigger: 17 };
   if (rank < 8) return { expect: 16, trigger: 10 };
   return null;
 }
 
-const num = (value, fallback = 0) => (Number.isFinite(Number(value)) && value !== null && value !== "" ? Number(value) : fallback);
+// Only a real finite number counts: a string/boolean/array from a corrupt save is not a count, never coerced.
+const num = (value, fallback = 0) => (typeof value === "number" && Number.isFinite(value) ? value : fallback);
+// Counts that cannot be negative (wins, minutes, games): a corrupt negative reads as none, not as a negative win share.
+const count = (value) => Math.max(0, num(value));
+// The saved promises list, or none: a corrupt non-array / null entries never throw and never count as open.
+const promiseList = (lockerRoom) => (Array.isArray(lockerRoom?.promises) ? lockerRoom.promises.filter((p) => p && typeof p === "object") : []);
 
 /** The line of a young man outside the top 8 whose own character is about growing; null for everyone else (the roster's rank decides who else). */
 function kidExpectation(player) {
@@ -76,20 +83,21 @@ function kidExpectation(player) {
 /** The user team's games played so far (the season's own record). */
 export function teamGames(season) {
   const record = season?.standings?.[season?.userTeamId];
-  return num(record?.w) + num(record?.l);
+  return count(record?.w) + count(record?.l);
 }
 
 /** The user team's regular-season games still to play. */
 export function gamesRemaining(season) {
   const id = season?.userTeamId;
   // The real schedule is nights of games ([night][game]); a flat list of games reads the same.
-  return (season?.schedule || []).flat().filter((game) => !game.played && (game.homeId === id || game.awayId === id)).length;
+  const schedule = Array.isArray(season?.schedule) ? season.schedule : [];
+  return schedule.flat().filter((game) => game && typeof game === "object" && !game.played && (game.homeId === id || game.awayId === id)).length;
 }
 
 /** A player's season minutes (the season's own stat row; 0 when he has not played). */
 export function seasonMinutes(season, player) {
   const row = season?.playerSeason?.[`${season?.userTeamId}:${player?.id}`];
-  return num(row?.stats?.min);
+  return count(row?.stats?.min);
 }
 
 /** Average over `games` (0 when there are none). */
@@ -99,11 +107,12 @@ function perGame(minutes, games) {
 
 /** Games he actually played (the season's own stat row). */
 export function seasonGamesPlayed(season, player) {
-  return num(season?.playerSeason?.[`${season?.userTeamId}:${player?.id}`]?.stats?.gp);
+  return count(season?.playerSeason?.[`${season?.userTeamId}:${player?.id}`]?.stats?.gp);
 }
 
 /** The roster best first (ties by bref): the one ranking every talk, and the contract, reads. */
-export const rankedRoster = (roster) => [...roster].sort((a, b) => overall(b) - overall(a) || String(a.bref).localeCompare(String(b.bref)));
+export const rankedRoster = (roster) => (Array.isArray(roster) ? roster.filter((p) => p && typeof p === "object") : [])
+  .sort((a, b) => overall(b) - overall(a) || String(a.bref ?? "").localeCompare(String(b.bref ?? "")));
 
 /**
  * What the man ranked `rank`-th expects against what he really gets, or null when his rank and character ask for nothing: {wanted, actual, short, kid}.
@@ -125,11 +134,11 @@ export function concerns(season, roster, lockerRoom) {
   const games = teamGames(season);
   if (games < LOCKER_RULE.minTeamGames || !Array.isArray(roster)) return [];
   const talks = lockerRoom?.talks || {};
-  const open = new Set((lockerRoom?.promises || []).filter((p) => p.status === "open").map((p) => p.bref));
+  const open = new Set(promiseList(lockerRoom).filter((p) => p.status === "open").map((p) => p.bref));
   const out = [];
   rankedRoster(roster).forEach((player, rank) => {
     // A man who is hurt is not neglected.
-    if (!player.bref || open.has(player.bref) || num(player.injuredGames) > 0) return;
+    if (!player.bref || open.has(player.bref) || count(player.injuredGames) > 0) return;
     if (talks[player.bref] !== undefined && games - talks[player.bref] < LOCKER_RULE.cooldownGames) return;
     const gap = minutesGap(season, player, rank);
     if (gap?.short) {
@@ -143,7 +152,7 @@ export function concerns(season, roster, lockerRoom) {
 export const PLAN_TALK = "~plan";
 
 /** A club's winning share so far (.500 before it has played). */
-export const winPct = (record) => (num(record?.w) + num(record?.l) > 0 ? num(record?.w) / (num(record?.w) + num(record?.l)) : 0.5);
+export const winPct = (record) => (count(record?.w) + count(record?.l) > 0 ? count(record?.w) / (count(record?.w) + count(record?.l)) : 0.5);
 
 /**
  * GM2-S2: the star who wants to know the plan. At most one at a time: the best healthy top-3 player whose own character stands out for
@@ -156,24 +165,25 @@ export function reinforceConcerns(season, roster, lockerRoom) {
   const games = teamGames(season);
   if (games < rule.minTeamGames || !Array.isArray(roster) || roster.length < rule.bar) return [];
   const losing = winPct(record) < rule.winPct || (num(record?.streak) <= rule.streak && winPct(record) < 0.5);
-  if (!losing || (lockerRoom?.promises || []).some((p) => p.status === "open" && p.kind === "reinforce")) return [];
+  if (!losing || promiseList(lockerRoom).some((p) => p.status === "open" && p.kind === "reinforce")) return [];
   const ranked = rankedRoster(roster);
   const talks = lockerRoom?.talks || {};
   if (talks[PLAN_TALK] !== undefined && games - talks[PLAN_TALK] < rule.cooldownGames) return [];
-  const asker = ranked.slice(0, rule.askRank).find((player) => player.bref && num(player.injuredGames) === 0
+  const asker = ranked.slice(0, rule.askRank).find((player) => player.bref && count(player.injuredGames) === 0
     && !(talks[player.bref] !== undefined && games - talks[player.bref] < rule.cooldownGames)
-    && !(lockerRoom?.promises || []).some((p) => p.status === "open" && p.bref === player.bref)
+    && !promiseList(lockerRoom).some((p) => p.status === "open" && p.bref === player.bref)
     && standsOutFor(player, "championship"));
   if (!asker) return [];
   return [{
     kind: "reinforce", bref: asker.bref, id: asker.id, name: asker.name || asker.bref,
-    minOvr: overall(ranked[rule.bar - 1]), w: num(record?.w), l: num(record?.l), windowGames: rule.windowGames,
+    minOvr: overall(ranked[rule.bar - 1]), w: count(record?.w), l: count(record?.l), windowGames: rule.windowGames,
   }];
 }
 
 /** The floor a promise to this concern commits to, per team game (whole minutes). */
 export function promisedMinutes(concern) {
-  return Math.max(1, Math.round(concern.wanted - LOCKER_RULE.margin));
+  // A corrupt wanted (NaN/"24"/missing) commits to the existing floor of 1, never a NaN floor.
+  return Math.max(1, Math.round(num(concern?.wanted) - LOCKER_RULE.margin));
 }
 
 /** Team games a promise to this concern runs. */
@@ -182,7 +192,7 @@ export const windowOf = (concern) => (concern?.kind === "reinforce" ? LOCKER_RUL
 /** Why a promise cannot be made right now, or null. */
 export function promiseBlock(season, lockerRoom, concern) {
   if (!concern) return "no-concern";
-  const open = (lockerRoom?.promises || []).filter((p) => p.status === "open").length;
+  const open = promiseList(lockerRoom).filter((p) => p.status === "open").length;
   if (open >= LOCKER_RULE.maxOpen) return "too-many";
   // A window that would run past the last game could never be judged in this season.
   if (gamesRemaining(season) < windowOf(concern)) return "season-ending";
@@ -196,8 +206,12 @@ export function newPromise(season, player, concern) {
       id: `${player.bref}@${teamGames(season)}`, bref: player.bref, name: player.name || player.bref, kind: "reinforce", status: "open",
       madeYear: season.year, madeGame: teamGames(season),
       // The window is read off the season's own transaction log from here on, so a deal done BEFORE the promise never counts.
-      baseLog: (season.tradeLog || []).length,
-      check: { type: "reinforce", minOvr: concern.minOvr, dueAfterGames: concern.windowGames },
+      baseLog: Array.isArray(season?.tradeLog) ? season.tradeLog.length : 0,
+      check: {
+        type: "reinforce",
+        minOvr: num(concern.minOvr),
+        dueAfterGames: Number.isInteger(concern.windowGames) && concern.windowGames > 0 ? concern.windowGames : LOCKER_RULE.reinforce.windowGames,
+      },
     };
   }
   const minMpg = promisedMinutes(concern);
@@ -217,9 +231,16 @@ export function newPromise(season, player, concern) {
 /** Players who joined the user team since the promise: signings and trades in the season's own log (3-team deals included). */
 function arrivalsSince(promise, season) {
   const ids = new Set();
-  for (const entry of (season?.tradeLog || []).slice(num(promise.baseLog))) {
+  const log = Array.isArray(season?.tradeLog) ? season.tradeLog : [];
+  // A corrupt baseLog (negative/string/NaN) is no evidence: slicing from the end or from 0 would count
+  // signings made BEFORE the promise as reinforced, fabricating the verdict. Count nothing instead.
+  const base = Number.isInteger(promise?.baseLog) && promise.baseLog >= 0 && promise.baseLog <= log.length ? promise.baseLog : log.length;
+  for (const entry of log.slice(base)) {
+    if (!entry || typeof entry !== "object") continue;
     if (entry.type === "sign") ids.add(entry.playerId);
-    else if (entry.type === "trade" || entry.type === "trade_3team") for (const got of entry.get || []) ids.add(got.id);
+    else if (entry.type === "trade" || entry.type === "trade_3team") {
+      for (const got of Array.isArray(entry.get) ? entry.get : []) if (got && typeof got === "object") ids.add(got.id);
+    }
   }
   return ids;
 }
@@ -230,14 +251,17 @@ function arrivalsSince(promise, season) {
  */
 export function promiseProgress(promise, season, roster) {
   const games = teamGames(season);
-  const elapsed = Math.max(0, games - num(promise.madeGame));
+  if (!promise || typeof promise !== "object") return { elapsed: 0, mpg: 0, reinforced: false, status: "open" };
+  const elapsed = Math.max(0, games - count(promise.madeGame));
+  const players = Array.isArray(roster) ? roster.filter((p) => p && typeof p === "object") : [];
   if (promise.kind === "reinforce") {
     const arrived = arrivalsSince(promise, season);
-    const reinforced = (roster || []).some((p) => arrived.has(p.id) && overall(p) >= promise.check.minOvr);
+    const minOvr = promise.check && typeof promise.check === "object" ? num(promise.check.minOvr, Infinity) : Infinity;
+    const reinforced = players.some((p) => arrived.has(p.id) && overall(p) >= minOvr);
     return { elapsed, reinforced, status: evaluatePromise(promise, { game: games, reinforced }) };
   }
-  const player = (roster || []).find((entry) => entry.bref === promise.bref);
-  const mpg = perGame(seasonMinutes(season, player) - num(promise.baseMinutes), elapsed);
+  const player = players.find((entry) => entry.bref === promise.bref);
+  const mpg = perGame(seasonMinutes(season, player) - count(promise.baseMinutes), elapsed);
   const status = evaluatePromise(promise, { game: games, gamesPlayed: elapsed, mpg });
   return { elapsed, mpg, status };
 }

@@ -31,7 +31,12 @@ import { checkPromises } from "./careerDecisions.js";
 import { appendLegacyEvent, resolveDuePromises, relationshipsStore } from "./careerRelationships.js";
 import { effectsForType } from "./promiseEffects.js";
 
-const toCanonicalStatus = (status) => (status === "open" ? "pending" : status);
+// Only a real finite number counts: a string/Infinity from a corrupt save is not a threshold or a count.
+const finiteOr = (value, fallback) => (typeof value === "number" && Number.isFinite(value) ? value : fallback);
+const stringOrNull = (value) => (typeof value === "string" && value ? value : null);
+// A corrupt status is unknown (null), never passed through as if it were a verdict.
+const toCanonicalStatus = (status) => (status === "open" ? "pending"
+  : status === "fulfilled" || status === "broken" ? status : null);
 
 function fromInbox(raw) {
   const first = Number.isInteger(raw.madeAtGame) ? raw.madeAtGame : 0;
@@ -42,7 +47,7 @@ function fromInbox(raw) {
     promiseId: raw.id,
     source: "inbox",
     promiseType: "inbox",
-    kind: raw.kind || null,
+    kind: stringOrNull(raw.kind),
     targetId: null,
     createdAt: first,
     dueAt: last,
@@ -51,28 +56,36 @@ function fromInbox(raw) {
       gameIds,
       requiredCondition: {
         type: "core-pts",
-        minCorePtsPerGame: raw.condition?.minCorePtsPerGame ?? 0,
-        games: raw.condition?.games ?? 1,
+        minCorePtsPerGame: finiteOr(raw.condition?.minCorePtsPerGame, 0),
+        games: finiteOr(raw.condition?.games, 1),
       },
     },
     effects: effectsForType("inbox"),
   };
 }
 
+// Numeric check fields that must be real numbers; a corrupt string/NaN value is dropped, never passed through.
+const NUMERIC_CHECK_FIELDS = new Set(["minOvr", "minGames", "minMpg", "dueAfterGames", "dueSeason", "threshold", "minCorePtsPerGame", "games"]);
+
 function fromRelationship(raw) {
-  const check = raw.check || {};
+  const rawCheck = raw.check && typeof raw.check === "object" && !Array.isArray(raw.check) ? raw.check : {};
+  const check = Object.fromEntries(Object.entries(rawCheck).filter(([key, value]) => (
+    NUMERIC_CHECK_FIELDS.has(key) ? typeof value === "number" && Number.isFinite(value)
+      : value === null || ["string", "boolean"].includes(typeof value) || (typeof value === "number" && Number.isFinite(value))
+  )));
   const made = Number.isInteger(raw.madeGame) ? raw.madeGame : 0;
-  const dueAt = Number.isInteger(check.dueAfterGames) ? made + check.dueAfterGames : (check.dueSeason ?? null);
+  const dueAt = Number.isInteger(check.dueAfterGames) ? made + check.dueAfterGames
+    : Number.isInteger(check.dueSeason) ? check.dueSeason : null;
   return {
     promiseId: raw.id,
     source: "relationship",
     promiseType: "relationship",
-    kind: raw.kind || null,
-    targetId: raw.targetId ?? null,
+    kind: stringOrNull(raw.kind),
+    targetId: stringOrNull(raw.targetId),
     createdAt: made,
     dueAt,
     status: toCanonicalStatus(raw.status),
-    evidence: { gameIds: [], requiredCondition: { ...check } },
+    evidence: { gameIds: [], requiredCondition: check },
     effects: effectsForType("relationship"),
   };
 }
@@ -82,12 +95,12 @@ function fromCoaching(raw) {
     promiseId: raw.id,
     source: "coaching",
     promiseType: "coaching",
-    kind: raw.kind || null,
-    targetId: raw.targetId ?? null,
+    kind: stringOrNull(raw.kind),
+    targetId: stringOrNull(raw.targetId),
     createdAt: Number.isInteger(raw.madeAt) ? raw.madeAt : null,
     dueAt: Number.isInteger(raw.madeAt) && Number.isInteger(raw.duePossessions) ? raw.madeAt + raw.duePossessions : null,
     status: raw.status === "kept" ? "fulfilled" : toCanonicalStatus(raw.status),
-    evidence: { gameIds: [], requiredCondition: { type: raw.kind, threshold: raw.threshold ?? 0 } },
+    evidence: { gameIds: [], requiredCondition: { type: stringOrNull(raw.kind), threshold: finiteOr(raw.threshold, 0) } },
     effects: effectsForType("coaching"),
   };
 }
@@ -106,7 +119,8 @@ export function canonicalPromise(raw, source) {
  * both stores is reported once (first store wins) and counted in `duplicates`,
  * so a collision can never be settled twice.
  */
-export function listCanonicalPromises({ inbox = null, account = null, coaching = null } = {}) {
+export function listCanonicalPromises(args = {}) {
+  const { inbox = null, account = null, coaching = null } = args && typeof args === "object" ? args : {};
   const seen = new Set();
   const promises = [];
   let duplicates = 0;
@@ -120,9 +134,10 @@ export function listCanonicalPromises({ inbox = null, account = null, coaching =
     seen.add(canon.promiseId);
     promises.push(canon);
   };
-  for (const raw of inbox?.promises || []) add(raw, "inbox");
-  for (const raw of account ? relationshipsStore(account).promises : []) add(raw, "relationship");
-  for (const raw of coaching?.promises || []) add(raw, "coaching");
+  const list = (v) => (Array.isArray(v) ? v : []);
+  for (const raw of list(inbox?.promises)) add(raw, "inbox");
+  for (const raw of account && typeof account === "object" ? relationshipsStore(account).promises : []) add(raw, "relationship");
+  for (const raw of list(coaching?.promises)) add(raw, "coaching");
   return { promises, duplicates };
 }
 
@@ -168,13 +183,16 @@ function unifiedFromRelationship(effect, account) {
  * promise settled by THIS call in one shape: { promiseId, source,
  * promiseType, status, effects: { trust, relationship }, reason, reasonEn }.
  */
-export function settleGamePromises({ inbox, state, gameIndex = 0, account = null, relationshipState = null } = {}) {
+export function settleGamePromises(args = {}) {
+  const { inbox, state, gameIndex = 0, account = null, relationshipState = null } = args && typeof args === "object" ? args : {};
   // No inbox (e.g. a Reborn run, which only has relationship promises): nothing
-  // to settle there, but the relationship store below still is.
-  const inboxOut = inbox ? checkPromises(inbox, state, { gameIndex }) : { inbox, state, settled: [] };
+  // to settle there, but the relationship store below still is. A corrupt inbox
+  // (non-object / promises not a list) settles nothing rather than throwing.
+  const usableInbox = inbox && typeof inbox === "object" && Array.isArray(inbox.promises) && Array.isArray(inbox.evidence);
+  const inboxOut = usableInbox ? checkPromises(inbox, state, { gameIndex }) : { inbox, state, settled: [] };
   const settled = inboxOut.settled.map(unifiedFromInbox);
 
-  if (account) {
+  if (account && typeof account === "object") {
     for (const entry of inboxOut.settled) {
       const p = entry.promise;
       appendLegacyEvent(account, {
@@ -197,9 +215,9 @@ export function settleGamePromises({ inbox, state, gameIndex = 0, account = null
 // ---- coaching-challenge promises -------------------------------------------------------------------------------
 /** What each in-game promise kind measures over its window (the live game log; never asserted). */
 const COACHING_CHECKS = Object.freeze({
-  "star-touches": (p, e) => (e.starAttempts ?? 0) >= p.threshold,
-  "defense-holds": (p, e) => (e.opponentPoints ?? 99) <= p.threshold,
-  comeback: (p, e) => (e.deficitChange ?? 0) <= -p.threshold,
+  "star-touches": (p, e) => finiteOr(e.starAttempts, 0) >= p.threshold,
+  "defense-holds": (p, e) => finiteOr(e.opponentPoints, 99) <= p.threshold,
+  comeback: (p, e) => finiteOr(e.deficitChange, 0) <= -p.threshold,
 });
 
 /**
@@ -210,14 +228,18 @@ const COACHING_CHECKS = Object.freeze({
  *
  * Returns { state, settled: [store records], unified: [{ promiseId, source, promiseType, status, effects, reason, reasonEn }] }.
  */
-export function settleCoachingPromises(state, evidence = {}, { at = null } = {}) {
+export function settleCoachingPromises(state, evidence = {}, opts = {}) {
+  const { at = null } = opts && typeof opts === "object" ? opts : {};
+  const ev = evidence && typeof evidence === "object" ? evidence : {};
   const settled = [];
-  const promises = (state?.promises || []).map((p) => {
+  const promises = (Array.isArray(state?.promises) ? state.promises : []).map((p) => {
+    if (!p || typeof p !== "object") return p;
     // Own-key lookup: a corrupt kind like "constructor"/"toString" is an unknown kind (stays open),
     // never an inherited function whose truthy return would fabricate a "kept" ("__proto__" threw).
     const check = Object.hasOwn(COACHING_CHECKS, p.kind) ? COACHING_CHECKS[p.kind] : null;
-    if (p.status !== "open" || !check) return p;
-    const done = { ...p, status: check(p, evidence) ? "kept" : "broken", settledAt: Number.isInteger(at) ? at : null };
+    // A corrupt threshold (NaN/string/missing) can never be judged: it stays open, never a fabricated "broken".
+    if (p.status !== "open" || !check || typeof p.threshold !== "number" || !Number.isFinite(p.threshold)) return p;
+    const done = { ...p, status: check(p, ev) ? "kept" : "broken", settledAt: Number.isInteger(at) ? at : null };
     settled.push(done);
     return done;
   });
