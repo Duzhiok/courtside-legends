@@ -66,10 +66,35 @@ function requireName(value, label) {
   }
 }
 
+// Corrupt-save guards (B332): a non-array list / non-object map from a
+// damaged save reads as empty instead of spreading string characters or
+// throwing; valid shapes pass through untouched.
+function asArray(value) {
+  return Array.isArray(value) ? value : [];
+}
+
+function asPlainMap(value) {
+  return value && typeof value === "object" && !Array.isArray(value) ? value : {};
+}
+
+function setOwn(map, key, value) {
+  // Plain assignment with key "__proto__" swaps the map's prototype and
+  // the value silently vanishes from JSON; define it as data instead.
+  Object.defineProperty(map, key, {
+    value,
+    writable: true,
+    enumerable: true,
+    configurable: true,
+  });
+}
+
 function cloneCategoryMap(groups, category) {
+  const clean = asPlainMap(groups);
   return {
-    ...(groups || {}),
-    [category]: { ...(groups?.[category] || {}) },
+    ...clean,
+    [category]: {
+      ...asPlainMap(Object.hasOwn(clean, category) ? clean[category] : undefined),
+    },
   };
 }
 
@@ -97,7 +122,7 @@ export function createLeagueCareer({ kind, season, storyId, careerId, role, iden
   // (ADR-004 D1). Absent when the account has none — old saves and
   // place-less accounts read through the live-account fallback instead.
   const identitySnapshot = snapshotIdentityPlaces(identityPlaces);
-  const id = careerId || `career-${Date.now()}`;
+  const id = typeof careerId === "string" && careerId ? careerId : `career-${Date.now()}`;
   // GM4-S1 (?exp=contracts): this career's league plays by contracts that really expire. Decided once, here; a save without it never reads the rule.
   if (contracts) enableContracts(season, id);
 
@@ -106,7 +131,7 @@ export function createLeagueCareer({ kind, season, storyId, careerId, role, iden
     kind,
     role: role ?? "GM_COACH",
     ...(cleanGrants !== undefined ? { grants: cleanGrants } : {}),
-    storyId: storyId || null,
+    storyId: typeof storyId === "string" && storyId ? storyId : null,
     ...(identitySnapshot ? { identitySnapshot } : {}),
     phase: season.phase,
     season,
@@ -128,9 +153,9 @@ export function upgradeLeagueCareerManagement(career) {
   const upgraded = {
     ...career,
     phase: career.season.phase,
-    history: [...(career.history || [])],
-    manualOverrides: { ...(career.manualOverrides || {}) },
-    recommendations: { ...(career.recommendations || {}) },
+    history: [...asArray(career.history)],
+    manualOverrides: { ...asPlainMap(career.manualOverrides) },
+    recommendations: { ...asPlainMap(career.recommendations) },
     management: careerManagement(career),
   };
   return recoverCareerPhase(upgraded);
@@ -150,8 +175,8 @@ export function setManualOverride(career, category, key, value) {
 
   const manualOverrides = cloneCategoryMap(career.manualOverrides, category);
   const recommendations = cloneCategoryMap(career.recommendations, category);
-  manualOverrides[category][key] = value;
-  recommendations[category][key] = value;
+  setOwn(manualOverrides[category], key, value);
+  setOwn(recommendations[category], key, value);
 
   return { ...career, manualOverrides, recommendations };
 }
@@ -207,7 +232,7 @@ export function recordCareerEvent(career, event, at = Date.now()) {
 
   return {
     ...career,
-    history: [...(career.history || []), { ...event, at }],
+    history: [...asArray(career.history), { ...event, at }],
   };
 }
 
@@ -227,7 +252,7 @@ export function recoverCareerPhase(career) {
   ) {
     return career;
   }
-  const offseasonCompleted = (career.history || []).some(
+  const offseasonCompleted = asArray(career.history).some(
     (event) =>
       event?.type === "offseason-completed" &&
       Number(event.year) >= Number(draft.year),
@@ -264,9 +289,9 @@ function compactCompletedDraft(draft) {
   return {
     year: draft.year,
     seed: draft.seed,
-    order: [...(draft.order || [])],
+    order: [...asArray(draft.order)],
     currentPick: draft.currentPick,
-    selections: structuredClone(draft.selections || []),
+    selections: structuredClone(asArray(draft.selections)),
     status: draft.status,
     prospects: [],
   };
@@ -274,13 +299,13 @@ function compactCompletedDraft(draft) {
 
 function careerManagement(career) {
   return {
-    ...(career.management || {}),
+    ...asPlainMap(career.management),
     draft: compactCompletedDraft(career.management?.draft),
-    draftHistory: (career.management?.draftHistory || []).map(
+    draftHistory: asArray(career.management?.draftHistory).map(
       compactCompletedDraft,
     ),
-    seasonHistory: [...(career.management?.seasonHistory || [])],
-    developmentPlans: { ...(career.management?.developmentPlans || {}) },
+    seasonHistory: [...asArray(career.management?.seasonHistory)],
+    developmentPlans: { ...asPlainMap(career.management?.developmentPlans) },
   };
 }
 
@@ -298,7 +323,7 @@ function userReachedPlayoffs(season, teamId) {
   // in data/accountLevel.js, B251): without it an R1/R2 exit summarized as "lottery".
   const conferences = [season.playoffs?.east, season.playoffs?.west, { series: season.playoffs?.history }];
   return conferences.some((conference) =>
-    (conference?.series || []).some(
+    asArray(conference?.series).some(
       (series) => series?.high?.id === teamId || series?.low?.id === teamId,
     ),
   );
@@ -311,19 +336,22 @@ function userReachedPlayoffs(season, teamId) {
  */
 export function transactionDescription(entry, lang = "zh") {
   const en = lang === "en";
+  if (!entry || typeof entry !== "object") {
+    return en ? "Unknown staff" : "未知职员";
+  }
   if (entry.type === "sign" || entry.type === "cut") {
     return String(entry.name || entry.playerId || (en ? "Unknown player" : "未知球员"));
   }
   if (entry.type === "trade") {
-    const outgoing = (entry.give || []).map((player) => player?.name).filter(Boolean).join(en ? ", " : "、") || "—";
-    const incoming = (entry.get || []).map((player) => player?.name).filter(Boolean).join(en ? ", " : "、") || "—";
+    const outgoing = asArray(entry.give).map((player) => player?.name).filter(Boolean).join(en ? ", " : "、") || "—";
+    const incoming = asArray(entry.get).map((player) => player?.name).filter(Boolean).join(en ? ", " : "、") || "—";
     return en
       ? `${entry.withName || entry.with || "Opponent"}: sent ${outgoing}, got ${incoming}`
       : `${entry.withName || entry.with || "对手球队"}：送出 ${outgoing}，得到 ${incoming}`;
   }
   if (entry.type === "trade_3team") {
-    const outgoing = (entry.give || []).map((player) => player?.name).filter(Boolean).join(en ? ", " : "、") || "—";
-    const incoming = (entry.get || []).map((player) => player?.name).filter(Boolean).join(en ? ", " : "、") || "—";
+    const outgoing = asArray(entry.give).map((player) => player?.name).filter(Boolean).join(en ? ", " : "、") || "—";
+    const incoming = asArray(entry.get).map((player) => player?.name).filter(Boolean).join(en ? ", " : "、") || "—";
     const via = entry.withName || entry.with || (en ? "a third team" : "第二支球队");
     return en
       ? `3-team deal via ${via}: sent ${outgoing}, got ${incoming}`
@@ -348,11 +376,13 @@ export function transactionDescription(entry, lang = "zh") {
 }
 
 function compactTransactions(season, includeLegacy) {
-  return (season.tradeLog || [])
+  return asArray(season.tradeLog)
     .filter(
       (entry) =>
-        entry?.year === season.year ||
-        (includeLegacy && entry?.year === undefined),
+        entry &&
+        typeof entry === "object" &&
+        (entry.year === season.year ||
+          (includeLegacy && entry.year === undefined)),
     )
     .slice(-20)
     .map((entry) => {
@@ -397,7 +427,7 @@ function buildChampionshipTrophy(season, teamId) {
     season.teams?.[opponentId]?.name
     || season.league?.labels?.[opponentId]
     || opponentId;
-  const roster = (season.teams?.[teamId]?.players || [])
+  const roster = asArray(season.teams?.[teamId]?.players)
     .filter((player) => player && typeof player.name === "string" && player.name)
     .map(compactTrophyPlayer);
   return {
@@ -409,12 +439,15 @@ function buildChampionshipTrophy(season, teamId) {
 }
 
 export function annualSummary(season, { includeLegacyTransactions = false } = {}) {
-  const teamId = season.userTeamId;
-  const record = season.standings?.[teamId];
+  const teamId = season?.userTeamId;
+  const record =
+    typeof teamId === "string" && teamId ? season.standings?.[teamId] : undefined;
   if (
     !record ||
-    !Number.isFinite(record.w) ||
-    !Number.isFinite(record.l)
+    !Number.isInteger(record.w) ||
+    !Number.isInteger(record.l) ||
+    record.w < 0 ||
+    record.l < 0
   ) {
     throw new TypeError("completed season requires a valid user-team record");
   }
@@ -457,10 +490,11 @@ export function annualSummary(season, { includeLegacyTransactions = false } = {}
 }
 
 function appendSeasonCompletedEvent(history, year) {
-  const existing = (history || []).find(
+  const cleanHistory = asArray(history);
+  const existing = cleanHistory.find(
     (event) => event?.type === "season-completed" && event.year === year,
   );
-  const events = (history || []).filter(
+  const events = cleanHistory.filter(
     (event) => !(event?.type === "season-completed" && event.year === year),
   );
   const event = {
@@ -493,8 +527,8 @@ export function prepareCareerOffseason(career) {
   }
   const year = career.season.year;
   if (
-    (career.management.seasonHistory || []).some(
-      (summary) => summary.year === year,
+    asArray(career.management.seasonHistory).some(
+      (summary) => summary?.year === year,
     )
   ) {
     throw new Error(`season summary for ${year} already exists`);
@@ -507,7 +541,7 @@ export function prepareCareerOffseason(career) {
   if (!working.season.finalsMvp) working.season.finalsMvp = computeFinalsMvp(working.season);
   const summary = annualSummary(working.season, {
     includeLegacyTransactions:
-      (working.management?.seasonHistory || []).length === 0,
+      asArray(working.management?.seasonHistory).length === 0,
   });
   working.management = careerManagement(working);
   working.management.seasonHistory.push(summary);
@@ -540,8 +574,8 @@ export function completeCareerOffseason(career) {
     throw new Error("current-year draft must be complete before completing the offseason");
   }
   if (
-    !(career.management?.seasonHistory || []).some(
-      (summary) => summary.year === year,
+    !asArray(career.management?.seasonHistory).some(
+      (summary) => summary?.year === year,
     )
   ) {
     throw new Error("current-year season summary is required");
@@ -579,7 +613,7 @@ export function completeCareerOffseason(career) {
       ...pruned,
       phase: "regular",
       history: [
-        ...(pruned.history || []),
+        ...asArray(pruned.history),
         {
           type: "offseason-completed",
           year,
@@ -594,8 +628,8 @@ export function completeCareerOffseason(career) {
 function withCompletedDraft(career, draft, management, history) {
   if (
     draft.status !== "complete" ||
-    management.draftHistory.some(
-      (entry) => entry.year === draft.year && entry.seed === draft.seed,
+    asArray(management.draftHistory).some(
+      (entry) => entry?.year === draft.year && entry.seed === draft.seed,
     )
   ) {
     return { ...career, management: { ...management, draft }, history };
@@ -606,14 +640,14 @@ function withCompletedDraft(career, draft, management, history) {
     management: {
       ...management,
       draft: compactDraft,
-      draftHistory: [...management.draftHistory, structuredClone(compactDraft)],
+      draftHistory: [...asArray(management.draftHistory), structuredClone(compactDraft)],
     },
     history: [
       ...history,
       {
         type: "draft-completed",
         year: draft.year,
-        selections: draft.selections.length,
+        selections: asArray(draft.selections).length,
         at: draft.year * 10000 + 1,
       },
     ],
@@ -664,7 +698,7 @@ export function beginCareerDraft(input) {
   const draft = advanceDraftToUserPick(created, career.season);
   const management = careerManagement(career);
   const history = [
-    ...(career.history || []),
+    ...asArray(career.history),
     {
       type: "draft-opened",
       year: draft.year,
@@ -686,7 +720,7 @@ export function makeCareerDraftPick(career, prospectId, options = {}) {
   if (!draft || draft.status !== "in_progress") {
     throw new Error("career requires an active draft in progress");
   }
-  if (draft.order[draft.currentPick] !== career.season.userTeamId) {
+  if (!Array.isArray(draft.order) || draft.order[draft.currentPick] !== career.season.userTeamId) {
     throw new Error("draft pick is not the user's turn");
   }
 
@@ -702,7 +736,7 @@ export function makeCareerDraftPick(career, prospectId, options = {}) {
     career,
     advanced,
     management,
-    [...(career.history || [])],
+    [...asArray(career.history)],
   );
 }
 
@@ -715,7 +749,7 @@ export function forfeitCareerDraftPick(career) {
   if (!draft || draft.status !== "in_progress") {
     throw new Error("career requires an active draft in progress");
   }
-  if (draft.order[draft.currentPick] !== career.season.userTeamId) {
+  if (!Array.isArray(draft.order) || draft.order[draft.currentPick] !== career.season.userTeamId) {
     throw new Error("draft pick is not the user's turn");
   }
   const forfeited = forfeitDraftPick(draft, career.season);
@@ -725,7 +759,7 @@ export function forfeitCareerDraftPick(career) {
     career,
     advanced,
     management,
-    [...(career.history || [])],
+    [...asArray(career.history)],
   );
 }
 
@@ -747,15 +781,15 @@ export function suggestCareerDraftPick(career, prospectId = null) {
   if (!draft || draft.status !== "in_progress") {
     throw new Error("career requires an active draft in progress");
   }
-  if (draft.order[draft.currentPick] !== career.season.userTeamId) {
+  if (!Array.isArray(draft.order) || draft.order[draft.currentPick] !== career.season.userTeamId) {
     throw new Error("draft pick is not the user's turn");
   }
   if (prospectId !== null && typeof prospectId !== "string") {
     throw new TypeError("prospectId must be a string or null");
   }
-  const suggestions = [...(career.management?.draftSuggestions || [])];
+  const suggestions = [...asArray(career.management?.draftSuggestions)];
   if (prospectId) {
-    if (!draft.prospects.some((p) => p?.prospectId === prospectId)) {
+    if (!asArray(draft.prospects).some((p) => p?.prospectId === prospectId)) {
       throw new Error(`prospect "${prospectId}" is not available`);
     }
     suggestions.push({ prospectId, pick: draft.currentPick, year: draft.year });
@@ -769,6 +803,6 @@ export function suggestCareerDraftPick(career, prospectId = null) {
     career,
     advanced,
     management,
-    [...(career.history || [])],
+    [...asArray(career.history)],
   );
 }
