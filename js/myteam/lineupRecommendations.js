@@ -74,11 +74,23 @@ export function tradeoffs(fromAnalysis, toAnalysis, outPlayers, inPlayers) {
  * @returns {null|{tactic, verdict, current, best, abilityOnly, swaps, tradeoffs, differsFromAbility}}
  *   verdict: "keep" (already best) | "reassign" (fix roles, keep the five) | "swap" (clear margin for another five)
  */
-export function recommendLineups({ coach, tacticalSystem, roster, currentIds = [] }) {
-  const tactic = typeof tacticalSystem === "string" ? TACTICS[tacticalSystem] : tacticalSystem || TACTICS.balanced;
-  const pool = (roster || []).filter(Boolean);
+export function recommendLineups(input) {
+  const { coach, tacticalSystem, roster, currentIds = [] } =
+    input && typeof input === "object" ? input : {};
+  // Unknown tactic string (or id-less object) falls back to balanced, the
+  // same default a missing system already got, instead of throwing (B309).
+  const found = typeof tacticalSystem === "string" ? TACTICS[tacticalSystem] : tacticalSystem;
+  const tactic = found && typeof found.id === "string" ? found : TACTICS.balanced;
+  // Dedupe by id keeping first occurrence: a duplicated roster/current entry
+  // must never put the same player twice in a five, and a current list that
+  // dedupes below five simply has no current five (no invented filler).
+  const seen = new Set();
+  const pool = (Array.isArray(roster) ? roster : []).filter((p) => p && !seen.has(p.id) && seen.add(p.id));
   if (pool.length < 5) return null;
-  const curCards = currentIds.map((id) => pool.find((p) => p.id === id)).filter(Boolean);
+  const seenCur = new Set();
+  const curCards = (Array.isArray(currentIds) ? currentIds : [])
+    .map((id) => pool.find((p) => p.id === id))
+    .filter((p) => p && !seenCur.has(p.id) && seenCur.add(p.id));
   const hasCurrent = curCards.length === 5;
   // Each five is judged by utility minus the bar it must clear: benching your stars needs a bigger win.
   const starsCut = (f) => (hasCurrent ? curCards.filter((p) => ovr(p) >= STAR_OVR && !f.includes(p)).length : 0);

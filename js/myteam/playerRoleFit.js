@@ -60,7 +60,13 @@ const LEAN = { offense: ["creator", "spacer", "postScorer", "runner"], defense: 
 const leanBonus = (roleId, lean) => (LEAN[lean]?.includes(roleId) ? 1.06 : 1); // a coach's philosophy tilts, never overrules
 
 export const roleTemplate = (tacticId) => TEMPLATES[tacticId] || TEMPLATES.balanced;
-const scoreOf = (roleId, player) => Math.max(0, Math.min(99, Math.round(ROLES[roleId].score(player))));
+// Unknown/corrupt roleId (incl. prototype keys like "__proto__"/"constructor", whose inherited
+// values carry no score fn) has no defined job: score 0, never a fabricated strength (B309).
+const roleDef = (roleId) => (typeof ROLES[roleId]?.score === "function" ? ROLES[roleId] : null);
+const scoreOf = (roleId, player) => {
+  const def = roleDef(roleId);
+  return def ? Math.max(0, Math.min(99, Math.round(def.score(player)))) : 0;
+};
 let scoreMemo = null;
 /**
  * Run a pure analysis with (player, job) scores remembered: scoring 792 lineups asks the same dozen players for the same ten jobs
@@ -78,7 +84,10 @@ export const roleScore = (roleId, player) => {
   if (!per) scoreMemo.set(player, (per = {}));
   return per[roleId] ?? (per[roleId] = scoreOf(roleId, player));
 };
-export const roleName = (roleId, lang = "zh") => (lang === "en" ? ROLES[roleId].en : ROLES[roleId].zh);
+export const roleName = (roleId, lang = "zh") => {
+  const def = roleDef(roleId);
+  return def ? (lang === "en" ? def.en : def.zh) : (typeof roleId === "string" ? roleId : "");
+};
 
 /** What the card naturally is: its best role regardless of any system. */
 function naturalRole(player) {
@@ -91,13 +100,14 @@ function naturalRole(player) {
  * @returns {{[cardId]: {roleId, score, natural, overridden, mismatch}}}
  */
 export function assignRoles(starters, tacticId, overrides = {}, lean = "balanced") {
-  const list = (starters || []).filter(Boolean).slice(0, 5);
+  const list = (Array.isArray(starters) ? starters : []).filter(Boolean).slice(0, 5);
+  const pins = overrides && typeof overrides === "object" ? overrides : {}; // null/corrupt overrides pin nobody (B309)
   const jobs = roleTemplate(tacticId);
-  const free = list.filter((p) => !overrides[p.id] || !ROLES[overrides[p.id]]);
+  const free = list.filter((p) => !pins[p.id] || !roleDef(pins[p.id]));
   const remaining = [...jobs];
   for (const p of list) {
-    const o = overrides[p.id];
-    if (o && ROLES[o]) { const i = remaining.indexOf(o); if (i >= 0) remaining.splice(i, 1); }
+    const o = pins[p.id];
+    if (o && roleDef(o)) { const i = remaining.indexOf(o); if (i >= 0) remaining.splice(i, 1); }
   }
   const pool = remaining.length >= free.length ? remaining : jobs;
   const out = {};
@@ -123,7 +133,7 @@ export function assignRoles(starters, tacticId, overrides = {}, lean = "balanced
     if (!best || total > best.total) best = { total, perm };
   }
   rest.forEach((p, i) => { out[p.id] = { roleId: best?.perm[i] || "secondary", overridden: false }; });
-  for (const p of list) if (!out[p.id]) out[p.id] = { roleId: overrides[p.id], overridden: true };
+  for (const p of list) if (!out[p.id]) out[p.id] = { roleId: pins[p.id], overridden: true };
   for (const p of list) {
     const r = out[p.id];
     r.score = roleScore(r.roleId, p);
@@ -146,6 +156,7 @@ const PERIMETER_ONLY = new Set(["creator", "stopper", "runner"]); // jobs a true
  * @returns {null|"position"|"gap"|"weak"}
  */
 export function mismatchKind(player, roleId, score, natural) {
+  if (!Number.isFinite(natural?.score)) return null; // no natural baseline, no mismatch evidence (B309)
   const pos = player?.playPos || player?.pos;
   if (GUARD_POS.has(pos) && INTERIOR_ONLY.has(roleId) && natural.score - score >= 8) return "position";
   if (pos === "C" && PERIMETER_ONLY.has(roleId) && natural.score - score >= 8) return "position";
@@ -154,4 +165,6 @@ export function mismatchKind(player, roleId, score, natural) {
   return null;
 }
 
-export const averageRoleFit = (assignment) => Math.round(mean(Object.values(assignment).map((r) => r.score)));
+// Null assignment / null or NaN entries contribute nothing; empty averages 0 (B309).
+export const averageRoleFit = (assignment) =>
+  Math.round(mean(Object.values(assignment && typeof assignment === "object" ? assignment : {}).map((r) => r?.score).filter(Number.isFinite)));

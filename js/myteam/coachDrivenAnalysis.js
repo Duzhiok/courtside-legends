@@ -17,8 +17,8 @@ const a = (p, k, d = 50) => (Number.isFinite(p?.[k]) ? p[k] : d);
 const meanTop = (xs, n) => { const s = [...xs].sort((x, y) => y - x).slice(0, n); return s.length ? s.reduce((t, x) => t + x, 0) / s.length : 0; };
 
 export function intrinsicStrengths(starters, bench = []) {
-  const s = (starters || []).filter(Boolean);
-  const b = (bench || []).filter(Boolean);
+  const s = (Array.isArray(starters) ? starters : []).filter(Boolean);
+  const b = (Array.isArray(bench) ? bench : []).filter(Boolean);
   return {
     interiorDefense: { score: clamp99(meanTop(s.map((p) => a(p, "interiorDef", a(p, "defense"))), 2)), from: "interiorDef · block" },
     perimeterDefense: { score: clamp99(meanTop(s.map((p) => a(p, "perimDef", a(p, "defense"))), 2)), from: "perimDef · steal" },
@@ -66,9 +66,14 @@ function synergiesFor({ starters, assignment }) {
 /**
  * @param {{coach: object, tacticalSystem?: object|string, starters: object[], bench?: object[], playerRoles?: object}} p
  */
-export function analyzeTeam({ coach, tacticalSystem, starters, bench = [], playerRoles = {} }) {
-  const tactic = typeof tacticalSystem === "string" ? TACTICS[tacticalSystem] : tacticalSystem || TACTICS.balanced;
-  const five = (starters || []).filter(Boolean).slice(0, 5);
+export function analyzeTeam(input) {
+  const { coach, tacticalSystem, starters, bench = [], playerRoles = {} } =
+    input && typeof input === "object" ? input : {};
+  // Unknown tactic string (or id-less object) falls back to balanced, the
+  // same default a missing system already got, instead of throwing (B309).
+  const found = typeof tacticalSystem === "string" ? TACTICS[tacticalSystem] : tacticalSystem;
+  const tactic = found && typeof found.id === "string" ? found : TACTICS.balanced;
+  const five = (Array.isArray(starters) ? starters : []).filter(Boolean).slice(0, 5);
   const lean = coachProfile(coach).philosophy;
   const assignment = assignRoles(five, tactic.id, playerRoles, lean);
   const fit = coachSystemFit(coach, tactic, five);
