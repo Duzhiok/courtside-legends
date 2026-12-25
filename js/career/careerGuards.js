@@ -129,19 +129,22 @@ export function capabilityRefusal(career, capability, root, lang = "zh") {
  * categories must add their mapping — do not silently treat a new
  * coaching category as ungated).
  */
-export const OVERRIDE_CAPABILITIES = {
+// Frozen (B350): an exported mutable table let any importer rewrite which
+// capability gates an operation; no mutation sites exist.
+export const OVERRIDE_CAPABILITIES = Object.freeze({
   rotation: "setRotation",
   lineup: "setRotation",
   tactics: "commandGame",
   gameplan: "commandGame",
   training: "setTrainingFocus",
-};
+});
 
 /** Capability guarding a manual-override category, or null when ungated. */
 export function capabilityForOverrideCategory(category) {
   // Own-key lookup only (B333): "__proto__"/"constructor"/"toString"
   // must read as ungated, not as inherited Object.prototype values that
   // then misjudge as a required capability nobody holds.
+  if (typeof category !== "string") return null;
   return Object.hasOwn(OVERRIDE_CAPABILITIES, category)
     ? OVERRIDE_CAPABILITIES[category]
     : null;

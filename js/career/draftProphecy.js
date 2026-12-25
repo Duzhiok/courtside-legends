@@ -31,7 +31,10 @@ const careerCache = new WeakMap();
 /** bref -> that player's cards, oldest first. Cached per players array (and its length: it loads async). */
 function careersOf(players) {
   const hit = careerCache.get(players);
-  if (hit && hit.size === players.length) return hit.careers;
+  // B350: length alone served stale careers after a same-length in-place
+  // card swap; the snapshot identity check is O(n) refs, still no rebuild.
+  if (hit && hit.snapshot.length === players.length
+    && hit.snapshot.every((card, i) => card === players[i])) return hit.careers;
   const careers = new Map();
   for (const card of players) {
     if (!card?.bref || !Number.isInteger(card.season)) continue;
@@ -39,14 +42,16 @@ function careersOf(players) {
     careers.get(card.bref).push(card);
   }
   for (const cards of careers.values()) cards.sort((a, b) => a.season - b.season);
-  careerCache.set(players, { size: players.length, careers });
+  careerCache.set(players, { snapshot: [...players], careers });
   return careers;
 }
 
 /** Best OVR over his first three seasons, or null when we hold no card for him. */
 function bestEarlyOvr(cards, rookieSeason) {
   const early = cards.filter((card) => card.season <= rookieSeason + SEASONS_JUDGED - 1);
-  return early.length ? Math.max(...early.map(overall)) : null;
+  // B350: a corrupt card's NaN overall must not poison the verdict number.
+  const ovrs = early.map(overall).filter(Number.isFinite);
+  return ovrs.length ? Math.max(...ovrs) : null;
 }
 
 /** The career seed every prophecy roll uses: same story, same board. */
@@ -70,7 +75,10 @@ export function sleeperCandidates(arg) {
     const rookie = cards[0];
     if (rookie.season < year + 1 || rookie.season > year + CLASSES_AHEAD) continue;
     if (rookie.season + SEASONS_JUDGED - 1 > lastSeason) continue;
-    rows.push({ bref, rookie, rookieOvr: overall(rookie), best: bestEarlyOvr(cards, rookie.season) });
+    const rookieOvr = overall(rookie);
+    const best = bestEarlyOvr(cards, rookie.season);
+    if (!Number.isFinite(rookieOvr) || best === null) continue;
+    rows.push({ bref, rookie, rookieOvr, best });
   }
   const byBref = (a, b) => a.bref.localeCompare(b.bref);
   const sleepers = rows
@@ -106,7 +114,11 @@ export function sleeperCandidates(arg) {
 
 /** The board for this career as it stands (the year you arrived in). */
 export function prophecyBoard(root, players = PLAYERS) {
-  return sleeperCandidates({ year: root.leagueCareer.season.year, seed: prophecySeed(root.story), players });
+  // B350: a corrupt root reads as no board (sleeperCandidates rejects the
+  // non-integer year), never a throw.
+  return sleeperCandidates({
+    year: root?.leagueCareer?.season?.year, seed: prophecySeed(root?.story), players,
+  });
 }
 
 /** Put your name on one of them. Must come straight after choosing "share a draft sleeper". */
@@ -114,7 +126,8 @@ export function pledgeProphecy(root, bref, players = PLAYERS) {
   const story = root?.story;
   if (!story) throw new TypeError("root with a story is required");
   if (story.prophecy) throw new Error("a prophecy was already made");
-  const last = [...(story.eventLog || [])].reverse().find((entry) => entry.type === "future-knowledge-intro");
+  const log = Array.isArray(story.eventLog) ? story.eventLog : [];
+  const last = [...log].reverse().find((entry) => entry?.type === "future-knowledge-intro");
   if (last?.choiceId !== "share-draft-sleeper") throw new Error("only after choosing to share a draft sleeper");
   const pick = prophecyBoard(root, players).find((candidate) => candidate.bref === bref);
   if (!pick) throw new RangeError("that prospect is not on the board");
@@ -134,7 +147,7 @@ export function pledgeProphecy(root, bref, players = PLAYERS) {
     story: {
       ...story,
       prophecy,
-      eventLog: [...story.eventLog, { type: "prophecy-made", year, bref: pick.bref, name: pick.name, rookieSeason: pick.rookieSeason }],
+      eventLog: [...log, { type: "prophecy-made", year, bref: pick.bref, name: pick.name, rookieSeason: pick.rookieSeason }],
     },
   };
 }
@@ -143,29 +156,32 @@ export function pledgeProphecy(root, bref, players = PLAYERS) {
  * Between seasons: once his third season is over (`year` is the NEW season), read his real cards and
  * pay out. No-op until then, after it is settled, or if we hold no card for him (never guess a miss).
  */
-export function settleProphecy(root, { year, players = PLAYERS } = {}) {
+export function settleProphecy(root, opts) {
+  const { year, players = PLAYERS } = opts ?? {};
   const prophecy = root?.story?.prophecy;
   // A corrupt judgeYear/rookieSeason must not pay out early or judge the
   // whole career (B349): year <= undefined/NaN is false, so a missing
   // judgeYear settled at once; "1996" + 2 concatenated to "19962".
   if (!prophecy || prophecy.status !== "pending" || !Number.isInteger(year)
     || !Number.isInteger(prophecy.judgeYear) || !Number.isInteger(prophecy.rookieSeason)
-    || year <= prophecy.judgeYear) return root;
+    || year <= prophecy.judgeYear || !Array.isArray(players)) return root;
   const cards = careersOf(players).get(prophecy.bref);
   const best = cards ? bestEarlyOvr(cards, prophecy.rookieSeason) : null;
   if (best === null) return root;
   const hit = best >= PROPHECY_HIT_OVR;
   const effects = hit ? PROPHECY_HIT : PROPHECY_MISS;
   const coach = ensureCoachProfile(root);
-  const reputation = clamp(Math.round((coach.reputation ?? 0) + effects.reputation), 0, 100);
+  const reputation = clamp(
+    Math.round((Number.isFinite(coach.reputation) ? coach.reputation : 0) + effects.reputation), 0, 100);
   return {
     ...withCoachProfile(root, { ...coach, reputation }),
     story: {
       ...root.story,
-      frontOfficeTrust: clamp((root.story.frontOfficeTrust || 0) + effects.trust, 0, 100),
+      frontOfficeTrust: clamp(
+        (Number.isFinite(root.story.frontOfficeTrust) ? root.story.frontOfficeTrust : 0) + effects.trust, 0, 100),
       prophecy: { ...prophecy, status: hit ? "hit" : "miss", best },
       eventLog: [
-        ...root.story.eventLog,
+        ...(Array.isArray(root.story.eventLog) ? root.story.eventLog : []),
         { type: "prophecy-result", year: prophecy.judgeYear, bref: prophecy.bref, name: prophecy.name, hit, best, trust: effects.trust, reputation: effects.reputation },
       ],
     },

@@ -31,8 +31,12 @@ import {
   HAND_PLAY_XP_MULTIPLIER,
 } from "./balance.js";
 
-const sum = (lines, key) => (lines || []).reduce((total, line) => total + (Number(line[key]) || 0), 0);
-const most = (lines, key) => Math.max(0, ...(lines || []).map((line) => Number(line[key]) || 0));
+// B350: a corrupt box-score line (null entry, "99", Infinity) reads as no
+// production -- never a throw, never a coerced/infinite stat meeting a goal.
+const linesOf = (report) => (Array.isArray(report?.lines) ? report.lines : []);
+const stat = (line, key) => (Number.isFinite(line?.[key]) ? line[key] : 0);
+const sum = (lines, key) => (Array.isArray(lines) ? lines : []).reduce((total, line) => total + stat(line, key), 0);
+const most = (lines, key) => Math.max(0, ...(Array.isArray(lines) ? lines : []).map((line) => stat(line, key)));
 
 /**
  * One entry per kind of goal. `draw(ctx, rng)` returns the goal's own numbers, or null when the
@@ -45,9 +49,9 @@ const most = (lines, key) => Math.max(0, ...(lines || []).map((line) => Number(l
 const DEFS = {
   margin: {
     kind: "lead",
-    cur: (report) => report.margin,
+    cur: (report) => (Number.isFinite(report?.margin) ? report.margin : 0),
     draw: () => ({ n: GOAL_MARGIN }),
-    met: (report, goal) => report.won && report.margin >= goal.n,
+    met: (report, goal) => report?.won === true && Number.isFinite(report.margin) && report.margin >= goal.n,
     text: (goal) => [`赢下 ${goal.n} 分以上`, `Win by ${goal.n}+`],
   },
   assists: {
@@ -68,14 +72,16 @@ const DEFS = {
     kind: "atMost",
     cur: (report) => sum(report.lines, "tov"),
     draw: () => ({ n: GOAL_MAX_TURNOVERS }),
-    met: (report, goal) => sum(report.lines, "tov") <= goal.n,
+    // A corrupt turnover line is unknown, not 0: it cannot meet the budget.
+    met: (report, goal) => linesOf(report).every((line) => Number.isFinite(line?.tov))
+      && sum(report.lines, "tov") <= goal.n,
     text: (goal) => [`失误不超过 ${goal.n} 次`, `No more than ${goal.n} turnovers`],
   },
   balance: {
     kind: "atLeast",
-    cur: (report) => (report.lines || []).filter((line) => line.pts >= GOAL_DOUBLE_FIGURE_POINTS).length,
+    cur: (report) => linesOf(report).filter((line) => stat(line, "pts") >= GOAL_DOUBLE_FIGURE_POINTS).length,
     draw: () => ({ n: GOAL_DOUBLE_FIGURE_SCORERS }),
-    met: (report, goal) => (report.lines || []).filter((line) => line.pts >= GOAL_DOUBLE_FIGURE_POINTS).length >= goal.n,
+    met: (report, goal) => linesOf(report).filter((line) => stat(line, "pts") >= GOAL_DOUBLE_FIGURE_POINTS).length >= goal.n,
     text: (goal) => [`${goal.n} 人得分上双`, `${goal.n} players in double figures`],
   },
   star: {
@@ -87,7 +93,7 @@ const DEFS = {
   },
   rookie: {
     kind: "atLeast",
-    cur: (report, goal) => Math.floor((report.lines || []).find((line) => line.id === goal.playerId)?.min || 0),
+    cur: (report, goal) => Math.floor(stat(linesOf(report).find((line) => line?.id === goal.playerId), "min")),
     draw({ players }, rng) {
       const young = players.filter((player) => resolvedAge(player) <= GOAL_ROOKIE_MAX_AGE);
       if (!young.length) return null;
@@ -95,7 +101,7 @@ const DEFS = {
       return { n: GOAL_ROOKIE_MINUTES, playerId: pick.id, name: pick.cardName || pick.name };
     },
     // A player who never checked in has no line at all, which reads as 0 minutes -- exactly right.
-    met: (report, goal) => (report.lines || []).some((line) => line.id === goal.playerId && line.min >= goal.n),
+    met: (report, goal) => linesOf(report).some((line) => line?.id === goal.playerId && stat(line, "min") >= goal.n),
     text: (goal) => [`${goal.name} 打满 ${goal.n} 分钟`, `${goal.name} plays ${goal.n}+ minutes`],
   },
 };
@@ -110,7 +116,8 @@ const defOf = (id) => (Object.hasOwn(DEFS, id) ? DEFS[id] : undefined);
 /** A goal as the language wants it, e.g. "赢下 10 分以上". */
 export function goalText(goal, lang = "zh") {
   const def = defOf(goal?.id);
-  return def ? def.text(goal)[lang === "en" ? 1 : 0] : "";
+  // B350: a corrupt n/name must not print "undefined"/"NaN" as a promise.
+  return def && isGoal(goal) ? def.text(goal)[lang === "en" ? 1 : 0] : "";
 }
 
 /**
@@ -120,7 +127,7 @@ export function goalText(goal, lang = "zh") {
  */
 export function goalProgress(report, goal) {
   const def = defOf(goal?.id);
-  if (!def || !report) return null;
+  if (!def || !report || typeof report !== "object" || !isGoal(goal)) return null;
   const cur = def.cur(report, goal);
   const met = Boolean(def.met(report, goal));
   let status = "open";
@@ -133,7 +140,7 @@ export function goalProgress(report, goal) {
 export function liveGoalProgress(snap, goals) {
   const report = settleGame(snap, snap?.youSide);
   if (!report) return [];
-  return (goals || []).map((goal) => goalProgress(report, goal)).filter(Boolean);
+  return (Array.isArray(goals) ? goals : []).map((goal) => goalProgress(report, goal)).filter(Boolean);
 }
 
 /** A stored goal must be one we know with sane numbers: a save is not trusted. */
@@ -148,7 +155,11 @@ const isGoal = (goal) => Boolean(
  */
 export function drawGameGoals(seedText, players = []) {
   const rng = seededStream(hashSeed(seedText));
-  const ctx = { players: players.filter((player) => !(player.injuredGames > 0)) };
+  const roster = Array.isArray(players) ? players : [];
+  const ctx = {
+    players: roster.filter((player) => player && typeof player === "object"
+      && !(Number.isFinite(player.injuredGames) && player.injuredGames > 0)),
+  };
   const goals = [];
   for (const id of shuffle(Object.keys(DEFS), rng)) {
     const own = DEFS[id].draw(ctx, rng);
@@ -159,13 +170,14 @@ export function drawGameGoals(seedText, players = []) {
 }
 
 /** How many of the season's games have had their goals settled: the "game number" the draw is seeded with. */
-export const gameSeq = (st) => Math.max(0, Math.floor(Number(st?.gameSeq)) || 0);
+export const gameSeq = (st) => (Number.isFinite(st?.gameSeq) ? Math.max(0, Math.floor(st.gameSeq)) : 0);
 
 /**
  * The goals for the user's next game, drawn once and remembered on the season. Anything stale or
  * damaged in `st.gameGoals` (another game number, an unknown kind, junk numbers) is simply redrawn.
  */
 export function goalsForNextGame(st, players) {
+  if (!st || typeof st !== "object") return drawGameGoals("corrupt|corrupt|0", players);
   const seq = gameSeq(st);
   const saved = st.gameGoals;
   if (saved?.seq === seq && Array.isArray(saved.goals) && saved.goals.length && saved.goals.every(isGoal)) return saved.goals;
@@ -178,21 +190,30 @@ export function goalsForNextGame(st, players) {
  * Player XP and coach XP are multiplied by this for the game: x1.5 for coaching it yourself, then
  * +25% for every goal met.
  */
-export const rewardMultiplier = ({ handPlayed = false, done = 0 } = {}) =>
-  (handPlayed ? HAND_PLAY_XP_MULTIPLIER : 1) * (1 + GAME_GOAL_XP_BONUS * Math.max(0, done));
+export function rewardMultiplier(opts) {
+  const { handPlayed = false, done = 0 } = opts ?? {};
+  // B350: only a real boolean hand-play and a finite done count pay out;
+  // "false"/NaN/Infinity must not fabricate the x1.5 or an infinite bonus.
+  const counted = Number.isFinite(done) ? Math.min(GAME_GOALS_PER_GAME, Math.max(0, done)) : 0;
+  return (handPlayed === true ? HAND_PLAY_XP_MULTIPLIER : 1) * (1 + GAME_GOAL_XP_BONUS * counted);
+}
 
 /**
  * Settle the goals of the game that just finished: judge them against its report, use the game up
  * (so the next one gets its own goals), and say what the XP multiplier is.
  * @returns {{ handPlayed: boolean, goals: Array<object>, done: number, multiplier: number }}
  */
-export function settleGameGoals(st, players, report, { handPlayed = false } = {}) {
+export function settleGameGoals(st, players, report, opts) {
+  const { handPlayed = false } = opts ?? {};
+  const played = handPlayed === true;
+  if (!st || typeof st !== "object") return { handPlayed: false, goals: [], done: 0, multiplier: 1 };
+  const safeReport = report && typeof report === "object" ? report : {};
   // The second goal only exists when you coach the game: a sim is judged on the first alone.
   const judged = goalsForNextGame(st, players)
-    .slice(0, handPlayed ? GAME_GOALS_PER_GAME : 1)
-    .map((goal) => ({ ...goal, done: Boolean(DEFS[goal.id].met(report, goal)) }));
+    .slice(0, played ? GAME_GOALS_PER_GAME : 1)
+    .map((goal) => ({ ...goal, done: Boolean(DEFS[goal.id].met(safeReport, goal)) }));
   st.gameSeq = gameSeq(st) + 1;
   delete st.gameGoals;
   const done = judged.filter((goal) => goal.done).length;
-  return { handPlayed: Boolean(handPlayed), goals: judged, done, multiplier: rewardMultiplier({ handPlayed, done }) };
+  return { handPlayed: played, goals: judged, done, multiplier: rewardMultiplier({ handPlayed: played, done }) };
 }
