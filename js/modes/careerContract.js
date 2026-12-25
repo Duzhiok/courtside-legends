@@ -43,28 +43,44 @@ function requireCareerRoot(root) {
   }
 }
 
+// B327: corrupt-save guards. Only finite non-negative numbers count as
+// wins/losses (a string "50", Infinity, or a negative record reads as 0
+// rather than poisoning wins/winRate), non-array history/eventLog and
+// non-object entries read as empty, and a championship requires a real
+// champion id equal to the team id (both ids missing must not fabricate one).
+function cleanCount(value) {
+  return typeof value === "number" && Number.isFinite(value) && value > 0 ? value : 0;
+}
+
 function winRate(summary) {
-  const wins = Number(summary?.record?.w) || 0;
-  const losses = Number(summary?.record?.l) || 0;
+  const wins = cleanCount(summary?.record?.w);
+  const losses = cleanCount(summary?.record?.l);
   return wins + losses > 0 ? wins / (wins + losses) : 0;
 }
 
 export function careerPerformance(root) {
   requireCareerRoot(root);
-  const history = root.leagueCareer.management?.seasonHistory || [];
+  const rawHistory = root.leagueCareer.management?.seasonHistory;
+  const history = (Array.isArray(rawHistory) ? rawHistory : []).filter(
+    (summary) => summary && typeof summary === "object" && !Array.isArray(summary),
+  );
   const rates = history.map(winRate);
-  const wins = history.reduce((total, summary) => total + (Number(summary.record?.w) || 0), 0);
+  const wins = history.reduce((total, summary) => total + cleanCount(summary.record?.w), 0);
   const games = history.reduce(
-    (total, summary) => total + (Number(summary.record?.w) || 0) + (Number(summary.record?.l) || 0),
+    (total, summary) => total + cleanCount(summary.record?.w) + cleanCount(summary.record?.l),
     0,
   );
-  const championships = history.filter((summary) => summary.championId === summary.teamId).length;
+  const championships = history.filter(
+    (summary) => summary.championId && summary.championId === summary.teamId,
+  ).length;
   const lastTwo = rates.slice(-2);
   // B1 logs one "season-goal-result" entry per resolved goal (chronological, since advanceSeasonGoal
   // only ever appends). Filtering eventLog rather than tracking a separate counter keeps this a
   // read-only derived value with a single source of truth, same as how wins/games/championships
   // above are all derived from seasonHistory rather than duplicated counters.
-  const goalResults = (root.story.eventLog || []).filter((entry) => entry.type === "season-goal-result");
+  const goalResults = (Array.isArray(root.story.eventLog) ? root.story.eventLog : []).filter(
+    (entry) => entry?.type === "season-goal-result",
+  );
   const lastTwoGoals = goalResults.slice(-2);
   return {
     seasons: history.length,

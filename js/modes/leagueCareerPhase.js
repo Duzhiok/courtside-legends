@@ -39,7 +39,11 @@ const SEASON_PHASE_LABELS = {
 };
 
 export function seasonPhaseLabel(phase, lang = "zh") {
-  const entry = SEASON_PHASE_LABELS[phase];
+  // Own-key lookup: "constructor"/"__proto__"/"toString" must fall back to
+  // "—", not read inherited prototype values and return undefined.
+  const entry = Object.hasOwn(SEASON_PHASE_LABELS, phase)
+    ? SEASON_PHASE_LABELS[phase]
+    : undefined;
   if (!entry) return "—";
   return lang === "en" ? entry.en : entry.zh;
 }
