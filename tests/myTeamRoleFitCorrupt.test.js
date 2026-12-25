@@ -111,3 +111,35 @@ test("duplicate currentIds/roster entries never put a player twice in a five", (
   // Only four distinct players on the roster: no recommendation at all.
   assert.equal(recommendLineups({ coach, tacticalSystem: "five_out", roster: [FIVE[0], FIVE[0], FIVE[1], FIVE[2], FIVE[3]] }), null);
 });
+
+// B334: prototype keys leaked through playerRoleFit. Inside
+// withRoleScoreMemo the per-player cache was a plain object, so
+// roleScore("constructor") returned the inherited Object constructor
+// instead of the unknown-role 0 it returns outside the memo. And
+// assignRoles wrote results with plain assignment, so a corrupt card id
+// of "__proto__" set the result's prototype and the player vanished
+// from the assignment (downstream roleFits/conflicts then read
+// inherited values for him).
+test("memoised unknown prototype roleIds score 0, same as unmemoised", async () => {
+  const { withRoleScoreMemo } = await import("../js/myteam/playerRoleFit.js");
+  for (const roleId of ["__proto__", "constructor", "toString"]) {
+    assert.equal(roleScore(roleId, FIVE[0]), 0, `${roleId} unmemoised`);
+    assert.equal(withRoleScoreMemo(() => roleScore(roleId, FIVE[0])), 0, `${roleId} memoised`);
+  }
+  assert.ok(withRoleScoreMemo(() => roleScore("creator", FIVE[0])) > 0, "real roles still memoise");
+});
+
+test("assignRoles keeps prototype-key card ids as own entries", () => {
+  const five = [
+    { ...FIVE[0], id: "__proto__" }, { ...FIVE[1], id: "constructor" },
+    FIVE[2], FIVE[3], FIVE[4],
+  ];
+  const out = assignRoles(five, "balanced", {});
+  for (const id of ["__proto__", "constructor"]) {
+    assert.ok(Object.hasOwn(out, id), `${id} is an own assignment entry`);
+    assert.equal(typeof out[id].roleId, "string");
+    assert.ok(Number.isFinite(out[id].score), `${id} has a real score`);
+  }
+  assert.equal(Object.getPrototypeOf(out), Object.prototype, "assignment prototype untouched");
+  assert.equal(Object.keys(out).length, 5, "all five players assigned, none swallowed");
+});

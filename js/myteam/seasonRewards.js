@@ -62,7 +62,11 @@ export function grantSeasonGold(st, opts = {}) {
   // B312: an array ledger took named props that JSON.stringify drops, so paid gold was re-payable after reload.
   const ledger = account.myTeamGold && typeof account.myTeamGold === "object" && !Array.isArray(account.myTeamGold)
     ? account.myTeamGold : {};
-  const paid = ledger[id] || {};
+  // B334: a corrupt seasonId of "__proto__"/"constructor" read inherited
+  // values here and plain assignment below set the ledger's prototype
+  // instead of an own entry, so JSON dropped it and the season re-paid
+  // after every reload. Own-key read/write keeps it ledgered as data.
+  const paid = (Object.hasOwn(ledger, id) ? ledger[id] : null) || {};
   const next = {};
   let gained = 0;
   for (const k of PARTS) {
@@ -72,7 +76,7 @@ export function grantSeasonGold(st, opts = {}) {
   }
   if (gained > 0) {
     delete ledger[id];
-    ledger[id] = next; // re-insert so the newest season is last
+    Object.defineProperty(ledger, id, { value: next, enumerable: true, writable: true, configurable: true }); // re-insert so the newest season is last
     const keys = Object.keys(ledger);
     for (const old of keys.slice(0, Math.max(0, keys.length - GOLD_LEDGER_CAP))) delete ledger[old];
     account.myTeamGold = ledger;

@@ -81,7 +81,10 @@ export function withRoleScoreMemo(fn) {
 export const roleScore = (roleId, player) => {
   if (!scoreMemo || !player || typeof player !== "object") return scoreOf(roleId, player);
   let per = scoreMemo.get(player);
-  if (!per) scoreMemo.set(player, (per = {}));
+  // B334: a plain-object cache inherited "constructor"/"toString", so a
+  // memoised unknown prototype roleId returned the inherited function
+  // instead of scoreOf's 0. A null-prototype cache has no inherited keys.
+  if (!per) scoreMemo.set(player, (per = Object.create(null)));
   return per[roleId] ?? (per[roleId] = scoreOf(roleId, player));
 };
 export const roleName = (roleId, lang = "zh") => {
@@ -102,21 +105,26 @@ function naturalRole(player) {
 export function assignRoles(starters, tacticId, overrides = {}, lean = "balanced") {
   const list = (Array.isArray(starters) ? starters : []).filter(Boolean).slice(0, 5);
   const pins = overrides && typeof overrides === "object" ? overrides : {}; // null/corrupt overrides pin nobody (B309)
+  // B334: own-key access throughout — a corrupt card id of "__proto__"
+  // plain-assigned into `out` set its prototype and swallowed the player,
+  // and "constructor" read inherited values from pins/out.
+  const pinOf = (p) => (Object.hasOwn(pins, p.id) ? pins[p.id] : undefined);
   const jobs = roleTemplate(tacticId);
-  const free = list.filter((p) => !pins[p.id] || !roleDef(pins[p.id]));
+  const free = list.filter((p) => !pinOf(p) || !roleDef(pinOf(p)));
   const remaining = [...jobs];
   for (const p of list) {
-    const o = pins[p.id];
+    const o = pinOf(p);
     if (o && roleDef(o)) { const i = remaining.indexOf(o); if (i >= 0) remaining.splice(i, 1); }
   }
   const pool = remaining.length >= free.length ? remaining : jobs;
   const out = {};
+  const setOut = (id, v) => Object.defineProperty(out, id, { value: v, enumerable: true, writable: true, configurable: true });
   // The engine job (first in the template) goes to whoever is best at it; a star's shooting must not talk him out of the ball.
   let rest = free;
   let restJobs = pool;
   if (pool[0] === jobs[0] && free.length > 1) {
     const engine = [...free].sort((x, y) => roleScore(jobs[0], y) - roleScore(jobs[0], x) || ovr(y) - ovr(x))[0];
-    out[engine.id] = { roleId: jobs[0], overridden: false };
+    setOut(engine.id, { roleId: jobs[0], overridden: false });
     rest = free.filter((p) => p !== engine);
     restJobs = pool.slice(1);
   }
@@ -132,8 +140,8 @@ export function assignRoles(starters, tacticId, overrides = {}, lean = "balanced
     for (let i = 0; i < perm.length; i++) total += scoreRow[i][perm[i]] * jobWeight[perm[i]] * jobLean[perm[i]];
     if (!best || total > best.total) best = { total, perm };
   }
-  rest.forEach((p, i) => { out[p.id] = { roleId: best?.perm[i] || "secondary", overridden: false }; });
-  for (const p of list) if (!out[p.id]) out[p.id] = { roleId: pins[p.id], overridden: true };
+  rest.forEach((p, i) => { setOut(p.id, { roleId: best?.perm[i] || "secondary", overridden: false }); });
+  for (const p of list) if (!Object.hasOwn(out, p.id)) setOut(p.id, { roleId: pinOf(p), overridden: true });
   for (const p of list) {
     const r = out[p.id];
     r.score = roleScore(r.roleId, p);

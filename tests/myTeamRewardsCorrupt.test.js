@@ -66,3 +66,24 @@ test("null opts do not throw (default params only guard undefined)", () => {
   assert.doesNotThrow(() => grantSeasonGold(null, null));
   assert.deepEqual(grantSeasonGold(null, null), { gained: 0, total: 0, parts: null });
 });
+
+// B334: a corrupt seasonId of "__proto__" was written onto the gold
+// ledger with plain assignment, which sets the ledger's prototype
+// instead of an own entry: JSON.stringify dropped it, so after a reload
+// the same season paid its gold again (and again). Prototype-key
+// seasonIds must ledger as own data and stay idempotent across reloads.
+test("prototype-key seasonId ledgers as own data and never re-pays after reload", () => {
+  for (const seasonId of ["__proto__", "constructor", "toString"]) {
+    const st = season(5, 2);
+    st.myTeam.seasonId = seasonId;
+    let account = { id: "acc_a", gold: 100 };
+    const r = grantSeasonGold(st, bank(account));
+    assert.equal(r.gained, 34, `${seasonId} pays its real entitlement once`);
+    assert.equal(account.gold, 134);
+    assert.ok(Object.hasOwn(account.myTeamGold, seasonId), `${seasonId} is an own ledger entry`);
+    assert.equal(Object.getPrototypeOf(account.myTeamGold), Object.prototype, "ledger prototype untouched");
+    account = JSON.parse(JSON.stringify(account)); // reload: only own entries survive
+    assert.equal(grantSeasonGold(st, bank(account)).gained, 0, `${seasonId} does not re-pay after reload`);
+    assert.equal(account.gold, 134);
+  }
+});
