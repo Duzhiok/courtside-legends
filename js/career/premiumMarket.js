@@ -47,6 +47,13 @@ export const PREMIUM_KIND_IDS = Object.freeze(Object.keys(PREMIUM_KINDS));
 
 const idSet = (v) => new Set(v instanceof Set ? v : Array.isArray(v) ? v : []);
 
+// Own-key only: PREMIUM_KINDS["constructor"] is the inherited constructor
+// (truthy, no domain/fee), which used to throw deep in bandPool instead of
+// taking each function's unknown-kind path (B324).
+const kindOf = (kind) => (Object.hasOwn(PREMIUM_KINDS, kind) ? PREMIUM_KINDS[kind] : undefined);
+const asArray = (v) => (Array.isArray(v) ? v : []);
+const goldOf = (c) => (Number.isFinite(c?.gold) ? c.gold : 0);
+
 function priceOf(domain, item) {
   if (domain === "player") return playerPrice(item);
   if (domain === "coach") return careerCoachPrice(item);
@@ -55,23 +62,29 @@ function priceOf(domain, item) {
 
 /** Cards/coaches/packs of the band the team does not already have (one card per real person for players). */
 function bandPool(kind, c, pool) {
-  const k = PREMIUM_KINDS[kind];
+  const k = kindOf(kind);
+  // Corrupt shapes (non-array rosters/shops/inventories, null entries, a
+  // non-array pool) read as empty, never throw on the market screen (B324).
+  const poolOf = (fallback) => (pool === undefined ? fallback : asArray(pool));
   if (k.domain === "player") {
     const used = idSet(c?.used);
-    const mine = c?.team?.players || [];
+    const mine = asArray(c?.team?.players).filter((p) => p && typeof p === "object");
     const people = new Set(mine.map((p) => p.bref).filter(Boolean));
     const ids = new Set(mine.map((p) => p.id));
-    return (pool || PLAYERS).filter((p) => !used.has(p.id) && !ids.has(p.id) && !(p.bref && people.has(p.bref)) && k.inBand(p));
+    return poolOf(PLAYERS).filter((p) => p && !used.has(p.id) && !ids.has(p.id) && !(p.bref && people.has(p.bref)) && k.inBand(p));
   }
   if (k.domain === "coach") {
     const blocked = idSet(c?.hiredCoachIds);
     for (const id of [c?.team?.coach?.id, c?.team?.assistant?.id]) if (id) blocked.add(id);
-    for (const x of c?.coachShop || []) if (x?.id) blocked.add(x.id); // the ordinary shelf already offers him, at its own price (B227)
-    return (pool || COACHES).filter((x) => x?.id && !blocked.has(x.id) && k.inBand(x));
+    for (const x of asArray(c?.coachShop)) if (x?.id) blocked.add(x.id); // the ordinary shelf already offers him, at its own price (B227)
+    return poolOf(COACHES).filter((x) => x?.id && !blocked.has(x.id) && k.inBand(x));
   }
   // already on a player, or already bought into the skill library (the ordinary shelf puts those straight into the library)
-  const owned = new Set([...(c?.team?.players || []).flatMap((p) => p.skills || []), ...(c?.skillInventory || []).map((x) => x.id)]);
-  return (pool || listBuyableSkillPacks()).filter((x) => x?.id && !owned.has(x.id) && k.inBand(x));
+  const owned = new Set([
+    ...asArray(c?.team?.players).flatMap((p) => asArray(p?.skills)),
+    ...asArray(c?.skillInventory).map((x) => x?.id),
+  ]);
+  return poolOf(listBuyableSkillPacks()).filter((x) => x?.id && !owned.has(x.id) && k.inBand(x));
 }
 
 /** One per real person for players (a pick may not put two seasons of one man on the shelf). */
@@ -79,7 +92,8 @@ function takeRandom(list, n, rng, keyOf) {
   const left = [...list];
   const out = [], seen = new Set();
   while (out.length < n && left.length) {
-    const [x] = left.splice(Math.floor(rng() * left.length), 1);
+    // An out-of-range rng must not splice past the end into undefined.
+    const [x] = left.splice(Math.min(left.length - 1, Math.max(0, Math.floor(rng() * left.length) || 0)), 1);
     const key = keyOf(x);
     if (key && seen.has(key)) continue;
     if (key) seen.add(key);
@@ -117,9 +131,9 @@ function pickBandCards(band, n, left, rng, keyOf) {
  *   guarantee: { wanted, count, met, affordableCount, reason } -- `met` is false only when the band itself ran out.
  */
 export function previewPremium(kind, c, { rng = Math.random, pool } = {}) {
-  const k = PREMIUM_KINDS[kind];
+  const k = kindOf(kind);
   if (!k) throw new Error(`unknown premium kind: ${kind}`);
-  const left = Math.max(0, (c?.gold || 0) - k.fee);
+  const left = Math.max(0, goldOf(c) - k.fee);
   const band = bandPool(kind, c, pool).map((item) => ({ item, price: priceOf(k.domain, item) }));
   const keyOf = (x) => (k.domain === "player" ? x.item.bref : null);
   const picked = pickBandCards(band, k.count, left, rng, keyOf);
@@ -136,7 +150,7 @@ export function previewPremium(kind, c, { rng = Math.random, pool } = {}) {
 
 /** Cheapest item the band still has for this career (null when it has none): the number a "you cannot afford it" message needs. */
 export function bandCheapest(kind, c, { pool } = {}) {
-  const k = PREMIUM_KINDS[kind];
+  const k = kindOf(kind);
   if (!k) return null;
   const prices = bandPool(kind, c, pool).map((x) => priceOf(k.domain, x));
   return prices.length ? Math.min(...prices) : null;
@@ -144,11 +158,11 @@ export function bandCheapest(kind, c, { pool } = {}) {
 
 /** Why a refresh cannot be bought now, or null. `short` = you could not afford anything in the band after the fee. */
 export function premiumBlocker(kind, c, { pool } = {}) {
-  const k = PREMIUM_KINDS[kind];
+  const k = kindOf(kind);
   if (!k) return "unknown";
   if (c?.kind !== "career") return "not-career";
-  if ((c.gold || 0) < k.fee) return "fee";
-  const left = (c.gold || 0) - k.fee;
+  if (goldOf(c) < k.fee) return "fee";
+  const left = goldOf(c) - k.fee;
   const band = bandPool(kind, c, pool);
   if (!band.length) return "band-exhausted";
   if (!band.some((x) => priceOf(k.domain, x) <= left)) return "short";
@@ -160,7 +174,7 @@ export function featuredCoachIds(c) {
   const ids = new Set();
   for (const [kind, k] of Object.entries(PREMIUM_KINDS)) {
     if (k.domain !== "coach") continue;
-    for (const x of c?.premium?.[kind]?.items || []) if (x?.id) ids.add(x.id);
+    for (const x of asArray(c?.premium?.[kind]?.items)) if (x?.id) ids.add(x.id);
   }
   return ids;
 }
@@ -170,7 +184,7 @@ export function featuredPlayerIds(c) {
   const ids = new Set();
   for (const [kind, k] of Object.entries(PREMIUM_KINDS)) {
     if (k.domain !== "player") continue;
-    for (const x of c?.premium?.[kind]?.items || []) if (x?.id) ids.add(x.id);
+    for (const x of asArray(c?.premium?.[kind]?.items)) if (x?.id) ids.add(x.id);
   }
   return ids;
 }
@@ -190,43 +204,51 @@ export function featuredPlayerIds(c) {
 export function refreshPremium(c, kind, opts = {}) {
   const why = premiumBlocker(kind, c, opts);
   if (why) return { ok: false, error: why };
-  const k = PREMIUM_KINDS[kind];
+  const k = kindOf(kind);
   const saved = c?.premium?.[kind];
+  const refreshes = Number.isInteger(saved?.refreshes) && saved.refreshes >= 0 ? saved.refreshes + 1 : 1;
+  const premiumBase = c?.premium && typeof c.premium === "object" && !Array.isArray(c.premium) ? c.premium : {};
   if (k.domain === "player") {
     const offer = previewPremium(kind, c, opts);
     if (!offer.items.length) return { ok: false, error: "band-exhausted" };
     const featured = offer.items[0];
     const base = careerRefreshCost(c, MARKET_REFRESH_COST);
-    c.gold = (c.gold || 0) - base;
+    c.gold = goldOf(c) - base;
     c.shop = buildAffordableShop(c, CAREER_SHOP_SIZE, new Set([featured.id]));
-    c.gold = (c.gold || 0) - (offer.fee - base);
-    c.premium = { ...(c.premium || {}), [kind]: { items: offer.items.map((x) => ({ id: x.id, price: x.price })), refreshes: (saved?.refreshes || 0) + 1 } };
+    c.gold = goldOf(c) - (offer.fee - base);
+    c.premium = { ...premiumBase, [kind]: { items: offer.items.map((x) => ({ id: x.id, price: x.price })), refreshes } };
     return { ok: true, offer };
   }
   const offer = previewPremium(kind, c, opts);
-  c.gold = (c.gold || 0) - offer.fee;
-  c.premium = { ...(c.premium || {}), [kind]: { items: offer.items.map((x) => ({ id: x.id, price: x.price })), refreshes: (saved?.refreshes || 0) + 1 } };
+  c.gold = goldOf(c) - offer.fee;
+  c.premium = { ...premiumBase, [kind]: { items: offer.items.map((x) => ({ id: x.id, price: x.price })), refreshes } };
   return { ok: true, offer };
 }
 
 /** The stored offer re-hydrated from the live pools (an item that has since been bought or hired drops out). */
 export function storedPremium(c, kind, { pool } = {}) {
   const saved = c?.premium?.[kind];
-  const k = PREMIUM_KINDS[kind];
+  const k = kindOf(kind);
   if (!saved || !k) return null;
   const live = new Map(bandPool(kind, c, pool).map((x) => [x.id, x]));
   // A corrupt/imported save may hold a non-array items or null entries; read those as
   // no offer instead of throwing on every market screen that calls this (B265).
   const savedItems = Array.isArray(saved.items) ? saved.items : [];
-  const items = savedItems.filter((x) => x && live.has(x.id)).map((x) => ({ id: x.id, item: live.get(x.id), price: x.price, affordable: x.price <= (c.gold || 0) }));
+  // A corrupt stored price (negative/NaN/string) falls back to the live
+  // price: a negative price bought downstream would mint gold (B324).
+  const items = savedItems.filter((x) => x && live.has(x.id)).map((x) => {
+    const item = live.get(x.id);
+    const price = Number.isFinite(x.price) && x.price >= 0 ? x.price : priceOf(k.domain, item);
+    return { id: x.id, item, price, affordable: price <= goldOf(c) };
+  });
   return { kind, items, refreshes: saved.refreshes };
 }
 
 /** Call after the caller has actually bought/hired `id`: it leaves the stored offer. Mutates `c`. */
 export function takePremium(c, kind, id) {
   const saved = c?.premium?.[kind];
-  if (!saved) return false;
+  if (!saved || !Array.isArray(saved.items)) return false;
   const before = saved.items.length;
-  saved.items = saved.items.filter((x) => x.id !== id);
+  saved.items = saved.items.filter((x) => x?.id !== id);
   return saved.items.length < before;
 }

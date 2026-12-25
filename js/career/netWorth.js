@@ -41,11 +41,16 @@ const furniturePrice = (id) => FURNITURE_PRICES.get(id) ?? 0;
  * ¤0 (catalog drift) but still counts as an owned piece.
  */
 export function furnitureLeg(ids) {
-  const list = Array.isArray(ids) ? ids : [];
+  // Owned furniture is a set: a duplicated id in a corrupt save is one piece,
+  // counted and valued once (B324).
+  const list = [...new Set(Array.isArray(ids) ? ids : [])];
   let value = 0;
   for (const id of list) value += furniturePrice(id);
   return { count: list.length, value };
 }
+
+const houseTierOf = (tierId) => (Object.hasOwn(HOUSE_TIERS, tierId) ? HOUSE_TIERS[tierId] : undefined);
+const legValue = (v) => (Number.isFinite(v) ? v : 0);
 
 /**
  * The net-worth readout: the three legs separately plus the total.
@@ -56,7 +61,7 @@ export function furnitureLeg(ids) {
  */
 export function netWorthReadout(coach, account) {
   const hasCareer = coach != null && typeof coach === "object";
-  const tier = hasCareer ? HOUSE_TIERS[coach.housing] : null;
+  const tier = hasCareer ? houseTierOf(coach.housing) : null;
   const house = hasCareer ? { tierId: tier ? coach.housing : null, value: tier?.cost ?? 0 } : null;
   const furniture = furnitureLeg(ownedFurnitureIds(account));
   const cash = hasCareer ? { value: Number.isFinite(coach.cash) ? coach.cash : 0 } : null;
@@ -82,16 +87,17 @@ export function netWorthLine(readout, lang = "zh") {
   const en = lang === "en";
   const parts = [];
   if (r.house) {
-    const tier = r.house.tierId ? HOUSE_TIERS[r.house.tierId] : null;
+    const tier = r.house.tierId ? houseTierOf(r.house.tierId) : null;
     const label = tier
       ? (en ? HOUSE_LABEL_EN[r.house.tierId] || r.house.tierId : tier.label)
       : (en ? "No house" : "无住房");
-    parts.push(`${label} ¤${r.house.value}`);
+    parts.push(`${label} ¤${legValue(r.house.value)}`);
   }
+  const furnitureCount = Number.isFinite(furniture.count) && furniture.count > 0 ? furniture.count : 0;
   parts.push(en
-    ? `Furniture${furniture.count > 0 ? ` ×${furniture.count}` : ""} ¤${furniture.value}`
-    : `家具${furniture.count > 0 ? ` ×${furniture.count}` : ""} ¤${furniture.value}`);
-  if (r.cash) parts.push(en ? `Cash ¤${r.cash.value}` : `现金 ¤${r.cash.value}`);
+    ? `Furniture${furnitureCount > 0 ? ` ×${furnitureCount}` : ""} ¤${legValue(furniture.value)}`
+    : `家具${furnitureCount > 0 ? ` ×${furnitureCount}` : ""} ¤${legValue(furniture.value)}`);
+  if (r.cash) parts.push(en ? `Cash ¤${legValue(r.cash.value)}` : `现金 ¤${legValue(r.cash.value)}`);
   const bracket = parts.length ? (en ? ` (${parts.join(" · ")})` : `（${parts.join(" · ")}）`) : "";
   return (en ? "Net worth: " : "净资产：") + `¤${total}` + bracket;
 }

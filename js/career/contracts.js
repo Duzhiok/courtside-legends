@@ -32,12 +32,14 @@ const num = (value, fallback = 0) => (Number.isFinite(Number(value)) && value !=
  * @returns {{ stays: boolean, early: boolean, markup: number, years: number, tags: string[], reasons: object[] }}
  *   tags: "financial" | "loyal" (what moves his price); reasons: why he will not stay ({code: "broken" | "losing" | "benched", ...}).
  */
-export function contractStance({ season, player, roster, promises = [] }) {
+export function contractStance({ season, player, roster, promises = [] } = {}) {
+  // No player, no judgement: the existing early shape, never a throw (B324).
+  if (!player || typeof player !== "object") return { stays: true, early: true, markup: 1, years: 0, tags: [], reasons: [] };
   const years = termYears(player);
   if (teamGames(season) < CONTRACT_TUNING.minTeamGames) return { stays: true, early: true, markup: 1, years, tags: [], reasons: [] };
 
   const record = season.standings?.[season.userTeamId];
-  const thisSeason = promises.filter((entry) => entry.madeYear === season.year);
+  const thisSeason = (Array.isArray(promises) ? promises : []).filter((entry) => entry?.madeYear === season.year);
   const mine = thisSeason.filter((entry) => entry.bref === player.bref);
   const reasons = [];
 
@@ -68,8 +70,13 @@ export function contractStance({ season, player, roster, promises = [] }) {
  * The deal a man signs when his contract runs out, or null when he walks. `card` is his new-season card carrying the price the club's own renewal rule
  * just gave him (`card.salary`). The CPU renews everyone; a man on the user's club answers by his `stance`.
  */
-export function renewedContract(card, { year, seed, stance = null }) {
+export function renewedContract(card, { year, seed, stance = null } = {}) {
+  if (!card || typeof card !== "object") return null;
   if (stance && !stance.stays) return null;
-  const salary = Math.max(1, Math.round(num(card.salary) * (stance?.markup ?? 1)));
-  return newContract({ year, years: stance ? stance.years : contractYears(card, seed, `renew-${year}`), salary });
+  // A corrupt markup (NaN/Infinity/string/<=0) is no markup, never a NaN or
+  // infinite salary; corrupt years fall back to the market term (B324).
+  const markup = Number.isFinite(stance?.markup) && stance.markup > 0 ? stance.markup : 1;
+  const salary = Math.max(1, Math.round(num(card.salary) * markup));
+  const years = Number.isInteger(stance?.years) && stance.years >= 1 ? stance.years : contractYears(card, seed, `renew-${year}`);
+  return newContract({ year, years, salary });
 }

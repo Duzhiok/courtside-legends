@@ -84,7 +84,9 @@ export function grantsForPrivileges(privileges) {
   if (!Array.isArray(privileges)) return [];
   const granted = [];
   for (const label of privileges) {
-    for (const capability of PRIVILEGE_GRANTS[label] || []) {
+    // Own-key only: a prototype label ("constructor") reads an inherited
+    // non-iterable and used to throw instead of granting nothing (B324).
+    for (const capability of (Object.hasOwn(PRIVILEGE_GRANTS, label) ? PRIVILEGE_GRANTS[label] : [])) {
       if (!granted.includes(capability)) granted.push(capability);
     }
   }
@@ -110,6 +112,6 @@ export function offerText(offer, lang = "zh") {
   return {
     title: source.title || "",
     description: source.description || "",
-    privileges: [...(source.privileges || [])],
+    privileges: [...(Array.isArray(source.privileges) ? source.privileges : [])],
   };
 }

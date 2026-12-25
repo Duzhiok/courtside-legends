@@ -51,9 +51,14 @@ export function houseTiers() {
   return HOUSE_TIERS;
 }
 
+// Own-key lookup: HOUSE_TIERS["constructor"] is the inherited Object
+// constructor (truthy, cost undefined), not a tier (B324).
+const houseTier = (tierId) => (Object.hasOwn(HOUSE_TIERS, tierId) ? HOUSE_TIERS[tierId] : undefined);
+
 export function canAffordHouse(coach, tierId) {
-  const tier = HOUSE_TIERS[tierId];
-  return !!tier && (coach?.cash ?? 0) >= tier.cost;
+  const tier = houseTier(tierId);
+  // Corrupt cash (string/Infinity/NaN) is not money: it cannot buy a house.
+  return !!tier && Number.isFinite(coach?.cash) && coach.cash >= tier.cost;
 }
 
 /**
@@ -63,7 +68,7 @@ export function canAffordHouse(coach, tierId) {
  * something worse) so it isn't blocked, just pointless; the UI shouldn't offer it.
  */
 export function buyHouse(coach, tierId) {
-  const tier = HOUSE_TIERS[tierId];
+  const tier = houseTier(tierId);
   if (!tier) throw new RangeError(`unknown house tier: ${tierId}`);
   if (!canAffordHouse(coach, tierId)) throw new Error("not enough cash for this house");
   return { ...coach, cash: coach.cash - tier.cost, housing: tierId };
@@ -72,6 +77,8 @@ export function buyHouse(coach, tierId) {
 /** Investment asset classes unlocked by the in-story year -- an era can't invest in something
  * that doesn't exist yet (no crypto in 1960). */
 export function availableAssetClasses(year) {
+  // A corrupt Infinity year would unlock every era's assets at once.
+  if (!Number.isFinite(Number(year)) || year === null || year === "") return [];
   return Object.entries(INVESTMENT_ASSET_CLASSES)
     .filter(([unlockYear]) => Number(year) >= Number(unlockYear))
     .flatMap(([, classes]) => classes);
@@ -84,6 +91,9 @@ export function availableAssetClasses(year) {
  * divergence punishes the coach's ability to predict the market, not the market itself.
  */
 export function investmentForecastAccuracy(divergence) {
+  // NaN divergence used to read as 0 divergence: accuracy 1, a noiseless
+  // forecast leaking the true return. Unknown divergence is least reliable.
+  if (typeof divergence === "number" && Number.isNaN(divergence)) return INVESTMENT_FORECAST_MIN_ACCURACY;
   return clamp(1 - (Number(divergence) || 0) / INVESTMENT_FORECAST_DIVERGENCE_FALLOFF, INVESTMENT_FORECAST_MIN_ACCURACY, 1);
 }
 
@@ -135,7 +145,7 @@ export function placeInvestment(coach, assetId, amount, year) {
   return {
     ...coach,
     cash: coach.cash - amount,
-    pendingInvestments: [...(coach.pendingInvestments || []), { assetId, amount, placedYear: year }],
+    pendingInvestments: [...(Array.isArray(coach.pendingInvestments) ? coach.pendingInvestments : []), { assetId, amount, placedYear: year }],
   };
 }
 
@@ -149,7 +159,8 @@ export function placeInvestment(coach, assetId, amount, year) {
 export function settleCoachFinances(root, rng) {
   const year = settledSeasonYear(root);
   // A season pays once. (The log entry was always written; nothing ever read it.)
-  if ((root?.story?.eventLog || []).some((e) => e.type === "finances-settled" && e.seasonYear === year)) return root;
+  const eventLog = Array.isArray(root?.story?.eventLog) ? root.story.eventLog : [];
+  if (eventLog.some((e) => e?.type === "finances-settled" && e.seasonYear === year)) return root;
   const coach = ensureCoachProfile(root);
   const salary = currentCoachSalary(root);
   const pending = coach.pendingInvestments || [];
@@ -167,22 +178,22 @@ export function settleCoachFinances(root, rng) {
     cash += proceeds;
     settledInvestments.push({ assetId: position.assetId, amount: position.amount, roll, proceeds });
   }
-  const houseTier = HOUSE_TIERS[coach.housing];
-  const mood = clamp((coach.mood ?? 0) + (houseTier?.moodBonus || 0), 0, 100);
+  const ownedTier = houseTier(coach.housing);
+  const mood = clamp((coach.mood ?? 0) + (ownedTier?.moodBonus || 0), 0, 100);
   return {
     ...root,
     coach: { ...coach, cash, mood, pendingInvestments: [] },
     story: {
       ...root.story,
       eventLog: [
-        ...(root.story?.eventLog || []),
+        ...eventLog,
         {
           type: "finances-settled",
           year: root.leagueCareer?.season?.year,
           seasonYear: year,
           salary,
           settledInvestments,
-          houseMoodBonus: houseTier?.moodBonus || 0,
+          houseMoodBonus: ownedTier?.moodBonus || 0,
           at: Date.now(),
         },
       ],
