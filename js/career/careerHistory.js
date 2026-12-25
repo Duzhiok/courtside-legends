@@ -33,32 +33,48 @@ function eventChoiceLabels(entry, lang = "zh") {
   }
 }
 
+const count = (value) => (Number.isInteger(value) && value >= 0 ? value : 0);
+const finiteOr = (value, fallback) => (Number.isFinite(value) ? value : fallback);
+
 /** One-line rendering of a history entry (zh by default, en on request). */
 export function describeHistoryEntry(entry, lang = "zh") {
   const zh = lang !== "en";
-  if (!entry) return "";
-  const game = Number.isInteger(entry.gameIndex) ? (zh ? `第 ${entry.gameIndex + 1} 场` : `game ${entry.gameIndex + 1}`) : "";
+  if (!entry || typeof entry !== "object") return "";
+  const year = Number.isInteger(entry.year) ? entry.year : "";
+  const game = Number.isInteger(entry.gameIndex) && entry.gameIndex >= 0
+    ? (zh ? `第 ${entry.gameIndex + 1} 场` : `game ${entry.gameIndex + 1}`) : "";
   if (entry.type === "story-choice") {
-    const trust = entry.effects?.trust
-      ? (zh ? `（信任 ${entry.effects.trust >= 0 ? "+" : ""}${entry.effects.trust}）` : ` (trust ${entry.effects.trust >= 0 ? "+" : ""}${entry.effects.trust})`)
+    const trustDelta = entry.effects?.trust;
+    const trust = Number.isFinite(trustDelta) && trustDelta !== 0
+      ? (zh ? `（信任 ${trustDelta >= 0 ? "+" : ""}${trustDelta}）` : ` (trust ${trustDelta >= 0 ? "+" : ""}${trustDelta})`)
       : "";
-    const { title, choiceLabel } = eventChoiceLabels(entry, lang);
+    const labels = eventChoiceLabels(entry, lang);
+    const title = typeof labels.title === "string" ? labels.title : "";
+    const choiceLabel = typeof labels.choiceLabel === "string" ? labels.choiceLabel : "";
     return zh
-      ? `${entry.year} 赛季${game ? ` ${game}` : ""}：决定「${title} → ${choiceLabel}」${trust}`
-      : `${entry.year} season${game ? ` ${game}` : ""}: chose ${title} → ${choiceLabel}${trust}`;
+      ? `${year} 赛季${game ? ` ${game}` : ""}：决定「${title} → ${choiceLabel}」${trust}`
+      : `${year} season${game ? ` ${game}` : ""}: chose ${title} → ${choiceLabel}${trust}`;
   }
   if (entry.type === "promise-settled") {
+    // Only a real boolean adjudicates: a corrupt fulfilled ("false")
+    // fabricates neither 兑现 nor 违约.
+    const verdict = entry.fulfilled === true ? (zh ? "兑现" : "kept")
+      : entry.fulfilled === false ? (zh ? "违约" : "broken")
+        : (zh ? "已结算" : "settled");
+    const avgCorePts = finiteOr(entry.avgCorePts, 0);
+    const gamesObserved = count(entry.gamesObserved);
     return zh
-      ? `${entry.year} 赛季${game ? ` ${game}` : ""}：承诺${entry.fulfilled ? "兑现" : "违约"}（核心场均 ${entry.avgCorePts} 分，观察 ${entry.gamesObserved} 场）`
-      : `${entry.year} season${game ? ` ${game}` : ""}: promise ${entry.fulfilled ? "kept" : "broken"} (core ${entry.avgCorePts} pts, ${entry.gamesObserved} games observed)`;
+      ? `${year} 赛季${game ? ` ${game}` : ""}：承诺${verdict}（核心场均 ${avgCorePts} 分，观察 ${gamesObserved} 场）`
+      : `${year} season${game ? ` ${game}` : ""}: promise ${verdict} (core ${avgCorePts} pts, ${gamesObserved} games observed)`;
   }
-  return zh ? `${entry.year || ""} ${entry.type}` : `${entry.year || ""} ${entry.type}`;
+  if (typeof entry.type !== "string" || !entry.type) return "";
+  return `${year} ${entry.type}`;
 }
 
 /** History entries of one kind, in order. kind: "story-choice" | "promise-settled" | null (all). */
 export function historyFor(inbox, { kind = null } = {}) {
   const entries = Array.isArray(inbox?.history) ? inbox.history : [];
-  return kind ? entries.filter((entry) => entry.type === kind) : [...entries];
+  return kind ? entries.filter((entry) => entry?.type === kind) : [...entries];
 }
 
 /** Choices made, with their event ids — the decision trail. */
@@ -66,19 +82,21 @@ export function choiceTrail(inbox) {
   return historyFor(inbox, { kind: "story-choice" }).map((entry) => ({
     eventId: entry.eventId,
     choiceId: entry.choiceId,
-    gameIndex: entry.gameIndex,
-    year: entry.year,
-    trustDelta: entry.effects?.trust || 0,
+    gameIndex: Number.isInteger(entry.gameIndex) && entry.gameIndex >= 0 ? entry.gameIndex : null,
+    year: Number.isInteger(entry.year) ? entry.year : null,
+    trustDelta: finiteOr(entry.effects?.trust, 0),
   }));
 }
 
 /** Promises kept vs broken — the commitment record. */
 export function promiseRecord(inbox) {
   const settled = historyFor(inbox, { kind: "promise-settled" });
+  const promises = Array.isArray(inbox?.promises) ? inbox.promises : [];
   return {
-    kept: settled.filter((entry) => entry.fulfilled).length,
-    broken: settled.filter((entry) => !entry.fulfilled).length,
-    open: (inbox.promises || []).filter((entry) => entry.status === "open").length,
+    // Only a real boolean adjudicates: corrupt fulfilled counts neither way.
+    kept: settled.filter((entry) => entry.fulfilled === true).length,
+    broken: settled.filter((entry) => entry.fulfilled === false).length,
+    open: promises.filter((entry) => entry?.status === "open").length,
   };
 }
 
@@ -88,19 +106,22 @@ export function promiseRecord(inbox) {
  * W-L record comes from the caller's season log (the inbox does not own
  * game results); pass it in as { wins, losses, games }.
  */
-export function careerSummary(inbox, state, { wins = 0, losses = 0, games = 0 } = {}) {
+export function careerSummary(inbox, state, opts = {}) {
   const choices = historyFor(inbox, { kind: "story-choice" });
   const promises = promiseRecord(inbox);
+  const relationships = state?.relationships;
   return {
-    games,
-    wins,
-    losses,
+    games: count(opts?.games),
+    wins: count(opts?.wins),
+    losses: count(opts?.losses),
     choices: choices.length,
     promisesKept: promises.kept,
     promisesBroken: promises.broken,
     promisesOpen: promises.open,
-    divergence: state?.divergence || 0,
-    trust: state?.trust ?? 25,
-    relationships: { ...(state?.relationships || {}) },
+    divergence: finiteOr(state?.divergence, 0),
+    trust: finiteOr(state?.trust, 25),
+    relationships: relationships && typeof relationships === "object" && !Array.isArray(relationships)
+      ? { ...relationships }
+      : {},
   };
 }

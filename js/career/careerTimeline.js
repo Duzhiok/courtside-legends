@@ -37,10 +37,14 @@ import { settleGamePromises } from "./promiseEngine.js";
 
 const TIMELINE_SPEEDS = ["next-game", "next-event", "next-key-node"];
 
+const indexOr = (value, fallback) => (Number.isInteger(value) && value >= 0 ? value : fallback);
+const textOr = (value) => (typeof value === "string" ? value : "");
+
 /** 0-based index of the first game of the next week boundary at or after `from`. */
 export function nextWeekBoundary(from, gamesPerWeek = GAMES_PER_WEEK) {
   if (!Number.isInteger(from) || from < 0) return 0;
-  const next = Math.ceil((from + 1) / gamesPerWeek) * gamesPerWeek;
+  const perWeek = Number.isInteger(gamesPerWeek) && gamesPerWeek > 0 ? gamesPerWeek : GAMES_PER_WEEK;
+  const next = Math.ceil((from + 1) / perWeek) * perWeek;
   return next;
 }
 
@@ -51,7 +55,9 @@ export function nextWeekBoundary(from, gamesPerWeek = GAMES_PER_WEEK) {
  * calendar; inbox events are not (they depend on game outcomes), so the
  * driver may stop earlier on one.
  */
-export function nextTimelineTarget({ gameIndex = 0, gamesTotal = 82 } = {}) {
+export function nextTimelineTarget(opts = {}) {
+  const gameIndex = indexOr(opts?.gameIndex, 0);
+  const gamesTotal = indexOr(opts?.gamesTotal, 82);
   if (gameIndex >= gamesTotal) {
     return { type: "season-end", gameIndex: gamesTotal, detail: null };
   }
@@ -69,40 +75,47 @@ export function nextTimelineTarget({ gameIndex = 0, gamesTotal = 82 } = {}) {
 /** Button label for the next predictable stop. */
 export function describeTimelineTarget(target, lang = "zh") {
   const zh = lang !== "en";
-  if (!target) return null;
+  if (!target || typeof target !== "object") return null;
   if (target.type === "week") {
-    return zh ? `模拟到第 ${target.detail.week} 周` : `Sim to week ${target.detail.week}`;
+    const week = target.detail?.week;
+    if (!Number.isInteger(week) || week <= 0) return null;
+    return zh ? `模拟到第 ${week} 周` : `Sim to week ${week}`;
   }
   if (target.type === "trade-deadline") {
     return zh ? "模拟到交易截止日" : "Sim to the trade deadline";
   }
-  return zh ? "模拟到赛季结束" : "Sim to season end";
+  if (target.type === "season-end") {
+    return zh ? "模拟到赛季结束" : "Sim to season end";
+  }
+  return null;
 }
 
 /** One line for the stop the run ended at. */
 export function describeTimelineStop(stoppedAt, lang = "zh") {
   const zh = lang !== "en";
-  if (!stoppedAt) return null;
-  const d = stoppedAt.detail || {};
+  if (!stoppedAt || typeof stoppedAt !== "object") return null;
+  const d = stoppedAt.detail && typeof stoppedAt.detail === "object" ? stoppedAt.detail : {};
   switch (stoppedAt.type) {
     case "game":
+      if (!Number.isInteger(d.game) || d.game < 0) return null;
       return zh ? `打完了第 ${d.game + 1} 场。` : `Game ${d.game + 1} is done.`;
     case "event":
       return zh
-        ? `有新的职业事件需要你决定：${d.title || ""}。`
-        : `A career event needs your call: ${d.titleEn || d.title || ""}.`;
+        ? `有新的职业事件需要你决定：${textOr(d.title)}。`
+        : `A career event needs your call: ${textOr(d.titleEn) || textOr(d.title)}.`;
     case "urgent-event":
       return zh
-        ? `重要事件出现了，时间线已暂停：${d.title || ""}。`
-        : `An important event appeared — the timeline is paused: ${d.titleEn || d.title || ""}.`;
+        ? `重要事件出现了，时间线已暂停：${textOr(d.title)}。`
+        : `An important event appeared — the timeline is paused: ${textOr(d.titleEn) || textOr(d.title)}.`;
     case "week":
+      if (!Number.isInteger(d.week) || d.week <= 0) return null;
       return zh ? `第 ${d.week} 周到了，看看收件箱和训练。` : `Week ${d.week} is here — check the inbox and training.`;
     case "trade-deadline":
       return zh ? "交易截止日窗口到了。" : "The trade-deadline window is here.";
     case "season-end":
       return zh ? "赛季打完了。" : "The season is over.";
     case "promise":
-      return zh ? `一个承诺到期了：${d.text || ""}` : `A promise came due: ${d.textEn || d.text || ""}`;
+      return zh ? `一个承诺到期了：${textOr(d.text)}` : `A promise came due: ${textOr(d.textEn) || textOr(d.text)}`;
     default:
       return null;
   }
@@ -124,24 +137,33 @@ export function describeTimelineStop(stoppedAt, lang = "zh") {
  *   5. speed next-key-node: a key node (week / deadline / season end)
  *      is reached.
  */
-export async function advanceTimeline(
-  inbox,
-  state,
-  { playOne, speed = "next-event", gameIndex = 0, gamesTotal = 82, onGame = null, account = null, relationshipState = null } = {},
-) {
+export async function advanceTimeline(inbox, state, opts = {}) {
+  const {
+    playOne, speed = "next-event", onGame = null, account = null, relationshipState = null,
+  } = opts || {};
   if (!TIMELINE_SPEEDS.includes(speed)) throw new RangeError(`unknown timeline speed: ${speed}`);
   if (typeof playOne !== "function") throw new TypeError("playOne is required");
+  if (!inbox || typeof inbox !== "object") throw new TypeError("inbox is required");
+  // Corrupt index/total normalize to the defaults: a NaN/string index
+  // must not skip or string-concatenate the loop, and an Infinity total
+  // must not loop unbounded.
+  const gamesTotal = indexOr(opts?.gamesTotal, 82);
   let currentInbox = inbox;
   let currentState = state;
-  let index = gameIndex;
+  let index = indexOr(opts?.gameIndex, 0);
   const reports = [];
   let stoppedAt = null;
-  const startIndex = gameIndex;
+  const startIndex = index;
 
   // A pending event is already waiting: next-event stops at once instead
   // of simming another game past a decision the player has not made.
-  if (speed === "next-event" && currentInbox.pending.length) {
-    const first = currentInbox.pending[0];
+  // Corrupt pending entries fabricate no event stop.
+  const pending = Array.isArray(currentInbox.pending) ? currentInbox.pending : [];
+  const firstPending = pending.find(
+    (entry) => entry && typeof entry === "object" && typeof entry.eventId === "string" && entry.eventId,
+  );
+  if (speed === "next-event" && firstPending) {
+    const first = firstPending;
     stoppedAt = {
       type: "event",
       gameIndex: index,
@@ -220,7 +242,11 @@ export async function advanceTimeline(
     }
   }
   if (!stoppedAt) {
-    stoppedAt = { type: "season-end", gameIndex: index, detail: null };
+    // Season end only when the total was actually reached: a driver that
+    // exhausts early fabricates no season end.
+    stoppedAt = index >= gamesTotal
+      ? { type: "season-end", gameIndex: index, detail: null }
+      : { type: "exhausted", gameIndex: index, detail: null };
   }
   return { inbox: currentInbox, state: currentState, reports, stoppedAt, gameIndex: index };
 }

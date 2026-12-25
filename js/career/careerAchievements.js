@@ -63,7 +63,9 @@ export const ARCHITECT_TITLES = {
 /** The completed-career records on an account (missing/invalid reads as none). */
 export function careerCompletions(account) {
   const list = account?.careerCompletions;
-  return Array.isArray(list) ? list : [];
+  // A copy, never the save's live array: a caller mutating the result
+  // must not pollute the persisted records.
+  return Array.isArray(list) ? [...list] : [];
 }
 
 /** True when the root is in a formal career-ending state. */
@@ -103,7 +105,9 @@ export function completionFromRoot(root, { prestige = false } = {}) {
     seasons: legacy.seasons,
     championships: legacy.titles,
     tier: legacy.tier,
-    reason: root.story.employment.reason || null,
+    reason: typeof root.story.employment.reason === "string" && root.story.employment.reason
+      ? root.story.employment.reason
+      : null,
     representedCity,
     at: Date.now(),
   };
@@ -117,7 +121,10 @@ export function completionFromRoot(root, { prestige = false } = {}) {
  * account helpers) so the caller can saveAccount() it.
  */
 export function recordCareerCompletion(account, completion) {
-  if (!account || !completion || typeof completion.careerId !== "string") return account;
+  // Same floor as completionFromRoot: an empty careerId has nothing to
+  // dedupe on and records nothing; a primitive account cannot hold records.
+  if (!account || typeof account !== "object" || !completion
+    || typeof completion.careerId !== "string" || !completion.careerId) return account;
   const list = careerCompletions(account);
   if (list.some((entry) => entry?.careerId === completion.careerId)) return account;
   account.careerCompletions = [...list, { ...completion }];
@@ -137,8 +144,10 @@ export function architectProgress(account) {
  * completion records; `devOverride` (session-only, never persisted) opens
  * it for testing.
  */
-export function architectUnlocked(account, { devOverride = false } = {}) {
-  if (devOverride) return true;
+export function architectUnlocked(account, opts = {}) {
+  // Only boolean true opens the dev override: a corrupt truthy value
+  // ("false", 1) must not fabricate the unlock.
+  if (opts?.devOverride === true) return true;
   return architectProgress(account).completed === 2;
 }
 
