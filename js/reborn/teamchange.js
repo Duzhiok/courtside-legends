@@ -25,7 +25,9 @@ const round1 = (v) => Math.round(v * 10) / 10;
 
 /** The trust he arrives with: part of what he had above camp; a hero below camp starts at camp, as a cut one does. */
 // B364: only a real finite trust carries; "80"/Infinity/[80] arrive at camp, never at a fabricated standing.
-export const carriedTrust = (trust) => (Number.isFinite(trust) && trust > TRUST_START ? TRUST_START + Math.round((trust - TRUST_START) * TRADE_TRUST_KEEP) : TRUST_START);
+// B365: trust lives on a 0-100 scale (trust.js), so a huge finite corrupt value carries no more than a
+// perfect 100 would (63) instead of fabricating a standing past the ceiling. Valid trust is unchanged.
+export const carriedTrust = (trust) => (Number.isFinite(trust) && trust > TRUST_START ? TRUST_START + Math.round((Math.min(trust, 100) - TRUST_START) * TRADE_TRUST_KEEP) : TRUST_START);
 
 /** The one rating that is "his kind" (the type the tryout uses): what a team that lacks it would want from him. */
 export function skillOf(type, card) {
@@ -75,20 +77,30 @@ const SCORE = {
 };
 
 /** Three teams for what he asks. `year` is the season just played; the teams are read for the next one. */
-export function tradeCandidates(reborn, { players, year, card, motive, limit = CANDIDATES }) {
+export function tradeCandidates(reborn, opts) {
+  // B365: corrupt opts/year refuse with the same TypeError shape as an invalid motive (the one
+  // production caller, tradeView, passes a numeric year); a corrupt limit falls back to the default
+  // count, and a hero with no readable team / non-array rows offer nobody instead of throwing bare.
+  if (!opts || typeof opts !== "object" || Array.isArray(opts)) throw new TypeError("trade options are invalid");
+  const { players, year, card, motive, limit = CANDIDATES } = opts;
   if (!TRADE_MOTIVES.includes(motive)) throw new TypeError(`trade motive is invalid: ${motive}`);
-  const next = Number(year) + 1;
+  if (!Number.isInteger(year)) throw new TypeError(`trade year is invalid: ${year}`);
+  const ownTeamId = reborn?.player?.teamId;
+  if (typeof ownTeamId !== "string" || !ownTeamId) return [];
+  const next = year + 1;
   const type = tryoutType(card);
   const heroSkill = skillOf(type, card);
   const heroOvr = overall(card);
   const freeAgent = reborn?.player?.freeAgency?.status === "tryout";
+  const rows = Array.isArray(players) ? players : [];
+  const count = Number.isInteger(limit) && limit >= 0 ? limit : CANDIDATES;
   return leagueLayout(next).teamIds
-    .filter((id) => id !== reborn.player.teamId)
-    .map((teamId) => ({ teamId, facts: teamFacts(rosterRows(players, teamId, next), card, type) }))
+    .filter((id) => id !== ownTeamId)
+    .map((teamId) => ({ teamId, facts: teamFacts(rosterRows(rows, teamId, next), card, type) }))
     .filter((t) => t.facts)
     .map((t) => ({ ...t, score: SCORE[motive](t.facts, heroSkill), p: interestOf(heroOvr, t.facts, { freeAgent }) }))
     .sort((a, b) => b.score - a.score || a.teamId.localeCompare(b.teamId))
-    .slice(0, limit)
+    .slice(0, count)
     .map(({ teamId, facts, p }) => ({ teamId, facts, p, interest: interestLabel(p), type, heroSkill: Math.round(heroSkill), heroOvr: Math.round(heroOvr) }));
 }
 
@@ -103,7 +115,12 @@ export const tradeBlocker = (reborn, opts = {}) => {
  * request is recorded either way and a yes records `player.transfer`, which the next season's start carries out.
  * @returns { reborn, result: { accepted, p, to, motive } } Throws when he may not ask or the team is not one of the three.
  */
-export function requestTrade(reborn, { players, year, card, motive, to }) {
+export function requestTrade(reborn, opts) {
+  // B365: same refusal shape as tradeCandidates -- corrupt opts/year are a TypeError, never coerced
+  // into a recorded request for a season that was not asked about.
+  if (!opts || typeof opts !== "object" || Array.isArray(opts)) throw new TypeError("trade options are invalid");
+  const { players, year, card, motive, to } = opts;
+  if (!Number.isInteger(year)) throw new TypeError(`trade year is invalid: ${year}`);
   const blocker = tradeBlocker(reborn, { year });
   if (blocker) throw new Error(`trade request unavailable: ${blocker}`);
   // One move per offseason (#10 Q5): an accepted offer already holds the slot, so a hero cannot hold a transfer in both directions.
@@ -119,7 +136,11 @@ export function requestTrade(reborn, { players, year, card, motive, to }) {
   next.player.tradeRequest = { year: Number(year), motive, to, accepted, p: team.p };
   if (accepted) next.player.transfer = { year: Number(year), from, to, motive };
   // `trade` is the shape a "trade me" promise reads (promiseEvidence); a refusal is its own event so it never settles one.
-  next.timeline = { ...(next.timeline || {}), events: [...(next.timeline?.events || []), { year: Number(year), event: accepted ? "trade" : "trade_request", from, to, motive }] };
+  // B365: a corrupt timeline/events shape is rebuilt fresh -- spreading a string used to deform it
+  // into per-character events and a non-iterable threw after the roll.
+  const timeline = next.timeline && typeof next.timeline === "object" && !Array.isArray(next.timeline) ? next.timeline : {};
+  const events = Array.isArray(timeline.events) ? timeline.events : [];
+  next.timeline = { ...timeline, events: [...events, { year: Number(year), event: accepted ? "trade" : "trade_request", from, to, motive }] };
   return { reborn: next, result: { accepted, p: team.p, to, motive } };
 }
 
@@ -129,7 +150,10 @@ export function requestTrade(reborn, { players, year, card, motive, to }) {
  */
 export function applyTransfer(next, seasonYear) {
   const move = next?.player && typeof next.player === "object" ? next.player.transfer : null;
-  if (!move || typeof move !== "object" || !Number.isFinite(seasonYear) || move.year !== seasonYear || typeof move.to !== "string" || !move.to) return false;
+  // B365: the destination must be a team in the league he would join (seasonYear + 1, the layout
+  // tradeCandidates/offerCandidates read) -- any other non-empty string used to move him to a club
+  // that does not exist. A corrupt record is left in place, not silently deleted.
+  if (!move || typeof move !== "object" || !Number.isInteger(seasonYear) || move.year !== seasonYear || typeof move.to !== "string" || !leagueLayout(seasonYear + 1).teamIds.includes(move.to)) return false;
   next.player.teamId = move.to;
   next.player.coachTrust = carriedTrust(next.player.coachTrust);
   next.player.contractStatus = "camp";

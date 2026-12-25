@@ -135,8 +135,8 @@ test("teamchange: corrupt rows/blocker/transfer fall back to null/false, never t
   const bad = { player: { teamId: "AAA", coachTrust: 80, transfer: { year: 2025, to: 123 } } };
   assert.equal(TC.applyTransfer(bad, 2025), false);
   assert.equal(bad.player.teamId, "AAA");
-  const good = { player: { teamId: "AAA", coachTrust: Infinity, transfer: { year: 2025, to: "BBB" } } };
+  const good = { player: { teamId: "AAA", coachTrust: Infinity, transfer: { year: 2025, to: "BOS" } } };
   assert.equal(TC.applyTransfer(good, 2025), true);
-  assert.equal(good.player.teamId, "BBB");
+  assert.equal(good.player.teamId, "BOS");
   assert.equal(good.player.coachTrust, 25);
 });
