@@ -77,15 +77,29 @@ export function validateDevelopmentPlans(career) {
   return true;
 }
 
+// B328: corrupt training-map shapes (string/array) used to spread into
+// index-keyed objects; only plain objects carry over, anything else reads
+// as empty. Bref-keyed writes go through setOwn so a "__proto__" bref is
+// stored as an own key instead of silently replacing the map's prototype
+// and losing the plan.
+function plainMap(value) {
+  return value && typeof value === "object" && !Array.isArray(value) ? value : {};
+}
+function setOwn(map, key, value) {
+  Object.defineProperty(map, key, {
+    value, writable: true, enumerable: true, configurable: true,
+  });
+}
+
 function cloneTrainingMaps(career) {
   return {
     manualOverrides: {
-      ...(career.manualOverrides || {}),
-      training: { ...(career.manualOverrides?.training || {}) },
+      ...plainMap(career.manualOverrides),
+      training: { ...plainMap(plainMap(career.manualOverrides).training) },
     },
     recommendations: {
-      ...(career.recommendations || {}),
-      training: { ...(career.recommendations?.training || {}) },
+      ...plainMap(career.recommendations),
+      training: { ...plainMap(plainMap(career.recommendations).training) },
     },
   };
 }
@@ -106,7 +120,8 @@ export function setDevelopmentPlan(career, bref, plan) {
   // load on a plan that already exists, never invent a focus, a role, or
   // a mentor. A role with neither capability cannot touch plans at all.
   if (!canDo(career, "setTrainingFocus")) {
-    const existing = career.management?.developmentPlans?.[bref];
+    const plansMap = plainMap(career.management?.developmentPlans);
+    const existing = Object.hasOwn(plansMap, bref) ? plansMap[bref] : undefined;
     const loadOnly =
       canDo(career, "allocateDevelopment") &&
       existing &&
@@ -119,14 +134,14 @@ export function setDevelopmentPlan(career, bref, plan) {
   }
 
   const { manualOverrides, recommendations } = cloneTrainingMaps(career);
-  manualOverrides.training[bref] = structuredClone(plan);
-  recommendations.training[bref] = structuredClone(plan);
+  setOwn(manualOverrides.training, bref, structuredClone(plan));
+  setOwn(recommendations.training, bref, structuredClone(plan));
   return {
     ...career,
     management: {
       ...(career.management || {}),
       developmentPlans: {
-        ...(career.management?.developmentPlans || {}),
+        ...plainMap(career.management?.developmentPlans),
         [bref]: structuredClone(plan),
       },
     },
@@ -187,8 +202,8 @@ export function recommendDevelopmentPlans(career) {
     (left, right) =>
       overall(right) - overall(left) || left.bref.localeCompare(right.bref),
   );
-  const manual = career.manualOverrides?.training || {};
-  const existingPlans = career.management?.developmentPlans || {};
+  const manual = plainMap(plainMap(career.manualOverrides).training);
+  const existingPlans = plainMap(career.management?.developmentPlans);
   const nextPlans = { ...existingPlans };
   const { manualOverrides, recommendations } = cloneTrainingMaps(career);
 
@@ -198,9 +213,11 @@ export function recommendDevelopmentPlans(career) {
         validatePlanForRoster(manual[player.bref], player.bref, roster, {
           source: "manual",
         });
-        nextPlans[player.bref] = structuredClone(manual[player.bref]);
-        recommendations.training[player.bref] = structuredClone(
-          manual[player.bref],
+        setOwn(nextPlans, player.bref, structuredClone(manual[player.bref]));
+        setOwn(
+          recommendations.training,
+          player.bref,
+          structuredClone(manual[player.bref]),
         );
       } catch {
         delete nextPlans[player.bref];
@@ -214,8 +231,8 @@ export function recommendDevelopmentPlans(career) {
       load: suggestedLoad(player),
       source: "automatic",
     };
-    nextPlans[player.bref] = recommended;
-    recommendations.training[player.bref] = structuredClone(recommended);
+    setOwn(nextPlans, player.bref, recommended);
+    setOwn(recommendations.training, player.bref, structuredClone(recommended));
   });
 
   return {
@@ -236,7 +253,12 @@ export function pruneDevelopmentPlans(career) {
 function reconciledPlan(value, bref, roster) {
   if (!value || typeof value !== "object" || Array.isArray(value)) return null;
   const active = new Set(roster.map((player) => player.bref));
-  const candidate = structuredClone(value);
+  let candidate;
+  try {
+    candidate = structuredClone(value);
+  } catch {
+    return null; // B328: uncloneable corrupt plan (e.g. a function) is invalid
+  }
   if (candidate.mentorBref !== null && !active.has(candidate.mentorBref)) {
     candidate.mentorBref = null;
   }
@@ -262,10 +284,13 @@ export function reconcileDevelopmentPlans(career) {
     if (!active.has(bref)) continue;
     const reconciled = reconciledPlan(value, bref, roster);
     if (reconciled) {
-      manualOverrides.training[bref] = structuredClone(reconciled);
-      developmentPlans[bref] = structuredClone(reconciled);
-      recommendations.training[bref] = structuredClone(reconciled);
+      setOwn(manualOverrides.training, bref, structuredClone(reconciled));
+      setOwn(developmentPlans, bref, structuredClone(reconciled));
+      setOwn(recommendations.training, bref, structuredClone(reconciled));
     } else {
+      // An invalid manual value stays in manualOverrides: its presence is
+      // what suppresses the automatic plan (pinned by existing tests), so
+      // only the recommendation is dropped. B328 recorded, not changed.
       delete recommendations.training[bref];
     }
   }
@@ -274,18 +299,20 @@ export function reconcileDevelopmentPlans(career) {
     if (Object.hasOwn(manualOverrides.training, bref)) continue;
     const reconciled = reconciledPlan(value, bref, roster);
     if (reconciled) {
-      recommendations.training[bref] = reconciled;
+      setOwn(recommendations.training, bref, reconciled);
     } else {
       delete recommendations.training[bref];
     }
   }
 
   for (const [bref, value] of Object.entries(
-    career.management?.developmentPlans || {},
+    plainMap(career.management?.developmentPlans),
   )) {
     if (!active.has(bref) || Object.hasOwn(manualOverrides.training, bref)) continue;
+    // B328: invalid stored plans are dropped (as invalid recommendations
+    // already were) instead of being cloned back in verbatim.
     const reconciled = reconciledPlan(value, bref, roster);
-    developmentPlans[bref] = reconciled || structuredClone(value);
+    if (reconciled) setOwn(developmentPlans, bref, reconciled);
   }
 
   return {

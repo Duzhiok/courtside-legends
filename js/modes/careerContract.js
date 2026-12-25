@@ -38,9 +38,40 @@ function clone(value) {
 }
 
 function requireCareerRoot(root) {
-  if (!root?.story || !root?.leagueCareer) {
+  // B328: truthy string/array story or leagueCareer shapes used to pass the
+  // gate and throw downstream; they refuse here with the existing error.
+  const plain = (v) => v && typeof v === "object" && !Array.isArray(v);
+  if (!plain(root?.story) || !plain(root?.leagueCareer)) {
     throw new TypeError("root with a career story is required");
   }
+}
+
+// B328: shared corrupt-shape fallbacks. Only finite numbers count (a string
+// "50" must not concatenate, NaN/Infinity must not poison or bypass), only
+// arrays spread as logs/stints/offers, only plain objects spread as coach.
+function cleanNumber(value, fallback = 0) {
+  return typeof value === "number" && Number.isFinite(value) ? value : fallback;
+}
+function logOf(value) {
+  return Array.isArray(value) ? value : [];
+}
+function plainObject(value) {
+  return value && typeof value === "object" && !Array.isArray(value) ? value : {};
+}
+function cleanPerformance(performance) {
+  const source = plainObject(performance);
+  return {
+    ...source,
+    seasons: cleanCount(source.seasons),
+    wins: cleanCount(source.wins),
+    games: cleanCount(source.games),
+    championships: cleanCount(source.championships),
+  };
+}
+function endingOf(root) {
+  // deriveEnding requires an array eventLog; hand it the cleaned log so a
+  // corrupt log cannot throw on the firing/decline paths.
+  return deriveEnding({ ...root, story: { ...root.story, eventLog: logOf(root.story.eventLog) } });
 }
 
 // B327: corrupt-save guards. Only finite non-negative numbers count as
@@ -110,13 +141,14 @@ export function careerPerformance(root) {
  */
 export function advanceSeasonGoal(root) {
   requireCareerRoot(root);
-  const history = root.leagueCareer.management?.seasonHistory || [];
+  const rawHistory = root.leagueCareer.management?.seasonHistory;
+  const history = Array.isArray(rawHistory) ? rawHistory : [];
   const pending = root.story.seasonGoal;
-  let trust = root.story.frontOfficeTrust || 0;
-  let eventLog = root.story.eventLog;
+  let trust = cleanNumber(root.story.frontOfficeTrust);
+  let eventLog = logOf(root.story.eventLog);
 
   if (pending?.status === "active") {
-    const summary = history.find((entry) => entry.year === pending.year);
+    const summary = history.find((entry) => entry?.year === pending.year);
     if (summary) {
       const achieved = goalAchieved(pending, summary);
       const trustDelta = achieved ? SEASON_GOAL_TRUST_BONUS : SEASON_GOAL_TRUST_PENALTY;
@@ -138,7 +170,12 @@ export function advanceSeasonGoal(root) {
   const season = root.leagueCareer.season;
   const nextYear = season?.year;
   const nextGoal =
-    Number.isInteger(nextYear) && season?.teams && season?.userTeamId
+    Number.isInteger(nextYear) &&
+      season?.teams &&
+      typeof season.teams === "object" &&
+      !Array.isArray(season.teams) &&
+      typeof season.userTeamId === "string" &&
+      season.userTeamId
       ? { ...buildSeasonGoal(season.teams, season.userTeamId), year: nextYear, status: "active" }
       : pending;
 
@@ -163,7 +200,7 @@ export function advanceSeasonGoal(root) {
 //      fallback for saves/situations with no goal history yet (very old saves predate B1 entirely).
 // Returns null when none apply (still employed).
 function resolveFiringReason(root, performance) {
-  if ((root.story.frontOfficeTrust || 0) < FIRING_TRUST_FLOOR) {
+  if (cleanNumber(root.story.frontOfficeTrust) < FIRING_TRUST_FLOOR) {
     return { reason: "trust-collapsed", label: "信任破产下课" };
   }
   if (performance.consecutiveMissedGoals) {
@@ -184,8 +221,15 @@ function resolveFiringReason(root, performance) {
  * "always a 5-year chapter starting at hire" behavior exactly.
  */
 function contractExpired(employment, performance) {
-  const contractYears = employment.contractYears ?? INITIAL_CONTRACT_YEARS;
-  const tenureStartSeasonCount = employment.tenureStartSeasonCount ?? 0;
+  // B328: NaN/Infinity/string years used to mean never-expires (or coerced),
+  // zero/negative years an instant renewal, a negative tenure start an
+  // inflated elapsed count. Corrupt values fall back to the initial term.
+  const years = employment.contractYears;
+  const contractYears =
+    typeof years === "number" && Number.isFinite(years) && years > 0
+      ? years
+      : INITIAL_CONTRACT_YEARS;
+  const tenureStartSeasonCount = cleanCount(employment.tenureStartSeasonCount);
   return performance.seasons - tenureStartSeasonCount >= contractYears;
 }
 
@@ -205,7 +249,7 @@ export function evaluateCareerEmployment(root) {
       // Builder / History Maker / Unfinished Revolution / Departed Under
       // Pressure) was 100% dead code -- getting fired always showed this same
       // flat label no matter how the tenure actually went up to that point.
-      narrativeTier: deriveEnding(root),
+      narrativeTier: endingOf(root),
     };
     // B4: this tenure at this team is over -- record it as a completed stint (root.coach.stints)
     // before the terminal employment status replaces the active one. B5/B6/B7 build the "now go
@@ -214,7 +258,7 @@ export function evaluateCareerEmployment(root) {
     const stint = buildStintRecord(root, performance, firing.reason);
     return {
       ...root,
-      coach: { ...(root.coach || {}), stints: [...(root.coach?.stints || []), stint] },
+      coach: { ...plainObject(root.coach), stints: [...logOf(root.coach?.stints), stint] },
       story: {
         ...root.story,
         employment: { status: "fired", reason: firing.reason, performance },
@@ -222,15 +266,15 @@ export function evaluateCareerEmployment(root) {
         ending,
         pendingDecision: null,
         eventLog: [
-          ...root.story.eventLog,
-          { type: "employment-ended", reason: firing.reason, year: root.leagueCareer.season.year, ending: clone(ending), at: Date.now() },
+          ...logOf(root.story.eventLog),
+          { type: "employment-ended", reason: firing.reason, year: root.leagueCareer.season?.year, ending: clone(ending), at: Date.now() },
         ],
       },
     };
   }
 
   if (contractExpired(employment, performance)) {
-    const offerIds = renewalOfferIds(performance, root.coach?.reputation ?? 50);
+    const offerIds = renewalOfferIds(performance, cleanNumber(root.coach?.reputation, 50));
     const offers = offerIds.map((id) => clone(OFFER_TEMPLATES.find((offer) => offer.id === id)));
     return {
       ...root,
@@ -242,10 +286,10 @@ export function evaluateCareerEmployment(root) {
           performance,
         },
         currentChapter: "contract",
-        pendingDecision: { type: "contract-renewal", year: root.leagueCareer.season.year },
+        pendingDecision: { type: "contract-renewal", year: root.leagueCareer.season?.year },
         eventLog: [
-          ...root.story.eventLog,
-          { type: "renewal-offers", year: root.leagueCareer.season.year, offers: offerIds, at: Date.now() },
+          ...logOf(root.story.eventLog),
+          { type: "renewal-offers", year: root.leagueCareer.season?.year, offers: offerIds, at: Date.now() },
         ],
       },
     };
@@ -262,8 +306,16 @@ export function acceptCareerContract(root, offerId) {
   // B3: validate against the offers this tenure actually earned (employment.offers), not the
   // full OFFER_TEMPLATES catalog -- a trial-only tenure should not be able to accept
   // "dynasty-extension" just because that id exists somewhere in the module.
-  const offer = (employment.offers || []).find((candidate) => candidate.id === offerId);
+  const offer = logOf(employment.offers).find((candidate) => candidate?.id === offerId);
   if (!offer) throw new RangeError("unknown career contract offer");
+  // B328: corrupt offer years/effects and corrupt trust/pressure/divergence
+  // bases fall back (initial term / zero delta / zero base) instead of
+  // throwing, concatenating strings, or persisting NaN/Infinity.
+  const effects = plainObject(offer.effects);
+  const contractYears =
+    typeof offer.years === "number" && Number.isFinite(offer.years) && offer.years > 0
+      ? offer.years
+      : INITIAL_CONTRACT_YEARS;
   // B4: signing a new contract no longer ends the career -- it starts a fresh term at the SAME
   // team (the stint continues; nothing is appended to root.coach.stints here, only a real
   // departure does that). tenureStartSeasonCount snapshots the season count right now so the
@@ -282,21 +334,21 @@ export function acceptCareerContract(root, offerId) {
       ...root.story,
       employment: {
         status: "active",
-        contractYears: offer.years,
-        tenureStartSeasonCount: employment.performance.seasons,
+        contractYears,
+        tenureStartSeasonCount: cleanCount(employment.performance?.seasons),
         // Same field name the legacy "renewed" terminal status already used (endingShareCard.js's
         // contractResult() reads it for old saves) -- just carried on an "active" employment now
         // instead of a terminal one.
         offer: clone(offer),
       },
       currentChapter: "active-tenure",
-      frontOfficeTrust: clamp((root.story.frontOfficeTrust || 0) + offer.effects.trust, 0, 100),
-      mediaPressure: Math.max(0, (root.story.mediaPressure || 0) + offer.effects.pressure),
-      timelineDivergence: (root.story.timelineDivergence || 0) + offer.effects.divergence,
+      frontOfficeTrust: clamp(cleanNumber(root.story.frontOfficeTrust) + cleanNumber(effects.trust), 0, 100),
+      mediaPressure: Math.max(0, cleanNumber(root.story.mediaPressure) + cleanNumber(effects.pressure)),
+      timelineDivergence: cleanNumber(root.story.timelineDivergence) + cleanNumber(effects.divergence),
       pendingDecision: null,
       eventLog: [
-        ...root.story.eventLog,
-        { type: "contract-signed", offerId, year: root.leagueCareer.season.year, at: Date.now() },
+        ...logOf(root.story.eventLog),
+        { type: "contract-signed", offerId, year: root.leagueCareer.season?.year, at: Date.now() },
       ],
     },
   };
@@ -312,15 +364,15 @@ export function declineCareerContracts(root) {
     id: "left-as-legend",
     label: "带着成果离开",
     tone: "success",
-    narrativeTier: deriveEnding(root),
+    narrativeTier: endingOf(root),
   };
   // B4: declining ends this stint too (same as being fired, just a voluntary "departed" reason) --
   // archive it before the terminal status replaces the active one. See the firing branch above for
   // the same comment about B5/B6/B7 eventually turning this into a "go find a new job" moment.
-  const stint = buildStintRecord(root, employment.performance, "departed");
+  const stint = buildStintRecord(root, cleanPerformance(employment.performance), "departed");
   return {
     ...root,
-    coach: { ...(root.coach || {}), stints: [...(root.coach?.stints || []), stint] },
+    coach: { ...plainObject(root.coach), stints: [...logOf(root.coach?.stints), stint] },
     story: {
       ...root.story,
       employment: { status: "departed", performance: employment.performance },
@@ -328,8 +380,8 @@ export function declineCareerContracts(root) {
       ending,
       pendingDecision: null,
       eventLog: [
-        ...root.story.eventLog,
-        { type: "contract-declined", year: root.leagueCareer.season.year, ending: clone(ending), at: Date.now() },
+        ...logOf(root.story.eventLog),
+        { type: "contract-declined", year: root.leagueCareer.season?.year, ending: clone(ending), at: Date.now() },
       ],
     },
   };
@@ -337,7 +389,14 @@ export function declineCareerContracts(root) {
 
 export function contractOffers(root) {
   requireCareerRoot(root);
-  return root.story.employment?.status === "renewal"
-    ? clone(root.story.employment.offers || [])
-    : [];
+  if (root.story.employment?.status !== "renewal") return [];
+  // B328: non-array offers read as no offers; an uncloneable corrupt offer
+  // list (e.g. holding a function) likewise, instead of throwing.
+  const offers = root.story.employment.offers;
+  if (!Array.isArray(offers)) return [];
+  try {
+    return clone(offers);
+  } catch {
+    return [];
+  }
 }

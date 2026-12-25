@@ -9,15 +9,20 @@ export function isManagedCareer(career) {
 }
 
 export function careerForPersistence(career, season) {
-  if (!career) return null;
+  // B328: a corrupt non-object career (string/array) used to spread into an
+  // index-keyed object; it reads as no career, same as the falsy case. A
+  // corrupt non-object season is ignored rather than passed through.
+  if (!career || typeof career !== "object" || Array.isArray(career)) return null;
+  const validSeason =
+    season && typeof season === "object" && !Array.isArray(season) ? season : null;
   const preserveDraft =
     isManagedCareer(career) &&
     career.phase === "draft" &&
-    season?.phase === "done";
+    validSeason?.phase === "done";
   return {
     ...career,
-    phase: preserveDraft ? "draft" : (season?.phase ?? career.phase),
-    season: season ?? career.season,
+    phase: preserveDraft ? "draft" : (validSeason?.phase ?? career.phase),
+    season: validSeason ?? career.season,
   };
 }
 
