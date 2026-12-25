@@ -40,12 +40,18 @@ const PER_DUEL = 8;
 const DUEL_GAME_SCORE = 10;
 const PER_EXTRA_HEAT = 7; // between a close game (6) and a duel (8)
 
+const isRecord = (v) => !!v && typeof v === "object" && !Array.isArray(v);
+const finiteOr = (v, fallback) => (Number.isFinite(v) ? v : fallback);
+const countOf = (v) => Math.max(0, Math.floor(finiteOr(v, 0)));
+
 /** Respect (0..100) he has for you, read off the real head-to-head games of a rivalry record. */
 export function respectFromRival(rival) {
-  const games = Array.isArray(rival?.games) ? rival.games : [];
+  // Corrupt entries are not meetings, and a coerced margin/game score is not a close game or a duel:
+  // only real records with finite numbers earn respect (B367).
+  const games = (Array.isArray(rival?.games) ? rival.games : []).filter(isRecord);
   if (!games.length) return 0;
-  const close = games.filter((g) => Math.abs(g.margin ?? 99) <= CLOSE_MARGIN).length;
-  const duels = games.filter((g) => (g.you?.gs || 0) >= DUEL_GAME_SCORE && (g.rival?.gs || 0) >= DUEL_GAME_SCORE).length;
+  const close = games.filter((g) => Number.isFinite(g.margin) && Math.abs(g.margin) <= CLOSE_MARGIN).length;
+  const duels = games.filter((g) => finiteOr(g.you?.gs, 0) >= DUEL_GAME_SCORE && finiteOr(g.rival?.gs, 0) >= DUEL_GAME_SCORE).length;
   const raw = RESPECT_BASE + PER_MEETING * Math.min(games.length, MEETINGS_COUNTED) + PER_CLOSE_GAME * close + PER_DUEL * duels;
   return Math.min(100, raw);
 }
@@ -56,17 +62,18 @@ export function respectFromRival(rival) {
  * above one-per-meeting. Same scale as respectFromRival, so the two never disagree about a man who is both.
  */
 export function respectFromWatch(watch) {
-  const meetings = Math.max(0, Math.floor(watch?.meetings) || 0);
+  const meetings = countOf(watch?.meetings);
   if (!meetings) return 0;
-  const extra = Math.max(0, (Math.floor(watch?.heat) || 0) - meetings);
+  const extra = Math.max(0, countOf(watch?.heat) - meetings);
   return Math.min(100, RESPECT_BASE + PER_MEETING * Math.min(meetings, MEETINGS_COUNTED) + PER_EXTRA_HEAT * extra);
 }
 
 /** Respect and meetings for either kind of relationship record (a rival with games, or a watch entry). */
 export function relationSummary(rel) {
-  if (!rel) return null;
-  if (Array.isArray(rel.games)) return { respect: respectFromRival(rel), meetings: rel.games.length };
-  return { respect: respectFromWatch(rel), meetings: Math.floor(rel.meetings) || 0 };
+  if (!isRecord(rel)) return null;
+  if (Array.isArray(rel.games)) return { respect: respectFromRival(rel), meetings: rel.games.filter(isRecord).length };
+  if (rel.games !== undefined) return { respect: 0, meetings: 0 }; // a rival record with a corrupt games list is not a watch entry
+  return { respect: respectFromWatch(rel), meetings: countOf(rel.meetings) };
 }
 
 /**
@@ -74,17 +81,30 @@ export function relationSummary(rel) {
  * rival, and who was your direct matchup. Nothing here is invented; a missing field stays missing.
  */
 export function gameEvidenceFromReport(report, ledger) {
-  const matchup = directMatchup(report);
+  // Sanitise before directMatchup (it reads opponents bare): corrupt entries/minutes are not
+  // participation, a coerced minute total does not settle a game, "false" is not a win (B367).
+  const opponents = (Array.isArray(report?.opponents) ? report.opponents : []).filter(
+    (o) => isRecord(o) && typeof o.bref === "string" && o.bref && Number.isFinite(o.min),
+  );
+  const lineMin = finiteOr(report?.line?.min, 0);
+  const matchup = directMatchup({
+    ...report,
+    line: { ...report?.line, min: lineMin },
+    you: isRecord(report?.you) ? { ...report.you, ovr: finiteOr(report.you.ovr, 0) } : report?.you,
+    opponents: opponents.map((o) => ({ ...o, ovr: finiteOr(o.ovr, 0) })),
+  });
   return {
-    id: report?.gameId || null,
-    settled: !!report?.gameId && (report?.line?.min || 0) > 0,
+    id: typeof report?.gameId === "string" && report.gameId ? report.gameId : null,
+    settled: typeof report?.gameId === "string" && !!report.gameId && lineMin > 0,
     isChampionship: report?.isChampionship === true,
-    year: report?.year ?? null,
-    game: report?.game ?? null,
-    won: !!report?.won,
-    margin: report?.margin ?? null,
-    participants: (report?.opponents || []).filter((o) => o.bref && o.min > 0).map((o) => o.bref),
-    rivalIds: (ledger?.rivals || []).map((r) => r.bref),
+    year: Number.isInteger(report?.year) ? report.year : null,
+    game: Number.isInteger(report?.game) ? report.game : null,
+    won: report?.won === true,
+    margin: finiteOr(report?.margin, null),
+    participants: opponents.filter((o) => o.min > 0).map((o) => o.bref),
+    rivalIds: (Array.isArray(ledger?.rivals) ? ledger.rivals : [])
+      .filter((r) => isRecord(r) && typeof r.bref === "string" && r.bref)
+      .map((r) => r.bref),
     directMatchups: matchup ? [{ playerId: "you", opponentId: matchup.bref }] : [],
   };
 }
@@ -93,15 +113,21 @@ export function gameEvidenceFromReport(report, ledger) {
  * Is `opponent` willing to swap a jersey after this game? Returns { eligible, reason } or { eligible, score, reasons }.
  * `respect` is respectFromRival(...); `player` is only used to match the direct-matchup evidence ("you").
  */
-export function evaluateExchangeCandidate({ opponent, game, respect, meetings = 0, rules = EXCHANGE_RULES }) {
-  if (!game?.id || !game.settled) return { eligible: false, reason: "GAME_NOT_SETTLED" };
-  if (!opponent?.bref || !game.participants?.includes(opponent.bref)) return { eligible: false, reason: "NOT_A_PARTICIPANT" };
-  if (!Number.isFinite(respect)) return { eligible: false, reason: "MISSING_RELATIONSHIP" };
-  if (meetings < rules.MIN_MEETINGS) return { eligible: false, reason: "TOO_FEW_MEETINGS" };
+export function evaluateExchangeCandidate(input) {
+  const { opponent, game, respect, meetings = 0, rules: rulesIn } = isRecord(input) ? input : {};
+  // A corrupt rules override falls back per-field to the shipped rules, never string-concatenates a score.
+  const rules = Object.fromEntries(
+    Object.entries(EXCHANGE_RULES).map(([k, v]) => [k, Number.isFinite(rulesIn?.[k]) ? rulesIn[k] : v]),
+  );
+  if (!isRecord(game) || typeof game.id !== "string" || !game.id || game.settled !== true) return { eligible: false, reason: "GAME_NOT_SETTLED" };
+  const participants = Array.isArray(game.participants) ? game.participants : [];
+  if (typeof opponent?.bref !== "string" || !opponent.bref || !participants.includes(opponent.bref)) return { eligible: false, reason: "NOT_A_PARTICIPANT" };
+  if (!Number.isFinite(respect) || respect < 0 || respect > 100) return { eligible: false, reason: "MISSING_RELATIONSHIP" };
+  if (countOf(meetings) < rules.MIN_MEETINGS) return { eligible: false, reason: "TOO_FEW_MEETINGS" };
 
   const championship = game.isChampionship === true;
-  const rivalry = game.rivalIds?.includes(opponent.bref) ?? false;
-  const matchup = game.directMatchups?.some((m) => m.opponentId === opponent.bref) ?? false;
+  const rivalry = Array.isArray(game.rivalIds) && game.rivalIds.includes(opponent.bref);
+  const matchup = Array.isArray(game.directMatchups) && game.directMatchups.some((m) => isRecord(m) && m.opponentId === opponent.bref);
   const reasons = [...(championship ? ["CHAMPIONSHIP"] : []), ...(rivalry ? ["RIVALRY"] : []), ...(matchup ? ["DIRECT_MATCHUP"] : [])];
   const score =
     respect +

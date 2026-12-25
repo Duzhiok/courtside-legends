@@ -33,7 +33,7 @@ const offerIdFor = (gameId, bref) => `jersey-offer:${gameId}:${bref}`;
 export function expireOffers(stateIn, currentYear) {
   const state = structuredClone(jerseyState({ jerseys: stateIn }));
   for (const o of state.offers) {
-    if (o.status === "pending" && Number.isFinite(currentYear) && o.evidence?.year < currentYear) o.status = "expired";
+    if (o.status === "pending" && Number.isFinite(currentYear) && Number.isFinite(o.evidence?.year) && o.evidence.year < currentYear) o.status = "expired";
   }
   return state;
 }
@@ -43,7 +43,8 @@ export function expireOffers(stateIn, currentYear) {
  * nothing. At most MAX_OFFERS per game, at most one jersey per person per season (offers and kept jerseys both count).
  * Returns { state, created: [Offer] }.
  */
-export function offersForGame(stateIn, { report, ledger, rivalry, rules = EXCHANGE_RULES }) {
+export function offersForGame(stateIn, input) {
+  const { report, ledger, rivalry, rules = EXCHANGE_RULES } = input && typeof input === "object" ? input : {};
   const state = expireOffers(stateIn, report?.year);
   const out = { state, created: [] };
   const game = gameEvidenceFromReport(report, ledger);
@@ -51,14 +52,15 @@ export function offersForGame(stateIn, { report, ledger, rivalry, rules = EXCHAN
 
   // Who could offer tonight: every rival who really played, plus the man who really guarded you (a rival or just someone
   // you keep facing). Only people in the run's own ledger qualify, and only with a real, settled game behind them.
-  const brefs = new Set((rivalry?.met || []).map((m) => m.rival.bref));
+  const brefs = new Set((Array.isArray(rivalry?.met) ? rivalry.met : []).map((m) => m?.rival?.bref).filter((b) => typeof b === "string" && b));
   for (const m of game.directMatchups) brefs.add(m.opponentId);
   // A keepsake stays rare: offers still open or already kept this season count against the season's cap (declined / lapsed do not).
   const heldThisSeason = state.offers.filter((o) => o.evidence?.year === game.year && (o.status === "pending" || o.status === "accepted")).length;
   const room = Math.max(0, rules.MAX_PER_SEASON - heldThisSeason);
   const candidates = [];
   for (const bref of brefs) {
-    const person = (ledger?.rivals || []).find((r) => r.bref === bref) || ledger?.watch?.[bref];
+    const person = (Array.isArray(ledger?.rivals) ? ledger.rivals : []).find((r) => r?.bref === bref)
+      || (ledger?.watch && typeof ledger.watch === "object" && Object.hasOwn(ledger.watch, bref) ? ledger.watch[bref] : undefined);
     const rel = relationSummary(person);
     if (!person || !rel) continue;
     const id = offerIdFor(game.id, bref);
@@ -75,8 +77,9 @@ export function offersForGame(stateIn, { report, ledger, rivalry, rules = EXCHAN
     const template = exchangeTemplate({ bref: c.rival.bref, name: c.rival.name, nameEn: c.rival.nameEn, team: c.rival.team, year: game.year });
     if (!template) continue;
     // That night's real lines, straight from the settled game: a rival's ledger has them, a man you merely keep facing does not, the report always does.
-    const opp = (report.opponents || []).find((o) => o.bref === c.rival.bref);
-    const lines = opp ? { you: { pts: report.line?.pts ?? 0, gs: report.gameScore ?? 0 }, rival: { pts: opp.pts ?? 0, gs: opp.gs ?? 0 } } : { you: null, rival: null };
+    const opp = (Array.isArray(report.opponents) ? report.opponents : []).find((o) => o?.bref === c.rival.bref);
+    const numOr0 = (v) => (Number.isFinite(v) ? v : 0);
+    const lines = opp ? { you: { pts: numOr0(report.line?.pts), gs: numOr0(report.gameScore) }, rival: { pts: numOr0(opp.pts), gs: numOr0(opp.gs) } } : { you: null, rival: null };
     const offer = {
       id: c.id, type: "JERSEY_EXCHANGE", status: "pending", gameId: game.id,
       fromBref: c.rival.bref, fromName: c.rival.name, fromNameEn: c.rival.nameEn || c.rival.name, fromTeam: c.rival.team || null,
