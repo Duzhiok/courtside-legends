@@ -27,9 +27,11 @@ const hasLiveStint = (status) => status === "active" || status === "renewal";
 export function settleCoachAge(root) {
   const history = root?.leagueCareer?.management?.seasonHistory;
   const last = Array.isArray(history) ? history.at(-1) : null;
-  if (!last || !root?.story || statusOf(root) === "retired") return root;
-  const log = root.story.eventLog || [];
-  if (log.some((entry) => entry.type === "coach-aged" && entry.year === last.year)) return root;
+  // No identifiable season year: aging would log year=undefined, which JSON saves drop --
+  // after a reload the guard could never match and he would age again. Don't age, don't invent a year.
+  if (!last || !Number.isFinite(last.year) || !root?.story || statusOf(root) === "retired") return root;
+  const log = Array.isArray(root.story.eventLog) ? root.story.eventLog : [];
+  if (log.some((entry) => entry?.type === "coach-aged" && entry.year === last.year)) return root;
   const coach = ensureCoachProfile(root);
   const aged = advanceCoachAge(coach);
   return {
@@ -47,7 +49,9 @@ export function previewLegacy(root) {
   const coach = ensureCoachProfile(root);
   if (!hasLiveStint(statusOf(root))) return buildLegacy(coach);
   const live = buildStintRecord(root, careerPerformance(root), "retired");
-  return buildLegacy({ ...coach, stints: [...coach.stints, live] });
+  // ensureCoachProfile returns an existing coach as-is; a missing stints list is not cleaned there.
+  const stints = Array.isArray(coach.stints) ? coach.stints : [];
+  return buildLegacy({ ...coach, stints: [...stints, live] });
 }
 
 /**
@@ -77,15 +81,19 @@ export const canRetire = (root) => retirementBlocker(root) === null;
  */
 export function retireCoach(root, reason = "voluntary") {
   requireRoot(root);
+  // A missing/corrupt eventLog falls back to empty (careerPerformance and the append below
+  // both assume an array); no history is invented.
+  if (!Array.isArray(root.story.eventLog)) root = { ...root, story: { ...root.story, eventLog: [] } };
   if (statusOf(root) === "retired") throw new Error("this coach has already retired");
   if (reason !== "forced") {
     const blocker = retirementBlocker(root);
     if (blocker) throw new Error(`can't retire right now: ${blocker}`);
   }
   const coach = ensureCoachProfile(root);
+  const archived = Array.isArray(coach.stints) ? coach.stints : [];
   const stints = hasLiveStint(statusOf(root))
-    ? [...coach.stints, buildStintRecord(root, careerPerformance(root), "retired")]
-    : coach.stints;
+    ? [...archived, buildStintRecord(root, careerPerformance(root), "retired")]
+    : archived;
   const retiredCoach = { ...coach, stints };
   const legacy = buildLegacy(retiredCoach);
   const tier = LEGACY_TIERS[legacy.tier];
@@ -100,7 +108,7 @@ export function retireCoach(root, reason = "voluntary") {
       ending,
       pendingDecision: null,
       poachOffer: null,
-      eventLog: [...root.story.eventLog, { type: "retired", reason, year, age: coach.age, tier: legacy.tier, at: Date.now() }],
+      eventLog: [...(Array.isArray(root.story.eventLog) ? root.story.eventLog : []), { type: "retired", reason, year, age: coach.age, tier: legacy.tier, at: Date.now() }],
     },
   };
 }

@@ -27,7 +27,8 @@ const NOT_COACHING = new Set(["retired", "fired", "departed", "renewal"]);
 
 /** The log entry `type` that a step just appended, or null if it did nothing this time. */
 const justLogged = (root, type) => {
-  const last = root.story.eventLog.at(-1);
+  const log = root?.story?.eventLog;
+  const last = Array.isArray(log) ? log.at(-1) : null;
   return last?.type === type ? last : null;
 };
 
@@ -37,7 +38,12 @@ const justLogged = (root, type) => {
  *   story beats, no aging); the other fields are the facts the caller recaps to the player.
  */
 export function settleSeasonRollover(root, { year } = {}) {
-  if (NOT_COACHING.has(root?.story?.employment?.status)) return { root };
+  // No story at all: nobody to pay, age or queue beats for -- sealed, like a coach with no job.
+  if (!root?.story || typeof root.story !== "object") return { root };
+  if (NOT_COACHING.has(root.story.employment?.status)) return { root };
+  // A missing/corrupt eventLog falls back to the empty log every sub-step already defaults to,
+  // so the pipeline (and the recap below) never spreads or reads a non-array.
+  if (!Array.isArray(root.story.eventLog)) root = { ...root, story: { ...root.story, eventLog: [] } };
   const goaled = advanceSeasonGoal(root);
   const financed = settleCoachFinances(goaled);
   const reputed = settleSeasonReputation(financed);
@@ -54,8 +60,8 @@ export function settleSeasonRollover(root, { year } = {}) {
     settledFinances: justLogged(financed, "finances-settled"),
     settledReputation: justLogged(reputed, "reputation-settled"),
     prophecy: justLogged(prophesied, "prophecy-result"),
-    poachOffer: result !== retired ? result.story.poachOffer : null,
-    retirement: retired !== employed ? { age: retired.story.employment.age, tier: retired.story.ending.tier } : null,
-    nextGoal: result.story.seasonGoal || null,
+    poachOffer: result !== retired ? result.story?.poachOffer ?? null : null,
+    retirement: retired !== employed ? { age: retired.story?.employment?.age, tier: retired.story?.ending?.tier } : null,
+    nextGoal: result.story?.seasonGoal || null,
   };
 }
