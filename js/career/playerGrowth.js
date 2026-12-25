@@ -26,15 +26,27 @@ import { clamp } from "../core/seededRandom.js";
 
 const ATTRIBUTE_MAX = 99;
 
-/** Row of GROWTH_AGE_TABLE for an age: XP speed and the season's level cap. */
-export const ageRow = (age) => GROWTH_AGE_TABLE.find((row) => age <= row.maxAge);
+// Corrupt-save guards (B351): only real finite numbers count -- a string "30",
+// Infinity or NaN in a line/entry must not fabricate XP, levels or ratings.
+const finite = (value) => typeof value === "number" && Number.isFinite(value);
+const plainObject = (value) =>
+  value && typeof value === "object" && !Array.isArray(value) ? value : null;
+// Assign even a "__proto__" bref/id as an own key instead of mutating the prototype.
+const setOwn = (obj, key, value) =>
+  Object.defineProperty(obj, key, { value, writable: true, enumerable: true, configurable: true });
+
+/** Row of GROWTH_AGE_TABLE for an age: XP speed and the season's level cap. A corrupt age reads as a veteran (slowest XP, no levels), never undefined. */
+export const ageRow = (age) =>
+  finite(age) && age >= 0
+    ? GROWTH_AGE_TABLE.find((row) => age <= row.maxAge)
+    : GROWTH_AGE_TABLE[GROWTH_AGE_TABLE.length - 1];
 
 /** XP one game is worth. `line` is a settled report line ({ min, score }). */
 export function gameXp(line, age) {
-  const minutes = Number(line?.min) || 0;
+  const minutes = finite(line?.min) ? line.min : 0;
   if (minutes <= 0) return 0;
   const perf = clamp(
-    GROWTH_PERF_BASE + (Number(line.score) || 0) * GROWTH_PERF_PER_SCORE,
+    GROWTH_PERF_BASE + (finite(line.score) ? line.score : 0) * GROWTH_PERF_PER_SCORE,
     GROWTH_PERF_MIN,
     GROWTH_PERF_MAX,
   );
@@ -42,14 +54,26 @@ export function gameXp(line, age) {
 }
 
 /** Practice-day XP: only a line marked `practice` (a completed training week) earns it; youth speeds it like game XP. */
-export const practiceXp = (line, age) => (line?.practice ? Math.round(GROWTH_PRACTICE_XP * ageRow(age).xp) : 0);
+export const practiceXp = (line, age) => (line?.practice === true ? Math.round(GROWTH_PRACTICE_XP * ageRow(age).xp) : 0);
 
 /**
  * The attributes a player trains: the plan's own list when it names one (a Reborn specialisation week), else his
  * focus's, else the balanced trio. Either way the level cap and the ceilings below decide how far they go.
  */
-export const trainedAttributes = (plan) =>
-  Array.isArray(plan?.attributes) && plan.attributes.length ? plan.attributes : FOCUS_ATTRIBUTES[plan?.focus] || FOCUS_ATTRIBUTES.balanced;
+export const trainedAttributes = (plan) => {
+  const own = Array.isArray(plan?.attributes)
+    ? plan.attributes.filter(
+        (attribute) =>
+          typeof attribute === "string" && attribute &&
+          attribute !== "__proto__" && attribute !== "constructor" && attribute !== "prototype",
+      )
+    : [];
+  if (own.length) return own;
+  // Own-key lookup: focus "constructor"/"__proto__" must not read inherited values.
+  return Object.hasOwn(FOCUS_ATTRIBUTES, plan?.focus) && Array.isArray(FOCUS_ATTRIBUTES[plan.focus])
+    ? FOCUS_ATTRIBUTES[plan.focus]
+    : FOCUS_ATTRIBUTES.balanced;
+};
 
 /**
  * Highest value `attribute` may reach this season. `base` is the value at the start of the season
@@ -58,13 +82,14 @@ export const trainedAttributes = (plan) =>
  */
 export function attributeCeiling(player, attribute, base, ladder) {
   // A custom player has no real later cards; the potential he was built with is his ceiling (never below where he already is).
-  const own = Number(player?.ceilings?.[attribute]);
-  if (Number.isFinite(own)) return Math.min(ATTRIBUTE_MAX, Math.max(base, own));
-  const season = Number(player?.season) || 0;
-  const later = (ladder || [])
-    .filter((card) => Number(card.season) >= season)
-    .map((card) => Number(card[attribute]))
-    .filter(Number.isFinite);
+  if (!finite(base)) return base === Infinity ? ATTRIBUTE_MAX : Number.NEGATIVE_INFINITY;
+  const own = player?.ceilings?.[attribute];
+  if (finite(own)) return Math.min(ATTRIBUTE_MAX, Math.max(base, own));
+  const season = finite(player?.season) ? player.season : 0;
+  const later = (Array.isArray(ladder) ? ladder : [])
+    .filter((card) => card && finite(card.season) && card.season >= season)
+    .map((card) => card[attribute])
+    .filter(finite);
   if (!later.length) return ATTRIBUTE_MAX;
   return Math.min(ATTRIBUTE_MAX, Math.max(base, ...later) + GROWTH_CEILING_SLACK);
 }
@@ -83,27 +108,55 @@ export function attributeCeiling(player, attribute, base, ladder) {
  * @returns {{ growth: object, changes: Object<string, Object<string, number>>, entries: Array }}
  *   `changes[playerId]` = the new VALUES of the attributes that levelled; `entries` feeds the card.
  */
-export function awardGrowth({ growth = {}, plans = {}, year, players = [], lines = [], ladderOf = () => [], xpMultiplier = 1 }) {
+export function awardGrowth(args) {
+  const {
+    growth = {}, plans = {}, year, players = [], lines = [],
+    ladderOf = () => [], xpMultiplier = 1,
+  } = plainObject(args) || {};
   const boost = Number.isFinite(xpMultiplier) && xpMultiplier > 0 ? xpMultiplier : 1;
   const next = {};
-  for (const [bref, entry] of Object.entries(growth || {})) {
-    if (entry?.year === year) next[bref] = { ...entry, deltas: { ...entry.deltas } };
+  for (const [bref, entry] of Object.entries(plainObject(growth) || {})) {
+    if (!plainObject(entry) || entry.year !== year) continue;
+    // A corrupt banked entry resets to fresh instead of fabricating levels
+    // (string xp concatenated, negative levels, NaN xp saved back).
+    const banked = finite(entry.xp) && entry.xp >= 0 && finite(entry.levels) && entry.levels >= 0;
+    const deltas = {};
+    for (const [attribute, delta] of Object.entries(plainObject(entry.deltas) || {})) {
+      if (attribute !== "__proto__" && finite(delta)) deltas[attribute] = delta;
+    }
+    setOwn(next, bref, {
+      ...entry,
+      xp: banked ? entry.xp : 0,
+      levels: banked ? Math.floor(entry.levels) : 0,
+      deltas,
+    });
   }
+  const planOf = plainObject(plans) || {};
+  const roster = Array.isArray(players) ? players : [];
+  const reportLines = Array.isArray(lines) ? lines : [];
+  const ladderFor = typeof ladderOf === "function" ? ladderOf : () => [];
   const changes = {};
   const entries = [];
 
-  for (const line of lines) {
-    const player = players.find((candidate) => candidate.id === line.id);
-    if (!player?.bref) continue;
+  const seen = new Set();
+  for (const line of reportLines) {
+    if (!plainObject(line)) continue;
+    const player = roster.find((candidate) => plainObject(candidate) && candidate.id === line.id);
+    if (!player || typeof player.id !== "string" || !player.id) continue;
+    if (typeof player.bref !== "string" || !player.bref) continue;
+    if (seen.has(player.id)) continue; // one report line per player; a duplicate must not double-count
+    seen.add(player.id);
     const age = resolvedAge(player);
     const row = ageRow(age);
     const practice = Math.round(practiceXp(line, age) * boost);
     const gain = Math.round(gameXp(line, age) * boost) + practice;
-    if (gain <= 0) continue;
+    if (!finite(gain) || gain <= 0) continue;
 
-    const entry = next[player.bref] || { year, xp: 0, levels: 0, deltas: {} };
-    const attributes = trainedAttributes(plans?.[player.bref]);
-    const ladder = ladderOf(player.bref);
+    const entry = Object.hasOwn(next, player.bref)
+      ? next[player.bref]
+      : { year, xp: 0, levels: 0, deltas: {} };
+    const attributes = trainedAttributes(Object.hasOwn(planOf, player.bref) ? planOf[player.bref] : undefined);
+    const ladder = ladderFor(player.bref);
     const leveled = [];
     let xp = entry.xp + gain;
     let blocked = false;
@@ -111,14 +164,24 @@ export function awardGrowth({ growth = {}, plans = {}, year, players = [], lines
     while (xp >= GROWTH_XP_PER_LEVEL && entry.levels < row.levels) {
       const start = entry.levels % attributes.length;
       const order = attributes.map((_, i) => attributes[(start + i) % attributes.length]);
+      const valueOf = (attribute) => {
+        const changed = Object.hasOwn(changes, player.id) ? changes[player.id][attribute] : undefined;
+        const raw = changed ?? player[attribute];
+        // Missing attribute keeps the old 50 default; a present-but-corrupt
+        // value ("80", NaN, Infinity) is not levelable instead of fabricating a rating.
+        return raw == null ? 50 : finite(raw) ? raw : NaN;
+      };
       const pick = order.find((attribute) => {
-        const value = Number(changes[player.id]?.[attribute] ?? player[attribute] ?? 50);
-        const base = value - (entry.deltas[attribute] || 0);
+        const value = valueOf(attribute);
+        const base = value - (finite(entry.deltas[attribute]) ? entry.deltas[attribute] : 0);
         return value < attributeCeiling(player, attribute, base, ladder);
       });
       if (!pick) { blocked = true; break; }
-      const from = Number(changes[player.id]?.[pick] ?? player[pick] ?? 50);
-      changes[player.id] = { ...changes[player.id], [pick]: from + 1 };
+      const from = valueOf(pick);
+      setOwn(changes, player.id, {
+        ...(Object.hasOwn(changes, player.id) ? changes[player.id] : {}),
+        [pick]: from + 1,
+      });
       entry.deltas[pick] = (entry.deltas[pick] || 0) + 1;
       entry.levels += 1;
       xp -= GROWTH_XP_PER_LEVEL;
@@ -127,7 +190,7 @@ export function awardGrowth({ growth = {}, plans = {}, year, players = [], lines
     // Nothing left to buy (level cap or ceiling): the bar sits full instead of overflowing forever.
     const capped = blocked || entry.levels >= row.levels;
     entry.xp = capped ? Math.min(xp, GROWTH_XP_PER_LEVEL) : xp;
-    next[player.bref] = entry;
+    setOwn(next, player.bref, entry);
 
     entries.push({
       id: line.id,

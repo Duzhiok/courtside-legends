@@ -29,7 +29,7 @@
  */
 
 /** The four career identities, in the order the entry screen shows them. */
-export const CAREER_ROLES = ["PLAYER", "COACH", "GM", "GM_COACH"];
+export const CAREER_ROLES = Object.freeze(["PLAYER", "COACH", "GM", "GM_COACH"]);
 
 /**
  * Every capability the matrix knows about. Keep this list minimal: only
@@ -43,7 +43,7 @@ export const CAREER_ROLES = ["PLAYER", "COACH", "GM", "GM_COACH"];
  * - watchGame: watch live / simulate / change playback speed (all roles).
  * - signOwnContract: your own employment contract (all roles have one).
  */
-export const CAREER_CAPABILITIES = [
+export const CAREER_CAPABILITIES = Object.freeze([
   "takeover",
   "personalTraining",
   "commandGame",
@@ -59,7 +59,7 @@ export const CAREER_CAPABILITIES = [
   "allocateDevelopment",
   "watchGame",
   "signOwnContract",
-];
+]);
 
 /**
  * Which role a save plays as. A stamped identity wins; a pre-R7 Player
@@ -75,7 +75,7 @@ export function identityOf(root) {
   // R7: a pre-R7 Player Reborn save has no stamp — the reborn record is
   // unambiguous evidence of a player career. Only without a leagueCareer:
   // a root with both could be an old coach career, which keeps Q1.
-  if (root?.reborn && !root?.leagueCareer) return "PLAYER";
+  if (root?.reborn && typeof root.reborn === "object" && !Array.isArray(root.reborn) && !root?.leagueCareer) return "PLAYER";
   return "GM_COACH";
 }
 
@@ -99,13 +99,17 @@ export function setIdentity(root, role) {
   const prev = root?.identity;
   const initialRole =
     prev && CAREER_ROLES.includes(prev.initialRole) ? prev.initialRole : role;
+  const base = root && typeof root === "object" && !Array.isArray(root) ? root : {};
   const next = {
-    ...(root || {}),
+    ...base,
     // Keep every other identity field (prestige, history, ...): only the
     // two role fields are this function's to write.
-    identity: { ...(prev && typeof prev === "object" ? prev : {}), initialRole, currentRole: role },
+    identity: {
+      ...(prev && typeof prev === "object" && !Array.isArray(prev) ? prev : {}),
+      initialRole, currentRole: role,
+    },
   };
-  if (next.leagueCareer && typeof next.leagueCareer === "object") {
+  if (next.leagueCareer && typeof next.leagueCareer === "object" && !Array.isArray(next.leagueCareer)) {
     next.leagueCareer = { ...next.leagueCareer, role };
   }
   return next;

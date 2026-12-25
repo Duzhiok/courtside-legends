@@ -12,6 +12,15 @@ import { buildCpuTeamForYear } from "../engine/season.js";
 import { shuffle } from "../core/seededRandom.js";
 import { rand } from "../core/rng.js";
 
+// Corrupt-input guards (B351): NaN/Infinity/string power or index must not
+// fabricate gold, roster size or a team name; isYou only counts as boolean true.
+const powerOf = (power) =>
+  typeof power === "number" && Number.isFinite(power) && power > 0 ? Math.floor(power) : 0;
+const indexOf = (index) =>
+  typeof index === "number" && Number.isFinite(index) && index > 0 ? Math.floor(index) : 0;
+const usedSet = (used) =>
+  used && typeof used.has === "function" && typeof used.add === "function" ? used : new Set();
+
 /** Best unique-bref cards who ever suited up for a franchise. */
 function buildFranchiseRoster(franchise, used, n = 10, power = 0) {
   const byBref = new Map();
@@ -73,7 +82,12 @@ export const CHALLENGER_NAMES = [
   "猎手",
 ];
 
-export function makeFranchiseCareerTeam(franchise, { used, isYou = false, power = 0, index = 0 } = {}) {
+export function makeFranchiseCareerTeam(franchise, opts = {}) {
+  const { isYou: rawIsYou = false, power: rawPower = 0, index: rawIndex = 0 } = opts || {};
+  const used = usedSet(opts?.used);
+  const isYou = rawIsYou === true;
+  const power = powerOf(rawPower);
+  const index = indexOf(rawIndex);
   const name = isYou ? `你的${franchise.name}` : franchise.name;
   const players = buildFranchiseRoster(franchise, used, isYou ? 8 : 9 + Math.min(2, power), power);
   const starters = COACHES.filter((c) =>
@@ -100,9 +114,14 @@ export function makeFranchiseCareerTeam(franchise, { used, isYou = false, power 
 }
 
 /** 金币晋级赛：非历史绑定的随机联队（越往后升级越狠） */
-export function makeRandomCareerTeam({ used, isYou = false, power = 0, index = 0, name = null } = {}) {
+export function makeRandomCareerTeam(opts = {}) {
+  const { isYou: rawIsYou = false, power: rawPower = 0, index: rawIndex = 0, name = null } = opts || {};
+  const used = usedSet(opts?.used);
+  const isYou = rawIsYou === true;
+  const power = powerOf(rawPower);
+  const index = indexOf(rawIndex);
   const label =
-    name ||
+    (typeof name === "string" && name ? name : null) ||
     (isYou
       ? "你的联队"
       : CHALLENGER_NAMES[index % CHALLENGER_NAMES.length] +
@@ -131,7 +150,10 @@ export function makeRandomCareerTeam({ used, isYou = false, power = 0, index = 0
 }
 
 /** 用史实某年某队阵容做挑战对手 */
-export function makeYearChallengeTeam(def, used, index, power = 2) {
+export function makeYearChallengeTeam(def, rawUsed, rawIndex, rawPower = 2) {
+  const used = usedSet(rawUsed);
+  const index = indexOf(rawIndex);
+  const power = powerOf(rawPower);
   const meta = {
     id: def.teamId,
     bref: def.bref || def.teamId,
