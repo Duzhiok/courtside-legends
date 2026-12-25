@@ -35,7 +35,7 @@ const sideOf = (sim) => (sim.youSide === "home" ? { you: sim.home, opp: sim.away
 const courtOf = (team) => (Array.isArray(team?.onCourt) ? team.onCourt : []).filter((p) => p && typeof p === "object");
 const rosterOf = (team) => (Array.isArray(team?.roster) ? team.roster : []).filter((p) => p && typeof p === "object");
 const finiteOr = (v, dflt) => (typeof v === "number" && Number.isFinite(v) ? v : dflt);
-const scorerScore = (p) => Math.max(Number(p.three) || 0, Number(p.paint) || 0);
+const scorerScore = (p) => Math.max(finiteOr(p.three, 0), finiteOr(p.paint, 0));
 /** What a screen he sets is worth against the possession as the engine plays it (points per possession): measured +0.060 +/-0.014, priced a little under it. */
 export const SET_SCREEN_DELTA = 0.05;
 /** What a cut he asks for is worth against the possession as the engine plays it: level (measured -0.004 +/-0.013), so it is priced at the flow itself - a role, not a lever. */
@@ -43,8 +43,8 @@ export const CUT_DELTA = 0;
 /** A man is a finisher (so a cut is a real question for him) from here on - or when he is one of the two best finishers on the floor, whatever his number. */
 export const CUT_MIN_PAINT = 60;
 const FINISH_RANK = 2;
-const paintOf = (p) => Number(p?.paint) || 0;
-const handleOf = (p) => Number(p?.handle) || 0;
+const paintOf = (p) => finiteOr(p?.paint, 0);
+const handleOf = (p) => finiteOr(p?.handle, 0);
 /** The words for how good his screen is, from engine/pnrPlan.js screenQuality: solid from here up, weak from here down. */
 export const SOLID_SCREEN = 0.3;
 export const WEAK_SCREEN = -0.15;
@@ -52,14 +52,15 @@ export const WEAK_SCREEN = -0.15;
  * What organizing is worth against the possession as the engine plays it, from the quality of HIS setup (engine/organizePlan.js; scripts/measure/organize-quality.mjs, 14,600 possessions a group, every man
  * of six real teams in turn): a poor passer loses -0.036, an average one -0.009, a good one gains +0.048 (counted against not counted: +0.001 / +0.028 / +0.085 +/-0.024). A line through them.
  */
-export const organizeValue = (quality) => -0.015 + 0.12 * (Number(quality) || 0);
+export const organizeValue = (quality) => -0.015 + 0.12 * finiteOr(quality, 0);
 /** A man is a passer (so running the offence is a real question for him) from here on - or when he is one of the two best passers on the floor, whatever his number. */
 export const ORGANIZE_MIN_PASS = 60;
 const PASSER_RANK = 2;
-const passOf = (p) => Number(p?.pass) || 0;
+const passOf = (p) => finiteOr(p?.pass, 0);
 const isBig = (p) => ["C", "PF"].includes(p?.playPos || p?.pos);
 
-const glassOf = (p) => Number(p?.offReb ?? p?.rebound) || 0;
+const glassOf = (p) => finiteOr(p?.offReb ?? p?.rebound, 0);
+const reboundOf = (p) => finiteOr(p?.rebound, 0);
 
 /**
  * The offensive glass as a question for `playerId`, or null (not his possession, he is off the floor, no time, or he is no rebounder). A rookie center of 40 among guards IS the glass:
@@ -83,14 +84,14 @@ export function setScreenOffer(sim, playerId) {
   if (!me || !isBig(me)) return null;
   const mate = [...court].filter((p) => p.id !== playerId).sort((a, b) => scorerScore(b) - scorerScore(a))[0];
   if (!mate) return null;
-  const pop = (Number(me.three) || 0) >= 60 && (Number(me.three) || 0) >= (Number(me.paint) || 0);
+  const pop = finiteOr(me.three, 0) >= 60 && finiteOr(me.three, 0) >= finiteOr(me.paint, 0);
   return { kind: "setscreen", teammateId: mate.id, personId: mate.bref || mate.id, name: mate.name, nameEn: mate.nameEn || mate.name, pos: mate.pos, iq: finiteOr(mate.iq, 50), afterScreen: pop ? "pop" : "roll", alt: pop ? "roll" : "pop", finish: null, quality: screenQuality(me, mate, null) };
 }
 
 /** The facts a move's value is priced from (all real fields). */
 export function offenseFacts(sim, playerId) {
   const me = sim ? courtOf(sideOf(sim).you).find((p) => p.id === playerId) : null;
-  return me ? { fatigue: Math.round(me.fatigue || 0), fouls: me.stats?.pf || 0, reboundRating: Number(me.offReb ?? me.rebound) || 50, state: "even" } : null;
+  return me ? { fatigue: Math.round(me.fatigue || 0), fouls: me.stats?.pf || 0, reboundRating: finiteOr(me.offReb ?? me.rebound, 50) || 50, state: "even" } : null;
 }
 
 /**
@@ -150,7 +151,7 @@ export function cutOffer(sim, playerId) {
   const rest = court.filter((p) => p.id !== playerId);
   const handler = [...rest].sort((a, b) => handleOf(b) - handleOf(a))[0];
   if (!handler || handleOf(me) > handleOf(handler)) return null; // the ball handler does not cut for himself
-  const screener = [...rest].filter((p) => p.id !== handler.id).sort((a, b) => (Number(b.rebound) || 0) - (Number(a.rebound) || 0))[0];
+  const screener = [...rest].filter((p) => p.id !== handler.id).sort((a, b) => reboundOf(b) - reboundOf(a))[0];
   if (!screener) return null;
   const better = rest.filter((p) => paintOf(p) > paintOf(me)).length;
   if (!(paintOf(me) >= CUT_MIN_PAINT || better < FINISH_RANK)) return null;
@@ -215,7 +216,7 @@ export function playSpacePossession(sim, { playerId, offer, cooldowns }) {
   const me = rosterOf(you).find((p) => p.id === playerId);
   const mates = courtOf(you).filter((p) => p.id !== playerId);
   const handler = [...mates].sort((a, b) => handleOf(b) - handleOf(a))[0];
-  const screener = [...mates].filter((p) => p.id !== handler?.id).sort((a, b) => (Number(b.rebound) || 0) - (Number(a.rebound) || 0))[0];
+  const screener = [...mates].filter((p) => p.id !== handler?.id).sort((a, b) => reboundOf(b) - reboundOf(a))[0];
   const before = { shots: me?.stats?.fga || 0, assists: me?.stats?.ast || 0 };
   const run = handler && screener
     ? playScreenPossession(sim, { playerId: handler.id, screenerId: screener.id, afterScreen: "roll", quality: true, offBall: { [playerId]: "spot" } })

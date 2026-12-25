@@ -263,7 +263,7 @@ test("teamplay screenOffer/spotOffer: null/malformed onCourt entries never throw
  * are dropped, corrupt iq reads the 50 default, corrupt pass reads 0; valid inputs are
  * byte-identical (anchor). Nothing fabricates a player, score, turnover or decision.
  */
-import { crashOffer, setScreenOffer, cutOffer, spaceOffer, organizeOffer, offenseFacts, playSpacePossession, playOrganizePossession } from "../js/reborn/offenseMoves.js";
+import { crashOffer, setScreenOffer, cutOffer, spaceOffer, organizeOffer, offenseFacts, playSpacePossession, playOrganizePossession, organizeValue } from "../js/reborn/offenseMoves.js";
 import { playScreenPossession, playSpotPossession } from "../js/reborn/teamplay.js";
 
 const b359Floor = () => [
@@ -374,4 +374,64 @@ test("offenseMoves execution: null roster/onCourt entries never throw (space/org
   const org = playOrganizePossession(orgSim, { playerId: "handler", cooldowns: null });
   assert.deepEqual({ used: org.used, points: org.points, turnover: org.turnover, assisted: org.assisted },
     { used: true, points: 2, turnover: false, assisted: true });
+});
+
+/**
+ * B360: B359 recorded residual — offenseMoves scorer/rating Number() coercion
+ * (scorerScore/glassOf/paintOf/handleOf/passOf/three/rebound). String/Infinity/NaN
+ * ratings read the existing default (0, or 50 for offenseFacts reboundRating);
+ * valid inputs byte-identical (anchor). Engine quality functions out of scope.
+ */
+test("anchor B360: valid ratings and organizeValue are unchanged", () => {
+  assert.deepEqual(crashOffer(b359Sim(b359Floor()), "me"), { kind: "crash", rating: 80 });
+  assert.equal(organizeValue(0.5), 0.045);
+  assert.equal(organizeValue(0), -0.015);
+  assert.equal(setScreenOffer(b359Sim(b359Floor()), "me").afterScreen, "roll");
+});
+
+test("crash/glass + offenseFacts: corrupt offReb/rebound fabricate no eligibility or rating", () => {
+  for (const bad of ["90", Infinity, NaN, true]) {
+    const floor = [man("me", { offReb: bad, rebound: bad }), man("a", { rebound: 70 }), man("b", { rebound: 65 })];
+    assert.equal(crashOffer(b359Sim(floor), "me"), null, `offReb=${String(bad)} is no rebounder`);
+    assert.equal(offenseFacts(b359Sim(floor), "me").reboundRating, 50, `offReb=${String(bad)} reads the 50 default`);
+  }
+  const floor = [man("me", { pos: "C", playPos: "C", offReb: 40, rebound: 40 }), man("fake", { rebound: "99" }), man("inf", { rebound: Infinity }), man("real", { rebound: 90 })];
+  assert.deepEqual(crashOffer(b359Sim(floor), "me"), { kind: "crash", rating: 40 }, "corrupt teammate glass does not push the big out of the top two");
+});
+
+test("setScreen: corrupt scorer three/paint picks no fake scorer; corrupt own three never pops", () => {
+  for (const bad of ["99", Infinity]) {
+    const floor = [man("me", { pos: "C", playPos: "C", three: "90", paint: 40 }), man("fake", { three: bad, paint: 0 }), man("real", { three: 90, paint: 80 })];
+    const offer = setScreenOffer(b359Sim(floor), "me");
+    assert.equal(offer.teammateId, "real", `three=${String(bad)} is not the best scorer`);
+    assert.equal(offer.afterScreen, "roll", "string three does not make him a pop screener");
+  }
+});
+
+test("cut: corrupt paint/handle/rebound fabricate no finisher, handler or screener", () => {
+  for (const bad of ["90", Infinity]) {
+    const floor = [man("me", { paint: bad, handle: 40 }), man("handler", { handle: 90, paint: 80 }), man("a", { paint: 75, rebound: 70 }), man("b", { paint: 70, rebound: 65 })];
+    assert.equal(cutOffer(b359Sim(floor), "me"), null, `paint=${String(bad)} is no finisher`);
+  }
+  const floor = [man("me", { paint: 70, handle: "99" }), man("fake", { handle: "99", rebound: "99" }), man("handler", { handle: 90, rebound: 10 }), man("big", { handle: 30, rebound: 75 })];
+  const offer = cutOffer(b359Sim(floor), "me");
+  assert.equal(offer.teammateId, "handler", "string handle is not the ball handler; own string handle does not block the cut");
+  assert.equal(offer.screenerId, "big", "string rebound is not the screener");
+  assert.equal(offer.rating, 70);
+});
+
+test("organize: corrupt pass fabricates no organizer or rating", () => {
+  for (const bad of ["90", Infinity, NaN]) {
+    const floor = [man("me", { pass: bad }), man("a", { pass: 80 }), man("b", { pass: 75 })];
+    assert.equal(organizeOffer(b359Sim(floor), "me"), null, `pass=${String(bad)} is no passer`);
+  }
+  const floor = [man("me", { pass: 40 }), man("fake", { pass: "99" }), man("inf", { pass: Infinity }), man("real", { pass: 50 })];
+  const offer = organizeOffer(b359Sim(floor), "me");
+  assert.deepEqual({ kind: offer.kind, rating: offer.rating }, { kind: "organize", rating: 40 }, "corrupt teammate pass does not push him out of the top two");
+});
+
+test("organizeValue: corrupt quality reads the 0 default, never coerces or Infinity", () => {
+  for (const bad of ["0.5", Infinity, NaN, null, true]) {
+    assert.equal(organizeValue(bad), -0.015, `quality=${String(bad)}`);
+  }
 });
