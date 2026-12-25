@@ -7,6 +7,23 @@ import { rand } from "../core/rng.js";
 import { clamp } from "../core/seededRandom.js";
 import { memoize } from "../core/memo.js";
 
+// Corrupt-input guards (B374/B375): only records, strings, arrays and
+// finite numbers are read; anything else falls back to the existing
+// defaults instead of coercing ("100"/Infinity/true, substring
+// preferred/needs/skills, throwing-toString name/style, prototype-key
+// bref lookups) into a fabricated fit/score/bonus/price/result.
+const isRecord = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
+const finiteOr = (v, d) => (Number.isFinite(v) ? v : d);
+const strOr = (v) => (typeof v === "string" ? v : "");
+/** Existing `field || d` default semantics, finite numbers only (0 still defaults). */
+const statOr = (v, d) => finiteOr(v, 0) || d;
+const rawOf = (player) => (isRecord(player.raw) ? player.raw : {});
+const personalityOf = (player) => (isRecord(player.personality) ? player.personality : {});
+const hasSkill = (player, skill) => Array.isArray(player.skills) && player.skills.includes(skill);
+/** Own-key bump lookup: a prototype-key bref ("constructor") reads as no bump. */
+const bumpOf = (table, bref) => (bref && Object.hasOwn(table, bref) ? table[bref] : 0);
+const nameOf = (player) => `${strOr(player.nameEn)} ${strOr(player.name)}`.toLowerCase();
+
 const INTANGIBLE_DEFS = {
   gravity: { name: "引力", desc: "吸引协防，给队友创造空位" },
   shotCreation: { name: "自主造投", desc: "强干扰下仍能挤出出手" },
@@ -164,6 +181,12 @@ export const GLASS_CANNON_BREF = {
   livinsh01: 11,
 };
 
+for (const table of [BALL_HOG_BREF, OFF_BALL_BREF, BARGAIN_BREF, OVERPAID_BREF, GLASS_CANNON_BREF]) {
+  Object.freeze(table);
+}
+for (const def of Object.values(INTANGIBLE_DEFS)) Object.freeze(def);
+Object.freeze(INTANGIBLE_DEFS);
+
 function hashSeed(str) {
   let h = 2166136261;
   for (let i = 0; i < str.length; i++) {
@@ -183,43 +206,54 @@ function rnd(seed, i) {
 
 /** Attach intangibles object (0–99) onto a player card. */
 export function attachIntangibles(player) {
-  const seed = hashSeed(`${player.bref || player.id}|${player.season}|${player.name}`);
+  if (!isRecord(player)) return player;
+  const bref = strOr(player.bref);
+  // Seed parts keep the historical template shape for valid/missing
+  // identity fields ("undefined" for an absent id/season/name) so valid
+  // cards stay byte-identical; only corrupt objects read as empty.
+  const seedPart = (v, ok) => (ok ? v : v == null ? String(v) : "");
+  const id = seedPart(player.id, typeof player.id === "string" || Number.isFinite(player.id));
+  const season = seedPart(player.season, Number.isFinite(player.season));
+  const seedName = seedPart(player.name, typeof player.name === "string");
+  const seed = hashSeed(`${bref || id}|${season}|${seedName}`);
   const base = (key, bias = 50) => clamp(Math.round(bias + (rnd(seed, key.length + bias) - 0.5) * 40), 15, 96);
-  const age = player.age ?? estimateAge({ bref: player.bref, season: player.season });
+  const raw = rawOf(player);
+  const personality = personalityOf(player);
+  const age = finiteOr(player.age, finiteOr(estimateAge({ bref, season: finiteOr(player.season, undefined) }), 26));
   const arcBias = careerArcIntangibleBias(age);
 
   // Injury risk: low stamina / sparse GP seasons / known glass bodies.
   // A low-GP season means fragility when you're young; after 35 it mostly
   // means role decline / farewell (Iguodala 2023: 8 games at 38 is not a
   // glass body — 15 prior seasons of 62+ games).
-  const gp = player.raw?.gp ?? 70;
-  const mpg = player.raw?.mpg ?? 20;
+  const gp = finiteOr(raw.gp, 70);
+  const mpg = finiteOr(raw.mpg, 20);
   const glassBump = glassBumpFor(player);
   const gpTerm = gp < 50 ? (50 - gp) * 0.35 * (age >= 35 ? 0.25 : 1) : 0;
   let injuryBias =
     38 +
-    (100 - (player.stamina || 50)) * 0.25 +
-    (100 - (player.strength || 50)) * 0.08 +
+    (100 - statOr(player.stamina, 50)) * 0.25 +
+    (100 - statOr(player.strength, 50)) * 0.08 +
     gpTerm +
     (mpg > 34 && gp < 60 ? 12 : 0) +
     glassBump;
 
   const bargainBump = bargainBumpFor(player);
   const overpaidBump = overpaidBumpFor(player);
-  const ppg = player.raw?.ppg ?? 0;
-  const apg = player.raw?.apg ?? 0;
-  const tpg = player.raw?.tpg ?? 2;
+  const ppg = finiteOr(raw.ppg, 0);
+  const apg = finiteOr(raw.apg, 0);
+  const tpg = finiteOr(raw.tpg, 2);
   // Efficiency proxy: scoring + playmaking per turnover / minutes
   const eff =
-    (ppg + apg * 1.2 + (player.raw?.spg || 0) * 1.5 + (player.raw?.bpg || 0) * 1.2) /
+    (ppg + apg * 1.2 + statOr(raw.spg, 0) * 1.5 + statOr(raw.bpg, 0) * 1.2) /
     Math.max(mpg / 36, 0.35);
 
   // Winning impact: not the same as box-score OVR
   let impactBias =
     42 +
     eff * 4.5 +
-    (player.iq || 50) * 0.12 +
-    (player.personality?.team || 50) * 0.1 -
+    statOr(player.iq, 50) * 0.12 +
+    statOr(personality.team, 50) * 0.1 -
     tpg * 2.5 -
     glassBump * 0.25 +
     bargainBump * 0.9 -
@@ -228,24 +262,24 @@ export function attachIntangibles(player) {
   // Ceiling: paper stars with drama/availability/ego get capped
   let ceilingBias =
     55 +
-    (player.iq || 50) * 0.15 +
-    (player.stamina || 50) * 0.12 +
+    statOr(player.iq, 50) * 0.15 +
+    statOr(player.stamina, 50) * 0.12 +
     bargainBump * 0.35 -
     overpaidBump * 1.1 -
     glassBump * 0.35 -
-    Math.max(0, (player.personality?.ego || 50) - 70) * 0.35;
+    Math.max(0, statOr(personality.ego, 50) - 70) * 0.35;
 
   const intangibles = {
-    gravity: base("gravity", 40 + (player.scoring || 50) * 0.25 + (player.three || 40) * 0.15),
-    shotCreation: base("shot", 35 + (player.scoring || 50) * 0.35 + (player.mid || 50) * 0.1),
-    toughness: base("tough", 45 + (player.strength || 50) * 0.2 + (player.stamina || 50) * 0.15),
-    leadership: base("lead", 40 + (player.personality?.team || 50) * 0.25 + (player.iq || 50) * 0.15),
-    motor: base("motor", 45 + (player.steal || 40) * 0.15 + (player.rebound || 50) * 0.15),
-    composure: base("comp", 40 + (player.personality?.calm || 50) * 0.35 + (player.iq || 50) * 0.1),
-    killerInstinct: base("kill", 40 + (player.clutch || 50) * 0.4),
-    switchability: base("sw", 40 + (player.defense || 50) * 0.2 + (player.speed || 50) * 0.2),
-    chemistryMagnet: base("chem", 40 + (player.pass || 50) * 0.2 + (player.personality?.team || 50) * 0.25),
-    clutchVision: base("vision", 40 + (player.pass || 50) * 0.25 + (player.iq || 50) * 0.25),
+    gravity: base("gravity", 40 + statOr(player.scoring, 50) * 0.25 + statOr(player.three, 40) * 0.15),
+    shotCreation: base("shot", 35 + statOr(player.scoring, 50) * 0.35 + statOr(player.mid, 50) * 0.1),
+    toughness: base("tough", 45 + statOr(player.strength, 50) * 0.2 + statOr(player.stamina, 50) * 0.15),
+    leadership: base("lead", 40 + statOr(personality.team, 50) * 0.25 + statOr(player.iq, 50) * 0.15),
+    motor: base("motor", 45 + statOr(player.steal, 40) * 0.15 + statOr(player.rebound, 50) * 0.15),
+    composure: base("comp", 40 + statOr(personality.calm, 50) * 0.35 + statOr(player.iq, 50) * 0.1),
+    killerInstinct: base("kill", 40 + statOr(player.clutch, 50) * 0.4),
+    switchability: base("sw", 40 + statOr(player.defense, 50) * 0.2 + statOr(player.speed, 50) * 0.2),
+    chemistryMagnet: base("chem", 40 + statOr(player.pass, 50) * 0.2 + statOr(personality.team, 50) * 0.25),
+    clutchVision: base("vision", 40 + statOr(player.pass, 50) * 0.25 + statOr(player.iq, 50) * 0.25),
     injuryRisk: base("inj", injuryBias),
     winningImpact: base("win", impactBias),
     ceiling: base("ceil", ceilingBias),
@@ -261,12 +295,12 @@ export function attachIntangibles(player) {
 
   // Career age: rookies = motor; vets = leadership / composure / killer instinct
   for (const [k, delta] of Object.entries(arcBias || {})) {
-    if (intangibles[k] == null || !delta) continue;
+    if (intangibles[k] == null || !Number.isFinite(delta) || !delta) continue;
     intangibles[k] = clamp(intangibles[k] + delta, 15, 99);
   }
 
   // Archetype flavor bumps
-  const arch = player.archetype || "";
+  const arch = strOr(player.archetype);
   if (arch.includes("shooter") || arch.includes("spacing")) {
     intangibles.gravity = clamp(intangibles.gravity + 8, 15, 99);
     intangibles.offBall = clamp(intangibles.offBall + 12, 20, 99);
@@ -304,10 +338,7 @@ export function attachIntangibles(player) {
   }
 
   // 全能换防核（詹姆斯等）：换防弹性拉满
-  if (
-    (player.skills || []).includes("positionless") ||
-    String(player.bref || "").toLowerCase() === "jamesle01"
-  ) {
+  if (hasSkill(player, "positionless") || bref.toLowerCase() === "jamesle01") {
     intangibles.switchability = clamp(Math.max(intangibles.switchability, 92), 88, 99);
     intangibles.systemAdapt = clamp(intangibles.systemAdapt + 10, 55, 99);
   }
@@ -325,7 +356,7 @@ export function attachIntangibles(player) {
     intangibles.ballNeed = clamp(intangibles.ballNeed - spacer * 0.35, 12, 75);
   }
   // Stat-driven: usage monsters without catch-shoot profile stay ball-hungry
-  if (ppg >= 22 && apg >= 7 && (player.three || 0) < 78) {
+  if (ppg >= 22 && apg >= 7 && statOr(player.three, 0) < 78) {
     intangibles.ballNeed = clamp(Math.max(intangibles.ballNeed, 78), 78, 99);
     intangibles.offBall = clamp(Math.min(intangibles.offBall, 52), 12, 52);
   }
@@ -352,10 +383,7 @@ export function attachIntangibles(player) {
 
   // Market salary vs league average (relative contract size)
   const market = estimateMarketContract(player, intangibles);
-  player.market = market;
-
-  player.intangibles = intangibles;
-  const tags = new Set(player.tags || []);
+  const tags = new Set(Array.isArray(player.tags) ? player.tags.filter((t) => typeof t === "string") : []);
   // 玻璃人 is an identity, not just a high noisy number: it needs fragility
   // evidence — a named glass body, a young/mid-career player missing most of
   // a season, or a high-minute star who still misses games. A durable vet's
@@ -372,16 +400,23 @@ export function attachIntangibles(player) {
     { overpaidBump, bargainBump },
     intangibles.systemAdapt
   );
-  player.valueArchetype = value.id;
   // 「妖人」是隐藏发现项，不写入可见 tags；高薪低能仍可标注
   if (value.tag && value.id !== "bargain") tags.add(value.tag);
   tags.delete("妖人");
-  player.tags = [...tags].slice(0, 4);
+  try {
+    player.market = market;
+    player.intangibles = intangibles;
+    player.valueArchetype = value.id;
+    player.tags = [...tags].slice(0, 4);
+  } catch {
+    // Frozen / getter-only card: leave it untouched rather than throw
+    // through roster loading or fake an attached result.
+  }
   return player;
 }
 
 function leagueAvgSalary(season) {
-  const y = Number(season) || 2000;
+  const y = finiteOr(season, 0) || 2000;
   const table = LEAGUE_AVG_SALARY;
   if (y <= table[0][0]) return table[0][1];
   if (y >= table[table.length - 1][0]) return table[table.length - 1][1];
@@ -400,13 +435,15 @@ function leagueAvgSalary(season) {
  * Estimate that season's contract as a multiple of league-average salary.
  * Stars / high-usage → higher mult; role bargains stay near or below 1.0.
  */
-function estimateMarketContract(player, intangibles = player.intangibles || {}) {
-  const season = player.season || 2000;
+function estimateMarketContract(player, intangibles = isRecord(player.intangibles) ? player.intangibles : {}) {
+  if (!isRecord(intangibles)) intangibles = {};
+  const season = finiteOr(player.season, 0) || 2000;
   const avg = leagueAvgSalary(season);
-  const ppg = player.raw?.ppg ?? 0;
-  const mpg = player.raw?.mpg ?? 20;
-  const gp = player.raw?.gp ?? 60;
-  const tier = player.hiddenTier || "bench";
+  const raw = rawOf(player);
+  const ppg = finiteOr(raw.ppg, 0);
+  const mpg = finiteOr(raw.mpg, 20);
+  const gp = finiteOr(raw.gp, 60);
+  const tier = strOr(player.hiddenTier) || "bench";
 
   let mult = 0.55;
   if (tier === "water_cooler" || tier === "undrafted_gleague") mult = 0.35;
@@ -419,7 +456,7 @@ function estimateMarketContract(player, intangibles = player.intangibles || {}) 
   // Usage / scoring inflation (Fox-type scoring PG gets paid)
   mult += Math.max(0, ppg - 12) * 0.055;
   mult += Math.max(0, mpg - 28) * 0.025;
-  if (ppg >= 22 && ["PG", "SG"].includes(player.pos)) mult += 0.35; // lead-guard max deals
+  if (ppg >= 22 && ["PG", "SG"].includes(strOr(player.pos))) mult += 0.35; // lead-guard max deals
   if (ppg >= 27) mult += 0.45; // franchise scorer tax
   if (gp < 50) mult *= 0.92; // shorter deals / injury years slightly cheaper on market average
 
@@ -431,7 +468,7 @@ function estimateMarketContract(player, intangibles = player.intangibles || {}) 
   mult *= 1 - bargain * 0.016;
 
   // Paper aura (leadership/gravity) slightly lifts asking price without guaranteeing impact
-  const aura = ((intangibles.gravity || 50) + (intangibles.leadership || 50)) / 200;
+  const aura = (statOr(intangibles.gravity, 50) + statOr(intangibles.leadership, 50)) / 200;
   mult *= 0.92 + aura * 0.2;
 
   mult = clamp(mult, 0.2, 4.8);
@@ -445,10 +482,12 @@ function estimateMarketContract(player, intangibles = player.intangibles || {}) 
 }
 
 function classifyValueArchetype(salaryMult, winningImpact, ceiling, bumps = {}, systemAdapt = 50) {
-  const impact = winningImpact ?? 50;
-  const ceil = ceiling ?? 50;
-  const adapt = systemAdapt ?? 50;
-  const { overpaidBump = 0, bargainBump = 0 } = bumps;
+  salaryMult = finiteOr(salaryMult, 1);
+  const impact = finiteOr(winningImpact, 50);
+  const ceil = finiteOr(ceiling, 50);
+  const adapt = finiteOr(systemAdapt, 50);
+  const overpaidBump = finiteOr(isRecord(bumps) ? bumps.overpaidBump : undefined, 0);
+  const bargainBump = finiteOr(isRecord(bumps) ? bumps.bargainBump : undefined, 0);
   // 妖人：稀有。必须同时便宜 + 成色/上限/体系适配明显超出身价（吉诺比利级）
   if (bargainBump >= 18 && salaryMult <= 1.25 && impact >= 78 && ceil >= 72 && adapt >= 72) {
     return { id: "bargain", tag: "妖人", label: "性价比妖人" };
@@ -488,14 +527,14 @@ function classifyValueArchetype(salaryMult, winningImpact, ceiling, bumps = {}, 
 
 /** Memo key for the name-based bumps below: the bref identifies the player (same name every season); without a bref, fall back to the name itself so two bref-less players never collide. */
 const bumpKey = (player) => {
-  const bref = String(player.bref || "").toLowerCase();
-  return bref || `n:${`${player.nameEn || ""} ${player.name || ""}`.toLowerCase()}`;
+  const bref = strOr(player.bref).toLowerCase();
+  return bref || `n:${nameOf(player)}`;
 };
 
 function glassBumpForUncached(player) {
-  const bref = String(player.bref || "").toLowerCase();
-  if (bref && GLASS_CANNON_BREF[bref]) return GLASS_CANNON_BREF[bref];
-  const name = `${player.nameEn || ""} ${player.name || ""}`.toLowerCase();
+  const bump = bumpOf(GLASS_CANNON_BREF, strOr(player.bref).toLowerCase());
+  if (bump) return bump;
+  const name = nameOf(player);
   if (/porzingis|波尔津吉斯|porzingis/.test(name)) return 28;
   if (/derrick rose|德里克.?罗斯/.test(name)) return 24;
   if (/yao ming|姚明/.test(name)) return 22;
@@ -522,7 +561,7 @@ function ballNeedBiasFor(player, ppg, apg, tpg, mpg) {
     apg * 2.8 +
     tpg * (guard ? 3.2 : 1.2) +
     Math.max(0, mpg - 30) * (guard ? 0.7 : 0.25) -
-    (player.three || 50) * 0.1;
+    statOr(player.three, 50) * 0.1;
   if (guard && apg >= 6) bias += 10;
   if (guard && apg >= 8 && ppg >= 20) bias += 8;
   // Post scorers / rim protectors do not "need the rock" like Westbrook
@@ -535,18 +574,18 @@ function offBallBiasFor(player, ppg, apg) {
   // Catch-shoot / low-assist scorers thrive off ball
   let bias =
     38 +
-    (player.three || 50) * 0.35 +
+    statOr(player.three, 50) * 0.35 +
     Math.max(0, 8 - apg) * 2.5 +
-    (player.personality?.team || 50) * 0.12 -
+    statOr(personalityOf(player).team, 50) * 0.12 -
     ppg * 0.15;
-  if (apg <= 3 && (player.three || 0) >= 70) bias += 12;
+  if (apg <= 3 && statOr(player.three, 0) >= 70) bias += 12;
   return clamp(bias, 18, 92);
 }
 
 function ballHogBumpForUncached(player) {
-  const bref = String(player.bref || "").toLowerCase();
-  if (bref && BALL_HOG_BREF[bref]) return BALL_HOG_BREF[bref];
-  const name = `${player.nameEn || ""} ${player.name || ""}`.toLowerCase();
+  const bump = bumpOf(BALL_HOG_BREF, strOr(player.bref).toLowerCase());
+  if (bump) return bump;
+  const name = nameOf(player);
   if (/westbrook|威斯布鲁克|威少/.test(name)) return 28;
   if (/donci|dončić|东契奇/.test(name)) return 26; // not bare "luka": Šamanić and Garza are different people
   if (/harden|哈登/.test(name)) return 24;
@@ -560,9 +599,9 @@ function ballHogBumpForUncached(player) {
 const ballHogBumpFor = memoize(ballHogBumpForUncached, bumpKey);
 
 function offBallBumpForUncached(player) {
-  const bref = String(player.bref || "").toLowerCase();
-  if (bref && OFF_BALL_BREF[bref]) return OFF_BALL_BREF[bref];
-  const name = `${player.nameEn || ""} ${player.name || ""}`.toLowerCase();
+  const bump = bumpOf(OFF_BALL_BREF, strOr(player.bref).toLowerCase());
+  if (bump) return bump;
+  const name = nameOf(player);
   if (/klay|汤普森/.test(name)) return 22;
   if (/korver|科沃尔/.test(name)) return 24;
   if (/redick|雷迪克/.test(name)) return 20;
@@ -576,12 +615,13 @@ const offBallBumpFor = memoize(offBallBumpForUncached, bumpKey);
 
 /** True primary ball-handler (not a post scorer with inflated usage). */
 function isBallHandlerCore(p) {
-  const need = p.intangibles?.ballNeed ?? 50;
+  if (!isRecord(p)) return false;
+  const need = finiteOr(isRecord(p.intangibles) ? p.intangibles.ballNeed : undefined, 50);
   if (need < 68) return false;
   const guard = p.pos === "PG" || p.pos === "SG";
   const wing = p.pos === "SF";
-  const apg = p.raw?.apg ?? 0;
-  const pass = p.pass ?? 50;
+  const apg = finiteOr(rawOf(p).apg, 0);
+  const pass = finiteOr(p.pass, 50);
   if (guard && need >= 68) return true;
   if (wing && need >= 72 && (pass >= 70 || apg >= 5)) return true;
   // Playmaking big / point-center (Jokic), not Duncan-style post scorers
@@ -591,7 +631,7 @@ function isBallHandlerCore(p) {
 
 /** Coach ordered this player into an off-ball / low-usage role. */
 function isOrderedOffBall(p) {
-  const o = p?.orders || {};
+  const o = isRecord(p?.orders) ? p.orders : {};
   return (
     o.action === "spot" ||
     o.action === "crash" ||
@@ -605,7 +645,7 @@ function isOrderedOffBall(p) {
 
 /** Coach still pushing this player as an on-ball creator. */
 function isOrderedOnBall(p) {
-  const o = p?.orders || {};
+  const o = isRecord(p?.orders) ? p.orders : {};
   return (
     o.action === "iso" ||
     o.action === "pnr" ||
@@ -632,8 +672,8 @@ function isInsistingOnBall(p, { primaryId = null } = {}) {
     return false;
   }
   if (isOrderedOnBall(p)) return true;
-  const need = p.intangibles?.ballNeed ?? 50;
-  const off = p.intangibles?.offBall ?? 50;
+  const need = finiteOr(isRecord(p.intangibles) ? p.intangibles.ballNeed : undefined, 50);
+  const off = finiteOr(isRecord(p.intangibles) ? p.intangibles.offBall : undefined, 50);
   // 自动：无球够用就能让球，不必冲突
   if (off >= 60) return false;
   if (off >= 52 && need < 82) return false;
@@ -641,14 +681,16 @@ function isInsistingOnBall(p, { primaryId = null } = {}) {
 }
 
 /** Lineup ball-sharing: clash only when 2+ still insist on the rock. */
-export function ballSharingFit(players, { primaryId = null } = {}) {
-  if (!players?.length) return { fitDelta: 0, chemDelta: 0, note: "" };
-  const opts = { primaryId: primaryId || null };
-  const cores = players
+export function ballSharingFit(players, optsIn = {}) {
+  const list = Array.isArray(players) ? players.filter(isRecord) : [];
+  if (!list.length) return { fitDelta: 0, chemDelta: 0, note: "" };
+  const primaryId = isRecord(optsIn) ? optsIn.primaryId || null : null;
+  const opts = { primaryId };
+  const cores = list
     .map((p) => ({
       p,
-      need: p.intangibles?.ballNeed ?? 50,
-      off: p.intangibles?.offBall ?? 50,
+      need: finiteOr(isRecord(p.intangibles) ? p.intangibles.ballNeed : undefined, 50),
+      off: finiteOr(isRecord(p.intangibles) ? p.intangibles.offBall : undefined, 50),
       handler: isBallHandlerCore(p),
       insist: isInsistingOnBall(p, opts),
     }))
@@ -669,7 +711,7 @@ export function ballSharingFit(players, { primaryId = null } = {}) {
     chemDelta -= 5 * clash;
     const names = insisting
       .slice(0, 3)
-      .map((c) => c.p.name)
+      .map((c) => strOr(c.p.name))
       .join(" / ");
     note = `持球冲突：${names}`;
   } else if (high.length >= 2 && insisting.length <= 1) {
@@ -681,25 +723,25 @@ export function ballSharingFit(players, { primaryId = null } = {}) {
     if (weakOff.length) {
       // 无球偏弱：不打冲突标签，只轻扣适配；火力削弱在 ballRolePlayFactor
       fitDelta -= 1.5 * weakOff.length;
-      note = `无球偏弱：${weakOff.map((c) => c.p.name).join(" / ")}（可共存，火力略削）`;
+      note = `无球偏弱：${weakOff.map((c) => strOr(c.p.name)).join(" / ")}（可共存，火力略削）`;
     } else {
       fitDelta += 4 + Math.min(4, support.length * 2);
       chemDelta += 2;
-      const offNames = support.map((c) => c.p.name).join(" / ");
+      const offNames = support.map((c) => strOr(c.p.name)).join(" / ");
       note = primaryId
-        ? `指定持球：${primary.p.name} · ${offNames} 无球配合`
-        : `双核分工：${primary.p.name} 持球 · ${offNames} 无球`;
+        ? `指定持球：${strOr(primary.p.name)} · ${offNames} 无球配合`
+        : `双核分工：${strOr(primary.p.name)} 持球 · ${offNames} 无球`;
     }
   } else if (high.length === 1 && spacers.length >= 2) {
     fitDelta += 7 + Math.min(6, spacers.length * 2);
     chemDelta += 3;
-    note = `持球核 ${high[0].p.name} + ${spacers.length} 名无球点`;
+    note = `持球核 ${strOr(high[0].p.name)} + ${spacers.length} 名无球点`;
   } else if (high.length === 0 && spacers.length >= 3) {
     fitDelta -= 4; // 没人组织
     note = "缺少持球发起点";
   } else if (high.length === 1 || (primaryId && insisting.length === 1)) {
     fitDelta += 2;
-    if (primaryId && insisting[0]) note = `指定持球：${insisting[0].p.name}`;
+    if (primaryId && insisting[0]) note = `指定持球：${strOr(insisting[0].p.name)}`;
   }
 
   return {
@@ -717,14 +759,14 @@ export function ballSharingFit(players, { primaryId = null } = {}) {
  * Per-possession multiplier from ball role fit on current lineup.
  * 真抢球才重罚；让球且无球能力够 → 正常/加成；无球弱 → 间接削火力。
  */
-export function ballRolePlayFactor(player, onCourt, { primaryId = null } = {}) {
-  if (!player || !onCourt?.length) return 1;
-  const need = player.intangibles?.ballNeed ?? 50;
-  const off = player.intangibles?.offBall ?? 50;
-  const opts = { primaryId: primaryId || null };
+export function ballRolePlayFactor(player, onCourt, optsIn = {}) {
+  if (!isRecord(player) || !Array.isArray(onCourt) || !onCourt.length) return 1;
+  const need = finiteOr(isRecord(player.intangibles) ? player.intangibles.ballNeed : undefined, 50);
+  const off = finiteOr(isRecord(player.intangibles) ? player.intangibles.offBall : undefined, 50);
+  const opts = { primaryId: isRecord(optsIn) ? optsIn.primaryId || null : null };
   const meCore = isBallHandlerCore(player);
   const meInsist = isInsistingOnBall(player, opts);
-  const others = onCourt.filter((p) => p.id !== player.id);
+  const others = onCourt.filter((p) => isRecord(p) && p.id !== player.id);
   const rivalCores = others.filter(isBallHandlerCore).length;
   const rivalInsist = others.filter((p) => isInsistingOnBall(p, opts)).length;
   const hasPrimary = rivalInsist >= 1 || meInsist || (meCore && rivalCores === 0);
@@ -751,16 +793,16 @@ export function ballRolePlayFactor(player, onCourt, { primaryId = null } = {}) {
     f += 0.035 + (off - 68) * 0.0008;
   }
   // Pure off-ball forced into creation
-  if (off >= 72 && need <= 42 && rivalInsist === 0 && rivalCores === 0 && (player.pass || 50) < 58) {
+  if (off >= 72 && need <= 42 && rivalInsist === 0 && rivalCores === 0 && statOr(player.pass, 50) < 58) {
     f -= 0.04;
   }
   return clamp(f, 0.78, 1.1);
 }
 
 function bargainBumpForUncached(player) {
-  const bref = String(player.bref || "").toLowerCase();
-  if (bref && BARGAIN_BREF[bref]) return BARGAIN_BREF[bref];
-  const name = `${player.nameEn || ""} ${player.name || ""}`.toLowerCase();
+  const bump = bumpOf(BARGAIN_BREF, strOr(player.bref).toLowerCase());
+  if (bump) return bump;
+  const name = nameOf(player);
   if (/ginob|吉诺比利|马努/.test(name)) return 22;
   if (/tony parker|帕克/.test(name)) return 14;
   if (/bruce bowen|鲍文/.test(name)) return 18;
@@ -773,9 +815,9 @@ function bargainBumpForUncached(player) {
 const bargainBumpFor = memoize(bargainBumpForUncached, bumpKey);
 
 function overpaidBumpForUncached(player) {
-  const bref = String(player.bref || "").toLowerCase();
-  if (bref && OVERPAID_BREF[bref]) return OVERPAID_BREF[bref];
-  const name = `${player.nameEn || ""} ${player.name || ""}`.toLowerCase();
+  const bump = bumpOf(OVERPAID_BREF, strOr(player.bref).toLowerCase());
+  if (bump) return bump;
+  const name = nameOf(player);
   if (/embiid|恩比德/.test(name)) return 20;
   if (/de'?aaron fox/.test(name)) return 22; // not bare "fox": Jim, Harold and Rick Fox are different people
   if (/westbrook|威少|威斯布鲁克/.test(name)) return 16;
@@ -788,12 +830,14 @@ function overpaidBumpForUncached(player) {
 const overpaidBumpFor = memoize(overpaidBumpForUncached, bumpKey);
 
 export function topIntangibles(player, n = 3) {
-  const entries = Object.entries(player.intangibles || {});
-  const risk = player.intangibles?.injuryRisk;
-  const ceil = player.intangibles?.ceiling;
-  const need = player.intangibles?.ballNeed;
-  const off = player.intangibles?.offBall;
-  const adapt = player.intangibles?.systemAdapt;
+  if (!isRecord(player)) return [];
+  const intangibles = isRecord(player.intangibles) ? player.intangibles : {};
+  const entries = Object.entries(intangibles).filter(([, v]) => Number.isFinite(v));
+  const risk = finiteOr(intangibles.injuryRisk, undefined);
+  const ceil = finiteOr(intangibles.ceiling, undefined);
+  const need = finiteOr(intangibles.ballNeed, undefined);
+  const off = finiteOr(intangibles.offBall, undefined);
+  const adapt = finiteOr(intangibles.systemAdapt, undefined);
   let sorted = entries.sort((a, b) => b[1] - a[1]);
   const pin = [];
   if (risk >= 68) pin.push(["injuryRisk", risk]);
@@ -808,16 +852,20 @@ export function topIntangibles(player, n = 3) {
     sorted = [...pin, ...sorted.filter(([k]) => !keys.has(k))];
   }
   return sorted
-    .slice(0, n)
-    .map(([k, v]) => ({ key: k, value: v, ...(INTANGIBLE_DEFS[k] || { name: k, desc: "" }) }));
+    .slice(0, finiteOr(n, 3))
+    .map(([k, v]) => ({
+      key: k,
+      value: v,
+      ...(Object.hasOwn(INTANGIBLE_DEFS, k) ? INTANGIBLE_DEFS[k] : { name: k, desc: "" }),
+    }));
 }
 
 function systemAdaptBiasFor(player, bargainBump, overpaidBump) {
-  let bias = 48 + (player.personality?.team || 50) * 0.12 + (player.iq || 50) * 0.08;
+  let bias = 48 + statOr(personalityOf(player).team, 50) * 0.12 + statOr(player.iq, 50) * 0.08;
   bias += bargainBump * 1.1;
   bias -= overpaidBump * 0.9;
   // Connectors / sixth-man profiles travel better across schemes
-  const arch = player.archetype || "";
+  const arch = strOr(player.archetype);
   if (/connector|shooter|spacing|pest|fundamentals|versatile_scorer/.test(arch)) bias += 10;
   if (/iso_|mamba|goat|engine|creator|dominant/.test(arch)) bias -= 6;
   if (/versatile_scorer/.test(arch)) bias += 8;
@@ -830,13 +878,13 @@ function systemAdaptBiasFor(player, bargainBump, overpaidBump) {
  * Returns deltas (can be negative). Does not mutate player.
  */
 function positionContextBoosts(player, lineup = []) {
-  if (!player) return {};
-  const slot = player.playPos || player.pos;
-  const natural = player.pos;
-  const pass = player.pass || 50;
-  const iq = player.iq || 50;
-  const three = player.three || 50;
-  const others = (lineup || []).filter((p) => p && p.id !== player.id);
+  if (!isRecord(player)) return {};
+  const natural = strOr(player.pos);
+  const slot = strOr(player.playPos) || natural;
+  const pass = statOr(player.pass, 50);
+  const iq = statOr(player.iq, 50);
+  const three = statOr(player.three, 50);
+  const others = (Array.isArray(lineup) ? lineup : []).filter((p) => isRecord(p) && p.id !== player.id);
   const boosts = {
     systemAdapt: 0,
     chemistryMagnet: 0,
@@ -849,13 +897,13 @@ function positionContextBoosts(player, lineup = []) {
   };
 
   const orgAtPg = others.find((p) => {
-    if ((p.playPos || p.pos) !== "PG") return false;
-    const pass = p.pass || 0;
-    const apg = p.raw?.apg || 0;
-    const iq = p.iq || 0;
+    if ((strOr(p.playPos) || strOr(p.pos)) !== "PG") return false;
+    const pass = statOr(p.pass, 0);
+    const apg = statOr(rawOf(p).apg, 0);
+    const iq = statOr(p.iq, 0);
     return (pass >= 65 || apg >= 7.5) && iq >= 55;
   });
-  const scoringMate = others.find((p) => (p.scoring || 0) >= 88);
+  const scoringMate = others.find((p) => statOr(p.scoring, 0) >= 88);
 
   // True organizer at the 1: lifts whole-unit glue when they run point
   if (slot === "PG" && pass >= 72) {
@@ -884,18 +932,18 @@ function positionContextBoosts(player, lineup = []) {
     boosts.chemistryMagnet -= 3;
   }
   // Wing scorer at natural / adjacent with space
-  if ((slot === "SF" || slot === "PF") && three >= 78 && (player.scoring || 0) >= 88) {
+  if ((slot === "SF" || slot === "PF") && three >= 78 && statOr(player.scoring, 0) >= 88) {
     boosts.offBall += 6;
     boosts.systemAdapt += 5;
     if (orgAtPg) boosts.ceiling += 4;
   }
   // Versatile / plug-and-play archetype loves any coherent slot
-  if ((player.archetype || "").includes("versatile")) {
+  if (strOr(player.archetype).includes("versatile")) {
     boosts.systemAdapt += 4;
     if (positionAdjacent(natural, slot)) boosts.ceiling += 3;
   }
   // 全能：打任何位置都不算错位
-  if ((player.skills || []).includes("positionless") || String(player.bref || "").toLowerCase() === "jamesle01") {
+  if (hasSkill(player, "positionless") || strOr(player.bref).toLowerCase() === "jamesle01") {
     boosts.systemAdapt += 8;
     boosts.winningImpact += 4;
     if (slot !== natural) boosts.ceiling += 5;
@@ -926,38 +974,37 @@ function positionAdjacent(a, b) {
  * Call after any playPos change. Returns short human notes for UI.
  */
 export function applyLineupPositionEffects(players) {
-  const list = players || [];
+  const list = Array.isArray(players) ? players : [];
   const notes = [];
   for (const p of list) {
-    if (!p.intangibles) continue;
-    if (!p._baseIntangibles) p._baseIntangibles = { ...p.intangibles };
-    const base = p._baseIntangibles;
+    if (!isRecord(p) || !isRecord(p.intangibles)) continue;
+    const storedBase = isRecord(p._baseIntangibles) ? p._baseIntangibles : p.intangibles;
+    // Corrupt base entries are dropped, never coerced into a boosted value.
+    const base = Object.fromEntries(
+      Object.entries(storedBase).filter(([, v]) => Number.isFinite(v))
+    );
     const boosts = positionContextBoosts(p, list);
     const next = { ...base };
     const raised = [];
     for (const [k, d] of Object.entries(boosts)) {
       if (!d) continue;
-      next[k] = clamp((base[k] ?? 50) + d, 10, 99);
+      next[k] = clamp(finiteOr(base[k], 50) + d, 10, 99);
       if (d >= 5) {
-        const label = INTANGIBLE_DEFS[k]?.name || k;
+        const label = Object.hasOwn(INTANGIBLE_DEFS, k) ? INTANGIBLE_DEFS[k].name : k;
         raised.push(`${label}+${d}`);
       }
     }
-    p.intangibles = next;
-    p._posBoostNote = raised.length ? raised.join(" · ") : "";
-    if (raised.length) notes.push(`${p.name}（${p.playPos || p.pos}）：${p._posBoostNote}`);
+    try {
+      if (!isRecord(p._baseIntangibles)) p._baseIntangibles = { ...p.intangibles };
+      p.intangibles = next;
+      p._posBoostNote = raised.length ? raised.join(" · ") : "";
+    } catch {
+      continue; // frozen card: no fake note for an effect that did not land
+    }
+    if (raised.length) notes.push(`${strOr(p.name)}（${strOr(p.playPos) || strOr(p.pos)}）：${p._posBoostNote}`);
   }
   return notes;
 }
-
-// Corrupt-input guards for the fit functions below (B374): only records,
-// strings and finite numbers are read; anything else falls back to the
-// existing defaults (adapt 50, neutral buffs 5, empty name/style, 0 stats)
-// instead of coercing ("100"/Infinity/true, substring preferred/needs,
-// throwing-toString name/style) into a fabricated fit score/bonus.
-const isRecord = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
-const finiteOr = (v, d) => (Number.isFinite(v) ? v : d);
-const strOr = (v) => (typeof v === "string" ? v : "");
 
 /**
  * How well this player's skills unlock under current coach + tactic (0–100).
@@ -1115,9 +1162,11 @@ export function hiddenPlayFactor(player, ctx = {}) {
  * team per game, so this must stay small: below risk 60 it is always 0, and even
  * a fully fatigued, very fragile player is capped at 2% per check.
  */
-export function inGameInjuryChance(risk, { fatigue = 0, ironBody = false } = {}) {
-  const effectiveRisk = ironBody ? Math.max(12, risk - 24) : risk;
-  const fatigueBump = (fatigue || 0) * 0.00006;
+export function inGameInjuryChance(risk, optsIn = {}) {
+  const opts = isRecord(optsIn) ? optsIn : {};
+  const safeRisk = finiteOr(risk, 60);
+  const effectiveRisk = opts.ironBody === true ? Math.max(12, safeRisk - 24) : safeRisk;
+  const fatigueBump = statOr(opts.fatigue, 0) * 0.00006;
   return clamp((effectiveRisk - 60) * 0.00014 + fatigueBump, 0, 0.02);
 }
 
@@ -1129,60 +1178,82 @@ export function inGameInjuryChance(risk, { fatigue = 0, ironBody = false } = {})
  * Below risk 55 the chance is 0; even the most fragile player in the deepest
  * round is capped at 16% per game, not per round.
  */
-export function rollAdvancementInjuries(players, { round = 1, intensity = 1 } = {}) {
+export function rollAdvancementInjuries(players, optsIn = {}) {
+  const opts = isRecord(optsIn) ? optsIn : {};
+  const round = finiteOr(opts.round, 1);
+  const intensity = finiteOr(opts.intensity, 1);
   const reports = [];
-  for (const p of players) {
-    if (p.injuredGames && p.injuredGames > 0) {
-      p.injuredGames -= 1;
-      if (p.injuredGames <= 0) {
-        p.injuredGames = 0;
-        p.injuryStatus = null;
-        reports.push({ player: p, type: "recover", text: `${p.name} 伤愈归队` });
+  for (const p of Array.isArray(players) ? players : []) {
+    if (!isRecord(p)) continue;
+    const injuredGames = finiteOr(p.injuredGames, 0);
+    if (injuredGames > 0) {
+      const remaining = injuredGames - 1;
+      try {
+        if (remaining <= 0) {
+          p.injuredGames = 0;
+          p.injuryStatus = null;
+        } else {
+          p.injuredGames = remaining;
+        }
+      } catch {
+        continue; // frozen card: do not report a recovery that did not land
+      }
+      if (remaining <= 0) {
+        reports.push({ player: p, type: "recover", text: `${strOr(p.name)} 伤愈归队` });
       } else {
         reports.push({
           player: p,
           type: "out",
-          text: `${p.name} 仍在养伤（还需 ${p.injuredGames} 场）`,
+          text: `${strOr(p.name)} 仍在养伤（还需 ${remaining} 场）`,
         });
       }
       continue;
     }
-    let risk = p.intangibles?.injuryRisk ?? 40;
+    let risk = finiteOr(isRecord(p.intangibles) ? p.intangibles.injuryRisk : undefined, 40);
     // 铁人技能：显著降低有效伤病风险
-    if ((p.skills || []).includes("iron_body")) risk = Math.max(12, risk - 24);
+    if (hasSkill(p, "iron_body")) risk = Math.max(12, risk - 24);
     // Base chance scales with risk; deeper rounds / finals wear teams down
     const chance = clamp((risk - 55) * 0.0025 * intensity + round * 0.006, 0, 0.16);
     if (rand() > chance) continue;
     const gamesOut = risk >= 80 ? 1 + (rand() < 0.3 ? 1 : 0) : risk >= 65 ? 1 + (rand() < 0.18 ? 1 : 0) : 1;
-    p.injuredGames = gamesOut;
-    p.injuryStatus = risk >= 80 ? "严重伤病" : "伤停";
+    const injuryStatus = risk >= 80 ? "严重伤病" : "伤停";
+    try {
+      p.injuredGames = gamesOut;
+      p.injuryStatus = injuryStatus;
+    } catch {
+      continue;
+    }
     reports.push({
       player: p,
       type: "injury",
-      text: `${p.name} ${p.injuryStatus}！预计缺席 ${gamesOut} 场（伤病风险 ${risk}）`,
+      text: `${strOr(p.name)} ${injuryStatus}！预计缺席 ${gamesOut} 场（伤病风险 ${risk}）`,
     });
   }
   return reports;
 }
 
 export function isPlayerAvailable(p) {
-  return !(p.injuredGames > 0);
+  return isRecord(p) && !(finiteOr(p.injuredGames, 0) > 0);
 }
 
 /**
  * Market price in gold — driven by estimated salary vs that year's league average,
  * NOT by true on-court impact. So 妖人 stay cheap; 高薪低能 stay expensive.
  */
-export function playerPrice(p) {
-  const market = p.market || estimateMarketContract(p, p.intangibles || {});
-  const mult = market.salaryMult || 1;
+export function playerPrice(pIn) {
+  const p = isRecord(pIn) ? pIn : {};
+  const market = isRecord(p.market)
+    ? p.market
+    : estimateMarketContract(p, isRecord(p.intangibles) ? p.intangibles : {});
+  const mult = statOr(market.salaryMult, 1);
   // Anchor: 1.0× league-avg salary ≈ ¤120 in-game
   let price = 55 + mult * 115;
   // Mild paper-stat tax so empty min contracts aren't weirdly expensive
-  const ovr = ((p.scoring || 50) + (p.defense || 50) + (p.pass || 50) + (p.rebound || 50)) / 4;
+  const ovr =
+    (statOr(p.scoring, 50) + statOr(p.defense, 50) + statOr(p.pass, 50) + statOr(p.rebound, 50)) / 4;
   price += (ovr - 60) * 0.45;
   // Era soft-cap: very old seasons use smaller gold numbers
-  const season = p.season || 2000;
+  const season = finiteOr(p.season, 0) || 2000;
   if (season < 1980) price *= 0.72;
   else if (season < 1995) price *= 0.85;
   else if (season >= 2018) price *= 1.06;
@@ -1199,7 +1270,7 @@ export function playerPrice(p) {
  * 「高薪低能」可直接标注。
  */
 export function valueLabel(p, lang = "zh") {
-  if (p.valueArchetype === "overpaid") return lang === "en" ? "Overpaid" : "高薪低能";
+  if (isRecord(p) && p.valueArchetype === "overpaid") return lang === "en" ? "Overpaid" : "高薪低能";
   return null;
 }
 
@@ -1208,14 +1279,15 @@ export function valueLabel(p, lang = "zh") {
  * 门槛刻意偏严，避免球探一刷一片标。
  */
 function isBenchBandit(p) {
-  if (!p || p.valueArchetype === "bargain") return false;
-  const impact = p.intangibles?.winningImpact ?? 50;
-  const adapt = p.intangibles?.systemAdapt ?? 50;
-  const ceil = p.intangibles?.ceiling ?? 50;
-  const mult = p.market?.salaryMult ?? 1;
-  const mpg = p.raw?.mpg ?? 20;
-  const ppg = p.raw?.ppg ?? 0;
-  const tier = p.hiddenTier || "";
+  if (!isRecord(p) || p.valueArchetype === "bargain") return false;
+  const intangibles = isRecord(p.intangibles) ? p.intangibles : {};
+  const impact = finiteOr(intangibles.winningImpact, 50);
+  const adapt = finiteOr(intangibles.systemAdapt, 50);
+  const ceil = finiteOr(intangibles.ceiling, 50);
+  const mult = finiteOr(isRecord(p.market) ? p.market.salaryMult : undefined, 1);
+  const mpg = finiteOr(rawOf(p).mpg, 20);
+  const ppg = finiteOr(rawOf(p).ppg, 0);
+  const tier = strOr(p.hiddenTier);
   const roleOk =
     tier === "bench" ||
     tier === "sixth" ||
@@ -1229,7 +1301,7 @@ function isBenchBandit(p) {
     ceil >= 66 &&
     mult <= 1.25 &&
     ppg >= 9 &&
-    (p.scoring || 50) + (p.defense || 50) >= 145
+    statOr(p.scoring, 50) + statOr(p.defense, 50) >= 145
   );
 }
 
@@ -1237,23 +1309,29 @@ function isBenchBandit(p) {
  * Scout-only reveals: 妖人 / 板凳匪徒. Never call unless scout pack is active.
  */
 export function scoutLabel(p, lang = "zh") {
-  if (!p) return null;
+  if (!isRecord(p)) return null;
   if (p.valueArchetype === "bargain") return lang === "en" ? "Gem" : "妖人";
   if (isBenchBandit(p)) return lang === "en" ? "Bench bandit" : "板凳匪徒";
   return null;
 }
 
 export function isHiddenGem(p) {
-  return p?.valueArchetype === "bargain" || isBenchBandit(p);
+  return (isRecord(p) && p.valueArchetype === "bargain") || isBenchBandit(p);
 }
 
 /** Human-readable salary context for tooltips / meta lines. */
-export function marketMeta(p, lang = "zh") {
-  const m = p.market || estimateMarketContract(p, p.intangibles || {});
-  const mil = m.salaryEst >= 1e6 ? `${(m.salaryEst / 1e6).toFixed(1)}M` : `${Math.round(m.salaryEst / 1e3)}K`;
+export function marketMeta(pIn, lang = "zh") {
+  const p = isRecord(pIn) ? pIn : {};
+  const m = isRecord(p.market)
+    ? p.market
+    : estimateMarketContract(p, isRecord(p.intangibles) ? p.intangibles : {});
+  const salaryEst = finiteOr(m.salaryEst, 0);
+  const leagueAvg = finiteOr(m.leagueAvg, 0);
+  const salaryMult = statOr(m.salaryMult, 1);
+  const mil = salaryEst >= 1e6 ? `${(salaryEst / 1e6).toFixed(1)}M` : `${Math.round(salaryEst / 1e3)}K`;
   const avgMil =
-    m.leagueAvg >= 1e6 ? `${(m.leagueAvg / 1e6).toFixed(1)}M` : `${Math.round(m.leagueAvg / 1e3)}K`;
+    leagueAvg >= 1e6 ? `${(leagueAvg / 1e6).toFixed(1)}M` : `${Math.round(leagueAvg / 1e3)}K`;
   return lang === "en"
-    ? `Est. salary ${mil} (league avg ${avgMil} · ${m.salaryMult}×)`
-    : `估年薪 ${mil}（当季均薪 ${avgMil} · ${m.salaryMult}×）`;
+    ? `Est. salary ${mil} (league avg ${avgMil} · ${salaryMult}×)`
+    : `估年薪 ${mil}（当季均薪 ${avgMil} · ${salaryMult}×）`;
 }
