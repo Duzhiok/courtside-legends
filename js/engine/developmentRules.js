@@ -16,13 +16,15 @@
 import { GROWTH_CARRYOVER } from "../core/tuning.js";
 import { clamp } from "../core/seededRandom.js";
 
-export const FOCUS_ATTRIBUTES = {
-  shooting: ["three", "mid", "scoring"],
-  playmaking: ["pass", "iq", "speed"],
-  defense: ["defense", "steal", "block"],
-  conditioning: ["stamina", "speed", "strength"],
-  balanced: ["scoring", "pass", "defense"],
-};
+// Frozen (B352): no mutation sites; a caller must not rewrite which
+// attributes a focus trains for every later plan.
+export const FOCUS_ATTRIBUTES = Object.freeze({
+  shooting: Object.freeze(["three", "mid", "scoring"]),
+  playmaking: Object.freeze(["pass", "iq", "speed"]),
+  defense: Object.freeze(["defense", "steal", "block"]),
+  conditioning: Object.freeze(["stamina", "speed", "strength"]),
+  balanced: Object.freeze(["scoring", "pass", "defense"]),
+});
 const ROLES = new Set(["alpha", "starter", "sixth", "role", "bench"]);
 const LOADS = new Set(["low", "normal", "high"]);
 const ROLE_MINUTES = {

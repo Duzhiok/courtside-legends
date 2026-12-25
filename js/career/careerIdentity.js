@@ -61,6 +61,18 @@ export const CAREER_CAPABILITIES = Object.freeze([
   "signOwnContract",
 ]);
 
+// Corrupt-save guards (B352): a throwing getter reads as absent, and only a
+// plain-object leagueCareer counts as an old coach career -- a corrupt truthy
+// string/array must not block the reborn derivation below.
+const safeRead = (obj, key) => {
+  try { return obj?.[key]; } catch { return undefined; }
+};
+const plainObject = (value) =>
+  value && typeof value === "object" && !Array.isArray(value) ? value : null;
+const safeSpread = (obj) => {
+  try { return { ...obj }; } catch { return {}; }
+};
+
 /**
  * Which role a save plays as. A stamped identity wins; a pre-R7 Player
  * Reborn save (root.reborn, no stamp, no leagueCareer) derives PLAYER;
@@ -70,12 +82,12 @@ export const CAREER_CAPABILITIES = Object.freeze([
  * @returns {"PLAYER"|"COACH"|"GM"|"GM_COACH"}
  */
 export function identityOf(root) {
-  const role = root?.identity?.currentRole;
+  const role = safeRead(safeRead(root, "identity"), "currentRole");
   if (CAREER_ROLES.includes(role)) return role;
   // R7: a pre-R7 Player Reborn save has no stamp — the reborn record is
   // unambiguous evidence of a player career. Only without a leagueCareer:
   // a root with both could be an old coach career, which keeps Q1.
-  if (root?.reborn && typeof root.reborn === "object" && !Array.isArray(root.reborn) && !root?.leagueCareer) return "PLAYER";
+  if (plainObject(safeRead(root, "reborn")) && !plainObject(safeRead(root, "leagueCareer"))) return "PLAYER";
   return "GM_COACH";
 }
 
@@ -96,21 +108,25 @@ export function setIdentity(root, role) {
   if (!CAREER_ROLES.includes(role)) {
     throw new TypeError("role must be one of CAREER_ROLES");
   }
-  const prev = root?.identity;
+  const prev = safeRead(root, "identity");
   const initialRole =
-    prev && CAREER_ROLES.includes(prev.initialRole) ? prev.initialRole : role;
+    prev && CAREER_ROLES.includes(safeRead(prev, "initialRole")) ? prev.initialRole : role;
   const base = root && typeof root === "object" && !Array.isArray(root) ? root : {};
+  // A throwing getter anywhere on the corrupt root must not crash the stamp:
+  // fall back to stamping onto an empty root.
+  let spread;
+  try { spread = { ...base }; } catch { spread = {}; }
   const next = {
-    ...base,
+    ...spread,
     // Keep every other identity field (prestige, history, ...): only the
     // two role fields are this function's to write.
     identity: {
-      ...(prev && typeof prev === "object" && !Array.isArray(prev) ? prev : {}),
+      ...(plainObject(prev) ? safeSpread(prev) : {}),
       initialRole, currentRole: role,
     },
   };
-  if (next.leagueCareer && typeof next.leagueCareer === "object" && !Array.isArray(next.leagueCareer)) {
-    next.leagueCareer = { ...next.leagueCareer, role };
+  if (plainObject(next.leagueCareer)) {
+    next.leagueCareer = { ...safeSpread(next.leagueCareer), role };
   }
   return next;
 }

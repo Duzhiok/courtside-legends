@@ -29,6 +29,12 @@ const ATTRIBUTE_MAX = 99;
 // Corrupt-save guards (B351): only real finite numbers count -- a string "30",
 // Infinity or NaN in a line/entry must not fabricate XP, levels or ratings.
 const finite = (value) => typeof value === "number" && Number.isFinite(value);
+// A year/season as a finite number or a numeric string ("2030"); anything
+// else is corrupt and reads as null (B352).
+const yearOf = (value) =>
+  finite(value) ? value
+  : typeof value === "string" && value.trim() !== "" && Number.isFinite(Number(value)) ? Number(value)
+  : null;
 const plainObject = (value) =>
   value && typeof value === "object" && !Array.isArray(value) ? value : null;
 // Assign even a "__proto__" bref/id as an own key instead of mutating the prototype.
@@ -70,9 +76,10 @@ export const trainedAttributes = (plan) => {
     : [];
   if (own.length) return own;
   // Own-key lookup: focus "constructor"/"__proto__" must not read inherited values.
+  // Copy (B352): callers must not mutate the shared FOCUS_ATTRIBUTES arrays.
   return Object.hasOwn(FOCUS_ATTRIBUTES, plan?.focus) && Array.isArray(FOCUS_ATTRIBUTES[plan.focus])
-    ? FOCUS_ATTRIBUTES[plan.focus]
-    : FOCUS_ATTRIBUTES.balanced;
+    ? [...FOCUS_ATTRIBUTES[plan.focus]]
+    : [...FOCUS_ATTRIBUTES.balanced];
 };
 
 /**
@@ -85,9 +92,16 @@ export function attributeCeiling(player, attribute, base, ladder) {
   if (!finite(base)) return base === Infinity ? ATTRIBUTE_MAX : Number.NEGATIVE_INFINITY;
   const own = player?.ceilings?.[attribute];
   if (finite(own)) return Math.min(ATTRIBUTE_MAX, Math.max(base, own));
-  const season = finite(player?.season) ? player.season : 0;
-  const later = (Array.isArray(ladder) ? ladder : [])
-    .filter((card) => card && finite(card.season) && card.season >= season)
+  // Corrupt season (B352): which ladder cards are "later" is unknowable, so
+  // refuse growth (like a corrupt base) instead of counting the whole ladder
+  // -- past peaks included -- as the ceiling. No ladder evidence at all
+  // keeps the existing 99 wall below. A numeric-string season reads as that
+  // season, matching resolvedAge's numeric-string age.
+  const season = yearOf(player?.season);
+  const cards = (Array.isArray(ladder) ? ladder : []).filter((card) => card && finite(card.season));
+  if (season === null && cards.length) return Number.NEGATIVE_INFINITY;
+  const later = cards
+    .filter((card) => season !== null && card.season >= season)
     .map((card) => card[attribute])
     .filter(finite);
   if (!later.length) return ATTRIBUTE_MAX;
@@ -114,9 +128,13 @@ export function awardGrowth(args) {
     ladderOf = () => [], xpMultiplier = 1,
   } = plainObject(args) || {};
   const boost = Number.isFinite(xpMultiplier) && xpMultiplier > 0 ? xpMultiplier : 1;
+  // Year type mismatch (B352): a banked entry stamped "2030" against year
+  // 2030 (or vice versa) is the same season -- keep it and normalize the
+  // stamp instead of silently dropping the banked XP/levels.
+  const seasonYear = yearOf(year);
   const next = {};
   for (const [bref, entry] of Object.entries(plainObject(growth) || {})) {
-    if (!plainObject(entry) || entry.year !== year) continue;
+    if (!plainObject(entry) || seasonYear === null || yearOf(entry.year) !== seasonYear) continue;
     // A corrupt banked entry resets to fresh instead of fabricating levels
     // (string xp concatenated, negative levels, NaN xp saved back).
     const banked = finite(entry.xp) && entry.xp >= 0 && finite(entry.levels) && entry.levels >= 0;
@@ -126,6 +144,7 @@ export function awardGrowth(args) {
     }
     setOwn(next, bref, {
       ...entry,
+      year: seasonYear,
       xp: banked ? entry.xp : 0,
       levels: banked ? Math.floor(entry.levels) : 0,
       deltas,
@@ -154,7 +173,7 @@ export function awardGrowth(args) {
 
     const entry = Object.hasOwn(next, player.bref)
       ? next[player.bref]
-      : { year, xp: 0, levels: 0, deltas: {} };
+      : { year: seasonYear ?? year, xp: 0, levels: 0, deltas: {} };
     const attributes = trainedAttributes(Object.hasOwn(planOf, player.bref) ? planOf[player.bref] : undefined);
     const ladder = ladderFor(player.bref);
     const leveled = [];

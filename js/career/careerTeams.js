@@ -48,7 +48,8 @@ function buildFranchiseRoster(franchise, used, n = 10, power = 0) {
   return picks;
 }
 
-export const CHALLENGER_NAMES = [
+// Frozen (B352): no mutation sites; a caller must not pollute the team-name pool.
+export const CHALLENGER_NAMES = Object.freeze([
   "星火联队",
   "黑翼军",
   "银狼",
@@ -80,7 +81,7 @@ export const CHALLENGER_NAMES = [
   "孤狼",
   "群鸦",
   "猎手",
-];
+]);
 
 export function makeFranchiseCareerTeam(franchise, opts = {}) {
   const { isYou: rawIsYou = false, power: rawPower = 0, index: rawIndex = 0 } = opts || {};

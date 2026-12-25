@@ -15,6 +15,12 @@ import { estimateAge } from "./careerArc.js";
  * otherwise the estimate from their real career span (data/careerArc.js).
  */
 export function resolvedAge(player) {
-  const age = Number(player?.age);
-  return Number.isFinite(age) && player?.age !== null ? age : estimateAge(player);
+  // Only a finite number or a numeric string ("31", pinned behaviour) is an
+  // age: "" / " " / true / [] would coerce to 0/1 and read as a newborn
+  // instead of falling back to the career-span estimate (B352).
+  const raw = player?.age;
+  const age = typeof raw === "number" ? raw
+    : typeof raw === "string" && raw.trim() !== "" ? Number(raw)
+    : NaN;
+  return Number.isFinite(age) ? age : estimateAge(player);
 }
