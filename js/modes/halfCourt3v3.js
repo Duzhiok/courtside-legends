@@ -97,7 +97,7 @@ export function buildHalfCourtTeam(name, cards, { side = "home", eraParity = fal
   return buildSandboxTeam(name, cards, {
     eraParity,
     pool,
-    slotOffset: HALF_COURT_SLOT_OFFSET[side] ?? 0,
+    slotOffset: Object.hasOwn(HALF_COURT_SLOT_OFFSET, side) ? HALF_COURT_SLOT_OFFSET[side] : 0,
     min: size,
     max: size + (rules.benchMax || 0),
   });
@@ -175,9 +175,10 @@ function emptyLine(p, side) {
 export function countedFreeThrows(events) {
   const trips = [];
   let cur = null;
-  for (const e of events) {
+  // B329: corrupt event shapes fabricate no trips.
+  for (const e of Array.isArray(events) ? events : []) {
     const ft = e?.meta?.ft;
-    if (!ft) {
+    if (!ft || typeof ft !== "object" || Array.isArray(ft)) {
       cur = null;
       continue;
     }
@@ -224,33 +225,36 @@ function maybeTimeout(sim, left, rules) {
  */
 export function playLines(events, nameOf, lang) {
   const lines = [];
-  for (const e of events) {
+  // B329: corrupt event/name shapes fall back to no lines / the "?" name.
+  const name = typeof nameOf === "function" ? nameOf : () => "?";
+  const sub = (v) => (v && typeof v === "object" && !Array.isArray(v) ? v : null);
+  for (const e of Array.isArray(events) ? events : []) {
     const m = e?.meta;
-    if (!m) continue;
-    if (m.shot) {
+    if (!m || typeof m !== "object") continue;
+    if (sub(m.shot)) {
       const arc = m.shot.pts === 3;
-      const who = nameOf(m.shot.shooterId);
+      const who = name(m.shot.shooterId);
       lines.push(
         m.shot.made
           ? { kind: "make", playerId: m.shot.shooterId, zone: arc ? "arc" : "inside", text: arc ? TL(lang, `${who} 弧外命中 +2`, `${who} hits from beyond the arc +2`) : TL(lang, `${who} 弧内得手 +1`, `${who} scores inside +1`) }
           : { kind: "miss", playerId: m.shot.shooterId, zone: arc ? "arc" : "inside", text: arc ? TL(lang, `${who} 弧外不中`, `${who} misses from deep`) : TL(lang, `${who} 弧内不中`, `${who} misses inside`) }
       );
-    } else if (m.block) {
-      lines.push({ kind: "block", playerId: m.actorId, zone: "inside", text: TL(lang, `${nameOf(m.actorId)} 盖帽 ${m.block.blockedName}`, `${nameOf(m.actorId)} blocks ${m.block.blockedName}`) });
-    } else if (m.turnover) {
+    } else if (sub(m.block)) {
+      lines.push({ kind: "block", playerId: m.actorId, zone: "inside", text: TL(lang, `${name(m.actorId)} 盖帽 ${m.block.blockedName}`, `${name(m.actorId)} blocks ${m.block.blockedName}`) });
+    } else if (sub(m.turnover)) {
       const t = m.turnover;
-      const by = t.forcedById && (t.kind === "steal" || t.kind === "charge") ? nameOf(t.forcedById) : null;
+      const by = t.forcedById && (t.kind === "steal" || t.kind === "charge") ? name(t.forcedById) : null;
       lines.push({
         kind: "turnover",
         playerId: t.actorId,
         text: t.kind === "steal" && by
-          ? TL(lang, `${by} 抢断 ${nameOf(t.actorId)}`, `${by} steals it from ${nameOf(t.actorId)}`)
+          ? TL(lang, `${by} 抢断 ${name(t.actorId)}`, `${by} steals it from ${name(t.actorId)}`)
           : t.kind === "charge" && by
             ? TL(lang, `${by} 造进攻犯规`, `${by} draws the charge`)
-            : TL(lang, `${nameOf(t.actorId)} 失误`, `${nameOf(t.actorId)} turnover`),
+            : TL(lang, `${name(t.actorId)} 失误`, `${name(t.actorId)} turnover`),
       });
-    } else if (m.reb) {
-      const who = nameOf(m.reb.rebounderId);
+    } else if (sub(m.reb)) {
+      const who = name(m.reb.rebounderId);
       lines.push(
         m.reb.offensive
           ? { kind: "oreb", playerId: m.reb.rebounderId, text: TL(lang, `${who} 进攻篮板，直接二次进攻`, `${who} offensive board — straight back up`) }
@@ -259,8 +263,8 @@ export function playLines(events, nameOf, lang) {
     }
     // A foul can ride along with another outcome (charge: sim.js charge branch). A loose-ball
     // foul is a foul only. Either way the foul is its own line, never swallowed above.
-    if (m.foul) {
-      lines.push({ kind: "foul", playerId: m.foul.foulerId, text: TL(lang, `${nameOf(m.foul.foulerId)} 犯规`, `Foul on ${nameOf(m.foul.foulerId)}`) });
+    if (sub(m.foul)) {
+      lines.push({ kind: "foul", playerId: m.foul.foulerId, text: TL(lang, `${name(m.foul.foulerId)} 犯规`, `Foul on ${name(m.foul.foulerId)}`) });
     }
   }
   return lines;
@@ -462,6 +466,10 @@ export function playHalfCourtGame({ home, away, seed = "3v3", lang = "zh", rules
 /** Team totals for the result page. */
 export function halfCourtTeamTotals(lines) {
   const t = { pts: 0, fgm1: 0, fga1: 0, fgm2: 0, fga2: 0, ftm: 0, fta: 0, reb: 0, oreb: 0, ast: 0, stl: 0, blk: 0, tov: 0, pf: 0 };
-  for (const l of lines) for (const k of Object.keys(t)) t[k] += l[k] || 0;
+  // B329: corrupt lines/values read as zero, never string-concatenate.
+  for (const l of Array.isArray(lines) ? lines : []) {
+    if (!l || typeof l !== "object") continue;
+    for (const k of Object.keys(t)) t[k] += Number.isFinite(l[k]) ? l[k] : 0;
+  }
   return t;
 }

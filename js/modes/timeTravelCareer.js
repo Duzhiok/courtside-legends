@@ -77,8 +77,16 @@ const KNOWLEDGE_CHOICES = {
 
 /** Read-only copy of what each opening future-knowledge choice does, so the UI's consequence chips
  * read the SAME numbers resolveFutureKnowledgeChoice() applies (they can't drift apart). */
+/** B329: own-key lookup — "constructor"/"__proto__" must read as unknown, not inherited. */
+function knowledgeEffects(choiceId) {
+  return Object.hasOwn(KNOWLEDGE_CHOICES, choiceId) ? KNOWLEDGE_CHOICES[choiceId] : null;
+}
+
+/** B329: corrupt numerics (string/NaN/Infinity) read as the existing 0 base, never concatenate. */
+const numOr0 = (value) => (Number.isFinite(value) ? value : 0);
+
 export function futureKnowledgeEffects(choiceId) {
-  const effects = KNOWLEDGE_CHOICES[choiceId];
+  const effects = knowledgeEffects(choiceId);
   return effects ? { ...effects } : null;
 }
 
@@ -159,7 +167,11 @@ export function generateInterviewOffers(input) {
   const historical = validateInput(input);
   const { year, philosophy, seed, origin, excludeTeamIds } = input;
   const rng = mulberry32((seed >>> 0) ^ hashString(`${year}:${philosophy}`));
-  const excluded = excludeTeamIds instanceof Set ? excludeTeamIds : new Set(excludeTeamIds || []);
+  // B329: only an array/Set of ids excludes; a string would iterate per character
+  // and a non-iterable would throw — corrupt shapes exclude nothing.
+  const excluded = excludeTeamIds instanceof Set
+    ? excludeTeamIds
+    : new Set(Array.isArray(excludeTeamIds) ? excludeTeamIds : []);
   const candidates = excluded.size
     ? historical.teams.filter((team) => !excluded.has(team.id))
     : historical.teams;
@@ -351,11 +363,11 @@ export function resolveFutureKnowledgeChoice(root, choiceId) {
   if (root.story.pendingDecision !== "future-knowledge-intro") {
     throw new Error("future knowledge intro decision is not pending");
   }
-  const effects = KNOWLEDGE_CHOICES[choiceId];
+  const effects = knowledgeEffects(choiceId);
   if (!effects) {
     throw new RangeError("unknown future knowledge choice");
   }
-  if ((root.story.futureKnowledge ?? 0) + effects.knowledge < 0) {
+  if (numOr0(root.story.futureKnowledge) + effects.knowledge < 0) {
     throw new Error("insufficient future knowledge");
   }
 
@@ -363,17 +375,19 @@ export function resolveFutureKnowledgeChoice(root, choiceId) {
     ...root,
     story: {
       ...root.story,
-      futureKnowledge: root.story.futureKnowledge + effects.knowledge,
-      frontOfficeTrust: clamp((root.story.frontOfficeTrust || 0) + effects.trust, 0, 100),
-      mediaPressure: root.story.mediaPressure + effects.mediaPressure,
+      futureKnowledge: numOr0(root.story.futureKnowledge) + effects.knowledge,
+      frontOfficeTrust: clamp(numOr0(root.story.frontOfficeTrust) + effects.trust, 0, 100),
+      mediaPressure: numOr0(root.story.mediaPressure) + effects.mediaPressure,
       timelineDivergence:
-        root.story.timelineDivergence + effects.divergence,
+        numOr0(root.story.timelineDivergence) + effects.divergence,
       flags: {
-        ...(root.story.flags || {}),
+        ...(root.story.flags && typeof root.story.flags === "object" && !Array.isArray(root.story.flags)
+          ? root.story.flags
+          : {}),
         futureKnowledgeIntroResolved: true,
       },
       eventLog: [
-        ...(root.story.eventLog || []),
+        ...(Array.isArray(root.story.eventLog) ? root.story.eventLog : []),
         { type: "future-knowledge-intro", choiceId, effects: { ...effects } },
       ],
       pendingDecision: null,
