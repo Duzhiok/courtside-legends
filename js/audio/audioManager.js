@@ -82,6 +82,10 @@ export function updateSettings(patch) {
   settings = { ...settings, ...patch };
   settings.music = clamp01(settings.music, DEFAULTS.music);
   settings.sfx = clamp01(settings.sfx, DEFAULTS.sfx);
+  // Same allowed values/fallbacks as readSettings, so a bad patch cannot
+  // persist a mode/repeat the read side would only sanitise on next load.
+  if (!["dynamic", "playlist", "off"].includes(settings.mode)) settings.mode = DEFAULTS.mode;
+  if (!["all", "one", "off"].includes(settings.repeat)) settings.repeat = DEFAULTS.repeat;
   if (settings.mode !== "off") settings.lastMode = settings.mode;
   persist();
   applyVolumes();

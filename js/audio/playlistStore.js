@@ -75,7 +75,7 @@ export async function addFiles(profile, files) {
   const rejected = [];
   let count = (await listTracks(profile)).length;
   for (const f of Array.from(files || [])) {
-    if (!isAudioFile(f)) { rejected.push({ name: f.name, reason: "not-audio" }); continue; }
+    if (!isAudioFile(f)) { rejected.push({ name: f?.name, reason: "not-audio" }); continue; }
     if (f.size > MAX_BYTES) { rejected.push({ name: f.name, reason: "too-big" }); continue; }
     if (count >= MAX_TRACKS) { rejected.push({ name: f.name, reason: "full" }); continue; }
     const rec = { id: `u${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`, profile, name: titleOf(f.name), size: f.size, addedAt: Date.now(), blob: f };
