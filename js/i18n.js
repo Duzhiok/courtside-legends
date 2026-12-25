@@ -55,7 +55,7 @@ const phrasesByLength = [...PHRASES].sort((a, b) => b[0].length - a[0].length);
 
 /** Translate one static string: exact phrase first, then longest-first phrase substitution. */
 export function translateStatic(zh) {
-  if (getLang() !== "en" || !zh) return zh;
+  if (getLang() !== "en" || typeof zh !== "string" || !zh) return zh;
   const exact = phraseMap.get(zh.trim());
   if (exact != null) {
     // preserve the original's surrounding whitespace
@@ -189,7 +189,7 @@ const SKILL_EN_BY_NAME = new Map(
 
 /** Translate a skill's Chinese display name (defaults to the app language). */
 export function skillNameL(zhName, lang = getLang()) {
-  if (lang !== "en" || !zhName) return zhName;
+  if (lang !== "en" || typeof zhName !== "string" || !zhName) return zhName;
   return SKILL_EN_BY_NAME.get(zhName) || zhName;
 }
 
@@ -221,8 +221,8 @@ const TEAM_NAME_EN = {
 
 /** Translate a stored Chinese team name for display (user-named teams pass through). */
 export function teamNameL(zhName, lang = getLang()) {
-  if (lang !== "en" || !zhName) return zhName;
-  if (TEAM_NAME_EN[zhName]) return TEAM_NAME_EN[zhName];
+  if (lang !== "en" || typeof zhName !== "string" || !zhName) return zhName;
+  if (Object.hasOwn(TEAM_NAME_EN, zhName)) return TEAM_NAME_EN[zhName];
   if (zhName.startsWith("联盟队")) return `League Team ${zhName.slice(3).trim()}`;
   if (zhName.startsWith("时空队")) return `Time Team ${zhName.slice(3).trim()}`;
   return zhName;
