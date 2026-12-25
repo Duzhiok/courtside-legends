@@ -98,9 +98,16 @@ const sides = (sim) => {
   const opp = sim.youSide === "home" ? sim.away : sim.home;
   return { you, opp };
 };
-const defenderOf = (p, opp) =>
-  opp.onCourt.find((d) => d?.playPos && d.playPos === p?.playPos) || [...opp.onCourt].sort((a, b) => r(b, "defense") - r(a, "defense"))[0];
-const rimProtection = (opp) => (opp.onCourt.length ? Math.max(...opp.onCourt.map((d) => r(d, "block"))) : 50);
+/** The real men on a floor: corrupt entries (null / non-object) are dropped, never read. */
+const courtOf = (team) => (Array.isArray(team?.onCourt) ? team.onCourt : []).filter((p) => p && typeof p === "object");
+const defenderOf = (p, opp) => {
+  const court = courtOf(opp);
+  return court.find((d) => d.playPos && d.playPos === p?.playPos) || [...court].sort((a, b) => r(b, "defense") - r(a, "defense"))[0];
+};
+const rimProtection = (opp) => {
+  const court = courtOf(opp);
+  return court.length ? Math.max(...court.map((d) => r(d, "block"))) : 50;
+};
 
 /** Expected points of one man's looks against the people guarding him now. */
 function looks(p, opp) {
@@ -122,7 +129,7 @@ function twoDiscount(sim) {
 export function coachInstruction(sim, coach, playerId) {
   if (!coach) return null;
   const { you } = sides(sim);
-  const court = (Array.isArray(you.onCourt) ? you.onCourt : []).filter((p) => p && typeof p === "object");
+  const court = courtOf(you);
   const others = court.filter((p) => p.id !== playerId);
   const big = [...others].filter((p) => ["C", "PF"].includes(p.pos)).sort((a, b) => r(b, "paint") - r(a, "paint"))[0];
   const shooter = [...others].sort((a, b) => r(b, "three") - r(a, "three"))[0];
@@ -139,7 +146,7 @@ export function coachInstruction(sim, coach, playerId) {
 function bestSetup(sim, playerId, two) {
   const { you, opp } = sides(sim);
   let top = null;
-  for (const t of you.onCourt) {
+  for (const t of courtOf(you)) {
     if (t.id === playerId) continue;
     const l = looks(t, opp);
     const three = l.three;
@@ -168,8 +175,9 @@ export const FEED_MARGIN = 0;
 export const FEED_EDGE = 0.1;
 function feedOffer(sim, playerId, two, glue = null) {
   const { you, opp } = sides(sim);
-  if (!you.onCourt.some((p) => p.id === playerId) || sim.clock < 8) return null;
-  const rows = you.onCourt.map((t) => {
+  const court = courtOf(you);
+  if (!court.some((p) => p.id === playerId) || sim.clock < 8) return null;
+  const rows = court.map((t) => {
     const l = looks(t, opp);
     const inside = Math.max(l.rim * two, l.post * two);
     return { t, l, inside, post: l.three < inside, own: Math.max(l.three, l.rim * two), gap: r(t, "paint") - r(l.defender, "defense") };
@@ -221,7 +229,7 @@ function zoneLook(me, opp, zone, two, mine) {
 }
 export function signatureOption(sim, playerId, moves, two = twoDiscount(sim)) {
   const { you, opp } = sides(sim);
-  const me = you.onCourt.find((p) => p.id === playerId);
+  const me = courtOf(you).find((p) => p.id === playerId);
   if (!me || !moves?.length || sim.clock < 8) return null;
   const mine = looks(me, opp);
   const own = Math.max(mine.three, mine.rim * two);
@@ -240,18 +248,19 @@ export function signatureOption(sim, playerId, moves, two = twoDiscount(sim)) {
 /** Expected points per option, from the floor as it stands before anyone moves. `offer` = a teammate's screen (PA3). */
 export function optionValues(sim, playerId, instruction, offer = null, spot = null, feed = null, extra = null) {
   const { you, opp } = sides(sim);
-  const me = you.onCourt.find((p) => p.id === playerId);
+  const court = courtOf(you);
+  const me = court.find((p) => p.id === playerId);
   const two = twoDiscount(sim);
   const mine = looks(me, opp);
   const values = { pullup: mine.three, drive: mine.rim * two };
   if (instruction) {
-    const t = you.onCourt.find((p) => p.id === instruction.targetId);
+    const t = court.find((p) => p.id === instruction.targetId);
     const tl = t ? looks(t, opp) : null;
     values.follow = !tl ? 0.9 : instruction.action === "find_shooter" ? tl.three : instruction.action === "post_entry" ? tl.post * two : Math.max(tl.three, tl.rim * two);
   }
   // PA3: a screen helps the handler (his man is screened off) and puts the screener in a look of his own. `screen` is the way the
   // teammate offered, `screenAlt` the other way to use him; the screener's basketball IQ nudges how well he sets it.
-  const mate = offer && you.onCourt.find((p) => p.id === offer.teammateId);
+  const mate = offer && court.find((p) => p.id === offer.teammateId);
   if (mate) {
     const own = Math.max(mine.three, mine.rim * two);
     const ml = looks(mate, opp);
@@ -306,6 +315,7 @@ const ROUTINE_CALL_IMPORTANCE = 0.4;
 
 export function buildDecisionContext(sim, playerId, { coach = null, iq = 50, decisionId, trust = 0, autonomy = AUTONOMY_START, routine = false, importance = 1, signatureMoves = null, signatureLeft = 0, offenseMoves = [], mateStrength = {}, glue = null, wide = false } = {}) {
   iq = finiteOr(iq, 50);
+  trust = finiteOr(trust, 0);
   autonomy = finiteOr(autonomy, AUTONOMY_START);
   signatureLeft = finiteOr(signatureLeft, 0);
   const moves = (Array.isArray(offenseMoves) ? offenseMoves : []).filter((m) => m && typeof m === "object");
@@ -324,7 +334,7 @@ export function buildDecisionContext(sim, playerId, { coach = null, iq = 50, dec
   const organize = moves.find((m) => m.move === "organize");
   const cut = moves.find((m) => m.move === "cut");
   const space = moves.find((m) => m.move === "space");
-  const crashAsk = crash && !instruction && crashOffer(sim, playerId) ? { boost: crash.boost, facts: offenseFacts(sim, playerId) } : null;
+  const crashAsk = crash && !instruction && crashOffer(sim, playerId) ? { boost: finiteOr(crash.boost, 0), facts: offenseFacts(sim, playerId) } : null;
   const screenSet = setscreen && !instruction ? setScreenOffer(sim, playerId) : null;
   const organizeAsk = organize && !instruction ? organizeOffer(sim, playerId) : null;
   const cutAsk = cut && !instruction ? cutOffer(sim, playerId) : null;
@@ -347,7 +357,7 @@ export function buildDecisionContext(sim, playerId, { coach = null, iq = 50, dec
   }
   for (const move of ["setscreen", "organize", "crash", "cut", "space"]) if (!extra.includes(move)) delete values[move]; // not on the table: nothing to grade or to show
   const { you } = sides(sim);
-  const target = instruction ? you.onCourt.find((p) => p.id === instruction.targetId) : null;
+  const target = instruction ? courtOf(you).find((p) => p.id === instruction.targetId) : null;
   return {
     decisionId,
     routine,
@@ -360,7 +370,7 @@ export function buildDecisionContext(sim, playerId, { coach = null, iq = 50, dec
     feedOffer: values.feed != null ? feed : null,
     signature: signature ? { id: signature.id, name: signature.name, zone: signature.zone, left: signatureLeft } : null,
     options: tidy([...core, ...extra, "pass"], extra.length > 0 && !wide),
-    ...(extra.length ? { moves: moves.filter((m) => extra.includes(m.move)).map((m) => ({ move: m.move, skill: m.skill ?? null, boost: m.boost })) } : {}),
+    ...(extra.length ? { moves: moves.filter((m) => extra.includes(m.move)).map((m) => ({ move: m.move, skill: typeof m.skill === "string" ? m.skill : null, boost: finiteOr(m.boost, 0) })) } : {}),
     screenSetOffer: extra.includes("setscreen") ? screenSet : null,
     cutOffer: extra.includes("cut") ? cutAsk : null,
     spaceOffer: extra.includes("space") ? spaceAsk : null,

@@ -187,3 +187,71 @@ test("autoAnswer: corrupt context falls back to pass, never throws", () => {
     assert.deepEqual(A.autoAnswer(bad, 90), { choiceId: "pass" }, `context=${JSON.stringify(bad)}`);
   }
 });
+
+/**
+ * B358: B357 recorded residuals — you.onCourt null/malformed entries bare-read in
+ * feedOffer/bestSetup/optionValues/buildDecisionContext and teamplay screenOffer/spotOffer,
+ * playerState.trust passthrough, moves boost/skill passthrough. Corrupt entries are dropped,
+ * corrupt trust/boost read as the 0 default, corrupt skill as the basic (null) shape; valid
+ * inputs are byte-identical (anchor).
+ */
+import { screenOffer, spotOffer } from "../js/reborn/teamplay.js";
+
+test("anchor B358: valid floor/trust/moves/offers are unchanged", () => {
+  const sim = clutchSim();
+  const me = sim.home.onCourt[0].id;
+  const ctx = A.buildDecisionContext(sim, me, { coach: null, decisionId: "b358", trust: 42, wide: true, offenseMoves: [{ move: "organize", skill: "dime_dropper", boost: 0.4 }] });
+  assert.equal(ctx.playerState.trust, 42);
+  assert.deepEqual(ctx.moves, [{ move: "organize", skill: "dime_dropper", boost: 0.4 }]);
+  assert.ok(screenOffer(sim, me)?.teammateId, "a real screen offer still comes from the planner");
+  assert.ok(spotOffer(sim, me)?.teammateId, "a real spot offer still names the best passer");
+});
+
+test("optionValues: null/malformed onCourt entries (both floors) never throw, values match the clean floor", () => {
+  const me = man("me");
+  const mate = man("mate", { three: 80 });
+  const instruction = { action: "find_shooter", targetId: "mate" };
+  const offer = { teammateId: "mate", afterScreen: "roll", alt: "pop" };
+  const clean = A.optionValues(fakeSim([me, mate], [man("d1")]), "me", instruction, offer);
+  const dirty = A.optionValues(fakeSim([null, me, "junk", 7, mate, undefined], [null, man("d1"), "junk"]), "me", instruction, offer);
+  assert.deepEqual(dirty, clean, "corrupt entries are dropped, not read or counted");
+});
+
+test("buildDecisionContext: null onCourt entries never throw (feed/bestSetup/target reads), trust corrupt reads 0", () => {
+  const sim = clutchSim();
+  const me = sim.home.onCourt[0].id;
+  sim.timeouts = { home: 1, away: 1 };
+  sim.home.onCourt.push(null, "junk");
+  sim.away.onCourt.push(null);
+  const coach = { id: "c", name: "C", nameEn: "C", archetype: "open", playerAutonomy: 72, specialTactics: [] };
+  const ctx = A.buildDecisionContext(sim, me, { coach, decisionId: "b358", autonomy: 80, trust: "80" });
+  assert.ok(ctx.options.includes("pass"), "a decision is still built from the real floor");
+  assert.equal(ctx.playerState.trust, 0, "string trust is not passed through");
+  for (const bad of [Infinity, NaN, true, null, {}]) {
+    const c = A.buildDecisionContext(sim, me, { coach: null, decisionId: "b358", trust: bad });
+    assert.equal(c.playerState.trust, 0, `trust=${String(bad)} reads as the 0 default`);
+  }
+});
+
+test("buildDecisionContext: moves boost/skill corrupt values pass through as nothing (0 / basic null)", () => {
+  const sim = clutchSim();
+  const me = sim.home.onCourt[0].id;
+  for (const bad of [{ skill: { evil: 1 }, boost: "9" }, { skill: 123, boost: Infinity }, { skill: true, boost: NaN }]) {
+    const ctx = A.buildDecisionContext(sim, me, { coach: null, decisionId: "b358", wide: true, offenseMoves: [{ move: "organize", ...bad }] });
+    assert.deepEqual(ctx.moves, [{ move: "organize", skill: null, boost: 0 }], `skill/boost=${JSON.stringify(bad)} fabricate no skill or boost`);
+  }
+});
+
+test("teamplay screenOffer/spotOffer: null/malformed onCourt entries never throw, offers match the clean floor", () => {
+  const sim = clutchSim();
+  const me = sim.home.onCourt[0].id;
+  const cleanScreen = screenOffer(sim, me);
+  const cleanSpot = spotOffer(sim, me);
+  sim.home.onCourt.push(null, "junk", 7);
+  sim.away.onCourt.push(null, { pos: "C", stats: { pf: 9 } });
+  assert.deepEqual(screenOffer(sim, me), cleanScreen, "corrupt entries (incl. a nameless foul-bait big) change no offer");
+  assert.deepEqual(spotOffer(sim, me), cleanSpot);
+  const glue = { strengthByPersonId: {}, build: "scorer", decisionId: "b358", routine: false };
+  assert.ok(screenOffer(sim, me, glue)?.teammateId, "glue pool also drops corrupt entries");
+  assert.ok(spotOffer(sim, me, glue)?.teammateId);
+});

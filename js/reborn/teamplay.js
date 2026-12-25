@@ -129,8 +129,11 @@ const otherWay = (after) => (after === "pop" ? "roll" : "pop");
 // ----------------------------------------------------------------------------------------------- the offer (PA3.1)
 
 /** A real fact a teammate may quote: the opposing big with the most personal fouls, once he has at least three. */
+/** The real men on a floor: corrupt entries (null / non-object) are dropped, never read. */
+const courtOf = (team) => (Array.isArray(team?.onCourt) ? team.onCourt : []).filter((p) => p && typeof p === "object");
+
 function foulFact(opponentsOnCourt) {
-  const bigs = (opponentsOnCourt || []).filter((p) => ["C", "PF"].includes(p.pos));
+  const bigs = (Array.isArray(opponentsOnCourt) ? opponentsOnCourt : []).filter((p) => p && typeof p === "object" && p.name && ["C", "PF"].includes(p.pos));
   const top = [...bigs].sort((a, b) => (b.stats?.pf || 0) - (a.stats?.pf || 0))[0];
   return top && (top.stats?.pf || 0) >= 3 ? { name: top.name, nameEn: top.nameEn || top.name, pf: top.stats.pf } : null;
 }
@@ -146,14 +149,15 @@ export function screenOffer(sim, playerId, glue = null) {
   if (!sim || !(sim.clock >= MIN_CLOCK_FOR_SCREEN)) return null;
   const you = sim.youSide === "home" ? sim.home : sim.away;
   const opp = sim.youSide === "home" ? sim.away : sim.home;
-  const me = you?.onCourt?.find((p) => p.id === playerId);
+  const court = courtOf(you);
+  const me = court.find((p) => p.id === playerId);
   if (!me) return null;
-  const plan = recommendPnrPlan(you.onCourt, me);
-  let mate = you.onCourt.find((p) => p.id === plan.screenerId);
+  const plan = recommendPnrPlan(court, me);
+  let mate = court.find((p) => p.id === plan.screenerId);
   if (!mate) return null;
   let afterScreen = plan.afterScreen;
   if (glue) {
-    const pool = you.onCourt.filter((p) => p.id !== playerId);
+    const pool = court.filter((p) => p.id !== playerId);
     const bigs = pool.filter((p) => ["C", "PF"].includes(p.playPos || p.pos));
     const list = (bigs.length ? bigs : pool).map((p) => ({ player: p, score: screenerWeight(p), strength: glueStrengthOf(glue, p.bref || p.id) }));
     const pick = gluePickWithinBand(list, glueBand("screen", glue.build));
@@ -187,8 +191,9 @@ export function screenOffer(sim, playerId, glue = null) {
 export function spotOffer(sim, playerId, glue = null) {
   if (!sim || !(sim.clock >= MIN_CLOCK_FOR_SCREEN)) return null;
   const you = sim.youSide === "home" ? sim.home : sim.away;
-  if (!you?.onCourt?.some((p) => p.id === playerId)) return null;
-  const mates = [...you.onCourt].filter((p) => p.id !== playerId);
+  const court = courtOf(you);
+  if (!court.some((p) => p.id === playerId)) return null;
+  const mates = court.filter((p) => p.id !== playerId);
   let mate = mates.sort((a, b) => (Number(b.pass) || 0) - (Number(a.pass) || 0))[0];
   if (!mate) return null;
   if (glue) {
