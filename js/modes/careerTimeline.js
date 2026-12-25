@@ -50,9 +50,11 @@ export function buildCareerTimeline(career) {
   if (!career || typeof career !== "object" || Array.isArray(career)) {
     throw new TypeError("career must be an object");
   }
-  const summaries = career.management?.seasonHistory || [];
-  const drafts = career.management?.draftHistory || [];
-  const events = career.history || [];
+  // B320: non-array history shapes are empty, never a spread throw or iterated characters.
+  const asList = (value) => (Array.isArray(value) ? value : []);
+  const summaries = asList(career.management?.seasonHistory);
+  const drafts = asList(career.management?.draftHistory);
+  const events = asList(career.history);
   const years = new Set();
   for (const entry of [...summaries, ...drafts, ...events]) {
     if (Number.isInteger(entry?.year)) years.add(entry.year);
@@ -64,7 +66,7 @@ export function buildCareerTimeline(career) {
       const summary = summaries.find((entry) => entry?.year === year) || null;
       const draft = drafts.find((entry) => entry?.year === year) || null;
       const teamId = summary?.teamId || career.season?.userTeamId || null;
-      const userSelection = draft?.selections?.find(
+      const userSelection = asList(draft?.selections).find(
         (selection) => selection?.teamId === teamId,
       );
       const teamName =
@@ -89,13 +91,15 @@ export function buildCareerTimeline(career) {
             }
           : null,
         userDraftPick: compactPick(userSelection),
-        transactions: (summary?.transactions || []).map((entry) => ({
-          type: entry.type,
-          year: entry.year,
-          day: entry.day,
-          description: entry.description,
-          descriptionEn: entry.descriptionEn,
-        })),
+        transactions: asList(summary?.transactions)
+          .filter((entry) => entry && typeof entry === "object")
+          .map((entry) => ({
+            type: entry.type,
+            year: entry.year,
+            day: entry.day,
+            description: entry.description,
+            descriptionEn: entry.descriptionEn,
+          })),
         events: events
           .filter(
             (event) =>
@@ -121,9 +125,10 @@ export function filterCareerTimeline(timeline, filter) {
     throw new TypeError("invalid timeline filter");
   }
   const filtered = timeline.filter((entry) => {
-    if (filter === "seasons") return entry.record !== null;
-    if (filter === "drafts") return entry.userDraftPick !== null;
-    if (filter === "transactions") return entry.transactions.length > 0;
+    // B320: null/shape-less entries simply do not match a sub-filter.
+    if (filter === "seasons") return entry?.record != null;
+    if (filter === "drafts") return entry?.userDraftPick != null;
+    if (filter === "transactions") return Array.isArray(entry?.transactions) && entry.transactions.length > 0;
     return true;
   });
   return structuredClone(filtered);

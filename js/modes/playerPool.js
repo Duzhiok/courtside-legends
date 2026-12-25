@@ -29,39 +29,52 @@ const personKey = (card) => card?.bref || card?.id;
  */
 export function dealPlayerPool(cards, { count = PLAYER_POOL_SIZE, seed = "pool", ovrOf, excludeIds = [] } = {}) {
   const rng = seededStream(hashSeed(String(seed)));
-  const excluded = new Set(excludeIds);
-  // One season card per person: the first card of each bref wins.
+  // B320: corrupt shapes fall back to the existing defaults -- a non-iterable or
+  // string excludeIds excludes nothing (never its characters), non-array cards
+  // deal nothing, a non-function ovrOf rates nothing (the top-up still deals),
+  // and a non-finite count is the default size, never the whole pool.
+  const excluded = excludeIds && typeof excludeIds !== "string" && typeof excludeIds[Symbol.iterator] === "function"
+    ? new Set(excludeIds)
+    : new Set();
+  const rate = typeof ovrOf === "function" ? ovrOf : () => NaN;
+  const wanted = Number.isFinite(count) ? Math.max(0, Math.floor(count)) : PLAYER_POOL_SIZE;
+  // One season card per person: the first card of each bref wins. A card with
+  // no bref/id has no identity to pick or exclude by, so it never deals; the
+  // same card id under two brefs is still one card and deals once.
   const available = [];
   const seenPersons = new Set();
-  for (const c of cards || []) {
-    if (!c || excluded.has(c.id)) continue;
+  const seenIds = new Set();
+  for (const c of Array.isArray(cards) ? cards : []) {
+    if (!c || typeof c !== "object" || excluded.has(c.id)) continue;
     const person = personKey(c);
-    if (seenPersons.has(person)) continue;
+    if (person == null || seenPersons.has(person)) continue;
+    if (c.id != null && seenIds.has(c.id)) continue;
     seenPersons.add(person);
+    if (c.id != null) seenIds.add(c.id);
     available.push(c);
   }
   const dealt = [];
   const takeFrom = (list, n) => {
     for (const card of shuffle(list, rng)) {
-      if (dealt.length >= count || n <= 0) break;
+      if (dealt.length >= wanted || n <= 0) break;
       dealt.push(card);
       n -= 1;
     }
   };
   for (const tier of PLAYER_POOL_TIERS) {
-    if (dealt.length >= count) break;
+    if (dealt.length >= wanted) break;
     takeFrom(
       available.filter((c) => {
-        const ovr = ovrOf(c);
+        const ovr = rate(c);
         return ovr >= tier.min && ovr <= tier.max;
       }),
       tier.count,
     );
   }
   // Short tiers (or a pool smaller than the tier counts) top up from whatever is left.
-  if (dealt.length < count) {
+  if (dealt.length < wanted) {
     const dealtIds = new Set(dealt.map((c) => c.id));
-    takeFrom(available.filter((c) => !dealtIds.has(c.id)), count - dealt.length);
+    takeFrom(available.filter((c) => !dealtIds.has(c.id)), wanted - dealt.length);
   }
   return dealt;
 }
