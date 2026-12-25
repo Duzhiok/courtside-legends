@@ -11,6 +11,8 @@ import {
 } from "../js/engine/careerEconomy.js";
 import { listBuyableSkillPacks, rollSkillShopOffers } from "../js/data/skills.js";
 import { playerPrice } from "../js/data/intangibles.js";
+import { withRng } from "../js/core/rng.js";
+import { seededStream } from "../js/core/seededRandom.js";
 
 /**
  * T3 refresh-pool tuning (R54): gap-weighted shop, affordable floor,
@@ -38,6 +40,14 @@ test("shopFit: gap position beats tactic match, otherwise null", () => {
   assert.equal(shopFit(null, fullTeam, ["connector"]), null);
 });
 
+// B340 deflake: the probabilistic tests below run under
+// withRng(seededStream(fixed seed)) -- shelf selection in
+// buildAffordableShop / rollSkillShopOffers draws only via core rand(),
+// so a fixed seed makes every shelf deterministic. Assertion bounds and
+// refresh counts are unchanged; unseeded, "gap position PG never appeared
+// in 3 refreshes" flaked in CI run 51770935075 on otherwise-green code.
+// (rollSkillShopOffers' final shuffle(picks) still permutes display order
+// via Math.random; no assertion here reads order.)
 function synthCard(i, pos, ppg) {
   return seasonToCard({
     bref: `shopref${pos}${i}`,
@@ -63,7 +73,7 @@ function synthCard(i, pos, ppg) {
   });
 }
 
-test("buildAffordableShop: at least two thirds affordable at low gold", () => {
+test("buildAffordableShop: at least two thirds affordable at low gold", () => withRng(seededStream(20261225), () => {
   const originalLength = PLAYERS.length;
   const synthetic = Array.from({ length: 40 }, (_, i) => synthCard(i, "SF", 4 + i));
   PLAYERS.push(...synthetic);
@@ -77,9 +87,9 @@ test("buildAffordableShop: at least two thirds affordable at low gold", () => {
   } finally {
     PLAYERS.splice(originalLength);
   }
-});
+}));
 
-test("buildAffordableShop: the shelf is random, not gap-weighted", () => {
+test("buildAffordableShop: the shelf is random, not gap-weighted", () => withRng(seededStream(20261226), () => {
   const originalLength = PLAYERS.length;
   const synthetic = [];
   for (const pos of ["PG", "SG", "SF", "PF", "C"]) {
@@ -116,9 +126,9 @@ test("buildAffordableShop: the shelf is random, not gap-weighted", () => {
   } finally {
     PLAYERS.splice(originalLength);
   }
-});
+}));
 
-test("buildAffordableShop: a single deficit position cannot take over the whole shelf", () => {
+test("buildAffordableShop: a single deficit position cannot take over the whole shelf", () => withRng(seededStream(20261227), () => {
   const originalLength = PLAYERS.length;
   // 60 cards per position so every price band has every position in stock.
   const synthetic = [];
@@ -155,7 +165,7 @@ test("buildAffordableShop: a single deficit position cannot take over the whole 
   } finally {
     PLAYERS.splice(originalLength);
   }
-});
+}));
 
 test("careerRefreshCost: free while short-handed, base otherwise", () => {
   const short = { kind: "career", team: { players: Array(7).fill({}) } };
@@ -167,7 +177,7 @@ test("careerRefreshCost: free while short-handed, base otherwise", () => {
   assert.equal(careerRefreshCost(null, 50), 50);
 });
 
-test("rollSkillShopOffers: avoided skills lose to fresh ones", () => {
+test("rollSkillShopOffers: avoided skills lose to fresh ones", () => withRng(seededStream(20261228), () => {
   const all = listBuyableSkillPacks().map((s) => s.id);
   assert.ok(all.length > 10, `buyable skills ${all.length}`);
   // Keep the durability trio + 3 more un-avoided so the 50% durability
@@ -182,9 +192,9 @@ test("rollSkillShopOffers: avoided skills lose to fresh ones", () => {
     assert.equal(offers.length, 6);
     for (const o of offers) assert.ok(keep.has(o.id), `avoided skill offered: ${o.id}`);
   }
-});
+}));
 
-test("rollSkillShopOffers: no pack dominates the shelf (the endurance trio used to be on ~52% of shelves)", () => {
+test("rollSkillShopOffers: no pack dominates the shelf (the endurance trio used to be on ~52% of shelves)", () => withRng(seededStream(20261229), () => {
   const trio = new Set(["iron_lungs", "motor_engine", "iron_body"]);
   const N = 2000;
   const seen = new Map();
@@ -200,4 +210,4 @@ test("rollSkillShopOffers: no pack dominates the shelf (the endurance trio used 
   assert.ok(withTrio / N < 0.25, `endurance trio on ${(withTrio / N * 100).toFixed(1)}% of shelves`);
   const most = Math.max(...seen.values()) / N;
   assert.ok(most < 0.2, `most common pack is on ${(most * 100).toFixed(1)}% of shelves`);
-});
+}));
