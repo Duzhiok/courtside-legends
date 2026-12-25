@@ -31,6 +31,10 @@ const GLASS_RANK = 2;
 export const MAX_OPTIONS = 8;
 
 const sideOf = (sim) => (sim.youSide === "home" ? { you: sim.home, opp: sim.away } : { you: sim.away, opp: sim.home });
+/** The real men on a floor/roster: corrupt entries (null / non-object) are dropped, never read (B359). */
+const courtOf = (team) => (Array.isArray(team?.onCourt) ? team.onCourt : []).filter((p) => p && typeof p === "object");
+const rosterOf = (team) => (Array.isArray(team?.roster) ? team.roster : []).filter((p) => p && typeof p === "object");
+const finiteOr = (v, dflt) => (typeof v === "number" && Number.isFinite(v) ? v : dflt);
 const scorerScore = (p) => Math.max(Number(p.three) || 0, Number(p.paint) || 0);
 /** What a screen he sets is worth against the possession as the engine plays it (points per possession): measured +0.060 +/-0.014, priced a little under it. */
 export const SET_SCREEN_DELTA = 0.05;
@@ -63,29 +67,29 @@ const glassOf = (p) => Number(p?.offReb ?? p?.rebound) || 0;
  */
 export function crashOffer(sim, playerId) {
   if (!sim || sim.possession !== sim.youSide || !(sim.clock >= MIN_CLOCK_FOR_SCREEN)) return null;
-  const { you } = sideOf(sim);
-  const me = you.onCourt?.find((p) => p.id === playerId);
+  const court = courtOf(sideOf(sim).you);
+  const me = court.find((p) => p.id === playerId);
   if (!me) return null;
   const rating = glassOf(me);
-  const better = you.onCourt.filter((p) => p.id !== me.id && glassOf(p) > rating).length;
+  const better = court.filter((p) => p.id !== me.id && glassOf(p) > rating).length;
   return rating >= CRASH_MIN_REBOUND || (isBig(me) && better < GLASS_RANK) ? { kind: "crash", rating } : null;
 }
 
 /** The screen he could set for the best scorer on the floor, or null (not a big, no time, nobody to screen for). `afterScreen` suits what he is: a shooter pops, the rest roll. */
 export function setScreenOffer(sim, playerId) {
   if (!sim || !(sim.clock >= MIN_CLOCK_FOR_SCREEN) || sim.possession !== sim.youSide) return null;
-  const { you } = sideOf(sim);
-  const me = you.onCourt?.find((p) => p.id === playerId);
+  const court = courtOf(sideOf(sim).you);
+  const me = court.find((p) => p.id === playerId);
   if (!me || !isBig(me)) return null;
-  const mate = [...you.onCourt].filter((p) => p.id !== playerId).sort((a, b) => scorerScore(b) - scorerScore(a))[0];
+  const mate = [...court].filter((p) => p.id !== playerId).sort((a, b) => scorerScore(b) - scorerScore(a))[0];
   if (!mate) return null;
   const pop = (Number(me.three) || 0) >= 60 && (Number(me.three) || 0) >= (Number(me.paint) || 0);
-  return { kind: "setscreen", teammateId: mate.id, personId: mate.bref || mate.id, name: mate.name, nameEn: mate.nameEn || mate.name, pos: mate.pos, iq: Number(mate.iq) || 50, afterScreen: pop ? "pop" : "roll", alt: pop ? "roll" : "pop", finish: null, quality: screenQuality(me, mate, null) };
+  return { kind: "setscreen", teammateId: mate.id, personId: mate.bref || mate.id, name: mate.name, nameEn: mate.nameEn || mate.name, pos: mate.pos, iq: finiteOr(mate.iq, 50), afterScreen: pop ? "pop" : "roll", alt: pop ? "roll" : "pop", finish: null, quality: screenQuality(me, mate, null) };
 }
 
 /** The facts a move's value is priced from (all real fields). */
 export function offenseFacts(sim, playerId) {
-  const me = sideOf(sim).you.onCourt?.find((p) => p.id === playerId);
+  const me = sim ? courtOf(sideOf(sim).you).find((p) => p.id === playerId) : null;
   return me ? { fatigue: Math.round(me.fatigue || 0), fouls: me.stats?.pf || 0, reboundRating: Number(me.offReb ?? me.rebound) || 50, state: "even" } : null;
 }
 
@@ -95,7 +99,7 @@ export function offenseFacts(sim, playerId) {
  */
 export function playCrashPossession(sim, { playerId, move, cooldowns }) {
   const { you } = sideOf(sim);
-  const me = you.roster.find((p) => p.id === playerId);
+  const me = rosterOf(you).find((p) => p.id === playerId);
   const reb = () => me?.stats?.reb || 0;
   const before = reb();
   sim.requestedBoard = requestFor(playerId, move, me);
@@ -121,7 +125,7 @@ export const crashExecution = (run) => (run.used && run.boardMine ? 1 : 0);
  */
 export function playSetScreenPossession(sim, { playerId, offer, cooldowns, quality = true }) {
   const { you } = sideOf(sim);
-  const me = you.roster.find((p) => p.id === playerId);
+  const me = rosterOf(you).find((p) => p.id === playerId);
   const run = playScreenPossession(sim, { playerId: offer.teammateId, screenerId: playerId, afterScreen: offer.afterScreen, finish: offer.finish, quality });
   if (me) me.fatigue = fatigueAfter(me.fatigue, "setscreen");
   cooldowns?.start("setscreen");
@@ -140,10 +144,10 @@ export const settleSetScreen = (args) => {
  */
 export function cutOffer(sim, playerId) {
   if (!sim || sim.possession !== sim.youSide || !(sim.clock >= MIN_CLOCK_FOR_SCREEN)) return null;
-  const { you } = sideOf(sim);
-  const me = you.onCourt?.find((p) => p.id === playerId);
-  if (!me || you.onCourt.length < 4) return null;
-  const rest = you.onCourt.filter((p) => p.id !== playerId);
+  const court = courtOf(sideOf(sim).you);
+  const me = court.find((p) => p.id === playerId);
+  if (!me || court.length < 4) return null;
+  const rest = court.filter((p) => p.id !== playerId);
   const handler = [...rest].sort((a, b) => handleOf(b) - handleOf(a))[0];
   if (!handler || handleOf(me) > handleOf(handler)) return null; // the ball handler does not cut for himself
   const screener = [...rest].filter((p) => p.id !== handler.id).sort((a, b) => (Number(b.rebound) || 0) - (Number(a.rebound) || 0))[0];
@@ -160,8 +164,8 @@ export function cutOffer(sim, playerId) {
  */
 export function playCutPossession(sim, { playerId, offer, cooldowns }) {
   const { you } = sideOf(sim);
-  const me = you.roster.find((p) => p.id === playerId);
-  const handler = you.roster.find((p) => p.id === offer.teammateId);
+  const me = rosterOf(you).find((p) => p.id === playerId);
+  const handler = rosterOf(you).find((p) => p.id === offer.teammateId);
   const before = { fga: me?.stats?.fga || 0, pts: me?.stats?.pts || 0, ast: me?.stats?.ast || 0, hast: handler?.stats?.ast || 0 };
   const run = playScreenPossession(sim, { playerId: offer.teammateId, screenerId: offer.screenerId, afterScreen: "roll", quality: true, offBall: { [playerId]: "cut" } });
   if (me) me.fatigue = fatigueAfter(me.fatigue, "cut");
@@ -194,10 +198,10 @@ export const POOR_SPACE = -0.15;
  */
 export function spaceOffer(sim, playerId) {
   if (!sim || sim.possession !== sim.youSide || !(sim.clock >= MIN_CLOCK_FOR_SCREEN)) return null;
-  const { you } = sideOf(sim);
-  const me = you.onCourt?.find((p) => p.id === playerId);
-  if (!me || you.onCourt.length < 3 || recommendedOffBall(me) !== "spot") return null;
-  const handler = [...you.onCourt].sort((a, b) => handleOf(b) - handleOf(a))[0];
+  const court = courtOf(sideOf(sim).you);
+  const me = court.find((p) => p.id === playerId);
+  if (!me || court.length < 3 || recommendedOffBall(me) !== "spot") return null;
+  const handler = [...court].sort((a, b) => handleOf(b) - handleOf(a))[0];
   if (handler?.id === playerId) return null; // the ball handler does not space for himself
   return { kind: "space", act: "spot", quality: offBallQuality(me, "spot") };
 }
@@ -208,8 +212,8 @@ export function spaceOffer(sim, playerId) {
  */
 export function playSpacePossession(sim, { playerId, offer, cooldowns }) {
   const { you } = sideOf(sim);
-  const me = you.roster.find((p) => p.id === playerId);
-  const mates = (you.onCourt || []).filter((p) => p.id !== playerId);
+  const me = rosterOf(you).find((p) => p.id === playerId);
+  const mates = courtOf(you).filter((p) => p.id !== playerId);
   const handler = [...mates].sort((a, b) => handleOf(b) - handleOf(a))[0];
   const screener = [...mates].filter((p) => p.id !== handler?.id).sort((a, b) => (Number(b.rebound) || 0) - (Number(a.rebound) || 0))[0];
   const before = { shots: me?.stats?.fga || 0, assists: me?.stats?.ast || 0 };
@@ -236,10 +240,10 @@ export const settleCut = ({ decisionId, offer, run, critical = false }) => {
  */
 export function organizeOffer(sim, playerId) {
   if (!sim || sim.possession !== sim.youSide || !(sim.clock >= MIN_CLOCK_FOR_SCREEN)) return null;
-  const { you } = sideOf(sim);
-  const me = you.onCourt?.find((p) => p.id === playerId);
-  if (!me || you.onCourt.length < 2) return null;
-  const better = you.onCourt.filter((p) => p.id !== me.id && passOf(p) > passOf(me)).length;
+  const court = courtOf(sideOf(sim).you);
+  const me = court.find((p) => p.id === playerId);
+  if (!me || court.length < 2) return null;
+  const better = court.filter((p) => p.id !== me.id && passOf(p) > passOf(me)).length;
   return passOf(me) >= ORGANIZE_MIN_PASS || better < PASSER_RANK ? { kind: "organize", rating: passOf(me), quality: organizeQuality(me, null, null) } : null;
 }
 
@@ -249,8 +253,8 @@ export function organizeOffer(sim, playerId) {
  */
 export function playOrganizePossession(sim, { playerId, cooldowns, quality = true, weight = 1 }) {
   const { you } = sideOf(sim);
-  const me = you.roster.find((p) => p.id === playerId);
-  const turnovers = () => you.roster.reduce((t, p) => t + (p.stats?.tov || 0), 0);
+  const me = rosterOf(you).find((p) => p.id === playerId);
+  const turnovers = () => rosterOf(you).reduce((t, p) => t + finiteOr(p.stats?.tov, 0), 0);
   const before = { pts: sim.score[sim.youSide], tov: turnovers(), ast: me?.stats?.ast || 0 };
   sim.requestedBallHandlerId = playerId;
   sim.requestedOrganize = playerId;

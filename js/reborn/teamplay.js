@@ -131,6 +131,8 @@ const otherWay = (after) => (after === "pop" ? "roll" : "pop");
 /** A real fact a teammate may quote: the opposing big with the most personal fouls, once he has at least three. */
 /** The real men on a floor: corrupt entries (null / non-object) are dropped, never read. */
 const courtOf = (team) => (Array.isArray(team?.onCourt) ? team.onCourt : []).filter((p) => p && typeof p === "object");
+const rosterOf = (team) => (Array.isArray(team?.roster) ? team.roster : []).filter((p) => p && typeof p === "object");
+const finiteOr = (v, dflt) => (typeof v === "number" && Number.isFinite(v) ? v : dflt);
 
 function foulFact(opponentsOnCourt) {
   const bigs = (Array.isArray(opponentsOnCourt) ? opponentsOnCourt : []).filter((p) => p && typeof p === "object" && p.name && ["C", "PF"].includes(p.pos));
@@ -174,7 +176,7 @@ export function screenOffer(sim, playerId, glue = null) {
     name: mate.name,
     nameEn: mate.nameEn || mate.name,
     pos: mate.pos,
-    iq: Number(mate.iq) || 50,
+    iq: finiteOr(mate.iq, 50),
     afterScreen: SCREEN_AFTER.includes(afterScreen) ? afterScreen : "roll",
     alt: otherWay(afterScreen),
     finish: plan.finish,
@@ -194,13 +196,13 @@ export function spotOffer(sim, playerId, glue = null) {
   const court = courtOf(you);
   if (!court.some((p) => p.id === playerId)) return null;
   const mates = court.filter((p) => p.id !== playerId);
-  let mate = mates.sort((a, b) => (Number(b.pass) || 0) - (Number(a.pass) || 0))[0];
+  let mate = mates.sort((a, b) => finiteOr(b.pass, 0) - finiteOr(a.pass, 0))[0];
   if (!mate) return null;
   if (glue) {
-    const pick = gluePickWithinBand(mates.map((p) => ({ player: p, score: Number(p.pass) || 0, strength: glueStrengthOf(glue, p.bref || p.id) })), glueBand("spot", glue.build));
+    const pick = gluePickWithinBand(mates.map((p) => ({ player: p, score: finiteOr(p.pass, 0), strength: glueStrengthOf(glue, p.bref || p.id) })), glueBand("spot", glue.build));
     if (pick?.player) mate = pick.player;
   }
-  return { kind: "spot", teammateId: mate.id, personId: mate.bref || mate.id, name: mate.name, nameEn: mate.nameEn || mate.name, pos: mate.pos, iq: Number(mate.iq) || 50 };
+  return { kind: "spot", teammateId: mate.id, personId: mate.bref || mate.id, name: mate.name, nameEn: mate.nameEn || mate.name, pos: mate.pos, iq: finiteOr(mate.iq, 50) };
 }
 
 // ------------------------------------------------------------------------------------------ the response (PA3.3)
@@ -236,7 +238,10 @@ export function requestOpportunity(values, choiceId) {
 // ---------------------------------------------------------------------------------------- the execution (PA3.2)
 
 /** Points the possession scored for `you` and whether any of your players turned it over. */
-const teamTotals = (team) => (team.roster || team.onCourt || []).reduce((t, p) => t + (p.stats?.tov || 0), 0);
+const teamTotals = (team) => {
+  const list = Array.isArray(team?.roster) ? team.roster : Array.isArray(team?.onCourt) ? team.onCourt : [];
+  return list.filter((p) => p && typeof p === "object").reduce((t, p) => t + finiteOr(p.stats?.tov, 0), 0);
+};
 
 /**
  * Run ONE possession as a pick and roll with the named screener, then put every lever back exactly as it was (same
@@ -249,7 +254,7 @@ const teamTotals = (team) => (team.roster || team.onCourt || []).reduce((t, p) =
 export function playScreenPossession(sim, { playerId, screenerId, afterScreen, finish = null, quality = false, offBall = null }) {
   const key = sim.youSide;
   const team = key === "home" ? sim.home : sim.away;
-  const me = team.onCourt.find((p) => p.id === playerId);
+  const me = courtOf(team).find((p) => p.id === playerId);
   const saved = {
     auto: sim.autoOffense,
     focusPlay: sim.focusPlay ? { ...sim.focusPlay } : null,
@@ -282,14 +287,15 @@ export function playScreenPossession(sim, { playerId, screenerId, afterScreen, f
 export function playSpotPossession(sim, { playerId }) {
   const key = sim.youSide;
   const team = key === "home" ? sim.home : sim.away;
-  const me = team.roster.find((p) => p.id === playerId);
+  const roster = rosterOf(team);
+  const me = roster.find((p) => p.id === playerId);
   const saved = me?.orders ? { ...me.orders } : null;
-  const stat = (p, k) => p.stats?.[k] || 0;
-  const before = { pts: sim.score[key], fga: stat(me, "fga"), fgm: stat(me, "fgm"), mine: stat(me, "pts"), tov: teamTotals(team), ast: Object.fromEntries(team.roster.map((p) => [p.id, stat(p, "ast")])) };
+  const stat = (p, k) => finiteOr(p?.stats?.[k], 0);
+  const before = { pts: sim.score[key], fga: stat(me, "fga"), fgm: stat(me, "fgm"), mine: stat(me, "pts"), tov: teamTotals(team), ast: Object.fromEntries(roster.map((p) => [p.id, stat(p, "ast")])) };
   sim.setPlayerOrders(playerId, { action: "spot" });
   sim.step();
   sim.setPlayerOrders(playerId, saved || { action: "auto" });
-  const passer = team.roster.find((p) => p.id !== playerId && stat(p, "ast") > before.ast[p.id]);
+  const passer = roster.find((p) => p.id !== playerId && stat(p, "ast") > before.ast[p.id]);
   return {
     points: sim.score[key] - before.pts,
     shot: stat(me, "fga") > before.fga,

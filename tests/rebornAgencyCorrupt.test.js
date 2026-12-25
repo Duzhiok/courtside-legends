@@ -255,3 +255,123 @@ test("teamplay screenOffer/spotOffer: null/malformed onCourt entries never throw
   assert.ok(screenOffer(sim, me, glue)?.teammateId, "glue pool also drops corrupt entries");
   assert.ok(spotOffer(sim, me, glue)?.teammateId);
 });
+
+/**
+ * B359: B358 recorded residuals — offenseMoves offers bare-read onCourt null/malformed
+ * entries, teamplay execution paths (playScreenPossession/teamTotals/roster) bare-read
+ * roster/onCourt entries, screen/spot offer iq/pass Number() coercion. Corrupt entries
+ * are dropped, corrupt iq reads the 50 default, corrupt pass reads 0; valid inputs are
+ * byte-identical (anchor). Nothing fabricates a player, score, turnover or decision.
+ */
+import { crashOffer, setScreenOffer, cutOffer, spaceOffer, organizeOffer, offenseFacts, playSpacePossession, playOrganizePossession } from "../js/reborn/offenseMoves.js";
+import { playScreenPossession, playSpotPossession } from "../js/reborn/teamplay.js";
+
+const b359Floor = () => [
+  man("me", { pos: "C", playPos: "C", rebound: 80, offReb: 80, paint: 70, three: 40, handle: 40, pass: 40 }),
+  man("handler", { pos: "PG", playPos: "PG", handle: 90, pass: 85, three: 70, paint: 60 }),
+  man("scorer", { three: 90, paint: 80, handle: 60, pass: 60, iq: 66 }),
+  man("wing", { pos: "SF", playPos: "SF", three: 85, threeTend: 50, paint: 65, handle: 50, pass: 55 }),
+  man("big2", { pos: "PF", playPos: "PF", rebound: 75, paint: 65, handle: 30, pass: 35 }),
+];
+const b359Sim = (floor) => ({ youSide: "home", possession: "home", clock: 60, home: { onCourt: floor, roster: floor }, away: { onCourt: [man("d1")] }, score: { home: 90, away: 90 } });
+const b359Offers = (sim) => [crashOffer(sim, "me"), setScreenOffer(sim, "me"), cutOffer(sim, "me"), spaceOffer(sim, "wing"), organizeOffer(sim, "handler"), offenseFacts(sim, "me")];
+
+test("anchor B359: valid offense offers/facts are unchanged", () => {
+  const [crash, setscreen, cut, space, organize, facts] = b359Offers(b359Sim(b359Floor()));
+  assert.deepEqual(crash, { kind: "crash", rating: 80 });
+  assert.equal(setscreen.teammateId, "scorer");
+  assert.equal(setscreen.iq, 66);
+  assert.equal(cut.teammateId, "handler");
+  assert.equal(cut.screenerId, "big2");
+  assert.equal(space.kind, "space");
+  assert.deepEqual({ kind: organize.kind, rating: organize.rating }, { kind: "organize", rating: 85 });
+  assert.deepEqual(facts, { fatigue: 0, fouls: 0, reboundRating: 80, state: "even" });
+});
+
+test("offenseMoves offers: null/malformed onCourt entries never throw, offers match the clean floor", () => {
+  const clean = b359Offers(b359Sim(b359Floor()));
+  const dirtyFloor = [null, ...b359Floor(), "junk", 7, undefined];
+  assert.deepEqual(b359Offers(b359Sim(dirtyFloor)), clean, "corrupt entries are dropped, not read or counted toward the floor size");
+  for (const badCourt of [null, "junk", 7, {}]) {
+    const sim = b359Sim(badCourt);
+    assert.deepEqual(b359Offers(sim), [null, null, null, null, null, null], `onCourt=${JSON.stringify(badCourt)} offers nothing, fabricates nobody`);
+  }
+  const noTeam = { youSide: "home", possession: "home", clock: 60, score: { home: 0, away: 0 } };
+  assert.deepEqual(b359Offers(noTeam), [null, null, null, null, null, null], "missing team offers nothing");
+});
+
+test("screen/spot/setScreen iq and spot pass: corrupt values read the default, never coerce", () => {
+  const floor = b359Floor();
+  floor[2] = man("scorer", { three: 90, paint: 80, handle: 60, pass: 60, iq: "90" });
+  assert.equal(setScreenOffer(b359Sim(floor), "me").iq, 50, "string iq is not coerced into a sharp screenee");
+  floor[2] = man("scorer", { three: 90, paint: 80, handle: 60, pass: 60, iq: Infinity });
+  assert.equal(setScreenOffer(b359Sim(floor), "me").iq, 50, "Infinity iq reads the 50 default");
+  const spotFloor = [man("me"), man("fake", { pass: "99", iq: Infinity }), man("real", { pass: 80, iq: 70 })];
+  const spot = spotOffer(b359Sim(spotFloor), "me");
+  assert.equal(spot.teammateId, "real", "string pass does not make him the best passer");
+  assert.equal(spot.iq, 70);
+  const glue = { strengthByPersonId: {}, build: "shooter", decisionId: "b359", routine: false };
+  assert.equal(spotOffer(b359Sim(spotFloor), "me", glue).teammateId, "real", "glue pool scores corrupt pass as 0 too");
+  const screenFloor = b359Floor();
+  screenFloor[0] = man("me", { pos: "C", playPos: "C", iq: "90" });
+  assert.equal(screenOffer(b359Sim(screenFloor), "handler").iq, 50, "screen iq corrupt reads the 50 default");
+});
+
+test("teamplay execution: null roster/onCourt entries and corrupt tov never throw or fabricate a turnover", () => {
+  const me = man("me", { stats: { tov: 1 } });
+  const mate = man("mate", { stats: { tov: "5" } });
+  const sim = {
+    youSide: "home", score: { home: 90, away: 90 }, autoOffense: true, focusPlay: null, offenseFocusId: null,
+    home: { onCourt: [null, me, "junk"], roster: [null, me, mate], gameplan: {} },
+    away: { onCourt: [], roster: [] },
+    setOffenseFocus() {},
+    step() { this.score.home += 2; me.stats.tov = 2; },
+  };
+  const run = playScreenPossession(sim, { playerId: "me", screenerId: "mate", afterScreen: "roll" });
+  assert.deepEqual(run, { points: 2, turnover: true }, "the real turnover counts; the string tov is not concatenated");
+  const quiet = { ...sim, score: { home: 90, away: 90 }, home: { onCourt: [me], roster: [null, mate], gameplan: {} }, step() { this.score.home += 3; } };
+  assert.deepEqual(playScreenPossession(quiet, { playerId: "me", screenerId: "mate", afterScreen: "roll" }), { points: 3, turnover: false }, "corrupt tov alone fabricates no turnover");
+});
+
+test("playSpotPossession: null roster entries never throw; absent man reads zeros, no fabricated passer", () => {
+  const me = man("me", { stats: { fga: 0, fgm: 0, pts: 0, ast: 0, tov: 0 } });
+  const passer = man("passer", { stats: { ast: 0, tov: 0 } });
+  const sim = {
+    youSide: "home", score: { home: 90, away: 90 },
+    home: { onCourt: [me, passer], roster: [null, me, "junk", passer] },
+    away: { onCourt: [], roster: [] },
+    setPlayerOrders() {},
+    step() { this.score.home += 3; me.stats.fga = 1; me.stats.fgm = 1; me.stats.pts = 3; passer.stats.ast = 1; },
+  };
+  const run = playSpotPossession(sim, { playerId: "me" });
+  assert.equal(run.points, 3);
+  assert.equal(run.shot, true);
+  assert.equal(run.passer.id, "passer");
+  const absent = { ...sim, score: { home: 90, away: 90 }, home: { onCourt: [], roster: [null, "junk"] }, step() {} };
+  const none = playSpotPossession(absent, { playerId: "ghost" });
+  assert.deepEqual({ points: none.points, shot: none.shot, made: none.made, myPoints: none.myPoints, turnover: none.turnover, passer: none.passer },
+    { points: 0, shot: false, made: false, myPoints: 0, turnover: false, passer: null });
+});
+
+test("offenseMoves execution: null roster/onCourt entries never throw (space/organize)", () => {
+  const floor = b359Floor();
+  floor.forEach((p) => { p.stats = { fga: 0, ast: 0, tov: 0 }; p.fatigue = 0; });
+  const sim = {
+    ...b359Sim([null, ...floor, "junk"]),
+    autoOffense: true, focusPlay: null, offenseFocusId: null,
+    setOffenseFocus() {},
+    step() { this.score.home += 2; floor[3].stats.fga = 1; },
+  };
+  sim.home.roster = [null, ...floor];
+  const space = playSpacePossession(sim, { playerId: "wing", offer: { quality: 0.2 }, cooldowns: null });
+  assert.equal(space.points, 2);
+  assert.equal(space.touched, true);
+  const orgSim = {
+    ...b359Sim(floor), score: { home: 90, away: 90 },
+    step() { this.score.home += 2; this.organizeUsed = true; floor[1].stats.ast = 1; },
+  };
+  orgSim.home.roster = [null, ...floor, "junk"];
+  const org = playOrganizePossession(orgSim, { playerId: "handler", cooldowns: null });
+  assert.deepEqual({ used: org.used, points: org.points, turnover: org.turnover, assisted: org.assisted },
+    { used: true, points: 2, turnover: false, assisted: true });
+});
