@@ -127,7 +127,13 @@ export function restoreCup(raw) {
   // every round before the current one is settled; a later round has not been played yet
   if (cup.rounds.some((r, i) => (i + 1 < raw.round && r.some((m) => !m.winner)) || (i + 1 > raw.round && r.some((m) => m.winner && m.how === "played")))) return null;
   const players = raw.players.map((p) => ({
-    id: p.id, name: String(p.name), human: !!p.human, picksAllowed: Number(p.picksAllowed) || START_PICKS,
+    id: p.id, name: String(p.name), human: !!p.human,
+    // Legit allowances start at START_PICKS and grow one per round won. Anything else is a damaged
+    // save: Infinity (1e999) would drain the whole card pool in draftCupRound's while loop, a
+    // negative/below-five allowance could never field five starters, a fraction drafts a phantom pick.
+    picksAllowed: Number.isFinite(Number(p.picksAllowed))
+      ? clamp(Math.floor(Number(p.picksAllowed)), START_PICKS, START_PICKS + rounds)
+      : START_PICKS,
     team: { ...p.team, players: Array.isArray(p.team?.players) ? p.team.players : [] },
   }));
   if (players.some((p) => p.human !== (entrantOf(cup, p.id).kind === "human"))) return null;
