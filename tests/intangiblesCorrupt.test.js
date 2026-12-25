@@ -274,9 +274,15 @@ test("topIntangibles/applyLineupPositionEffects: corrupt shapes never fabricate 
 test("playerPrice/marketMeta: corrupt market/stats/season never fabricate a price", () => {
   const plain = playerPrice(card({ market: { salaryMult: 1 } }));
   assert.equal(playerPrice(null), playerPrice({}));
-  for (const v of ["4", Infinity, NaN, true, []]) {
-    assert.equal(playerPrice(card({ market: { salaryMult: v } })), plain, String(v));
+  // B376: a present-but-corrupt salaryMult is unpriceable (NaN refusal
+  // shape), never a fabricated default price -- B375's default-to-1 let
+  // familyDuel buy/auto-fill corrupt-priced players and broke
+  // contractBoard's fallback to the card salary. NaN itself is falsy and
+  // keeps the historical `|| 1` default.
+  for (const v of ["4", "x", Infinity, true, []]) {
+    assert.ok(Number.isNaN(playerPrice(card({ market: { salaryMult: v } }))), String(v));
   }
+  assert.equal(playerPrice(card({ market: { salaryMult: NaN } })), plain);
   assert.equal(playerPrice(card({ market: "x" })), playerPrice(card()));
   assert.equal(playerPrice(card({ scoring: "90", defense: "90", market: { salaryMult: 1 } })), plain);
   // Corrupt season reads as the existing 2000 default, not an era discount.
@@ -286,6 +292,8 @@ test("playerPrice/marketMeta: corrupt market/stats/season never fabricate a pric
   assert.equal(marketMeta(card({ market: { salaryEst: "9000000", leagueAvg: Infinity, salaryMult: { toString: () => "9" } } })),
     "估年薪 0K（当季均薪 0K · 1×）");
   assert.equal(marketMeta(null), marketMeta({}));
+  // B376/B93: a string salaryMult is shown verbatim; views escape it.
+  assert.match(marketMeta(card({ market: { salaryEst: 5e6, leagueAvg: 5e6, salaryMult: "<x-9>" } })), /<x-9>×/);
 });
 
 test("injury/availability/labels: corrupt risk/counts/stats never fabricate", () => {

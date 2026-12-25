@@ -1245,6 +1245,13 @@ export function playerPrice(pIn) {
   const market = isRecord(p.market)
     ? p.market
     : estimateMarketContract(p, isRecord(p.intangibles) ? p.intangibles : {});
+  // B376: a present-but-corrupt salaryMult ("x"/"4"/Infinity/true) makes
+  // the player unpriceable -- NaN is the refusal shape downstream guards
+  // already rely on (familyDuel buy/auto-fill reject, contractBoard ask
+  // falls back to the card salary). Defaulting it to 1 (B375) fabricated
+  // a price and let corrupt-priced players be bought at an invented cost.
+  // Missing/falsy salaryMult keeps the historical `|| 1` default.
+  if (market.salaryMult && !Number.isFinite(market.salaryMult)) return NaN;
   const mult = statOr(market.salaryMult, 1);
   // Anchor: 1.0× league-avg salary ≈ ¤120 in-game
   let price = 55 + mult * 115;
@@ -1327,7 +1334,12 @@ export function marketMeta(pIn, lang = "zh") {
     : estimateMarketContract(p, isRecord(p.intangibles) ? p.intangibles : {});
   const salaryEst = finiteOr(m.salaryEst, 0);
   const leagueAvg = finiteOr(m.leagueAvg, 0);
-  const salaryMult = statOr(m.salaryMult, 1);
+  // B376: a string salaryMult is save-controlled display text, shown
+  // verbatim (B93: still shown, escaped by the view) -- sanitizing it to
+  // 1 (B375) silently hid it. Other corrupt shapes keep the 1 default;
+  // every HTML caller escapes this line.
+  const salaryMult =
+    typeof m.salaryMult === "string" && m.salaryMult ? m.salaryMult : statOr(m.salaryMult, 1);
   const mil = salaryEst >= 1e6 ? `${(salaryEst / 1e6).toFixed(1)}M` : `${Math.round(salaryEst / 1e3)}K`;
   const avgMil =
     leagueAvg >= 1e6 ? `${(leagueAvg / 1e6).toFixed(1)}M` : `${Math.round(leagueAvg / 1e3)}K`;

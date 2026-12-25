@@ -4201,7 +4201,7 @@ function renderPack() {
             ${
               // Draft Team has no salaries and no money on the pick, so an "est. salary" line is just noise there.
               d.budgetMode || d.buyPlayers
-                ? `<div class="meta tiny">${d.budgetMode ? `当前方剩余 ${gold} 块` : marketMeta(p)}</div>`
+                ? `<div class="meta tiny">${d.budgetMode ? `当前方剩余 ${gold} 块` : esc(marketMeta(p))}</div>`
                 : ""
             }
             ${role.label ? `<div class="meta tiny role-line">${role.label}${role.fit ? ` · ${role.fit}` : ""}</div>` : ""}
@@ -11648,7 +11648,7 @@ function renderSeasonOfferPack() {
           <span class="chip tiny">${meta.role}</span>
           <div class="tiny">${L(`${p.season} 赛季`, `${p.season} season`)} · OVR ${meta.ovr} · ${L("当季工资", "This season's salary")} <strong>${formatSalary(sal)}</strong></div>
           <div class="tiny season-pick-attrs">${L("攻", "ATK")}${p.scoring ?? "—"} ${L("三分", "3PT")}${p.three ?? "—"} ${L("中投", "MID")}${p.mid ?? "—"} ${L("内线", "INS")}${p.paint ?? "—"} ${L("传", "PAS")}${p.pass ?? "—"} ${L("防", "DEF")}${p.defense ?? "—"} ${L("板", "REB")}${p.rebound ?? "—"} ${L("断", "STL")}${p.steal ?? "—"} ${L("帽", "BLK")}${p.block ?? "—"} ${L("速", "SPD")}${p.speed ?? "—"} ${L("力", "STR")}${p.strength ?? "—"} ${L("球商", "IQ")}${p.iq ?? "—"} ${L("关键", "CLT")}${p.clutch ?? "—"}</div>
-          <div class="tiny">${marketMeta(p, getLang())}</div>
+          <div class="tiny">${esc(marketMeta(p, getLang()))}</div>
           ${
             historicalUpsideHint(p, getLang())
               ? `<div class="tiny season-pick-upside">${historicalUpsideHint(p, getLang())} · ${L("打完赛季可按史实成长", "grows on their real curve after the season")}</div>`

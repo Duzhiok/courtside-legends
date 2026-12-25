@@ -106,7 +106,7 @@ export function marketOwnedCard(p, canSell, sideLabel = "") {
       ${marketFormBlock(p)}
       <div class="tiny">${tendencyLabel(p)}</div>
       <div class="tiny">暗属性 ${tips || "—"}</div>
-      <div class="tiny">${marketMeta(p)}</div>
+      <div class="tiny">${esc(marketMeta(p))}</div>
       ${p.skills?.length ? `<div class="skill-row">${skillChipsHtml(p, getLang())}</div>` : ""}
       <div class="tiny">估价 ¤${buy} · <strong>卖出 ¤${sell}</strong>${skillBit}${
         v === "高薪低能" ? " · 可考虑卖出腾薪资" : ""
@@ -156,7 +156,7 @@ export function playerMarketCardHtml(p, c, { duel = false, scoutOn = false, fitO
       <div class="tiny">${p.season} ${p.pos} · OVR ${overall(p)} · <strong>¤${price}</strong>${
         afford ? "" : " · 超出预算"
       }${physiqueLabel(p) ? ` · ${physiqueLabel(p)}` : ""}</div>
-      <div class="tiny">${marketMeta(p)}</div>
+      <div class="tiny">${esc(marketMeta(p))}</div>
       <div class="rot-attrs">${attributeChipsHtml(p, getLang())}</div>
       ${p.skills?.length ? `<div class="skill-row">${skillChipsHtml(p, getLang())}</div>` : ""}
     </div>
