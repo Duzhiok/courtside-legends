@@ -49,16 +49,22 @@ const RATING_FLOOR = 10;
 
 /** What one attribute changes over the season that starts at `age`. */
 export function agingStep(attribute, age) {
-  const klass = AGING_CLASS[attribute];
-  if (!klass) return 0;
+  // Own key only: a prototype key ("__proto__"/"constructor") is an unknown
+  // attribute, not an inherited class to index AGING_PER_YEAR with. A corrupt
+  // age (string/NaN/Infinity) declines nothing rather than being coerced.
+  const klass = Object.hasOwn(AGING_CLASS, attribute) ? AGING_CLASS[attribute] : null;
+  if (!klass || !Number.isFinite(age)) return 0;
   const band = AGING_BANDS.findIndex(([lo, hi]) => age >= lo && age <= hi);
   return band < 0 ? 0 : AGING_PER_YEAR[klass][band];
 }
 
 /** What one attribute changes between two ages (summed, so the answer never depends on how many rollovers it took). */
 export function agingTotal(attribute, fromAge, toAge) {
+  if (!Number.isFinite(fromAge) || !Number.isFinite(toAge)) return 0;
   let sum = 0;
-  for (let age = Math.floor(fromAge); age < toAge; age += 1) sum += agingStep(attribute, age);
+  // Bands span 27..99 and every step outside them is 0, so the loop is
+  // clamped to that window: same sum, and a corrupt huge span cannot hang.
+  for (let age = Math.max(27, Math.floor(fromAge)); age < Math.min(toAge, 100); age += 1) sum += agingStep(attribute, age);
   return sum;
 }
 
@@ -68,9 +74,11 @@ export function agingTotal(attribute, fromAge, toAge) {
  * @returns {object} the same card
  */
 export function ageCard(card, fromAge, toAge) {
-  if (!card || !(toAge > fromAge)) return card;
+  if (!card || typeof card !== "object" || !Number.isFinite(fromAge) || !Number.isFinite(toAge) || !(toAge > fromAge)) return card;
   for (const attribute of Object.keys(AGING_CLASS)) {
-    const value = Number(card[attribute]);
+    // Only a real rating ages: Number(null/"") is 0, which the floor below
+    // would write back as a fabricated 10; a string rating stays as found.
+    const value = card[attribute];
     if (!Number.isFinite(value)) continue;
     card[attribute] = Math.max(RATING_FLOOR, Math.min(99, Math.round(value + agingTotal(attribute, fromAge, toAge))));
   }
