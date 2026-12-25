@@ -12,7 +12,17 @@ import { GameSim } from "../engine/sim.js";
 import { seededStream } from "../core/seededRandom.js";
 
 /** Play one challenge game on the existing GameSim with a seeded rng. Pure result, nothing is saved here. */
-export function playChallengeGame({ home, away, seed = 1, maxSteps = 4000 } = {}) {
+export const DEFAULT_MAX_STEPS = 4000;
+
+export function playChallengeGame({ home, away, seed = 1, maxSteps = DEFAULT_MAX_STEPS } = {}) {
+  // A NaN/negative/zero cap used to run 0 steps and report an unplayed 0-0
+  // game as a loss; a too-small cap reported an unfinished score as final.
+  // The cap never drops below the default that finishes a game; a larger
+  // explicit cap is respected. No result is ever fabricated.
+  const stepLimit = Math.max(
+    Number.isFinite(maxSteps) && maxSteps > 0 ? Math.floor(maxSteps) : DEFAULT_MAX_STEPS,
+    DEFAULT_MAX_STEPS,
+  );
   let ended = null;
   const sim = new GameSim({
     home, away, youSide: "home", injuries: false, speed: 3,
@@ -31,7 +41,7 @@ export function playChallengeGame({ home, away, seed = 1, maxSteps = 4000 } = {}
   sim.autoRotation = true;
   sim.running = true;
   let steps = 0;
-  while (sim.running && steps < maxSteps) {
+  while (sim.running && steps < stepLimit) {
     sim.step();
     steps += 1;
     if (sim.paused) sim.setPaused(false);

@@ -58,10 +58,11 @@ export function startMatches(t) {
 export function pendingMatch(t) {
   if (roundOver(t)) return null;
   const cr = currentRound(t);
-  const m = nextMatch(t.cup, (x) => x.round <= cr && (playerOf(t, x.a).human || playerOf(t, x.b).human));
+  const m = nextMatch(t.cup, (x) => x.round <= cr && (playerOf(t, x.a)?.human || playerOf(t, x.b)?.human));
   if (!m) return null;
   const a = playerOf(t, m.a);
   const b = playerOf(t, m.b);
+  if (!a || !b) return null; // players/entrants mismatch (damaged state): no fabricated side
   return { id: m.id, round: m.round, a, b, youSide: a.human ? "home" : b.human ? "away" : "home" };
 }
 
@@ -86,10 +87,13 @@ export function applyGame(t, matchId, snap) {
 
 /** Everything in the round is played. Done -> "done"; otherwise the winners get one more pick and the draft starts again. */
 export function roundOver(t) {
-  return !t.cup.rounds[t.round - 1].some((m) => !m.winner);
+  const round = t.cup?.rounds?.[t.round - 1];
+  if (!Array.isArray(round)) return true; // out-of-range round / missing rounds: nothing unplayed there
+  return !round.some((m) => !m?.winner);
 }
 export function endRound(t) {
   if (t.cup.status === "complete") return { ...t, phase: "done" };
+  if (!roundOver(t)) return t; // idempotent: a repeat call must not re-increment round/picksAllowed
   const alive = new Set(alivePlayers(t).map((p) => p.id));
   const players = t.players.map((p) => (alive.has(p.id) ? { ...p, picksAllowed: p.picksAllowed + 1 } : p));
   return { ...t, round: t.round + 1, players, phase: "draft" };
@@ -100,15 +104,15 @@ export const champion = (t) => (t.cup.championId ? playerOf(t, t.cup.championId)
 /** Rows for the bracket panel, every round, in order. */
 export function bracketRows(t, lang = "zh") {
   const cur = pendingMatch(t)?.id;
-  return t.cup.rounds.flatMap((round) =>
-    round.map((m) => ({
+  return (Array.isArray(t.cup?.rounds) ? t.cup.rounds : []).flatMap((round) =>
+    (Array.isArray(round) ? round : []).map((m) => ({
       id: m.id,
       round: m.round,
       roundName: roundName(t.cup.size, m.round, lang),
-      a: m.a ? entrantOf(t.cup, m.a).name : null,
-      b: m.b ? entrantOf(t.cup, m.b).name : null,
+      a: m.a ? entrantOf(t.cup, m.a)?.name ?? null : null,
+      b: m.b ? entrantOf(t.cup, m.b)?.name ?? null : null,
       score: m.score,
-      winner: m.winner ? entrantOf(t.cup, m.winner).name : null,
+      winner: m.winner ? entrantOf(t.cup, m.winner)?.name ?? null : null,
       current: m.id === cur && t.phase === "match",
     }))
   );
@@ -119,22 +123,32 @@ export function restoreCup(raw) {
   if (!raw || raw.v !== FLOW_VERSION || !Array.isArray(raw.players)) return null;
   const cup = restoreTournament(raw.cup);
   if (!cup) return null;
-  const ids = cup.entrants.map((e) => e.id).sort().join();
-  if (raw.players.map((p) => p?.id).sort().join() !== ids) return null;
+  // Exact elementwise id comparison: join(",") let comma ids alias a different
+  // player set (entrants "a,b","c" vs players "a","b,c"), after which the
+  // strict entrantOf lookup below returned null and .kind threw.
+  const ids = cup.entrants.map((e) => e.id).sort();
+  const playerIds = raw.players.map((p) => p?.id).sort();
+  if (playerIds.length !== ids.length || playerIds.some((id, i) => id !== ids[i])) return null;
   if (!["draft", "match", "done"].includes(raw.phase)) return null;
   const rounds = cup.rounds.length;
   if (!Number.isInteger(raw.round) || raw.round < 1 || raw.round > rounds) return null;
   // every round before the current one is settled; a later round has not been played yet
   if (cup.rounds.some((r, i) => (i + 1 < raw.round && r.some((m) => !m.winner)) || (i + 1 > raw.round && r.some((m) => m.winner && m.how === "played")))) return null;
   const players = raw.players.map((p) => ({
-    id: p.id, name: String(p.name), human: !!p.human,
+    id: p.id, name: String(p.name ?? p.id), human: !!p.human,
     // Legit allowances start at START_PICKS and grow one per round won. Anything else is a damaged
     // save: Infinity (1e999) would drain the whole card pool in draftCupRound's while loop, a
     // negative/below-five allowance could never field five starters, a fraction drafts a phantom pick.
     picksAllowed: Number.isFinite(Number(p.picksAllowed))
       ? clamp(Math.floor(Number(p.picksAllowed)), START_PICKS, START_PICKS + rounds)
       : START_PICKS,
-    team: { ...p.team, players: Array.isArray(p.team?.players) ? p.team.players : [] },
+    // A non-object team spreads into a weird shape ("ab" -> {0:"a",1:"b"}); fall back to the
+    // empty-team shape a missing team already produced. Null/non-object player entries are
+    // dropped: downstream draftCupRound reads pl.id on every entry.
+    team: {
+      ...(p.team && typeof p.team === "object" && !Array.isArray(p.team) ? p.team : {}),
+      players: Array.isArray(p.team?.players) ? p.team.players.filter((pl) => pl && typeof pl === "object") : [],
+    },
   }));
   if (players.some((p) => p.human !== (entrantOf(cup, p.id).kind === "human"))) return null;
   return { v: FLOW_VERSION, cup, round: raw.round, players, phase: raw.phase };
