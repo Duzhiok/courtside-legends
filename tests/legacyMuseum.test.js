@@ -299,3 +299,32 @@ test("headline kinds are shown in the page language; an unknown kind is left off
   assert.doesNotMatch(en, /internal-debug-kind/);
   assert.match(zh, /<span class="lm-meta">1998<\/span>/); // season alone, no invented kind
 });
+
+test("B363: prototype-key tier/reason fall back to raw display, not inherited values", () => {
+  const base = { careerId: "c9", role: "COACH", year: null, seasons: null, championships: null, at: null };
+  const tierLine = museumCareerLine({ ...base, tier: "constructor", reason: null }, "en");
+  assert.match(tierLine, /<span class="lm-chip">constructor<\/span>/); // unknown tier shown raw
+  assert.doesNotMatch(tierLine, /<span class="lm-chip"><\/span>|undefined|\[object Object\]|function/);
+  const protoTier = museumCareerLine({ ...base, tier: "__proto__", reason: null }, "zh");
+  assert.match(protoTier, /<span class="lm-chip">__proto__<\/span>/);
+  const reasonLine = museumCareerLine({ ...base, tier: null, reason: "__proto__" }, "en");
+  assert.match(reasonLine, /<span class="lm-chip">__proto__<\/span>/); // unknown reason shown as-is
+  assert.doesNotMatch(reasonLine, /<span class="lm-chip"><\/span>|undefined|\[object Object\]/);
+  const known = museumCareerLine({ ...base, tier: "great", reason: "voluntary" }, "en"); // anchor: valid keys unchanged
+  assert.match(known, /A Great Coach/);
+  assert.match(known, /Retired by choice/);
+});
+
+test("B363: prototype-key headline type / title id / icon use existing defaults", () => {
+  const legacy = { transitions: [], trades: [], drafts: [], divergences: [], rivalries: 0, promises: { open: 0, fulfilled: 0, broken: 0 },
+    headlines: [{ zh: "某事", en: "Something", season: 1998, type: "constructor" }] };
+  const model = { titles: [{ id: "constructor", zh: "某称号", en: "Some Title" }], unlockedAt: null, qualifications: { coach: null, gm: null }, architectCareers: [], legacy };
+  const en = legacyMuseumHtml(model, "en");
+  assert.match(en, /<span class="lm-meta">1998<\/span>/); // season alone, no inherited kind label
+  assert.doesNotMatch(en, /lm-req|undefined|\[object Object\]|function Object/);
+  assert.equal(titleIconOf("constructor"), "🏅");
+  assert.equal(titleIconOf("__proto__"), "🏅");
+  assert.equal(titleIconOf("toString"), "🏅");
+  assert.equal(titleIconOf("architect"), "🏛️"); // anchor
+  assert.equal(titleIconOf("unknown-title"), "🏅"); // anchor: existing default
+});

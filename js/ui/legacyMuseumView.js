@@ -69,8 +69,8 @@ const fmtDate = (ms, lang) => {
 export function museumCareerLine(career, lang) {
   if (!career) return "";
   const role = Object.hasOwn(ROLE_LABEL, career.role) ? ROLE_LABEL[career.role] : [career.role || "", career.role || ""]; // B362: prototype keys shown as-is, not blanked
-  const tier = career.tier && LEGACY_TIERS[career.tier] ? LEGACY_TIERS[career.tier] : null;
-  const reason = career.reason ? REASON_LABEL[career.reason] || [career.reason, career.reason] : null;
+  const tier = career.tier && Object.hasOwn(LEGACY_TIERS, career.tier) ? LEGACY_TIERS[career.tier] : null; // B363: prototype tier falls back to raw display below
+  const reason = career.reason ? (Object.hasOwn(REASON_LABEL, career.reason) ? REASON_LABEL[career.reason] : [career.reason, career.reason]) : null; // B363: prototype reason shown as-is
   const facts = [];
   if (career.year != null) facts.push(TL(lang, `结束于 ${career.year} 赛季`, `Ended in the ${career.year} season`));
   if (career.seasons != null) facts.push(TL(lang, `${career.seasons} 个赛季`, `${career.seasons} season(s)`));
@@ -100,12 +100,12 @@ function titleEvidence(model, titleId, lang) {
 
 /** One badge per title: an icon and a palette of its own (the name is always written out, colour is never the only cue). */
 const TITLE_ICON = { architect: "🏛️", "dynasty-master": "🏆", "basketball-immortal": "🌟" };
-export const titleIconOf = (id) => TITLE_ICON[id] || "🏅";
+export const titleIconOf = (id) => (Object.hasOwn(TITLE_ICON, id) ? TITLE_ICON[id] : "🏅"); // B363: prototype id gets the default medal, not inherited values
 
 function titleSection(model, title, lang, selectedTitleId) {
   const id = esc(title.id);
   const name = esc(lang === "en" ? title.en : title.zh);
-  const requirement = TITLE_REQUIREMENT[title.id] || null;
+  const requirement = Object.hasOwn(TITLE_REQUIREMENT, title.id) ? TITLE_REQUIREMENT[title.id] : null; // B363
   const evidence = titleEvidence(model, title.id, lang);
   const evidenceHtml = evidence.length
     ? `<ul class="lm-careers">${evidence.join("")}</ul>`
@@ -140,7 +140,7 @@ function legacyRecordHtml(legacy, lang) {
   const headlines = Array.isArray(legacy.headlines) ? legacy.headlines : [];
   const headlinesHtml = headlines.length
     ? `<ul class="lm-headlines">${headlines.map((h) => {
-        const meta = [h.season != null ? h.season : null, HEADLINE_TYPE[h.type] ? esc(TL(lang, HEADLINE_TYPE[h.type][0], HEADLINE_TYPE[h.type][1])) : null].filter((v) => v != null).join(" · ");
+        const meta = [h.season != null ? h.season : null, Object.hasOwn(HEADLINE_TYPE, h.type) ? esc(TL(lang, HEADLINE_TYPE[h.type][0], HEADLINE_TYPE[h.type][1])) : null].filter((v) => v != null).join(" · ");
         return `<li><span>${esc(lang === "en" ? h.en : h.zh)}</span>${meta ? `<span class="lm-meta">${meta}</span>` : ""}</li>`;
       }).join("")}</ul>`
     : `<p class="mw-empty">${TL(lang, "还没有 legacy 记录。承诺结算、宿敌对决和历史偏离会写在这里。", "No legacy records yet. Resolved promises, rivalry games and divergences land here.")}</p>`;
