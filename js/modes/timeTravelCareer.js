@@ -175,6 +175,10 @@ export function generateInterviewOffers(input) {
   const candidates = excluded.size
     ? historical.teams.filter((team) => !excluded.has(team.id))
     : historical.teams;
+  // B331: excluding down to fewer than three candidates leaves an empty
+  // third and selectFromThird read .team of undefined. An empty board is
+  // the existing no-offers shape (accept refuses it); no offer is fabricated.
+  if (candidates.length < 3) return [];
   const ranked = candidates
     .map((team) => ({ team, score: teamStrength(year, team) }))
     .sort(
@@ -228,24 +232,31 @@ export function createTimeTravelPrologue(input) {
   // dev entry). The pending role is consumed here, so a later
   // unrelated prologue never inherits it.
   const role = input?.role ?? pendingPrologueRole;
-  pendingPrologueRole = "GM_COACH";
   if (!CAREER_ROLES.includes(role)) {
     throw new TypeError("role is not supported");
   }
+  // B331: consume the pending role only once the prologue actually exists —
+  // a creation that throws (bad year/philosophy/seed) is not the "one use"
+  // the pending role was set for, so a retry still starts as that role.
+  const offers = generateInterviewOffers(input);
+  pendingPrologueRole = "GM_COACH";
   return {
     year,
     philosophy,
     seed,
     origin: origin ?? DEFAULT_COACH_ORIGIN,
     role,
-    offers: generateInterviewOffers(input),
+    offers,
     selectedOfferId: null,
   };
 }
 
 export function acceptInterviewOffer(prologue, offerId, { identityPlaces, contracts = false } = {}) {
   const historical = validateInput(prologue);
-  const offer = prologue.offers?.find((candidate) => candidate.id === offerId);
+  // B331: a corrupt offers shape (non-array, null entries) is simply no
+  // matching offer — the existing unknown-offer refusal below.
+  const offer = (Array.isArray(prologue.offers) ? prologue.offers : [])
+    .find((candidate) => candidate?.id === offerId);
   if (!offer) {
     throw new RangeError("unknown interview offer");
   }
@@ -323,8 +334,8 @@ export function acceptInterviewOffer(prologue, offerId, { identityPlaces, contra
       // its own years); tenureStartSeasonCount is 0 because no season has been coached yet.
       employment: { status: "active", contractYears: INITIAL_CONTRACT_YEARS, tenureStartSeasonCount: 0 },
       futureKnowledge: 3,
-      frontOfficeTrust: clamp(offer.trust, 0, 100),
-      mediaPressure: offer.pressure,
+      frontOfficeTrust: clamp(numOr0(offer.trust), 0, 100), // B331: corrupt trust reads as 0, never NaN/string
+      mediaPressure: numOr0(offer.pressure), // B331: corrupt pressure reads as 0
       timelineDivergence: 0,
       relationships: { owner: 0, gm: 0, coach: 0, players: 0, media: 0 },
       promises: [
@@ -337,7 +348,9 @@ export function acceptInterviewOffer(prologue, offerId, { identityPlaces, contra
       seasonGoal,
       eventLog: [
         // D: the interview, when there was one (offers accepted without one -- old saves, tests -- skip it).
-        ...(offer.interview
+        // B331: a corrupt non-object interview skips the entry instead of
+        // spreading per-character/index keys into the log.
+        ...(offer.interview && typeof offer.interview === "object" && !Array.isArray(offer.interview)
           ? [{ type: "interview", year: prologue.year, teamId: offer.teamId, teamName: offer.teamName, ...offer.interview }]
           : []),
         {
@@ -427,7 +440,11 @@ export function generateReemploymentOffers(root) {
   if (!Number.isInteger(year)) {
     throw new RangeError("root has no upcoming season year to search for a job in");
   }
-  const reputation = root.coach?.reputation ?? COACH_START_REPUTATION;
+  // B331: a corrupt reputation (string "90", Infinity) bought the full
+  // board via >= coercion; it reads as the existing missing default.
+  const reputation = Number.isFinite(root.coach?.reputation)
+    ? root.coach.reputation
+    : COACH_START_REPUTATION;
   const stintsPlayed = Array.isArray(root.coach?.stints) ? root.coach.stints.length : 0;
   // Deterministic rather than Math.random() so the board doesn't reshuffle on every re-render,
   // but still different from the ORIGINAL hire's seed (which the player chose at career start) and
@@ -478,9 +495,18 @@ export function acceptReemploymentOffer(root, offerId) {
  * `eventType` that marks the start of the new stint in the log ("re-employed" | "poached-in").
  */
 export function startNewStint(root, offer, eventType = "re-employed") {
-  const year = root.leagueCareer.season.year;
+  // B331: corrupt root/season/offer shapes fall to the same refusal shapes
+  // acceptReemploymentOffer/generateReemploymentOffers already use, instead
+  // of property-read throws on null.
+  if (!root?.story || !root?.leagueCareer) {
+    throw new TypeError("root with a career story is required");
+  }
+  const year = root.leagueCareer.season?.year;
+  if (!Number.isInteger(year)) {
+    throw new RangeError("root has no upcoming season year to search for a job in");
+  }
   const historical = historicalSeason(year);
-  const teamMeta = historical.teams.find((team) => team.id === offer.teamId);
+  const teamMeta = historical?.teams.find((team) => team.id === offer?.teamId);
   if (!teamMeta) {
     throw new RangeError("reemployment offer references an unknown historical team");
   }
@@ -535,8 +561,8 @@ export function startNewStint(root, offer, eventType = "re-employed") {
       currentChapter: "active-tenure",
       employer: offer.teamId,
       employment: { status: "active", contractYears: INITIAL_CONTRACT_YEARS, tenureStartSeasonCount: 0 },
-      frontOfficeTrust: clamp(offer.trust, 0, 100),
-      mediaPressure: offer.pressure,
+      frontOfficeTrust: clamp(numOr0(offer.trust), 0, 100), // B331: corrupt trust reads as 0, never NaN/string
+      mediaPressure: numOr0(offer.pressure), // B331: corrupt pressure reads as 0
       relationships: { owner: 0, gm: 0, coach: 0, players: 0, media: 0 },
       promises: [{ id: "first-year-goal", text: seasonGoal.label, status: "active" }],
       // Flags from the old job (e.g. a story choice's longPlanProtected) were about a relationship

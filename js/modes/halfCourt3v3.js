@@ -79,20 +79,59 @@ const STAT_KEYS = ["fga", "fgm", "tpa", "tpm", "reb", "oreb", "ast", "stl", "blk
  */
 export const HALF_COURT_ARC_TEND_BIAS = 50;
 
+/**
+ * B331: corrupt rules (null, NaN/Infinity/string fields) fall back field by
+ * field to the frozen defaults — a NaN target/winBy/maxPossessions made the
+ * winner check permanently false and looped forever, rules=null threw
+ * reading teamSize. Valid fields pass through exactly.
+ */
+function sanitizeRules(rules) {
+  const src = rules && typeof rules === "object" && !Array.isArray(rules) ? rules : {};
+  const pos = (k) => (Number.isFinite(src[k]) && src[k] > 0 ? src[k] : HALF_COURT_RULES[k]);
+  const nonNeg = (k) => (Number.isFinite(src[k]) && src[k] >= 0 ? src[k] : HALF_COURT_RULES[k]);
+  const finite = (k) => (Number.isFinite(src[k]) ? src[k] : HALF_COURT_RULES[k]);
+  return {
+    teamSize: pos("teamSize"),
+    target: pos("target"),
+    winBy: pos("winBy"),
+    insidePts: finite("insidePts"),
+    arcPts: finite("arcPts"),
+    shotClock: pos("shotClock"),
+    clearSec: nonNeg("clearSec"),
+    maxPossessions: pos("maxPossessions"),
+    timeoutsPerTeam: nonNeg("timeoutsPerTeam"),
+    timeoutFatigue: finite("timeoutFatigue"),
+    benchMax: nonNeg("benchMax"),
+    subCooldown: nonNeg("subCooldown"),
+  };
+}
+
 /** One match copy with the 3v3 arc bias applied (the input is untouched). */
 export function withHalfCourtArcBias(player) {
-  const copy = clonePlayer(player);
+  // B331: a corrupt non-object card is returned as-is (never fabricated into
+  // a player); a card structuredClone refuses (function values) gets a
+  // shallow copy so the bias still applies to a copy, not the caller's card.
+  if (!player || typeof player !== "object" || Array.isArray(player)) return player;
+  let copy;
+  try {
+    copy = clonePlayer(player);
+  } catch {
+    copy = { ...player };
+  }
   // chooseShot's own fallback when threeTend is missing, so a hand-built card
   // without one gets the same bias as a real card with the same `three`.
+  // B331: a corrupt `three` (string/Infinity) reads as the missing default.
+  const three = Number.isFinite(copy.three) && copy.three ? copy.three : 40;
   const base = Number.isFinite(copy.threeTend)
     ? copy.threeTend
-    : Math.max(1, Math.min(80, Math.round((copy.three || 40) * 0.55)));
+    : Math.max(1, Math.min(80, Math.round(three * 0.55)));
   copy.threeTend = Math.min(100, base + HALF_COURT_ARC_TEND_BIAS);
   return copy;
 }
 
 /** Match-ready 3-man team from picked cards (reuses the sandbox copy + era-parity path). */
-export function buildHalfCourtTeam(name, cards, { side = "home", eraParity = false, pool = [], rules = HALF_COURT_RULES } = {}) {
+export function buildHalfCourtTeam(name, cards, { side = "home", eraParity = false, pool = [], rules: rulesArg = HALF_COURT_RULES } = {}) {
+  const rules = sanitizeRules(rulesArg);
   const size = rules.teamSize;
   return buildSandboxTeam(name, cards, {
     eraParity,
@@ -274,7 +313,8 @@ export function playLines(events, nameOf, lang) {
  * Play one whole 3v3 half-court game. `home` / `away`: `{ name, players: [3 cards] }` (use
  * buildHalfCourtTeam). Returns a plain result object; nothing is stored anywhere.
  */
-export function playHalfCourtGame({ home, away, seed = "3v3", lang = "zh", rules = HALF_COURT_RULES } = {}) {
+export function playHalfCourtGame({ home, away, seed = "3v3", lang = "zh", rules: rulesArg = HALF_COURT_RULES } = {}) {
+  const rules = sanitizeRules(rulesArg);
   for (const [label, team] of [["home", home], ["away", away]]) {
     const n = team?.players?.length;
     if (!Array.isArray(team?.players) || n < rules.teamSize || n > rules.teamSize + (rules.benchMax || 0)) {
@@ -286,6 +326,20 @@ export function playHalfCourtGame({ home, away, seed = "3v3", lang = "zh", rules
   // game from the same picks gets the same single bias, not a doubled one.
   const matchHome = { ...home, players: home.players.map(withHalfCourtArcBias) };
   const matchAway = { ...away, players: away.players.map(withHalfCourtArcBias) };
+  // B331: direct callers can bypass buildHalfCourtTeam's slot-offset dedupe
+  // and hand both sides the same ids; the box/stats Maps keyed by id would
+  // merge those players into one line. Rename duplicate match-copy ids only
+  // (unique ids — every buildHalfCourtTeam game — are untouched).
+  const seenIds = new Set();
+  for (const p of [...matchHome.players, ...matchAway.players]) {
+    if (!p || typeof p !== "object") continue;
+    if (seenIds.has(p.id)) {
+      let n = 2;
+      while (seenIds.has(`${p.id}#dup${n}`)) n += 1;
+      p.id = `${p.id}#dup${n}`;
+    }
+    seenIds.add(p.id);
+  }
   const rng = seededStream(hashSeed(`3v3|${seed}`));
   let events = [];
   const sim = new GameSim({
