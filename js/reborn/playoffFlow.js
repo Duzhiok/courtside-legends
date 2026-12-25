@@ -17,8 +17,9 @@ import { settleMilestones } from "./milestones.js";
 import { nextUserGame, recordGame, seriesWins, settleOtherSeries, startPlayoffs } from "./playoffs.js";
 
 /** The regular-season games of a year in the log (the ones that count toward 82); playoff entries carry `po`. */
-export const regularGames = (reborn, year) => (reborn?.player?.seasonLog || []).filter((e) => e.year === year && !e.po);
-const yearGames = (reborn, year) => (reborn?.player?.seasonLog || []).filter((e) => e.year === year);
+const logOf = (reborn) => (Array.isArray(reborn?.player?.seasonLog) ? reborn.player.seasonLog : []);
+export const regularGames = (reborn, year) => logOf(reborn).filter((e) => e?.year === year && !e.po);
+const yearGames = (reborn, year) => logOf(reborn).filter((e) => e?.year === year);
 
 /** GameSim stand-in for a series the player is not in (the same path as the league's other games). */
 function otherGameSim(reborn, players, year) {
@@ -34,7 +35,9 @@ function otherGameSim(reborn, players, year) {
  * Start the playoffs of the player's season, once its 82 games are in the log. Returns a new state (the input is untouched). Idempotent: a state that
  * already has this season's playoffs is returned as it is.
  */
-export async function enterPlayoffs(reborn, players, { year = reborn.player.seasonYear, onProgress } = {}) {
+export async function enterPlayoffs(reborn, players, opts) {
+  if (!reborn?.player || typeof reborn.player !== "object") return reborn;
+  const { year = reborn.player.seasonYear, onProgress } = opts && typeof opts === "object" ? opts : {};
   if (reborn.playoffs?.year === year) return reborn;
   const next = structuredClone(reborn);
   const league = await completeLeague(next, players, { year, onProgress });
@@ -54,10 +57,15 @@ export async function enterPlayoffs(reborn, players, { year = reborn.player.seas
  * rivalries, takeovers), recorded on its series. Then the other series are played as far as the round barrier lets them.
  * @returns {Promise<{ reborn, report }|null>} null when there is no game to play (out of the playoffs, or not in them)
  */
-export async function playPlayoffGame(reborn, players, opts = {}) {
-  const state = reborn.playoffs;
-  const game = state && nextUserGame(state);
-  if (!game) return null;
+export async function playPlayoffGame(reborn, players, rawOpts) {
+  const opts = rawOpts && typeof rawOpts === "object" ? rawOpts : {};
+  const state = reborn?.playoffs;
+  // A corrupt bracket (non-array series, null entries, or the user's series
+  // missing) refuses BEFORE any game is played/recorded -- the old code
+  // threw after recording, leaving partial state behind.
+  if (!reborn?.player || !Array.isArray(state?.series) || state.series.some((x) => !x || typeof x !== "object")) return null;
+  const game = nextUserGame(state);
+  if (!game || !state.series.some((x) => x.id === game.seriesId && Array.isArray(x.games))) return null;
   const year = state.year;
   const home = game.homeId, away = game.awayId;
   const desc = {
@@ -76,7 +84,8 @@ export async function playPlayoffGame(reborn, players, opts = {}) {
   // not inside playGame, which ran before this game was recorded on its series. Off, this is a no-op.
   const final = opts.milestones ? settleMilestones(settled) : settled;
   const extraMilestones = final === settled ? [] : (final.milestones || []).filter((m) => !(settled.milestones || []).some((o) => o.id === m.id));
-  const s = final.playoffs.series.find((x) => x.id === game.seriesId);
+  const s = (Array.isArray(final.playoffs?.series) ? final.playoffs.series : []).find((x) => x?.id === game.seriesId);
+  if (!s || !Array.isArray(s.games)) return { reborn: final, report: out.report };
   const userWins = seriesWins(s, reborn.player.teamId);
   const playoffs = { status: next.playoffs.status, seriesId: s.id, userWins, oppWins: s.games.length - userWins, seriesOver: !!s.winner, ...(s.winner ? { seriesWon: s.winner === reborn.player.teamId } : {}) };
   return { reborn: final, report: { ...out.report, playoffs, ...(extraMilestones.length ? { milestones: [...(out.report.milestones || []), ...extraMilestones] } : {}) } };

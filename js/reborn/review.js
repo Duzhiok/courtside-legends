@@ -16,40 +16,53 @@ const STAT = ["pts", "reb", "ast", "stl", "blk", "tov", "pf", "fgm", "fga", "gs"
 
 const round1 = (v) => Math.round(v * 10) / 10;
 
+// B339 corrupt-input guards: a non-array season log reads as empty, and a
+// corrupt startLog reads as "just asked" (no games played yet) -- never NaN
+// arithmetic, which used to make settleReview close the review as
+// inconclusive and silently consume it.
+const logOf = (reborn) => (Array.isArray(reborn?.player?.seasonLog) ? reborn.player.seasonLog : []);
+const startOf = (rv, log) => (Number.isFinite(rv?.startLog) ? rv.startLog : log.length);
+const finiteOrNull = (v) => (Number.isFinite(v) ? v : null);
+
 /** Games of the review still to play (0 when none is running). */
 export function reviewLeft(reborn) {
   const rv = reborn?.player?.review;
   if (!rv || rv.status !== "active") return 0;
-  return Math.max(0, REVIEW_GAMES - ((reborn.player.seasonLog || []).length - rv.startLog));
+  const log = logOf(reborn);
+  return Math.max(0, REVIEW_GAMES - (log.length - startOf(rv, log)));
 }
 
 /** Games until another review may be asked for (0 when allowed); counted in games, so a new season does not reset it. */
 export function reviewCooldown(reborn) {
   const rv = reborn?.player?.review;
   if (!rv || !Number.isFinite(rv.endedAtLog)) return 0;
-  return Math.max(0, REVIEW_COOLDOWN_GAMES - ((reborn.player.seasonLog || []).length - rv.endedAtLog));
+  return Math.max(0, REVIEW_COOLDOWN_GAMES - (logOf(reborn).length - rv.endedAtLog));
 }
 
 /** The judged games as one line per 28 minutes (totals over minutes, so a short night counts for what it was). */
 export function reviewLine(games) {
-  const judged = games.filter((g) => (g.min ?? 0) >= MIN_JUDGED_MINUTES);
+  const judged = (Array.isArray(games) ? games : []).filter((g) => Number.isFinite(g?.min) && g.min >= MIN_JUDGED_MINUTES);
   const minutes = judged.reduce((s, g) => s + g.min, 0);
   const line = { judged: judged.length, minutes: round1(minutes) };
-  for (const k of STAT) line[k] = minutes ? round1((judged.reduce((s, g) => s + (g[k] || 0), 0) / minutes) * TRYOUT_MINUTES) : 0;
+  for (const k of STAT) line[k] = minutes ? round1((judged.reduce((s, g) => s + (Number.isFinite(g[k]) ? g[k] : 0), 0) / minutes) * TRYOUT_MINUTES) : 0;
   return line;
 }
 
 /** The four goals and whether each is met by these games so far / in the end. `trust0` is his trust when it began, `trust` now. */
-export function evaluateReview({ type, trust0, trust, games }) {
+export function evaluateReview(input) {
+  const { type, trust0, trust, games } = input && typeof input === "object" ? input : {};
   const line = reviewLine(games);
-  const standard = evaluateTryout(type, line);
-  const cap = SECURITY_CAP[type] ?? SECURITY_CAP.default;
+  // A prototype key ("__proto__"/"constructor") is not a type: it reads the
+  // scorer standard and the default cap, like any unknown type.
+  const safeType = Object.hasOwn(TRYOUT_GOALS, type) ? type : "scorer";
+  const standard = evaluateTryout(safeType, line);
+  const cap = Object.hasOwn(SECURITY_CAP, type) ? SECURITY_CAP[type] : SECURITY_CAP.default;
   const need = expectedGameScore("starter");
   const goals = [
     { id: "perf", value: line.gs, need, met: line.judged > 0 && line.gs >= need },
     { id: "type", sub: standard.goals, met: line.judged > 0 && standard.passed },
     { id: "security", value: line.tov, need: cap, met: line.judged > 0 && line.tov <= cap },
-    { id: "trust", value: trust, need: trust0, met: trust >= trust0 },
+    { id: "trust", value: finiteOrNull(trust), need: finiteOrNull(trust0), met: Number.isFinite(trust) && Number.isFinite(trust0) && trust >= trust0 },
   ];
   return { type, line, goals, judged: line.judged, passed: goals.filter((x) => x.met).length >= REVIEW_GOALS_NEEDED };
 }
@@ -58,12 +71,14 @@ export function evaluateReview({ type, trust0, trust, games }) {
 export function reviewProgress(reborn) {
   const rv = reborn?.player?.review;
   if (!rv || rv.status !== "active") return null;
-  const games = (reborn.player.seasonLog || []).slice(rv.startLog, rv.startLog + REVIEW_GAMES);
+  const log = logOf(reborn);
+  const start = startOf(rv, log);
+  const games = log.slice(start, start + REVIEW_GAMES);
   return { played: games.length, left: reviewLeft(reborn), ...evaluateReview({ type: rv.type, trust0: rv.trust0, trust: reborn.player.coachTrust, games }) };
 }
 
 /** What the coach asks of this type, for the card (the tryout's own wording). */
-export const typeStandard = (type) => TRYOUT_GOALS[type] || TRYOUT_GOALS.scorer;
+export const typeStandard = (type) => (Object.hasOwn(TRYOUT_GOALS, type) ? TRYOUT_GOALS[type] : TRYOUT_GOALS.scorer);
 
 /**
  * Close the review once its games are played (call after a game was logged; `next` is the run being built and is changed in place).
@@ -71,10 +86,11 @@ export const typeStandard = (type) => TRYOUT_GOALS[type] || TRYOUT_GOALS.scorer;
  * ask uses (`ask.boostLeft`); too few judged games is inconclusive, never a failure.
  */
 export function settleReview(next) {
-  const rv = next.player.review;
-  const log = next.player.seasonLog || [];
-  if (!rv || rv.status !== "active" || log.length - rv.startLog < REVIEW_GAMES) return null;
-  const result = evaluateReview({ type: rv.type, trust0: rv.trust0, trust: next.player.coachTrust, games: log.slice(rv.startLog, rv.startLog + REVIEW_GAMES) });
+  const rv = next?.player?.review;
+  const log = logOf(next);
+  const start = startOf(rv, log);
+  if (!rv || rv.status !== "active" || log.length - start < REVIEW_GAMES) return null;
+  const result = evaluateReview({ type: rv.type, trust0: rv.trust0, trust: next.player.coachTrust, games: log.slice(start, start + REVIEW_GAMES) });
   const status = result.judged < REVIEW_JUDGED_NEEDED ? "inconclusive" : result.passed ? "passed" : "failed";
   next.player.review = { ...rv, status, endedAtLog: log.length, result };
   if (status === "passed") next.player.ask = { ...(next.player.ask || {}), boostLeft: START_TRIAL_GAMES, trial: true };

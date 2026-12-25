@@ -55,35 +55,46 @@ export function progressOf(xp) {
 }
 
 /** The make-boost a level adds to the move (0 at Lv1). The ONLY thing a level changes. */
-export const boostOf = (level) => Math.round(PROFICIENCY_BOOST_PER_LEVEL * (Math.max(1, Math.min(MAX_LEVEL, Math.floor(level) || 1)) - 1) * 1000) / 1000;
+export const boostOf = (level) => Math.round(PROFICIENCY_BOOST_PER_LEVEL * ((Number.isFinite(level) ? Math.max(1, Math.min(MAX_LEVEL, Math.floor(level) || 1)) : 1) - 1) * 1000) / 1000;
+
+// B339: own-key reads/writes, so a move id like "constructor"/"__proto__"
+// keeps its XP instead of reading (or vanishing into) the prototype.
+const ownXp = (map, id) => (Object.hasOwn(map, id) && Number.isFinite(map[id]) ? map[id] : 0);
+const setOwn = (map, id, value) => Object.defineProperty(map, id, { value, writable: true, enumerable: true, configurable: true });
 
 /**
  * Add one settled game to an `xp` map. Returns a new map; moves that did nothing keep their entry untouched.
  * `boost` (Skills M3a, a week of practice): `{ skillId, multiplier }` scales that ONE move's XP for the game, the per-game cap included.
  */
 export function addGameXp(xp, sig, boost = null) {
-  const out = { ...(xp || {}) };
-  for (const [id, counts] of Object.entries(sig && typeof sig === "object" ? sig : {})) {
-    const factor = boost && boost.skillId === id && boost.multiplier > 1 ? boost.multiplier : 1;
+  const out = { ...(xp && typeof xp === "object" && !Array.isArray(xp) ? xp : {}) };
+  for (const [id, counts] of Object.entries(sig && typeof sig === "object" && !Array.isArray(sig) ? sig : {})) {
+    // A corrupt multiplier (Infinity/string) is no boost, never a wipe:
+    // gained=Infinity used to clamp back to 0 and erase the move's XP.
+    const factor = boost && boost.skillId === id && Number.isFinite(boost.multiplier) && boost.multiplier > 1 ? boost.multiplier : 1;
     const gained = Math.round(gameXp(counts) * factor);
-    if (gained > 0) out[id] = clampXp((out[id] || 0) + gained);
+    if (gained > 0) setOwn(out, id, clampXp(ownXp(out, id) + gained));
   }
   return out;
 }
 
 /** The moves that gained a level between two `xp` maps: `[{ skillId, from, to }]` (the moment the screen has to announce). */
 export function levelUps(before, after) {
-  return Object.keys(after || {})
-    .map((skillId) => ({ skillId, from: levelOf(before?.[skillId]), to: levelOf(after[skillId]) }))
+  const prev = before && typeof before === "object" && !Array.isArray(before) ? before : {};
+  const next = after && typeof after === "object" && !Array.isArray(after) ? after : {};
+  return Object.keys(next)
+    .map((skillId) => ({ skillId, from: levelOf(ownXp(prev, skillId)), to: levelOf(ownXp(next, skillId)) }))
     .filter((row) => row.to > row.from);
 }
 
 /** `{ move: level }` for the moves above Lv1 (what the engine reads from his card; empty when nothing has leveled). */
 export function levelsMap(xp, owned) {
   const out = {};
-  for (const id of owned) {
-    const level = levelOf(xp?.[id]);
-    if (level > 1) out[id] = level;
+  const map = xp && typeof xp === "object" && !Array.isArray(xp) ? xp : {};
+  for (const id of Array.isArray(owned) ? owned : []) {
+    if (typeof id !== "string") continue;
+    const level = levelOf(ownXp(map, id));
+    if (level > 1) setOwn(out, id, level);
   }
   return out;
 }

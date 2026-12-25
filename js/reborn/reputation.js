@@ -17,8 +17,11 @@ import { championships } from "./honors.js";
 import { careerTotals, milestonesFor } from "./milestones.js";
 import { activeRivals, headToHead, rivalryLedger } from "./rivalry.js";
 
+// B339: corrupt honours entries (null/non-object, string/NaN year,
+// non-string team) read as missing facts, never a crash or a fabricated year.
+const cleanHonor = (h) => ({ year: Number.isFinite(h?.year) ? h.year : null, teamId: typeof h?.teamId === "string" ? h.teamId : null });
 const byYear = (a, b) => (a.year ?? 0) - (b.year ?? 0);
-const honorFacts = (list) => [...list].sort(byYear).map((h) => ({ year: h.year, teamId: h.teamId }));
+const honorFacts = (list) => (Array.isArray(list) ? list : []).filter((h) => h && typeof h === "object").map(cleanHonor).sort(byYear);
 
 /**
  * The reputation readout: the facts the player card and the panel both
@@ -30,25 +33,25 @@ export function reputationReadout(reborn) {
   const role = roleForTrust(trust);
   const year = Number.isFinite(reborn?.player?.seasonYear) ? reborn.player.seasonYear : null;
   const rivals = activeRivals(rivalryLedger(reborn), year).map((r) => ({
-    name: r.name,
-    nameEn: r.nameEn || r.name,
+    name: typeof r.name === "string" ? r.name : "",
+    nameEn: typeof r.nameEn === "string" && r.nameEn ? r.nameEn : (typeof r.name === "string" ? r.name : ""),
     ...headToHead(r),
   }));
   // A malformed honours field on an old save reads as none (honors.js itself
   // assumes an array); the readout never crashes on a save it does not own.
-  const honors = Array.isArray(reborn?.honors) ? reborn.honors : [];
+  const honors = (Array.isArray(reborn?.honors) ? reborn.honors : []).filter((h) => h && typeof h === "object");
   const milestones = milestonesFor(reborn);
   return {
     role,
     championships: honorFacts(championships({ ...reborn, honors })),
     finalsLosses: honorFacts(honors.filter((h) => h?.type === "finalist")),
-    firsts: milestones.filter((m) => m.kind === "first"),
+    firsts: milestones.filter((m) => m?.kind === "first"),
     totals: careerTotals(reborn),
     rivals,
   };
 }
 
-const yearsOf = (list) => list.map((h) => h.year).filter((y) => y != null);
+const yearsOf = (list) => list.map((h) => h.year).filter((y) => Number.isFinite(y));
 
 /**
  * One line for the identity card: the role always, then only what exists —
