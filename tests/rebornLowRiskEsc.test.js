@@ -91,12 +91,16 @@ test("revealLine escapes the revealed identity name", () => {
 });
 
 test("fastForward target / event sites escape rival and star names", () => {
-  assert.ok(ffSrc.includes("vs ${esc(target.detail.rival)}"), "ff target zh escapes rival");
-  assert.ok(ffSrc.includes("vs ${esc(target.detail.rivalEn || target.detail.rival)}"), "ff target en escapes rivalEn");
-  assert.ok(ffSrc.includes("你的宿敌 ${esc(d.rival)} 在对面"), "ff event rivalry zh escapes d.rival");
-  assert.ok(ffSrc.includes("your rival ${esc(d.rivalEn || d.rival)} is on the other side"), "ff event rivalry en escapes d.rivalEn");
-  assert.ok(ffSrc.includes("一段宿敌关系诞生了：${esc(d.rival)}。"), "ff event rivalry-formed zh escapes d.rival");
-  assert.ok(ffSrc.includes("A rivalry is born: ${esc(d.rivalEn || d.rival)}."), "ff event rivalry-formed en escapes d.rivalEn");
+  // B346: rival is pre-sanitized via textOr(detail.rival[/rivalEn]) and
+  // still esc()-wrapped at every interpolation site.
+  assert.ok(ffSrc.includes("const rival = zh ? textOr(detail.rival) : textOr(detail.rivalEn) || textOr(detail.rival);"), "ff target rival textOr");
+  assert.ok(ffSrc.includes("模拟到宿敌对决（vs ${esc(rival)}）"), "ff target zh escapes rival");
+  assert.ok(ffSrc.includes("Sim to the rivalry game (vs ${esc(rival)})"), "ff target en escapes rival");
+  assert.ok(ffSrc.includes("const rival = zh ? textOr(d.rival) : textOr(d.rivalEn) || textOr(d.rival);"), "ff event rival textOr");
+  assert.ok(ffSrc.includes("你的宿敌 ${esc(rival)} 在对面"), "ff event rivalry zh escapes rival");
+  assert.ok(ffSrc.includes("your rival ${esc(rival)} is on the other side"), "ff event rivalry en escapes rival");
+  assert.ok(ffSrc.includes("一段宿敌关系诞生了：${esc(rival)}。"), "ff event rivalry-formed zh escapes rival");
+  assert.ok(ffSrc.includes("A rivalry is born: ${esc(rival)}."), "ff event rivalry-formed en escapes rival");
   assert.ok(ffSrc.includes("（${esc(d.star)} 在对面）"), "ff event key-game zh escapes d.star");
   assert.ok(ffSrc.includes(" (${esc(d.star)} on the other side)"), "ff event key-game en escapes d.star");
 });
