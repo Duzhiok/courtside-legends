@@ -903,24 +903,30 @@ export const COACHES = [
 
 /** 开局可选：菜鸟 / 边缘主帅（名帅需抽卡）。 */
 export function isStarterCoach(c) {
-  if (!c) return false;
-  if (c.starterPool) return true;
-  const fame = c.fame ?? 50;
-  const tier = c.hiddenTier || "";
+  // B373: only a real record with finite fame / boolean starterPool counts —
+  // fame "20"/true/[] or starterPool "false" must not fabricate a starter.
+  if (!isRecord(c)) return false;
+  if (c.starterPool === true) return true;
+  const fame = finiteOr(c.fame, 50);
+  const tier = typeof c.hiddenTier === "string" ? c.hiddenTier : "";
   return fame <= 35 || tier === "bench" || tier === "water_cooler" || tier === "undrafted_gleague";
 }
 
 /** 名帅 / 冠军教头：与超巨同档，后期抽卡。 */
 export function isLegendCoach(c) {
-  if (!c) return false;
-  if (c.starterPool) return false;
-  const fame = c.fame ?? 50;
-  const tier = c.hiddenTier || "";
+  // B373: fame "90"/Infinity must not fabricate a legend, and a corrupt
+  // starterPool must not block a real one.
+  if (!isRecord(c)) return false;
+  if (c.starterPool === true) return false;
+  const fame = finiteOr(c.fame, 50);
+  const tier = typeof c.hiddenTier === "string" ? c.hiddenTier : "";
   return fame >= 70 || ["star", "allstar", "hof"].includes(tier);
 }
 
 export function coachDrawWeight(c) {
-  const fame = c.fame ?? 50;
+  // B373: null/non-record coach threw; corrupt fame ("95"/Infinity/NaN)
+  // fabricated the rarest/commonest weight — fall back to the existing 50.
+  const fame = isRecord(c) ? finiteOr(c.fame, 50) : 50;
   if (fame >= 95) return 1;
   if (fame >= 88) return 3;
   if (fame >= 78) return 8;
@@ -1158,7 +1164,8 @@ export function coachTactics(coach) {
  * which would otherwise bury the default every game.
  */
 export function orderTacticsDefaultFirst(checked = [], defaultId = null) {
-  const list = [...checked];
+  // B373: non-array checked threw (42/null) or split into characters ("abc").
+  const list = Array.isArray(checked) ? [...checked] : [];
   const at = defaultId ? list.indexOf(defaultId) : -1;
   if (at > 0) {
     list.splice(at, 1);
@@ -1185,19 +1192,27 @@ export const tacticGroupName = (groupId, lang = "zh") => {
 };
 
 /** Language-aware display fields for coaches and tactics (defaults to zh). */
-export const tacticName = (t, lang = "zh") => (t ? (lang === "en" ? t.nameEn || t.name : t.name) : "");
-export const tacticDesc = (t, lang = "zh") => (t ? (lang === "en" ? t.descEn || t.desc : t.desc) : "");
-export const coachName = (c, lang = "zh") => (c ? (lang === "en" ? c.nameEn || c.name : c.name) : "");
-export const coachStyle = (c, lang = "zh") => (c ? (lang === "en" ? c.styleEn || c.style : c.style) : "");
-export const coachSpecialty = (c, lang = "zh") => (c ? (lang === "en" ? c.specialtyEn || c.specialty : c.specialty) : "");
-export const coachNote = (c, lang = "zh") => (c ? (lang === "en" ? c.noteEn || c.note : c.note) : "");
+// B373: only string fields pass — a corrupt name/style/note (42, object with
+// a throwing toString) must not leak into the UI; en falls back to the zh
+// string exactly as an empty nameEn already did.
+const labelField = (obj, enKey, zhKey, lang) => {
+  if (!isRecord(obj)) return "";
+  if (lang === "en" && typeof obj[enKey] === "string" && obj[enKey]) return obj[enKey];
+  return typeof obj[zhKey] === "string" ? obj[zhKey] : "";
+};
+export const tacticName = (t, lang = "zh") => labelField(t, "nameEn", "name", lang);
+export const tacticDesc = (t, lang = "zh") => labelField(t, "descEn", "desc", lang);
+export const coachName = (c, lang = "zh") => labelField(c, "nameEn", "name", lang);
+export const coachStyle = (c, lang = "zh") => labelField(c, "styleEn", "style", lang);
+export const coachSpecialty = (c, lang = "zh") => labelField(c, "specialtyEn", "specialty", lang);
+export const coachNote = (c, lang = "zh") => labelField(c, "noteEn", "note", lang);
 
-export const asstName = (a, lang = "zh") => (a ? (lang === "en" ? a.nameEn || a.name : a.name) : "");
+export const asstName = (a, lang = "zh") => labelField(a, "nameEn", "name", lang);
 
 export function coachSpecialtyLabel(coach, lang = "zh") {
-  if (!coach) return "";
-  if (lang === "en" && coach.specialtyEn) return coach.specialtyEn;
-  if (coach.specialty) return coach.specialty;
+  if (!isRecord(coach)) return "";
+  if (lang === "en" && typeof coach.specialtyEn === "string" && coach.specialtyEn) return coach.specialtyEn;
+  if (typeof coach.specialty === "string" && coach.specialty) return coach.specialty;
   const names = coachTactics(coach)
     .map((t) => tacticName(t, lang))
     .slice(0, 3);
@@ -1259,8 +1274,10 @@ function fameToSpark(fame = 50) {
 }
 
 export function isObscureStaff(coach) {
-  if (!coach) return true;
-  return (coach.fame ?? 50) < 40 || (coach.playerAutonomy ?? 50) >= 70;
+  // B373: fame "20" / autonomy "80" coerced into obscure; a non-record coach
+  // reads as no coach (the existing !coach shape).
+  if (!isRecord(coach)) return true;
+  return finiteOr(coach.fame, 50) < 40 || finiteOr(coach.playerAutonomy, 50) >= 70;
 }
 
 /** Build / override a coach with custom philosophy sliders. */

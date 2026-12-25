@@ -5,13 +5,26 @@ import {
   COACHES,
   TACTICS,
   applyCoachPhilosophy,
+  asstName,
   availableTactics,
+  coachDrawWeight,
+  coachName,
+  coachNote,
+  coachSpecialty,
+  coachSpecialtyLabel,
+  coachStyle,
   coachTactics,
   composeStaff,
   ensureTeamStaff,
+  isLegendCoach,
+  isObscureStaff,
   isQualityCenter,
   isQualityPasser,
+  isStarterCoach,
+  orderTacticsDefaultFirst,
   rosterTacticUnlocks,
+  tacticDesc,
+  tacticName,
   tacticUnlockHint,
 } from "../js/data/coaches.js";
 
@@ -240,4 +253,77 @@ test("ensureTeamStaff: corrupt team/opts/frozen never throws, no fabricated staf
   const gr = ensureTeamStaff(getterTeam);
   assert.equal(gr.coach, null);
   assert.equal(gr.rolledCoach, false);
+});
+
+// B373: B372 recorded residuals — isStarterCoach/isLegendCoach/
+// coachDrawWeight/isObscureStaff fame/autonomy coercion, label-function
+// corrupt pass-through, orderTacticsDefaultFirst non-iterable checked.
+test("anchor: valid starter/legend/weight/obscure/label/order behaviour is unchanged", () => {
+  const starter = COACHES.find((c) => c.starterPool);
+  assert.equal(isStarterCoach(starter), true);
+  assert.equal(isLegendCoach(starter), false);
+  assert.equal(isStarterCoach({ fame: 20 }), true);
+  assert.equal(isStarterCoach({ fame: 50, hiddenTier: "bench" }), true);
+  assert.equal(isStarterCoach({ fame: 50 }), false);
+  assert.equal(isLegendCoach({ fame: 90 }), true);
+  assert.equal(isLegendCoach({ fame: 50, hiddenTier: "hof" }), true);
+  assert.equal(isLegendCoach({ fame: 50 }), false);
+  assert.equal(coachDrawWeight({ fame: 99 }), 1);
+  assert.equal(coachDrawWeight({ fame: 50 }), 40);
+  assert.equal(coachDrawWeight({ fame: 10 }), 120);
+  assert.equal(coachDrawWeight({}), 40);
+  assert.equal(isObscureStaff({ fame: 20, playerAutonomy: 10 }), true);
+  assert.equal(isObscureStaff({ fame: 90, playerAutonomy: 80 }), true);
+  assert.equal(isObscureStaff({ fame: 90, playerAutonomy: 10 }), false);
+  assert.equal(isObscureStaff(null), true);
+  assert.equal(coachName(phil), phil.name);
+  assert.equal(coachName(phil, "en"), phil.nameEn || phil.name);
+  assert.equal(coachName(null), "");
+  assert.deepEqual(orderTacticsDefaultFirst(["balanced", "motion"], "motion"), ["motion", "balanced"]);
+  assert.deepEqual(orderTacticsDefaultFirst(["balanced", "motion"], null), ["balanced", "motion"]);
+});
+
+test("isStarterCoach/isLegendCoach: corrupt fame/starterPool never fabricates a pool", () => {
+  for (const bad of [{ fame: "20" }, { fame: true }, { fame: [] }, { fame: -Infinity }, { starterPool: "false", fame: 90 }, "coach", 42, []]) {
+    assert.equal(isStarterCoach(bad), false, JSON.stringify(bad));
+  }
+  for (const bad of [{ fame: "90" }, { fame: Infinity }, { fame: [90] }, "coach", 42, []]) {
+    assert.equal(isLegendCoach(bad), false, JSON.stringify(bad));
+  }
+  // Corrupt starterPool must not block a real legend either.
+  assert.equal(isLegendCoach({ starterPool: "false", fame: 90 }), true);
+  assert.equal(isStarterCoach({ fame: "20", hiddenTier: 42 }), false);
+});
+
+test("coachDrawWeight/isObscureStaff: corrupt fame/autonomy falls back to the existing 50 default", () => {
+  for (const bad of [null, undefined, "coach", 42, [], { fame: "95" }, { fame: Infinity }, { fame: NaN }, { fame: true }]) {
+    assert.equal(coachDrawWeight(bad), 40, String(bad));
+  }
+  assert.equal(isObscureStaff({ fame: "20", playerAutonomy: 10 }), false);
+  assert.equal(isObscureStaff({ fame: 90, playerAutonomy: "80" }), false);
+  assert.equal(isObscureStaff({ fame: Infinity, playerAutonomy: NaN }), false);
+  for (const bad of ["coach", 42, true, []]) assert.equal(isObscureStaff(bad), true, String(bad));
+});
+
+test("label functions: only strings pass, corrupt fields read as empty/fallback", () => {
+  assert.equal(coachName({ name: 42 }), "");
+  assert.equal(coachName("str"), "");
+  assert.equal(coachName({ name: "甲", nameEn: 42 }, "en"), "甲");
+  assert.equal(coachName({ name: 42, nameEn: "A" }, "en"), "A");
+  assert.equal(coachStyle({ style: { toString() { throw new Error("boom"); } } }), "");
+  assert.equal(coachSpecialty({ specialty: ["x"] }), "");
+  assert.equal(coachNote({ note: true }), "");
+  assert.equal(asstName({ name: 42 }), "");
+  assert.equal(tacticName({ name: 42 }), "");
+  assert.equal(tacticDesc({ desc: 42, descEn: "D" }, "en"), "D");
+  // Corrupt specialty falls through to the existing tactic-names label.
+  assert.equal(coachSpecialtyLabel({ specialty: 42, specialtyEn: 42 }), coachSpecialtyLabel({}));
+  assert.equal(coachSpecialtyLabel({ specialty: "三分", specialtyEn: 42 }, "en"), "三分");
+});
+
+test("orderTacticsDefaultFirst: non-array checked reads as empty, never throws or splits strings", () => {
+  for (const bad of [42, null, "abc", {}, true]) {
+    assert.deepEqual(orderTacticsDefaultFirst(bad, "b"), [], String(bad));
+  }
+  assert.deepEqual(orderTacticsDefaultFirst(undefined, "b"), []);
 });
