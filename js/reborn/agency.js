@@ -42,9 +42,11 @@ export const MAX_AUTONOMY_PER_GAME = 6;
 /** EV gap (points per possession) that counts as a clearly better / worse choice. */
 const QUALITY_SPAN = 0.25;
 
-const r = (p, k) => Number(p?.[k]) || 50;
-export const autonomyTier = (a) => [...AUTONOMY_TIERS].reverse().find((t) => (Number(a) || 0) >= t.at);
-export const clampAutonomy = (a) => clamp(Math.round(Number(a) || 0), 0, 100);
+/** A corrupt number reads as its default, never coerced: "9" is not a great read and Infinity is not the cap. */
+const finiteOr = (v, d) => (Number.isFinite(v) ? v : d);
+const r = (p, k) => finiteOr(p?.[k], 50) || 50;
+export const autonomyTier = (a) => [...AUTONOMY_TIERS].reverse().find((t) => finiteOr(a, 0) >= t.at) || AUTONOMY_TIERS[0];
+export const clampAutonomy = (a) => clamp(Math.round(finiteOr(a, 0)), 0, 100);
 
 /** The real coach of that team that season, or null. */
 export function coachOf(teamCode, season) {
@@ -89,7 +91,7 @@ export function coachCallsPlay(sim, coach) {
 }
 
 /** How freely this coach lets players improvise, 0..1 (coaches.js playerAutonomy; unknown coach = middle). */
-export const coachTolerance = (coach) => clamp((coach?.playerAutonomy ?? 50) / 100, 0, 1);
+export const coachTolerance = (coach) => clamp(finiteOr(coach?.playerAutonomy, 50) / 100, 0, 1);
 
 const sides = (sim) => {
   const you = sim.youSide === "home" ? sim.home : sim.away;
@@ -97,8 +99,8 @@ const sides = (sim) => {
   return { you, opp };
 };
 const defenderOf = (p, opp) =>
-  opp.onCourt.find((d) => d.playPos && d.playPos === p.playPos) || [...opp.onCourt].sort((a, b) => r(b, "defense") - r(a, "defense"))[0];
-const rimProtection = (opp) => Math.max(...opp.onCourt.map((d) => r(d, "block")));
+  opp.onCourt.find((d) => d?.playPos && d.playPos === p?.playPos) || [...opp.onCourt].sort((a, b) => r(b, "defense") - r(a, "defense"))[0];
+const rimProtection = (opp) => (opp.onCourt.length ? Math.max(...opp.onCourt.map((d) => r(d, "block"))) : 50);
 
 /** Expected points of one man's looks against the people guarding him now. */
 function looks(p, opp) {
@@ -120,13 +122,14 @@ function twoDiscount(sim) {
 export function coachInstruction(sim, coach, playerId) {
   if (!coach) return null;
   const { you } = sides(sim);
-  const others = you.onCourt.filter((p) => p.id !== playerId);
+  const court = (Array.isArray(you.onCourt) ? you.onCourt : []).filter((p) => p && typeof p === "object");
+  const others = court.filter((p) => p.id !== playerId);
   const big = [...others].filter((p) => ["C", "PF"].includes(p.pos)).sort((a, b) => r(b, "paint") - r(a, "paint"))[0];
   const shooter = [...others].sort((a, b) => r(b, "three") - r(a, "three"))[0];
-  const postMinded = (coach.specialTactics || []).some((t) => ["post_up", "triangle", "grind"].includes(t));
+  const postMinded = (Array.isArray(coach.specialTactics) ? coach.specialTactics : []).some((t) => ["post_up", "triangle", "grind"].includes(t));
   if (twoDiscount(sim) < 1 && shooter && coach.archetype !== "stubborn") return { action: "find_shooter", targetId: shooter.id, focusId: "pace_three" };
   if (postMinded && big && r(big, "paint") >= 65) return { action: "post_entry", targetId: big.id, focusId: "post_up" };
-  const star = [...you.onCourt].sort((a, b) => r(b, "scoring") - r(a, "scoring"))[0];
+  const star = [...court].sort((a, b) => r(b, "scoring") - r(a, "scoring"))[0];
   if (star && star.id !== playerId) return { action: "star_iso", targetId: star.id, focusId: "iso_star" };
   // The star is you, or there is no post to feed: he draws up a look for the best shooter on the floor.
   return shooter ? { action: "find_shooter", targetId: shooter.id, focusId: "pace_three" } : null;
@@ -199,7 +202,7 @@ function feedOffer(sim, playerId, two, glue = null) {
   }
   const { t, l } = top;
   return {
-    kind: "feed", teammateId: t.id, targetId: t.id, personId: t.bref || t.id, name: t.name, nameEn: t.nameEn || t.name, pos: t.pos, iq: Number(t.iq) || 50,
+    kind: "feed", teammateId: t.id, targetId: t.id, personId: t.bref || t.id, name: t.name, nameEn: t.nameEn || t.name, pos: t.pos, iq: finiteOr(t.iq, 50) || 50,
     value: top.inside, focusId: "post_up",
     against: l.defender ? { name: l.defender.name, nameEn: l.defender.nameEn || l.defender.name } : null,
   };
@@ -276,9 +279,6 @@ export function optionValues(sim, playerId, instruction, offer = null, spot = nu
   return values;
 }
 
-/** A corrupt number reads as its default, never coerced: "9" is not a great read and Infinity is not the cap. */
-const finiteOr = (v, d) => (Number.isFinite(v) ? v : d);
-
 /** Quality of one option in [-1, 1]: its EV against the median of what was on the table. Corrupt values/choice: NaN (no grade). */
 export function decisionQuality(values, choiceId, baseline = null) {
   const table = values && typeof values === "object" ? values : {};
@@ -291,10 +291,12 @@ export function decisionQuality(values, choiceId, baseline = null) {
 
 /** What the player believes he sees: the true values blurred by his basketball IQ (seeded, never re-rolled). */
 export function observe(values, { iq = 50, decisionId = "" } = {}) {
+  iq = finiteOr(iq, 50);
   const rnd = seededStream(hashSeed(`observe|${decisionId}`));
   const blur = (1 - clamp(iq, 0, 100) / 100) * 0.6;
-  const perceived = Object.fromEntries(Object.entries(values).map(([k, v]) => [k, v + (rnd() * 2 - 1) * blur]));
-  const pick = Object.entries(perceived).sort((a, b) => b[1] - a[1])[0][0];
+  const table = values && typeof values === "object" ? values : {};
+  const perceived = Object.fromEntries(Object.entries(table).filter(([, v]) => Number.isFinite(v)).map(([k, v]) => [k, v + (rnd() * 2 - 1) * blur]));
+  const pick = Object.entries(perceived).sort((a, b) => b[1] - a[1])[0]?.[0] ?? null;
   return { pick, clarity: iq >= 75 ? "sharp" : iq >= 55 ? "fair" : "cloudy" };
 }
 
@@ -303,6 +305,10 @@ export function observe(values, { iq = 50, decisionId = "" } = {}) {
 const ROUTINE_CALL_IMPORTANCE = 0.4;
 
 export function buildDecisionContext(sim, playerId, { coach = null, iq = 50, decisionId, trust = 0, autonomy = AUTONOMY_START, routine = false, importance = 1, signatureMoves = null, signatureLeft = 0, offenseMoves = [], mateStrength = {}, glue = null, wide = false } = {}) {
+  iq = finiteOr(iq, 50);
+  autonomy = finiteOr(autonomy, AUTONOMY_START);
+  signatureLeft = finiteOr(signatureLeft, 0);
+  const moves = (Array.isArray(offenseMoves) ? offenseMoves : []).filter((m) => m && typeof m === "object");
   const calls = coachCallsPlay(sim, coach) && (!routine || importance >= ROUTINE_CALL_IMPORTANCE);
   const instruction = calls ? coachInstruction(sim, coach, playerId) : null;
   // #11 S1 (?exp=glue): `glue` = { build } (or null = off); the strength map rides in as `mateStrength` (the same map the
@@ -313,11 +319,11 @@ export function buildDecisionContext(sim, playerId, { coach = null, iq = 50, dec
   const feed = feedOffer(sim, playerId, twoDiscount(sim), glueCtx); // PA3.1: a teammate who is clearly better placed asks for the ball (null when nobody is)
   // AS4 / AS5: the moves he has off cooldown (basic for everybody, his own skill's version where he has one) that make sense NOW. Not while a call is being made for him (the
   // coach's, a teammate's ask, his own): a question is not a wall of buttons.
-  const crash = offenseMoves.find((m) => m.move === "crash");
-  const setscreen = offenseMoves.find((m) => m.move === "setscreen");
-  const organize = offenseMoves.find((m) => m.move === "organize");
-  const cut = offenseMoves.find((m) => m.move === "cut");
-  const space = offenseMoves.find((m) => m.move === "space");
+  const crash = moves.find((m) => m.move === "crash");
+  const setscreen = moves.find((m) => m.move === "setscreen");
+  const organize = moves.find((m) => m.move === "organize");
+  const cut = moves.find((m) => m.move === "cut");
+  const space = moves.find((m) => m.move === "space");
   const crashAsk = crash && !instruction && crashOffer(sim, playerId) ? { boost: crash.boost, facts: offenseFacts(sim, playerId) } : null;
   const screenSet = setscreen && !instruction ? setScreenOffer(sim, playerId) : null;
   const organizeAsk = organize && !instruction ? organizeOffer(sim, playerId) : null;
@@ -354,7 +360,7 @@ export function buildDecisionContext(sim, playerId, { coach = null, iq = 50, dec
     feedOffer: values.feed != null ? feed : null,
     signature: signature ? { id: signature.id, name: signature.name, zone: signature.zone, left: signatureLeft } : null,
     options: tidy([...core, ...extra, "pass"], extra.length > 0 && !wide),
-    ...(extra.length ? { moves: offenseMoves.filter((m) => extra.includes(m.move)).map((m) => ({ move: m.move, skill: m.skill ?? null, boost: m.boost })) } : {}),
+    ...(extra.length ? { moves: moves.filter((m) => extra.includes(m.move)).map((m) => ({ move: m.move, skill: m.skill ?? null, boost: m.boost })) } : {}),
     screenSetOffer: extra.includes("setscreen") ? screenSet : null,
     cutOffer: extra.includes("cut") ? cutAsk : null,
     spaceOffer: extra.includes("space") ? spaceAsk : null,
@@ -476,6 +482,7 @@ export function combineGrades(grades) {
  * cloudy one, nobody always is, and the answer is graded by the same rules as a click: no fixed reward.
  */
 export function autoAnswer(context, iq = 50) {
+  if (!context || typeof context !== "object") return { choiceId: "pass" };
   const seen = observe(context.values, { iq, decisionId: context.decisionId });
-  return { choiceId: context.options.includes(seen.pick) ? seen.pick : "pass" };
+  return { choiceId: Array.isArray(context.options) && context.options.includes(seen.pick) ? seen.pick : "pass" };
 }

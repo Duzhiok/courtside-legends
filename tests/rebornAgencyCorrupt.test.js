@@ -78,3 +78,112 @@ test("combineGrades: non-array and corrupt entries never concat/NaN into capped 
   assert.equal(mixed.trustDelta, 2, "the one valid grade survives unpoisoned");
   assert.equal(mixed.autonomyDelta, 1);
 });
+
+/**
+ * B357: the B356 recorded findings 6-12 (autonomy/tolerance coercion, coachInstruction and
+ * buildDecisionContext corrupt shapes, observe/autoAnswer empties, r() rating coercion).
+ * Corrupt input falls back to the existing default/empty/refusal shape; nothing fabricates
+ * autonomy, tolerance, an audible, a signature use or a decision.
+ */
+import { GameSim } from "../js/engine/sim.js";
+import { seededStream } from "../js/core/seededRandom.js";
+import { realTeam } from "./helpers/realGame.js";
+
+function clutchSim() {
+  const sim = new GameSim({ home: realTeam("CHI", 1996), away: realTeam("SEA", 1996), youSide: "home", injuries: false, speed: 3, rng: seededStream(7), onEvent: () => {}, onTick: () => {}, onEnd: () => {} });
+  Object.assign(sim, { quarter: 4, clock: 60, possession: "home" });
+  sim.score.home = 96;
+  sim.score.away = 98;
+  return sim;
+}
+const fakeSim = (you, opp) => ({ youSide: "home", home: { onCourt: you }, away: { onCourt: opp }, score: { home: 90, away: 90 }, clock: 60, timeouts: { home: 1, away: 1 } });
+const man = (id, extra = {}) => ({ id, name: id, pos: "SG", playPos: "SG", three: 50, paint: 50, speed: 50, strength: 50, scoring: 50, defense: 50, block: 50, iq: 50, ...extra });
+
+test("anchor B357: valid autonomy/tolerance/observe/autoAnswer inputs are unchanged", () => {
+  assert.equal(A.autonomyTier(80).id, "commander");
+  assert.equal(A.autonomyTier(0).id, "executor");
+  assert.equal(A.clampAutonomy(80.4), 80);
+  assert.equal(A.clampAutonomy(150), 100);
+  assert.equal(A.coachTolerance({ playerAutonomy: 72 }), 0.72);
+  assert.equal(A.coachTolerance({}), 0.5);
+  assert.equal(A.coachTolerance(null), 0.5);
+  const seen = A.observe({ drive: 1.4, pass: 1 }, { iq: 90, decisionId: "a" });
+  assert.equal(seen.pick, "drive");
+  assert.equal(seen.clarity, "sharp");
+  assert.deepEqual(A.autoAnswer({ values: { drive: 1.4, pass: 1 }, options: ["drive", "pass"], decisionId: "a" }, 90), { choiceId: "drive" });
+});
+
+test("autonomyTier/clampAutonomy: string/Infinity autonomy fabricates no tier or 100", () => {
+  for (const bad of ["80", Infinity, NaN, null, true, -5]) {
+    assert.equal(A.autonomyTier(bad).id, "executor", `autonomy=${String(bad)} reads as the floor tier, never undefined`);
+  }
+  for (const bad of ["80", Infinity, NaN, null, true]) {
+    assert.equal(A.clampAutonomy(bad), 0, `autonomy=${String(bad)} reads as the 0 default`);
+  }
+  assert.equal(A.clampAutonomy(-3), 0);
+});
+
+test("coachTolerance: corrupt playerAutonomy reads as the unknown-coach middle, never NaN/1", () => {
+  for (const bad of ["abc", "80", Infinity, NaN, true]) {
+    assert.equal(A.coachTolerance({ playerAutonomy: bad }), 0.5, `playerAutonomy=${String(bad)}`);
+  }
+});
+
+test("coachInstruction: non-array specialTactics and null onCourt entries never throw", () => {
+  const you = [man("me"), man("big", { pos: "C", playPos: "C", paint: 80 }), null, man("shooter", { three: 90 })];
+  const sim = fakeSim(you, [man("d1")]);
+  const call = A.coachInstruction(sim, { archetype: "tactician", specialTactics: "post_up" }, "me");
+  assert.ok(call && typeof call.action === "string", "string specialTactics is not a tactic list");
+  const call2 = A.coachInstruction(sim, { archetype: "tactician", specialTactics: ["post_up"] }, "me");
+  assert.equal(call2.action, "post_entry", "a real tactic list still calls the post entry");
+  assert.equal(A.coachInstruction(fakeSim([man("me"), null], []), { specialTactics: null }, "me"), null, "no teammate, no invented call");
+});
+
+test("optionValues: empty opposing floor and corrupt ratings fabricate no max look (r/rimProtection)", () => {
+  const me = man("me");
+  const neutral = A.optionValues(fakeSim([me], [man("d1", { playPos: "PG" })]), "me", null);
+  const empty = A.optionValues(fakeSim([me], []), "me", null);
+  assert.equal(empty.drive, neutral.drive, "no rim protector reads neutral 50, not -Infinity clamped to the max rim look");
+  for (const bad of ["99", Infinity, true]) {
+    const v = A.optionValues(fakeSim([man("me", { three: bad })], [man("d1")]), "me", null);
+    assert.equal(v.pullup, neutral.pullup, `three=${String(bad)} reads as the 50 default rating`);
+  }
+});
+
+test("buildDecisionContext: corrupt offenseMoves/autonomy/signatureLeft unlock nothing, never throw", () => {
+  const sim = clutchSim();
+  const me = sim.home.onCourt[0].id;
+  const base = A.buildDecisionContext(sim, me, { coach: null, decisionId: "b357", offenseMoves: null });
+  assert.ok(base.options.includes("pass"), "null offenseMoves is an empty move list");
+  const withNull = A.buildDecisionContext(sim, me, { coach: null, decisionId: "b357", offenseMoves: [null, "junk", { move: "crash", boost: 0 }] });
+  assert.ok(withNull.options.includes("pass"), "null move entries are dropped, not read");
+  for (const bad of ["80", Infinity, NaN]) {
+    const ctx = A.buildDecisionContext(sim, me, { coach: null, decisionId: "b357", autonomy: bad });
+    assert.equal(ctx.audible, null, `autonomy=${String(bad)} unlocks no audible`);
+    assert.ok(!ctx.options.includes("setup"));
+    assert.equal(ctx.playerState.autonomy, A.AUTONOMY_START, "corrupt autonomy reads as the start default");
+  }
+  for (const bad of ["2", Infinity]) {
+    const ctx = A.buildDecisionContext(sim, me, { coach: null, decisionId: "b357", signatureMoves: ["stepback"], signatureLeft: bad });
+    assert.equal(ctx.signature, null, `signatureLeft=${String(bad)} grants no signature use`);
+    assert.ok(!ctx.options.includes("signature"));
+  }
+  const ok = A.buildDecisionContext(sim, me, { coach: null, decisionId: "b357", signatureMoves: ["stepback"], signatureLeft: 2 });
+  assert.equal(ok.signature?.left, 2, "a real remaining count still passes through");
+});
+
+test("observe: empty/corrupt values and iq fabricate no pick or sharp read", () => {
+  assert.equal(A.observe({}, { iq: 90, decisionId: "x" }).pick, null);
+  assert.equal(A.observe(null, { iq: 90, decisionId: "x" }).pick, null);
+  assert.equal(A.observe(undefined).pick, null);
+  for (const bad of ["90", NaN, Infinity]) {
+    assert.equal(A.observe({ drive: 1, pass: 1 }, { iq: bad, decisionId: "x" }).clarity, "cloudy", `iq=${String(bad)} reads as the 50 default`);
+  }
+  assert.equal(A.observe({ drive: "9", pass: 1 }, { iq: 90, decisionId: "x" }).pick, "pass", "string EV is dropped, not concatenated into the best read");
+});
+
+test("autoAnswer: corrupt context falls back to pass, never throws", () => {
+  for (const bad of [null, undefined, "junk", {}, { values: null, options: null }, { values: {}, options: "drive" }]) {
+    assert.deepEqual(A.autoAnswer(bad, 90), { choiceId: "pass" }, `context=${JSON.stringify(bad)}`);
+  }
+});
