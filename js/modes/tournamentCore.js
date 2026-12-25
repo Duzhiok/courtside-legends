@@ -106,7 +106,13 @@ export function settleMatch(t, matchId, { winnerId, score = null, gameId = null 
   }
   if (!ready(m) || (winnerId !== m.a && winnerId !== m.b)) return { state: t, settled: false, reason: "invalid" };
   const next = clone(t);
-  record(next, getMatch(next, matchId), winnerId, { score, gameId });
+  // score/gameId are strings or null (the shape restoreTournament enforces): anything else --
+  // a BigInt would make exportTournament's JSON clone throw, a function would be silently
+  // dropped by it -- is dropped to null, never invented. The result itself still settles.
+  record(next, getMatch(next, matchId), winnerId, {
+    score: typeof score === "string" ? score : null,
+    gameId: typeof gameId === "string" ? gameId : null,
+  });
   advanceWalkovers(next);
   return { state: next, settled: true, reason: "ok" };
 }
