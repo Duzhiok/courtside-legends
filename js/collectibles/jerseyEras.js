@@ -9,7 +9,12 @@
  */
 
 /** The four silhouettes the 2D renderer needs. */
-export const UNIFORM_FAMILIES = Object.freeze({
+const deepFreeze = (v) => {
+  if (v && typeof v === "object") { for (const x of Object.values(v)) deepFreeze(x); Object.freeze(v); }
+  return v;
+};
+
+export const UNIFORM_FAMILIES = deepFreeze({
   classic_short: { zh: "经典短裤款", en: "Classic short", shorts: 0.62, body: 0.82, armhole: 0.7 },
   retro_80s: { zh: "80 年代复古款", en: "Retro 80s", shorts: 0.72, body: 0.9, armhole: 0.8 },
   oversized_2000s: { zh: "宽松款", en: "Oversized", shorts: 1.0, body: 1.0, armhole: 1.0 },
@@ -17,7 +22,7 @@ export const UNIFORM_FAMILIES = Object.freeze({
 });
 
 /** Display eras (collection filters). Inclusive end years. */
-export const ERAS = Object.freeze([
+export const ERAS = deepFreeze([
   { id: "1940s-50s", from: 1940, to: 1959, family: "classic_short", zh: "1940–59", en: "1940–59" },
   { id: "1960s-70s", from: 1960, to: 1979, family: "classic_short", zh: "1960–79", en: "1960–79" },
   { id: "1980s", from: 1980, to: 1989, family: "retro_80s", zh: "1980 年代", en: "1980s" },
@@ -33,14 +38,21 @@ export const ERAS = Object.freeze([
  */
 export function endYearOf(season) {
   if (Number.isInteger(season) && season >= 1940 && season <= 2100) return season;
-  const m = /^(\d{4})\s*[-–]\s*(\d{2})$/.exec(String(season ?? "").trim());
+  if (typeof season !== "string") return null; // [1996]/true/"0x7cc" are not seasons (B368)
+  const text = season.trim();
+  if (/^\d{4}$/.test(text)) {
+    const n = Number(text);
+    return n >= 1940 && n <= 2100 ? n : null;
+  }
+  const m = /^(\d{4})\s*[-–]\s*(\d{2})$/.exec(text);
   if (m) {
     const start = Number(m[1]);
-    const end = Math.floor(start / 100) * 100 + Number(m[2]);
-    return end > start ? end : end + 100;
+    let end = Math.floor(start / 100) * 100 + Number(m[2]);
+    if (end <= start) end += 100;
+    // A season spans one year: "1940-39" is corrupt, not the 2039 season (B368).
+    return end === start + 1 && end >= 1940 && end <= 2100 ? end : null;
   }
-  const n = Number(season);
-  return Number.isInteger(n) && n >= 1940 && n <= 2100 ? n : null;
+  return null;
 }
 
 /** The era a season belongs to, or null when the season is unreadable. */

@@ -223,11 +223,15 @@ export function seriesStakesText(series, lang = "zh") {
  */
 export function directMatchup(report) {
   const you = report?.you;
-  if (!you || (report.line?.min || 0) < MEETING_MIN_MINUTES) return null;
+  // Corrupt entries/minutes/ratings invent no matchup for any caller (B368; B367 sanitised only
+  // the collectibles evidence entry): only real records with finite numbers can match.
+  if (!you || typeof you !== "object" || Array.isArray(you) || !Number.isFinite(you.ovr)) return null;
+  if (!Number.isFinite(report.line?.min) || report.line.min < MEETING_MIN_MINUTES) return null;
   const group = posGroup(you.pos);
-  return (report.opponents || [])
-    .filter((o) => o.bref && o.min >= MEETING_MIN_MINUTES && posGroup(o.pos) === group)
-    .filter((o) => Math.abs((o.ovr || 0) - (you.ovr || 0)) <= RIVAL_OVR_GAP)
+  return (Array.isArray(report.opponents) ? report.opponents : [])
+    .filter((o) => o && typeof o === "object" && !Array.isArray(o) && typeof o.bref === "string" && o.bref
+      && Number.isFinite(o.min) && o.min >= MEETING_MIN_MINUTES && Number.isFinite(o.ovr) && posGroup(o.pos) === group)
+    .filter((o) => Math.abs(o.ovr - you.ovr) <= RIVAL_OVR_GAP)
     .sort((a, b) => b.min - a.min)[0] || null;
 }
 

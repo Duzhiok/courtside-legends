@@ -35,7 +35,7 @@ export function runUnlockIds(reborn) {
 export function cosmetics(account) {
   const raw = account?.cosmetics;
   const unlocks = [...new Set(Array.isArray(raw?.unlocks) ? raw.unlocks.filter((id) => unlockById(id)) : [])];
-  const title = typeof raw?.title === "string" && unlocks.includes(raw.title) ? raw.title : null;
+  const title = typeof raw?.title === "string" && unlocks.includes(raw.title) && unlockById(raw.title)?.kind === "title" ? raw.title : null; // an owned frame is not a worn title (B368)
   return { unlocks, title };
 }
 
@@ -43,9 +43,9 @@ const ownsUnlock = (account, id) => cosmetics(account).unlocks.includes(id);
 
 /** Copy the run's unlocks onto the account (deduped by id). Returns how many were new. Mutates `account`. */
 export function mirrorUnlocksToAccount(account, ids) {
-  if (!account) return 0;
+  if (!account || typeof account !== "object" || Array.isArray(account)) return 0;
   const current = cosmetics(account);
-  const added = (ids || []).filter((id) => unlockById(id) && !current.unlocks.includes(id));
+  const added = [...new Set(Array.isArray(ids) ? ids : [])].filter((id) => unlockById(id) && !current.unlocks.includes(id));
   if (added.length) account.cosmetics = { ...current, unlocks: [...current.unlocks, ...added] };
   return added.length;
 }
@@ -58,6 +58,7 @@ export function ownedUnlocks(account, frameKey = null) {
 
 /** Wear a title (null takes it off). Mutates `account`; the caller saves. */
 export function equipTitle(account, id) {
+  if (!account || typeof account !== "object" || Array.isArray(account)) return { ok: false, reason: "not-owned" };
   const current = cosmetics(account);
   if (id !== null && (unlockById(id)?.kind !== "title" || !current.unlocks.includes(id))) return { ok: false, reason: "not-owned" };
   account.cosmetics = { ...current, title: id };

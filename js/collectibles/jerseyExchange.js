@@ -44,7 +44,11 @@ export function expireOffers(stateIn, currentYear) {
  * Returns { state, created: [Offer] }.
  */
 export function offersForGame(stateIn, input) {
-  const { report, ledger, rivalry, rules = EXCHANGE_RULES } = input && typeof input === "object" ? input : {};
+  const { report, ledger, rivalry, rules: rulesIn } = input && typeof input === "object" ? input : {};
+  // Corrupt cap overrides fall back per-field (same rule as evaluateExchangeCandidate, B368):
+  // "99"/Infinity must not lift the season cap, a negative cap opens nothing.
+  const capOf = (v, fallback) => (Number.isFinite(v) ? Math.max(0, Math.floor(v)) : fallback);
+  const rules = { MAX_PER_SEASON: capOf(rulesIn?.MAX_PER_SEASON, EXCHANGE_RULES.MAX_PER_SEASON), MAX_OFFERS: capOf(rulesIn?.MAX_OFFERS, EXCHANGE_RULES.MAX_OFFERS) };
   const state = expireOffers(stateIn, report?.year);
   const out = { state, created: [] };
   const game = gameEvidenceFromReport(report, ledger);
@@ -68,7 +72,7 @@ export function offersForGame(stateIn, input) {
     // One jersey per man per season, whether it is still pending or already kept (declined / lapsed ones free the slot).
     if (state.offers.some((o) => o.fromBref === bref && o.evidence?.year === game.year && o.status !== "expired" && o.status !== "declined")) continue;
     if (state.collection.some((j) => j.provenance?.fromBref === bref && j.provenance?.year === game.year)) continue;
-    const verdict = evaluateExchangeCandidate({ opponent: person, game, respect: rel.respect, meetings: rel.meetings, rules });
+    const verdict = evaluateExchangeCandidate({ opponent: person, game, respect: rel.respect, meetings: rel.meetings, rules: rulesIn });
     if (verdict.eligible) candidates.push({ rival: person, respect: rel.respect, meetings: rel.meetings, verdict, id });
   }
 
@@ -110,14 +114,14 @@ export function acceptJerseyExchange(stateIn, offerId, { now = null } = {}) {
   // A corrupted offer without a usable template would mint an instance listOwnedJerseys filters out --
   // invisible everywhere, yet still consuming the per-game and per-person-season slots. Refuse it and
   // leave it pending, so it can still be declined or lapse at season end.
-  if (!offer.template || typeof offer.template !== "object" || typeof offer.template.id !== "string" || !offer.template.id) return { ok: false, reason: "INVALID_OFFER", state };
+  if (!offer.template || typeof offer.template !== "object" || Array.isArray(offer.template) || typeof offer.template.id !== "string" || !offer.template.id) return { ok: false, reason: "INVALID_OFFER", state };
   const takenThisGame = state.collection.filter((j) => j.source === "exchange" && j.provenance?.gameId === offer.gameId).length;
   if (takenThisGame >= EXCHANGE_RULES.MAX_ACCEPTED_PER_GAME) return { ok: false, reason: "GAME_EXCHANGE_LIMIT", state };
 
   const jersey = {
     id: instanceId, templateId: offer.templateId, template: offer.template, source: "exchange",
     acquiredAt: now || { year: offer.evidence.year, game: offer.evidence.game },
-    signed: offer.signed === true, equipped: false, displayed: false,
+    signed: false, equipped: false, displayed: false, // never signed here, even from a corrupt offer (B368)
     provenance: {
       offerId: offer.id, gameId: offer.gameId, fromBref: offer.fromBref, fromName: offer.fromName, fromNameEn: offer.fromNameEn,
       team: offer.fromTeam, year: offer.evidence.year, game: offer.evidence.game, won: offer.evidence.won, margin: offer.evidence.margin,

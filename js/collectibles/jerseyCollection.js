@@ -22,10 +22,12 @@ function mergeJerseyInstances(existing, incoming) {
   const out = Array.isArray(existing) ? existing.filter((j) => j && j.id) : [];
   const seen = new Set(out.map((j) => j.id));
   let added = 0;
-  for (const j of incoming || []) {
+  for (const j of Array.isArray(incoming) ? incoming : []) {
     if (!j?.id || seen.has(j.id)) continue;
+    let copy;
+    try { copy = structuredClone(j); } catch { continue; } // an uncloneable corrupt entry is skipped, never half-copied (B368)
     seen.add(j.id);
-    out.push(structuredClone(j));
+    out.push(copy);
     added += 1;
   }
   return { list: out, added };
@@ -90,7 +92,12 @@ export function unequipJersey(account) {
 export function getJerseyProvenance(account, key) {
   const j = listOwnedJerseys(account).find((x) => x.key === key);
   if (!j) return null;
-  if (j.instance) return { source: j.source, signed: j.instance.signed === true, ...j.instance.provenance, template: j.template };
-  const bought = (getShop(account).purchases || []).find((p) => p.itemId === key);
+  if (j.instance) {
+    const prov = j.instance.provenance && typeof j.instance.provenance === "object" && !Array.isArray(j.instance.provenance) ? j.instance.provenance : {};
+    // Provenance spreads first: a corrupt record cannot overwrite source/signed/template and
+    // fabricate a signature (B368).
+    return { ...prov, source: j.source, signed: j.instance.signed === true, template: j.template };
+  }
+  const bought = (Array.isArray(getShop(account).purchases) ? getShop(account).purchases : []).find((p) => p?.itemId === key);
   return { source: "shop", signed: false, boughtAt: bought?.at ?? null, template: j.template };
 }

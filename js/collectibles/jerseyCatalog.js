@@ -17,6 +17,12 @@
 import { endYearOf, eraForSeason, familyForSeason } from "./jerseyEras.js";
 import { teamColors } from "../data/teamColors.js";
 
+const deepFreeze = (v) => {
+  if (v && typeof v === "object") { for (const x of Object.values(v)) deepFreeze(x); Object.freeze(v); }
+  return v;
+};
+const isRecord = (v) => !!v && typeof v === "object" && !Array.isArray(v);
+
 const base = (t) => ({
   numberVerified: true,
   licensed: false,
@@ -66,7 +72,7 @@ const REFERENCE = [
  * and no unified official numbering of later teams exists. Nicknames are display text only. Rosters/numbers are
  * unverified reference data; only 1992 is entered so far (the rest is tracked in docs/implementation/JERSEY-COLLECTION.md).
  */
-export const NATIONAL_TEAMS = Object.freeze({
+export const NATIONAL_TEAMS = deepFreeze({
   USA_1992: {
     id: "USA_1992", country: "USA", tournament: "olympics_1992", year: 1992, nickname: "Dream Team", verified: false,
     roster: [
@@ -88,7 +94,7 @@ const NATIONAL = Object.values(NATIONAL_TEAMS).flatMap((team) =>
   ),
 );
 
-const ALL = Object.freeze([...ORIGINAL, ...REFERENCE, ...NATIONAL].map((t) => Object.freeze(t)));
+const ALL = deepFreeze([...ORIGINAL, ...REFERENCE, ...NATIONAL]); // inner roster/colors/label/variants frozen too (B368)
 const BY_ID = new Map(ALL.map((t) => [t.id, t]));
 
 const SELLABLE_LEVELS = new Set(["original", "licensed"]);
@@ -99,14 +105,21 @@ export const isForSale = (t) => !!t && SELLABLE_LEVELS.has(t.releaseLevel) && Nu
  * Mint a story template (never sold): `kind` is how it was earned. Colours come from the real team code via
  * teamColors() (colours only); the number stays null because nothing in the data states it.
  */
-function storyTemplate(kind, { bref, name, nameEn, team, year }) {
-  if (!bref || !year) return null;
+function storyTemplate(kind, args) {
+  // Corrupt args mint nothing: a coerced bref/year ("abc" -> season NaN, true -> 1) is not a
+  // story jersey, and non-string names/team fall back instead of stringifying into the id (B368).
+  if (!isRecord(args)) return null;
+  const { bref, name, nameEn, team, year } = args;
+  if (typeof bref !== "string" || !bref || !Number.isInteger(year)) return null;
+  const shown = typeof name === "string" && name ? name : null;
+  const shownEn = typeof nameEn === "string" && nameEn ? nameEn : null;
+  const teamCode = typeof team === "string" && team ? team : null;
   return {
     id: `${kind}:${bref}:${year}`, releaseLevel: "story", category: kind, bref,
-    playerName: name || nameEn || bref, playerNameEn: nameEn || name || bref, teamCode: team || null,
-    season: Number(year), number: null, numberVerified: false, licensed: false, variants: [kind], price: null,
-    colors: { ...teamColors(team), trim: "#FFFFFF" },
-    era: eraForSeason(Number(year))?.id || null, family: familyForSeason(Number(year)),
+    playerName: shown || shownEn || bref, playerNameEn: shownEn || shown || bref, teamCode,
+    season: year, number: null, numberVerified: false, licensed: false, variants: [kind], price: null,
+    colors: { ...teamColors(teamCode), trim: "#FFFFFF" },
+    era: eraForSeason(year)?.id || null, family: familyForSeason(year),
   };
 }
 
@@ -120,7 +133,8 @@ export const legacyTemplate = (args) => storyTemplate("legacy", args);
 export const getJerseyTemplate = (id) => BY_ID.get(id) || null;
 
 /** The raw catalog, filterable. `onSale: true` is the public store view. */
-export function listJerseyCatalog({ era, category, family, bref, onSale } = {}) {
+export function listJerseyCatalog(filters = {}) {
+  const { era, category, family, bref, onSale } = isRecord(filters) ? filters : {};
   return ALL.filter(
     (t) =>
       (!era || t.era === era) && (!category || t.category === category) && (!family || t.family === family) &&
