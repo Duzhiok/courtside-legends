@@ -36,7 +36,13 @@ function assetClassById(assetId) {
  * (C5) rides on top of either.
  */
 export function currentCoachSalary(root) {
-  const base = root?.story?.employment?.offer?.salary ?? COACH_BASE_SALARY;
+  const offered = root?.story?.employment?.offer?.salary;
+  // A corrupt/imported save may carry a non-number salary: a string would
+  // concatenate with the perk bonus ("20" + 0 = "200"), NaN would poison cash
+  // (which ensureCoachProfile then reads as 0, wiping the savings), Infinity
+  // would mint money, and a negative would drain cash every season. Only a
+  // finite non-negative number is a salary; anything else is no offer (B323).
+  const base = Number.isFinite(offered) && offered >= 0 ? offered : COACH_BASE_SALARY;
   return base + negotiationSalaryBonus(ensureCoachProfile(root));
 }
 
@@ -150,7 +156,13 @@ export function settleCoachFinances(root, rng) {
   let cash = (coach.cash || 0) + salary;
   const settledInvestments = [];
   for (const position of pending) {
-    const roll = rollInvestmentReturn(position.assetId, rng ?? financeRng(root, "roll", year, `${position.assetId}#${settledInvestments.length}`));
+    // ensureCoachProfile shape-checks pendingInvestments only, so a corrupt
+    // save can hold an assetId no class matches. Throwing here would soft-lock
+    // every season's settlement (salary included); refund the principal at
+    // roll 0 instead -- no invented gain or loss (B323).
+    const roll = assetClassById(position.assetId)
+      ? rollInvestmentReturn(position.assetId, rng ?? financeRng(root, "roll", year, `${position.assetId}#${settledInvestments.length}`))
+      : 0;
     const proceeds = position.amount * (1 + roll);
     cash += proceeds;
     settledInvestments.push({ assetId: position.assetId, amount: position.amount, roll, proceeds });
