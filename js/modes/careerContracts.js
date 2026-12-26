@@ -12,6 +12,7 @@ import { CONTRACT_TUNING, contractStance, renewedContract } from "../career/cont
 import { CONTRACT_RULE, isExpiring, stampContracts } from "../engine/contractTerms.js";
 import { teamGames } from "../career/lockerRoom.js";
 import { overall } from "../data/players.js";
+import { winPcts } from "../career/freeAgency.js";
 import { resolvedAge } from "../data/playerAge.js";
 import { computeRenewalSalary, priorSalary } from "../engine/develop.js";
 import { playerNeeds } from "../engine/playerNeeds.js";
@@ -22,8 +23,8 @@ import { lockerBoard } from "./careerLockerRoom.js";
 // real men on it, never a filter/map throw or a phantom roster spot.
 const asList = (value) => (Array.isArray(value) ? value : []);
 const isCard = (value) => Boolean(value) && typeof value === "object" && !Array.isArray(value);
-const rosterOf = (career) =>
-  asList(career?.season?.teams?.[career?.season?.userTeamId]?.players).filter(isCard);
+const clubRoster = (season, teamId) => asList(season?.teams?.[teamId]?.players).filter(isCard);
+const rosterOf = (career) => clubRoster(career?.season, career?.season?.userTeamId);
 
 /** Is this career playing by the contract rules? Only one created with the experiment on is. */
 export const contractsOn = (career) => career?.season?.contractRule === CONTRACT_RULE;
@@ -44,16 +45,22 @@ const promisesOf = (career, roster) => {
   return [...asList(board.settled), ...asList(board.open)];
 };
 
-/** Every man on the user's club whose deal ends this season, best first, each with the answer he would give now. */
-function answers(career) {
-  const season = career.season;
-  const roster = rosterOf(career);
-  const promises = promisesOf(career, roster);
+/**
+ * Every man on ONE club whose deal ends this season, best first, each with the answer he would give now. The rule reads "the club it is asked about"
+ * off `season.userTeamId` (its record, its minutes lines), so for a CPU club the season is viewed as if that club were the user's; no promises were made
+ * to its men, which is the same worst case contracts-leavers-by-era.mjs measures.
+ */
+function clubAnswers(season, teamId, promises = []) {
+  const view = teamId === season.userTeamId ? season : { ...season, userTeamId: teamId };
+  const roster = clubRoster(season, teamId);
   return roster
     .filter((player) => isExpiring(player, season.year))
-    .map((player) => ({ player, stance: contractStance({ season, player, roster, promises }) }))
+    .map((player) => ({ player, stance: contractStance({ season: view, player, roster, promises }) }))
     .sort((a, b) => overall(b.player) - overall(a.player) || String(a.player.bref).localeCompare(String(b.player.bref)));
 }
+
+/** The user's own men: they answer with the locker-room promises as the board shows them. */
+const answers = (career) => clubAnswers(career.season, career.season.userTeamId, promisesOf(career, rosterOf(career)));
 
 /**
  * The roster may not fall under the minimum: if so many would walk that it does, the lowest-rated of them stay, grudgingly, at a price. The best men's
@@ -102,7 +109,8 @@ export function contractBoard(career) {
 /**
  * Begin the offseason's settling: decide every expiring man's answer from the real season NOW (before anything ages or resets), and return what
  * the development step needs: `settle(card, ctx)` (a new contract, or null when he walks), plus `leavers` and `notes` it fills as it goes.
- * The CPU clubs renew everyone into a real contract; the user's men answer.
+ * The user's men answer by their locker room; since B400 every CPU club's men answer by the same rule (a title-minded man on a losing club, or a young
+ * man who is not playing, walks) and the ones who walk are the free-agent market. A CPU club's stayers re-sign at the market price, as they always did.
  */
 export function startRollover(career) {
   // B321: no rule (or no career) is "nothing to do", like contractBoard's
@@ -114,29 +122,39 @@ export function startRollover(career) {
       ? renewedContract(card, { year, seed, stance: null })
       : null;
   if (!contractsOn(career)) return { leavers: [], notes: [], settle: renew };
-  const userTeamId = career.season.userTeamId;
-  const entries = answers(career);
-  holdMinimum(entries, rosterOf(career).length);
-  // Entries are best first: on a duplicate bref the best man's answer stands,
-  // a weaker namesake later in the list does not overrule him.
+  const season = career.season;
+  const userTeamId = season.userTeamId;
+  // Best man first within a club, so on a duplicate bref the best man's answer stands (a weaker namesake does not overrule him).
   const decided = new Map();
-  for (const { player, stance } of entries) {
-    if (!decided.has(player.bref)) decided.set(player.bref, stance);
+  for (const teamId of Object.keys(isCard(season.teams) ? season.teams : {})) {
+    const entries = teamId === userTeamId ? answers(career) : clubAnswers(season, teamId);
+    holdMinimum(entries, clubRoster(season, teamId).length);
+    for (const { player, stance } of entries) {
+      const key = `${teamId}|${player.bref}`;
+      if (!decided.has(key)) decided.set(key, stance);
+    }
   }
   const rollover = {
     leavers: [],
     notes: [],
+    /** bref -> the club he walked out of (the CPU clubs do not bid for the man who just turned them down). */
+    from: {},
+    /** Each club's win share THIS season, read now: the standings reset with the new season, and the free agents choose on it. */
+    records: winPcts(season.standings),
     settle(card, { teamId, year, seed } = {}) {
       if (!isCard(card) || year == null || !Number.isFinite(Number(year))) return null;
-      const stance = teamId === userTeamId ? decided.get(card.bref) ?? null : null;
-      const contract = renewedContract(card, { year, seed, stance });
-      if (stance) {
+      const stance = decided.get(`${teamId}|${card.bref}`) ?? null;
+      // A CPU club's man re-signs at his market price (his stance only says whether he stays); the user's man at the price his character asks.
+      const priced = teamId === userTeamId || !stance?.stays ? stance : null;
+      const contract = renewedContract(card, { year, seed, stance: priced });
+      if (stance && teamId === userTeamId) {
         rollover.notes.push({
           bref: card.bref, name: card.name || card.bref, outcome: contract ? "resigned" : "left",
           salary: contract ? contract.salary : Math.max(0, Math.round(Number(card.salary) || 0)), years: contract ? contract.years : 0,
           tags: stance.tags, reasons: stance.reasons,
         });
       }
+      if (!contract) rollover.from[card.bref] = teamId;
       return contract;
     },
   };

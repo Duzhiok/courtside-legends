@@ -1,0 +1,123 @@
+/** B400-FA1: how a free agent chooses between clubs (career/freeAgency.js) -- pure rules, on real card characters. */
+import test from "node:test";
+import assert from "node:assert/strict";
+import { FACTOR_IDS, FA_TUNING, cpuOffers, decide, factorWeights, makeOffer, offerRange, scoreOffer, trustOf, winPcts } from "../js/career/freeAgency.js";
+import { overall } from "../js/data/players.js";
+import { playerNeeds } from "../js/engine/playerNeeds.js";
+import { league, moneyMan, titleChaser } from "./helpers/freeAgencyFixture.js";
+import { card } from "./helpers/lockerRoomFixture.js";
+
+const clubOf = (career, id) => career.season.teams[id];
+const offerFor = (man, career, teamId, over = {}) => {
+  const ask = { salary: man.salary, years: 3 };
+  const offer = makeOffer({ card: man, teamId, team: clubOf(career, teamId), winPct: 0.5, salary: ask.salary, years: ask.years, ...over });
+  return { ...offer, score: scoreOffer(man, offer, "seed") };
+};
+const characters = [titleChaser("title"), moneyMan("money"), { ...card("plain", 75), salary: 100 }, { ...card("kid", 70), age: 20, salary: 60 }];
+
+test("every fact on an offer can only help it: a better record, more pay, a bigger role, a longer deal, a kept word never lower his score", () => {
+  const base = league();
+  for (const man of characters) {
+    const worse = offerFor(man, base, "T0", { winPct: 0.3, salary: Math.round(man.salary * 0.9), years: 1, trust: 0.2 });
+    const steps = {
+      title: { winPct: 0.8 }, money: { salary: Math.round(man.salary * 1.3) }, stability: { years: 99 }, trust: { trust: 1 },
+    };
+    for (const [fact, change] of Object.entries(steps)) {
+      const better = offerFor(man, base, "T0", { winPct: 0.3, salary: Math.round(man.salary * 0.9), years: 1, trust: 0.2, ...change });
+      assert.ok(better.factors[fact] >= worse.factors[fact], `${man.id}: ${fact} factor must not fall`);
+      assert.ok(better.score >= worse.score - 1e-9, `${man.id}: improving ${fact} lowered his score`);
+    }
+    // role: the same club with the man walking into a thinner rotation reads better than one stacked above him.
+    const thin = league({ sizes: { T0: 3 } });
+    assert.ok(offerFor(man, thin, "T0").factors.role >= offerFor(man, base, "T0").factors.role, `${man.id}: a bigger role must not read worse`);
+  }
+});
+
+test("he weighs the facts by his own character: each fact is weighed by the need it speaks to, and a title-minded man follows the record", () => {
+  // The mapping (a man's own needs carry jitter, so a single man's "which matters more" is not a rule; which need feeds which fact is).
+  for (const man of characters) {
+    const { dims } = playerNeeds(man, { overall: overall(man) });
+    const weights = factorWeights(man);
+    assert.equal(weights.title, dims.championship, `${man.id}: the record matters as much as he wants a title`);
+    assert.equal(weights.money, dims.financial, `${man.id}: the pay matters as much as he is money-minded`);
+    assert.equal(weights.role, (dims.roleAmbition + dims.development) / 2, `${man.id}: the role matters as much as he wants the ball and wants to grow`);
+    assert.equal(weights.stability, dims.stability);
+    assert.equal(weights.trust, dims.professionalism);
+  }
+  const base = league();
+  const score = (man, over) => offerFor(man, base, "T0", { winPct: 0.4, salary: man.salary, ...over }).score;
+  const chaserMan = titleChaser("t");
+  const recordGain = score(chaserMan, { winPct: 0.8 }) - score(chaserMan, {}); // title factor 0.3 -> 1.0
+  const payGain = score(chaserMan, { salary: Math.round(chaserMan.salary * 1.3) }) - score(chaserMan, {}); // money factor 0.4 -> 1.0
+  assert.ok(recordGain > payGain, `a title-minded man is moved more by a contender (${recordGain}) than by money (${payGain})`);
+
+  // And the choice that follows.
+  const chaser = titleChaser("t");
+  const winner = offerFor(chaser, base, "T0", { winPct: 0.8 });
+  const poor = offerFor(chaser, base, "T1", { winPct: 0.3, salary: Math.round(chaser.salary * 1.3) });
+  assert.equal(decide(chaser, [winner, poor]).winner.teamId, "T0", "a title-minded man takes the contender even at a 30% discount");
+  assert.equal(decide(chaser, [winner, poor]).reason, "title");
+
+  const greedy = moneyMan("m");
+  const cheap = offerFor(greedy, base, "T0", { winPct: 0.8 });
+  const rich = offerFor(greedy, base, "T1", { winPct: 0.5, salary: Math.round(greedy.salary * 1.3) });
+  assert.equal(decide(greedy, [cheap, rich]).winner.teamId, "T1", "a money-minded man takes the better pay over the better record");
+  assert.equal(decide(greedy, [cheap, rich]).reason, "money");
+});
+
+test("an offer that reads below the floor is turned down even when it is the only one", () => {
+  const man = titleChaser("t");
+  const hopeless = offerFor(man, league(), "T0", { winPct: 0.05, salary: Math.round(man.salary * 0.9), years: 1, trust: 0 });
+  assert.ok(hopeless.score < FA_TUNING.floor, `fixture: this offer must read badly (got ${hopeless.score})`);
+  const verdict = decide(man, [hopeless]);
+  assert.equal(verdict.winner, null);
+  assert.equal(decide(man, []).winner, null, "nobody bidding is no deal");
+});
+
+test("the same inputs always give the same score (no random stream is touched)", () => {
+  const man = characters[2];
+  const a = offerFor(man, league(), "T1");
+  const b = offerFor(man, league(), "T1");
+  assert.equal(a.score, b.score);
+});
+
+test("a CPU club bids only with room: a full roster, no cap space and a man who would not make its rotation all stay out", () => {
+  const man = { ...card("fa", 85), salary: 150 };
+  const open = league();
+  const bids = (career, taken = new Set()) => cpuOffers(career.season, man, { records: winPcts(career.season.standings), taken, seed: "s" }).map((o) => o.teamId);
+  assert.deepEqual(bids(open).sort(), ["T0", "T1", "T2"], "the user's own club never bids against the user");
+  assert.deepEqual(bids(open, new Set(["T0"])).sort(), ["T1", "T2"], "a club that already signed someone is out, so is the one he walked from");
+  assert.ok(!bids(league({ sizes: { T1: 15 } })).includes("T1"), "a full roster cannot take him");
+  assert.ok(!bids(league({ salaries: { T2: 200 } })).includes("T2"), "a club over the soft cap cannot take a big deal");
+  const stacked = league();
+  for (const team of Object.values(stacked.season.teams)) team.players = team.players.map((p, i) => ({ ...p, ...card(p.id, 99 - i), salary: 100 }));
+  assert.deepEqual(bids(stacked), [], "he would not make any of these rotations (the 8 best are all better)");
+});
+
+test("at most three clubs bid, the best-reading ones", () => {
+  const big = league();
+  big.season.teams.T4 = { ...big.season.teams.T2, id: "T4" };
+  big.season.teams.T5 = { ...big.season.teams.T2, id: "T5" };
+  const man = { ...card("fa", 85), salary: 150 };
+  const records = { T0: 0.9, T1: 0.8, T2: 0.7, T4: 0.1, T5: 0.2 };
+  const offers = cpuOffers(big.season, man, { records, seed: "s" });
+  assert.equal(offers.length, FA_TUNING.clubsPerMan);
+  assert.ok(offers.every((o) => ["T0", "T1", "T2"].includes(o.teamId)));
+});
+
+test("the user's choices run from 90% to 130% of what he asks, and up to a year more than he wants", () => {
+  const range = offerRange(titleChaser("t"));
+  assert.equal(range.salaries[0], Math.round(120 * 0.9));
+  assert.equal(range.salaries.at(-1), Math.round(120 * 1.3));
+  assert.equal(range.years.at(-1), range.ask.years + 1);
+  assert.ok(range.salaries.includes(range.ask.salary), "his asking price is one of the choices");
+});
+
+test("trust is promises kept over promises made, neutral with none; win shares read the standings", () => {
+  assert.equal(trustOf(0, 0), 0.5);
+  assert.equal(trustOf(3, 1), 0.75);
+  assert.equal(trustOf(-5, "x"), 0.5);
+  assert.deepEqual(winPcts({ A: { w: 3, l: 1 }, B: { w: 0, l: 0 }, C: null }), { A: 0.75, B: 0.5, C: 0.5 });
+  assert.deepEqual(winPcts(undefined), {});
+  assert.equal(FACTOR_IDS.length, 5);
+});

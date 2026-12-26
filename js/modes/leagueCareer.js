@@ -1,5 +1,6 @@
 import { settleLockerRoom } from "./careerLockerRoom.js";
 import { contractsOn, enableContracts, finishRollover, startRollover } from "./careerContracts.js";
+import { openFreeAgency } from "./careerFreeAgency.js";
 import { advanceLeagueOffseason, computeFinalsMvp } from "../engine/season.js";
 import { withPickLedger } from "../engine/pickLedger.js";
 import {
@@ -631,7 +632,11 @@ export function completeCareerOffseason(career) {
   if (!result.ok) {
     throw new Error(result.reason || "failed to complete offseason");
   }
-  if (rollover) finishRollover(working, rollover, year);
+  if (rollover) {
+    finishRollover(working, rollover, year);
+    // B400: the men who walked (from any club) are the market; the window settles before the first game of the new season.
+    openFreeAgency(working, rollover);
+  }
   // This season's growth is now baked into next year's cards (the carried share); start clean.
   working.management.growth = {};
   // What a player LEARNED stays on his card (advancePlayerOneYear carries skills over); every streak starts over.
