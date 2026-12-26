@@ -3,7 +3,9 @@
 
 export function hash32(value) {
   let hash = 2166136261;
-  const text = String(value);
+  // Only a real string (or finite number) is a seed: a coerced object/array/null would impersonate the
+  // seed its toString spells, and a throwing toString would crash the draft. Corrupt seeds hash as "".
+  const text = typeof value === "string" ? value : Number.isFinite(value) ? String(value) : "";
   for (let index = 0; index < text.length; index++) {
     hash ^= text.charCodeAt(index);
     hash = Math.imul(hash, 16777619);
@@ -23,5 +25,12 @@ export function seededRandom(seed) {
 }
 
 export function randomInt(rng, minimum, maximum) {
-  return minimum + Math.floor(rng() * (maximum - minimum + 1));
+  // Corrupt bounds/rng never fabricate a roll: no finite minimum is 0, no usable maximum is the
+  // minimum itself, and a missing/throwing/non-finite roll reads as 0 (the range floor).
+  if (!Number.isFinite(minimum)) return 0;
+  if (!Number.isFinite(maximum) || maximum < minimum) return minimum;
+  let roll = 0;
+  try { roll = typeof rng === "function" ? rng() : 0; } catch { roll = 0; }
+  if (!Number.isFinite(roll) || roll < 0) roll = 0;
+  return Math.min(maximum, minimum + Math.floor(roll * (maximum - minimum + 1)));
 }

@@ -11,30 +11,35 @@
  */
 
 /** 1996-97 alignment, the stable ids of the 29 franchises (roster.json season=1997 team codes). Clubs that joined later are in franchises.js. */
-export const REBORN_EAST_IDS = [
+export const REBORN_EAST_IDS = Object.freeze([
   "ATL", "BOS", "CHH", "CHI", "CLE", "DET", "IND", "MIA", "MIL", "NJN", "NYK", "ORL", "PHI", "TOR", "WSB",
-];
-export const REBORN_WEST_IDS = [
+]);
+export const REBORN_WEST_IDS = Object.freeze([
   "DAL", "DEN", "GSW", "HOU", "LAC", "LAL", "MIN", "PHO", "POR", "SAC", "SAS", "SEA", "UTA", "VAN",
-];
-export const REBORN_TEAM_IDS = [...REBORN_EAST_IDS, ...REBORN_WEST_IDS];
+]);
+export const REBORN_TEAM_IDS = Object.freeze([...REBORN_EAST_IDS, ...REBORN_WEST_IDS]);
 
 /** stable id -> [[first season (roster.json season = end year) of the code, code], ...] in order. */
+const lineage = (steps) => Object.freeze(steps.map((step) => Object.freeze(step)));
 export const FRANCHISE_CODES = Object.freeze({
-  WSB: [[1998, "WAS"]],
-  VAN: [[2002, "MEM"]],
-  CHH: [[2003, "NOH"], [2006, "NOK"], [2008, "NOH"], [2014, "NOP"]],
-  SEA: [[2009, "OKC"]],
-  NJN: [[2013, "BRK"]],
+  WSB: lineage([[1998, "WAS"]]),
+  VAN: lineage([[2002, "MEM"]]),
+  CHH: lineage([[2003, "NOH"], [2006, "NOK"], [2008, "NOH"], [2014, "NOP"]]),
+  SEA: lineage([[2009, "OKC"]]),
+  NJN: lineage([[2013, "BRK"]]),
   // The Charlotte expansion team (Bobcats, 2005; Hornets again from 2015). NOT the old Charlotte Hornets (CHH), which is the New Orleans line above.
-  CHA: [[2005, "CHA"], [2008, "CHR"], [2011, "CHA"], [2015, "CHO"]],
+  CHA: lineage([[2005, "CHA"], [2008, "CHR"], [2011, "CHA"], [2015, "CHO"]]),
 });
 
 /** The roster code of a Reborn team id in a season. An id with no lineage (or a season before its first change) is its own code. */
 export function rosterCode(teamId, season) {
-  const steps = FRANCHISE_CODES[teamId];
+  // Only a real string id names a club (a coerced ["WSB"]/{toString} must not borrow WSB's lineage,
+  // and a prototype key like "constructor" is an unknown id, not a lineage). A corrupt season
+  // applies no lineage step, the same as a season before the first change.
+  if (typeof teamId !== "string") return "";
+  const steps = Object.hasOwn(FRANCHISE_CODES, teamId) ? FRANCHISE_CODES[teamId] : null;
   if (!steps) return teamId;
-  const year = Number(season);
+  const year = Number.isFinite(season) ? season : NaN;
   let code = teamId;
   for (const [from, next] of steps) if (year >= from) code = next;
   return code;
@@ -45,6 +50,7 @@ export function rosterCode(teamId, season) {
  * stable id; a code that no stable id uses that season (the stray "NBA" bucket, a club that is not in the 29) comes back unchanged.
  */
 export function stableTeamId(code, season) {
+  if (typeof code !== "string") return "";
   const own = Object.keys(FRANCHISE_CODES).find((id) => rosterCode(id, season) === code);
   return own || code;
 }

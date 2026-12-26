@@ -7,9 +7,9 @@
  * scripts/measure/league-tier.mjs (pool size vs league strength vs what ordinary / developed / collector rosters win).
  */
 export const LEAGUE_TIERS = Object.freeze({
-  development: { id: "development", pool: 640 },
-  professional: { id: "professional", pool: 240 },
-  legends: { id: "legends", pool: 80 },
+  development: Object.freeze({ id: "development", pool: 640 }),
+  professional: Object.freeze({ id: "professional", pool: 240 }),
+  legends: Object.freeze({ id: "legends", pool: 80 }),
 });
 export const DEFAULT_TIER = "legends";
 export const TIER_ORDER = Object.freeze(["development", "professional", "legends"]);
@@ -21,6 +21,7 @@ export function normalizeTier(id) {
 
 /** How many of a franchise's top player-seasons a CPU club may draw from. `override` is for measurement scripts only. */
 export function tierPool(id, override = null) {
-  if (Number.isFinite(override) && override > 0) return Math.floor(override);
+  // A sub-one override floors to an empty pool no tier has: only a whole player or more overrides.
+  if (Number.isFinite(override) && Math.floor(override) >= 1) return Math.floor(override);
   return LEAGUE_TIERS[normalizeTier(id) || DEFAULT_TIER].pool;
 }
