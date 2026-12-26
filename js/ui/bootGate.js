@@ -20,5 +20,13 @@ export function createGate() {
 
 /** Wrap an async function so every call waits for the gate; calls made before it opens all run, in order, once it does. */
 export function deferUntil(gate, fn) {
-  return (...args) => gate.ready.then(() => fn(...args));
+  let ready;
+  let then;
+  try {
+    ready = gate?.ready;
+    then = ready?.then;
+  } catch { ready = null; }
+  // A corrupt gate/fn fabricates no call: the wrapper resolves undefined instead of throwing or running fn ungated.
+  if (typeof fn !== "function" || typeof then !== "function") return async () => undefined;
+  return (...args) => then.call(ready, () => fn(...args));
 }

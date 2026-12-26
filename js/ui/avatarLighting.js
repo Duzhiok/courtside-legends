@@ -7,7 +7,7 @@
 export const LIGHTING_MODES = Object.freeze(["classic", "studio"]);
 
 export function addAvatarLights(T, scene, _renderer, mode = "classic") {
-  const studio = mode !== "classic";
+  const studio = mode === "studio"; // only the real studio mode; anything corrupt falls back to the classic default rig
   // Studio: a warmer, brighter ground colour is what the downward-facing surfaces of the head pick up.
   scene.add(new T.HemisphereLight(0xdfe9ff, studio ? 0xd9b79b : 0x8a7766, studio ? 0.85 : 0.9));
   const key = new T.DirectionalLight(0xfff1de, 2.6);
