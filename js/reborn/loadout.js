@@ -20,18 +20,49 @@ export const LOADOUT_SLOTS = 3;
 /** Bounded memory of settled games so the usage ledger stays idempotent without growing forever. */
 const SETTLED_KEEP = 120;
 
-const list = (x) => (Array.isArray(x) ? x.filter((v) => typeof v === "string") : []);
+const PROTO_KEYS = new Set(["__proto__", "constructor", "prototype", "toString", "hasOwnProperty", "valueOf"]); // never real move ids; assigning/reading them would touch the prototype
+const isRecord = (x) => !!x && typeof x === "object" && !Array.isArray(x);
+/** One field of a record, isolated: an array impersonator or a throwing getter reads as absent, never throws through. */
+const field = (obj, key) => { try { return isRecord(obj) ? obj[key] : undefined; } catch { return undefined; } };
+const isId = (v) => typeof v === "string" && v.length > 0 && !PROTO_KEYS.has(v);
+const list = (x) => (Array.isArray(x) ? x.filter(isId) : []);
+/** Settled game keys are plain strings (a prototype name in an array is harmless); anything else could never be remembered. */
+const keyList = (x) => (Array.isArray(x) ? [...new Set(x.filter((v) => typeof v === "string" && v.length > 0))] : []);
+/** Entries of a record map, per-entry isolated; arrays and prototype keys hold no move. */
+function entries(map) {
+  if (!isRecord(map)) return [];
+  let keys;
+  try { keys = Object.keys(map); } catch { return []; }
+  return keys.filter(isId).map((id) => [id, field(map, id)]);
+}
+/** A real count record `{ u, m }`: integers, makes never above uses; anything else is no record (unknown, not zero). */
+function countsOf(s) {
+  const u = field(s, "u");
+  const m = field(s, "m");
+  if (!Number.isFinite(u) || !Number.isFinite(m)) return null;
+  const uses = Math.max(0, Math.floor(u));
+  return { u: uses, m: Math.max(0, Math.min(Math.floor(m), uses)) };
+}
+const statsOf = (map) => Object.fromEntries(entries(map).map(([id, s]) => [id, countsOf(s)]).filter(([, c]) => c));
+/** Spread that keeps a legal record's extra fields but cannot be poisoned by a throwing getter. */
+function spreadOf(obj) {
+  if (!isRecord(obj)) return {};
+  try { return { ...obj }; } catch { return {}; }
+}
 
 /** The normalised loadout of a player record (a missing or damaged one is simply empty: owned moves are synced in below). */
 export function loadoutOf(player) {
-  const l = player?.loadout;
-  const stats = {};
-  for (const [id, s] of Object.entries(l?.stats && typeof l.stats === "object" ? l.stats : {})) {
-    if (Number.isFinite(s?.u) && Number.isFinite(s?.m)) stats[id] = { u: Math.max(0, s.u), m: Math.max(0, Math.min(s.m, s.u)) };
-  }
+  const l = field(player, "loadout");
   const xp = {};
-  for (const [id, v] of Object.entries(l?.xp && typeof l.xp === "object" ? l.xp : {})) if (clampXp(v) > 0) xp[id] = clampXp(v);
-  return { version: 1, equipped: [...new Set(list(l?.equipped))], known: [...new Set(list(l?.known))], stats, xp, settled: list(l?.settled) };
+  for (const [id, v] of entries(field(l, "xp"))) if (clampXp(v) > 0) xp[id] = clampXp(v);
+  return {
+    version: 1,
+    equipped: [...new Set(list(field(l, "equipped")))],
+    known: [...new Set(list(field(l, "known")))],
+    stats: statsOf(field(l, "stats")),
+    xp,
+    settled: keyList(field(l, "settled")).slice(-SETTLED_KEEP),
+  };
 }
 
 /**
@@ -39,17 +70,16 @@ export function loadoutOf(player) {
  * (a move that arrives while the slots are full waits in the collection until he swaps). Idempotent.
  */
 export function syncLoadout(loadout, owned) {
-  const base = loadout && typeof loadout === "object" ? loadout : {};
   const ownedList = list(owned); // a corrupt owned list (string/object) owns nothing, never equips per character
   const have = new Set(ownedList);
-  const equipped = list(base.equipped).filter((id) => have.has(id)).slice(0, LOADOUT_SLOTS);
-  const known = new Set(list(base.known).filter((id) => have.has(id)));
+  const equipped = [...new Set(list(field(loadout, "equipped")).filter((id) => have.has(id)))].slice(0, LOADOUT_SLOTS);
+  const known = new Set(list(field(loadout, "known")).filter((id) => have.has(id)));
   for (const id of ownedList) {
     if (known.has(id)) continue;
     known.add(id);
     if (equipped.length < LOADOUT_SLOTS) equipped.push(id);
   }
-  return { ...base, equipped, known: [...known] };
+  return { ...spreadOf(loadout), equipped, known: [...known] };
 }
 
 /** The moves he carries into a game, in equip order. */
@@ -58,7 +88,7 @@ export const equippedOf = (player, owned) => syncLoadout(loadoutOf(player), owne
 /** Equip one owned move into a free slot. `ok:false` with a plain reason otherwise (nothing changes). */
 export function equipSkill(loadout, owned, id) {
   const synced = syncLoadout(loadout, owned);
-  if (!list(owned).includes(id)) return { ok: false, reason: "not-owned", loadout: synced };
+  if (!isId(id) || !list(owned).includes(id)) return { ok: false, reason: "not-owned", loadout: synced };
   if (synced.equipped.includes(id)) return { ok: false, reason: "already", loadout: synced };
   if (synced.equipped.length >= LOADOUT_SLOTS) return { ok: false, reason: "full", loadout: synced };
   return { ok: true, reason: null, loadout: { ...synced, equipped: [...synced.equipped, id] } };
@@ -66,7 +96,7 @@ export function equipSkill(loadout, owned, id) {
 
 export function unequipSkill(loadout, owned, id) {
   const synced = syncLoadout(loadout, owned);
-  if (!synced.equipped.includes(id)) return { ok: false, reason: "not-equipped", loadout: synced };
+  if (!isId(id) || !synced.equipped.includes(id)) return { ok: false, reason: "not-equipped", loadout: synced };
   return { ok: true, reason: null, loadout: { ...synced, equipped: synced.equipped.filter((x) => x !== id) } };
 }
 
@@ -74,28 +104,23 @@ export function unequipSkill(loadout, owned, id) {
  * Add one settled game's engine counts (`zones.sig`: { move: { u, m } }, random procs AND purposeful uses alike) to the ledger.
  * Once per `gameKey`; a report with no log changes nothing. `boost` = `{ skillId, multiplier }`: a week of practice on one move (M3a).
  */
-const PROTO_KEYS = new Set(["__proto__", "constructor", "prototype"]); // never real move ids; assigning them would poison the ledger's prototype
-
 export function recordUsage(loadout, gameKey, sig, boost = null) {
-  if (!gameKey || !loadout || typeof loadout !== "object") return loadout;
-  const settled = list(loadout.settled);
+  if (!isRecord(loadout) || typeof gameKey !== "string" || !gameKey) return loadout;
+  const settled = keyList(field(loadout, "settled"));
   if (settled.includes(gameKey)) return loadout;
-  const stats = { ...(loadout.stats && typeof loadout.stats === "object" && !Array.isArray(loadout.stats) ? loadout.stats : {}) };
+  const stats = statsOf(field(loadout, "stats"));
   const cleanSig = {};
-  for (const [id, s] of Object.entries(sig && typeof sig === "object" ? sig : {})) {
-    if (PROTO_KEYS.has(id) || !Number.isFinite(s?.u) || s.u <= 0) continue;
-    cleanSig[id] = s;
-    const before = Object.prototype.hasOwnProperty.call(stats, id) ? stats[id] : null;
-    const bu = Number.isFinite(before?.u) ? before.u : 0;
-    const bm = Number.isFinite(before?.m) ? before.m : 0;
-    stats[id] = { u: bu + s.u, m: bm + Math.max(0, Math.min(s.m || 0, s.u)) };
+  for (const [id, s] of entries(sig)) {
+    const c = countsOf({ u: field(s, "u"), m: Number.isFinite(field(s, "m")) ? field(s, "m") : 0 });
+    if (!c || c.u <= 0) continue;
+    cleanSig[id] = c;
+    const before = stats[id] || { u: 0, m: 0 };
+    stats[id] = { u: before.u + c.u, m: before.m + c.m };
   }
-  const xp = loadout.xp && typeof loadout.xp === "object" && !Array.isArray(loadout.xp) ? loadout.xp : {};
-  return { ...loadout, stats, xp: addGameXp(xp, cleanSig, boost), settled: [...settled, gameKey].slice(-SETTLED_KEEP) };
+  const xp = {};
+  for (const [id, v] of entries(field(loadout, "xp"))) xp[id] = v;
+  return { ...spreadOf(loadout), stats, xp: addGameXp(xp, cleanSig, boost), settled: [...settled, gameKey].slice(-SETTLED_KEEP) };
 }
 
 /** What the engine has counted for one move, or null when it has never been used (unknown, not zero). */
-export const usageOf = (loadout, id) => {
-  const stats = loadout?.stats;
-  return stats && typeof stats === "object" && Object.prototype.hasOwnProperty.call(stats, id) ? stats[id] || null : null;
-};
+export const usageOf = (loadout, id) => (isId(id) ? countsOf(field(field(loadout, "stats"), id)) : null);
