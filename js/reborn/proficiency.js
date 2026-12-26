@@ -15,23 +15,32 @@ import { PROFICIENCY_BOOST_PER_LEVEL } from "../data/skills.js";
 
 export { PROFICIENCY_BOOST_PER_LEVEL };
 
+// Rows frozen too (B393): progressOf hands a row to the screen, and a
+// rewritten threshold would corrupt every later level lookup.
 export const PROFICIENCY_LEVELS = Object.freeze([
   { level: 1, xp: 0, zh: "初学", en: "Novice" },
   { level: 2, xp: 100, zh: "熟练", en: "Proficient" },
   { level: 3, xp: 300, zh: "精通", en: "Expert" },
   { level: 4, xp: 700, zh: "大师", en: "Master" },
   { level: 5, xp: 1500, zh: "传奇", en: "Legend" },
-]);
+].map((row) => Object.freeze(row)));
 export const MAX_LEVEL = PROFICIENCY_LEVELS.length;
 export const MAX_XP = PROFICIENCY_LEVELS[MAX_LEVEL - 1].xp;
 export const XP_PER_USE = 2;
 export const XP_PER_MAKE = 1;
 export const XP_GAME_CAP = 6;
 
+// B393: a throwing getter is corrupt data, not a crash — read each field
+// in isolation so one bad field loses only itself.
+const read = (obj, key) => { try { return obj?.[key]; } catch { return undefined; } };
+const isRecord = (v) => Boolean(v) && typeof v === "object" && !Array.isArray(v);
+
 /** XP one game gives one move from the engine's counts `{ u, m }`: bounded, makes never above uses, garbage in -> 0. */
 export function gameXp(counts) {
-  const u = Number.isFinite(counts?.u) ? Math.max(0, Math.floor(counts.u)) : 0;
-  const m = Number.isFinite(counts?.m) ? Math.max(0, Math.min(Math.floor(counts.m), u)) : 0;
+  const rawU = read(counts, "u");
+  const rawM = read(counts, "m");
+  const u = Number.isFinite(rawU) ? Math.max(0, Math.floor(rawU)) : 0;
+  const m = Number.isFinite(rawM) ? Math.max(0, Math.min(Math.floor(rawM), u)) : 0;
   return Math.min(XP_GAME_CAP, XP_PER_USE * u + XP_PER_MAKE * m);
 }
 
@@ -59,7 +68,10 @@ export const boostOf = (level) => Math.round(PROFICIENCY_BOOST_PER_LEVEL * ((Num
 
 // B339: own-key reads/writes, so a move id like "constructor"/"__proto__"
 // keeps its XP instead of reading (or vanishing into) the prototype.
-const ownXp = (map, id) => (Object.hasOwn(map, id) && Number.isFinite(map[id]) ? map[id] : 0);
+// B393: the stored value is clamped on read, so corrupt negative XP can
+// never eat a real gain. A throwing getter propagates to the caller, which
+// isolates it per entry — it must not read as 0 and fabricate a level-up.
+const ownXp = (map, id) => (Object.hasOwn(map, id) && Number.isFinite(map[id]) ? clampXp(map[id]) : 0);
 const setOwn = (map, id, value) => Object.defineProperty(map, id, { value, writable: true, enumerable: true, configurable: true });
 
 /**
@@ -67,11 +79,26 @@ const setOwn = (map, id, value) => Object.defineProperty(map, id, { value, writa
  * `boost` (Skills M3a, a week of practice): `{ skillId, multiplier }` scales that ONE move's XP for the game, the per-game cap included.
  */
 export function addGameXp(xp, sig, boost = null) {
-  const out = { ...(xp && typeof xp === "object" && !Array.isArray(xp) ? xp : {}) };
-  for (const [id, counts] of Object.entries(sig && typeof sig === "object" && !Array.isArray(sig) ? sig : {})) {
-    // A corrupt multiplier (Infinity/string) is no boost, never a wipe:
-    // gained=Infinity used to clamp back to 0 and erase the move's XP.
-    const factor = boost && boost.skillId === id && Number.isFinite(boost.multiplier) && boost.multiplier > 1 ? boost.multiplier : 1;
+  // Per-entry copy (B393): one throwing getter drops only its own entry
+  // instead of crashing the whole settle. Enumerable own keys, as spread did.
+  const out = {};
+  if (isRecord(xp)) {
+    for (const key of Reflect.ownKeys(xp)) {
+      try {
+        if (Object.getOwnPropertyDescriptor(xp, key)?.enumerable) setOwn(out, key, xp[key]);
+      } catch { /* corrupt entry: dropped, the rest of the map survives */ }
+    }
+  }
+  const boostId = read(boost, "skillId");
+  const boostMult = read(boost, "multiplier");
+  for (const id of Object.keys(isRecord(sig) ? sig : {})) {
+    let counts;
+    try { counts = sig[id]; } catch { continue; }
+    // A corrupt multiplier is no boost, never a wipe and never a windfall:
+    // Infinity used to clamp back to 0 and erase the move's XP, and a huge
+    // finite value (1e100) fabricated a maxed move in one game. The only
+    // legal boost is study's x1.5, so anything past x2 is corrupt.
+    const factor = boostId === id && Number.isFinite(boostMult) && boostMult > 1 && boostMult <= 2 ? boostMult : 1;
     const gained = Math.round(gameXp(counts) * factor);
     if (gained > 0) setOwn(out, id, clampXp(ownXp(out, id) + gained));
   }
@@ -80,20 +107,29 @@ export function addGameXp(xp, sig, boost = null) {
 
 /** The moves that gained a level between two `xp` maps: `[{ skillId, from, to }]` (the moment the screen has to announce). */
 export function levelUps(before, after) {
-  const prev = before && typeof before === "object" && !Array.isArray(before) ? before : {};
-  const next = after && typeof after === "object" && !Array.isArray(after) ? after : {};
-  return Object.keys(next)
-    .map((skillId) => ({ skillId, from: levelOf(ownXp(prev, skillId)), to: levelOf(ownXp(next, skillId)) }))
-    .filter((row) => row.to > row.from);
+  const prev = isRecord(before) ? before : {};
+  const next = isRecord(after) ? after : {};
+  const rows = [];
+  for (const skillId of Object.keys(next)) {
+    try {
+      const row = { skillId, from: levelOf(ownXp(prev, skillId)), to: levelOf(ownXp(next, skillId)) };
+      if (row.to > row.from) rows.push(row);
+    } catch { /* unreadable entry: no announcement is fabricated for it */ }
+  }
+  return rows;
 }
 
 /** `{ move: level }` for the moves above Lv1 (what the engine reads from his card; empty when nothing has leveled). */
 export function levelsMap(xp, owned) {
   const out = {};
-  const map = xp && typeof xp === "object" && !Array.isArray(xp) ? xp : {};
-  for (const id of Array.isArray(owned) ? owned : []) {
+  const map = isRecord(xp) ? xp : {};
+  const list = Array.isArray(owned) ? owned : [];
+  for (let i = 0; i < list.length; i++) {
+    let id;
+    try { id = list[i]; } catch { continue; }
     if (typeof id !== "string") continue;
-    const level = levelOf(ownXp(map, id));
+    let level;
+    try { level = levelOf(ownXp(map, id)); } catch { continue; }
     if (level > 1) setOwn(out, id, level);
   }
   return out;
