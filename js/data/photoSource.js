@@ -7,7 +7,10 @@ const COMMONS_FILE = /^https:\/\/(?:thumb|upload)\.wikimedia\.org\/wikipedia\/co
 
 /** "https://thumb.wikimedia.org/.../Shaq_Heat.jpg/330px-Shaq_Heat.jpg" → "Shaq Heat.jpg"; null if not Commons. */
 export function wikimediaFile(url) {
-  const match = COMMONS_FILE.exec(String(url || ""));
+  // B402: only a real string URL can carry a credit; a toString/array coercion
+  // must not fabricate one (and a throwing toString must not propagate).
+  if (typeof url !== "string") return null;
+  const match = COMMONS_FILE.exec(url);
   if (!match) return null;
   let name = match[1];
   try {

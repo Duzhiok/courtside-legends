@@ -12,6 +12,12 @@ import { historicalSeason } from "./historicalSeasons.js";
 
 /** Display name for a team in a given historical year (stints only store the id). */
 export function teamNameFor(year, teamId) {
-  const meta = historicalSeason(year)?.teams?.find((team) => team.id === teamId);
-  return meta?.name || teamId;
+  // B402: only an integer year + string id can name a team. A coerced year
+  // ("1991"/[1991]/toString) must not fabricate a historical name, a throwing
+  // toString must not propagate, and a corrupt id falls back to "" — never the
+  // corrupt value itself.
+  if (typeof teamId !== "string" || !teamId) return "";
+  if (!Number.isInteger(year)) return teamId;
+  const meta = historicalSeason(year)?.teams?.find((team) => team?.id === teamId);
+  return typeof meta?.name === "string" && meta.name ? meta.name : teamId;
 }
