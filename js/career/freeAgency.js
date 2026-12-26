@@ -24,17 +24,22 @@ import { SEASON_APRON, SEASON_MAX_ROSTER, SEASON_SALARY_CAP, playerSalary, teamP
 export const FA_TUNING = Object.freeze({
   /** The most rival offers a man weighs. */
   clubsPerMan: 3,
-  /** A CPU club only bids for a man who would be one of its this-many best. */
-  rotationRank: 8,
   /**
-   * Below this the best offer is still not good enough for him: he stays in the pool, unsigned. Measured (scripts/measure/fa1-competition.mjs, real
-   * leagues): a CPU club's best offer reads 0.54 at the 10th percentile, a bottom-third club's offer at his asking price 0.46 at the median -- so a
-   * losing club has to pay up or be turned down, while the CPU clubs' own bids are all but untouched.
+   * A CPU club only bids for a man who would be one of its this-many best: a real need, not filler. Measured (scripts/measure/fa1-competition.mjs, three real
+   * eras, 3 seeds): at 8 the user's offer at the asking price won 0-4% and +30% won 15-47%, whatever his club's record (the best of three selected CPU offers
+   * always beat it); at 4 a top club wins 17-34% at the ask, 35-56% at +10% and 74-89% at +30%, a bottom club 0-1% at the ask and 29-36% at +30%.
+   */
+  rotationRank: 4,
+  /**
+   * Below this the best offer is still not good enough for him: he stays in the pool, unsigned. Measured (same runs): the user's offer at his asking price reads
+   * 0.37-0.60 for a bottom-third club (median 0.48-0.53) and 0.55-0.60 for a mid or top one; a CPU club's best bid reads 0.44-0.58 at the 10th percentile. With the
+   * rank at 4, 9-15% of the men at market get no offer above it (no CPU club needs them and the user has not paid enough), so a losing club has to pay up or be
+   * turned down, and the CPU clubs' own best bids are almost never cut.
    */
   floor: 0.5,
-  /** A deterministic tie-breaker per (man, club). The winner-vs-runner-up gap is 0.02-0.04 at the median, so it has to stay well under that. */
+  /** A deterministic tie-breaker per (man, club). The winner-vs-runner-up gap is 0.01-0.06 at the median, so it has to stay well under that. */
   jitter: 0.01,
-  /** A gap in score no bigger than this reads "neck and neck" on the panel (about one decision in ten). */
+  /** A gap in score no bigger than this reads "neck and neck" on the panel, when the user is one of the two at the top. */
   close: 0.01,
   /** The user may pay between these multiples of the asking price, in steps. */
   minRaise: 0.9,
@@ -68,10 +73,15 @@ export const trustOf = (kept, broken) => {
 /** 1 = he would be the club's best man. */
 export const rankOn = (players, card) => 1 + (players || []).filter((other) => overall(other) > overall(card)).length;
 
-/** Why a club cannot take this contract on, or null. The same three checks signFreeAgent makes. */
+export const rosterFull = (team) => (team?.players?.length || 0) >= SEASON_MAX_ROSTER;
+
+/**
+ * Why the USER's club cannot take this contract on, or null: signFreeAgent's own three checks, unchanged (the Owner's rule: no relationship or window bypasses
+ * the roster, the cap or the contract rules). The CPU clubs are held to the roster alone (see cpuOffers).
+ */
 export function capRefusal(team, salary) {
   const pay = teamPayroll(team);
-  if ((team?.players?.length || 0) >= SEASON_MAX_ROSTER) return "roster";
+  if (rosterFull(team)) return "roster";
   if (pay + salary > SEASON_APRON) return "apron";
   if (pay >= SEASON_SALARY_CAP && salary > FA_TUNING.smallDeal) return "cap";
   return null;
@@ -122,12 +132,16 @@ export function scoreOffer(card, offer, seed) {
   return base + noise * FA_TUNING.jitter;
 }
 
-/** The CPU clubs that would bid for him (room under the cap, he would be a rotation man), the best-reading few, each at his price and his years. */
+/**
+ * The CPU clubs that would bid for him (a roster spot, and he would be a rotation man), the best-reading few, each at his price and his years.
+ * A CPU club's payroll is NOT a limit here: the game never held it to one (a freshly built league starts every CPU club far over the line, see
+ * cpuCapBlocksTrade; after a real offseason 22 of 27 clubs are over the hard limit), so holding them to the user's rule would leave the window empty.
+ */
 export function cpuOffers(season, card, { records, taken = new Set(), seed }) {
   const ask = askOf(card);
   const offers = [];
   for (const [teamId, team] of Object.entries(season.teams || {})) {
-    if (teamId === season.userTeamId || taken.has(teamId) || capRefusal(team, ask.salary)) continue;
+    if (teamId === season.userTeamId || taken.has(teamId) || rosterFull(team)) continue;
     if (rankOn(team.players, card) > FA_TUNING.rotationRank) continue;
     const offer = makeOffer({ card, teamId, team, winPct: records?.[teamId] ?? 0.5, salary: ask.salary, years: ask.years });
     offers.push({ ...offer, score: scoreOffer(card, offer, seed) });

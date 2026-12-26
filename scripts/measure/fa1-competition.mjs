@@ -87,7 +87,8 @@ for (const year of [1996, 2004, 2014]) {
               if (bidders[0]) scores.cpuBest.push(bidders[0].score);
               if (d.ranked.length > 1) scores.margin.push(d.ranked[0].score - d.ranked[1].score);
               unsignedAll.n += 1; unsignedAll.won += d.winner ? 0 : 1;
-              leans[!d.winner ? "none" : d.margin < fa.FA_TUNING.close ? "close" : won ? "you" : "rival"] += 1;
+              const youAtTop = d.winner?.teamId === userId || d.second?.teamId === userId; // same rule as the panel (careerFreeAgency.js manView)
+              leans[!d.winner ? "none" : youAtTop && d.margin <= fa.FA_TUNING.close ? "close" : won ? "you" : "rival"] += 1;
             }
           }
         }

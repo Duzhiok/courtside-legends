@@ -1,7 +1,7 @@
 /** B400-FA1: how a free agent chooses between clubs (career/freeAgency.js) -- pure rules, on real card characters. */
 import test from "node:test";
 import assert from "node:assert/strict";
-import { FACTOR_IDS, FA_TUNING, cpuOffers, decide, factorWeights, makeOffer, offerRange, scoreOffer, trustOf, winPcts } from "../js/career/freeAgency.js";
+import { FACTOR_IDS, FA_TUNING, capRefusal, cpuOffers, decide, factorWeights, makeOffer, offerRange, scoreOffer, trustOf, winPcts } from "../js/career/freeAgency.js";
 import { overall } from "../js/data/players.js";
 import { playerNeeds } from "../js/engine/playerNeeds.js";
 import { league, moneyMan, titleChaser } from "./helpers/freeAgencyFixture.js";
@@ -81,17 +81,28 @@ test("the same inputs always give the same score (no random stream is touched)",
   assert.equal(a.score, b.score);
 });
 
-test("a CPU club bids only with room: a full roster, no cap space and a man who would not make its rotation all stay out", () => {
+test("a CPU club bids with a roster spot and a rotation place for him, whatever its payroll; the user's club alone is held to the cap", () => {
   const man = { ...card("fa", 85), salary: 150 };
   const open = league();
   const bids = (career, taken = new Set()) => cpuOffers(career.season, man, { records: winPcts(career.season.standings), taken, seed: "s" }).map((o) => o.teamId);
   assert.deepEqual(bids(open).sort(), ["T0", "T1", "T2"], "the user's own club never bids against the user");
   assert.deepEqual(bids(open, new Set(["T0"])).sort(), ["T1", "T2"], "a club that already signed someone is out, so is the one he walked from");
   assert.ok(!bids(league({ sizes: { T1: 15 } })).includes("T1"), "a full roster cannot take him");
-  assert.ok(!bids(league({ salaries: { T2: 200 } })).includes("T2"), "a club over the soft cap cannot take a big deal");
+  assert.ok(bids(league({ salaries: { T2: 300 } })).includes("T2"), "a CPU payroll is no limit: the game starts every CPU club over the line (cpuCapBlocksTrade)");
   const stacked = league();
   for (const team of Object.values(stacked.season.teams)) team.players = team.players.map((p, i) => ({ ...p, ...card(p.id, 99 - i), salary: 100 }));
   assert.deepEqual(bids(stacked), [], "he would not make any of these rotations (the 8 best are all better)");
+});
+
+test("the user's club keeps signFreeAgent's three rules: a roster spot, the hard limit, and over the soft cap only a small deal", () => {
+  const room = league().season.teams.T3; // 10 men at 100 = 1000
+  assert.equal(capRefusal(room, 150), null);
+  assert.equal(capRefusal(league({ sizes: { T3: 15 } }).season.teams.T3, 50), "roster");
+  const tight = league({ salaries: { T3: 220 } }).season.teams.T3; // 2200: under the hard limit of 2300, over the soft cap of 2000
+  assert.equal(capRefusal(tight, 90), null, "a small deal still fits over the soft cap");
+  assert.equal(capRefusal(tight, 91), "cap");
+  assert.equal(capRefusal(tight, 101), "apron", "and nothing takes the payroll past the hard limit");
+  assert.equal(capRefusal(league({ salaries: { T3: 260 } }).season.teams.T3, 10), "apron");
 });
 
 test("at most three clubs bid, the best-reading ones", () => {

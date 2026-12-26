@@ -8,12 +8,14 @@ import { getLang } from "../i18n.js";
 import { canDo } from "../career/careerGuards.js";
 import { lockerBoard } from "../modes/careerLockerRoom.js";
 import { contractBoard } from "../modes/careerContracts.js";
+import { freeAgencyBoard } from "../modes/careerFreeAgency.js";
 import { scoutingBoard } from "../modes/careerScouting.js";
 import { playerNeeds } from "../engine/playerNeeds.js";
 import { needsLineHtml } from "./needsLine.js";
 import { scoutingBoardHtml, sourceLabel } from "./draftScoutingHtml.js";
 import { lockerRoomHtml } from "./lockerRoomHtml.js";
 import { contractsHtml } from "./contractsHtml.js";
+import { freeAgencyHtml } from "./freeAgencyHtml.js";
 
 const say = (lang, zh, en) => (lang === "en" ? en : zh);
 
@@ -388,7 +390,7 @@ export function renderDevelopmentPlans(container, { career, lang = getLang() } =
     .join("");
 
   const locker = lockerRoomHtml(lockerBoard(career), { lang, can: { minutes: canDo(career, "setRotation"), reinforce: canDo(career, "trade") && canDo(career, "signFreeAgent") } });
-  container.innerHTML = `${locker}${contractsHtml(contractBoard(career), { lang })}<section class="development-plan-panel">
+  container.innerHTML = `${locker}${contractsHtml(contractBoard(career), { lang })}${freeAgencyHtml(freeAgencyBoard(career), { lang, can: canDo(career, "signFreeAgent") })}<section class="development-plan-panel">
     <header class="development-plan-head"><div><h4>${say(lang, "球员发展方案", "Player development")}</h4>
       <p class="tiny">${say(lang, "手动方案拥有最高优先级，生成建议不会覆盖它。", "A manual plan wins. Generating suggestions will not replace it.")}</p></div>
       <button type="button" class="btn small" data-action="recommend-plans">${say(lang, "生成自动建议", "Suggest plans")}</button>
@@ -404,6 +406,11 @@ export function renderDevelopmentPlans(container, { career, lang = getLang() } =
     }
     if (button.dataset.action === "locker-promise") return invoke(handlers.lockerPromise, button, button.dataset.bref);
     if (button.dataset.action === "locker-decline") return invoke(handlers.lockerDecline, button, button.dataset.bref);
+    if (button.dataset.action === "fa-offer") {
+      const row = event.target.closest?.("[data-fa-offer-row]");
+      return invoke(handlers.freeAgentOffer, button, button.dataset.id, Number(row?.querySelector(".fa-salary")?.value), Number(row?.querySelector(".fa-years")?.value));
+    }
+    if (button.dataset.action === "fa-withdraw") return invoke(handlers.freeAgentWithdraw, button, button.dataset.id);
     if (button.dataset.action !== "save-plan") return undefined;
     const row = event.target.closest?.("[data-plan-row]");
     if (!row) return undefined;

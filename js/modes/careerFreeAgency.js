@@ -16,6 +16,7 @@ import { overall } from "../data/players.js";
 import { resolvedAge } from "../data/playerAge.js";
 import { newContract } from "../engine/contractTerms.js";
 import { playerNeeds } from "../engine/playerNeeds.js";
+import { SEASON_APRON, teamPayroll } from "../engine/seasonMarket.js";
 import { contractsOn } from "./careerContracts.js";
 
 const asList = (value) => (Array.isArray(value) ? value : []);
@@ -79,12 +80,17 @@ function manView(career, state, entry, card) {
   });
   if (mine) mine.score = scoreOffer(card, mine, seed);
   const verdict = decide(card, mine ? [...rivals, mine] : rivals);
-  const lean = !verdict.winner ? "none" : verdict.margin <= FA_TUNING.close ? "close" : verdict.winner.teamId === season.userTeamId ? "you" : "rival";
+  // "Neck and neck" is only a fact about the user when the user is one of the two at the top: two CPU clubs a hair apart is no news to him.
+  const youAtTop = Boolean(mine) && (verdict.winner?.teamId === season.userTeamId || verdict.second?.teamId === season.userTeamId);
+  const lean = !verdict.winner ? "none" : youAtTop && verdict.margin <= FA_TUNING.close ? "close" : verdict.winner.teamId === season.userTeamId ? "you" : "rival";
   return {
     id: card.id, name: card.name || card.bref, pos: card.playPos || card.pos, age: resolvedAge(card), overall: overall(card),
     from: entry.from, fromName: entry.from ? teamName(season, entry.from) : null,
     focus: playerNeeds(card, { overall: overall(card) }).focus,
     ask: range.ask, range, offer: stored, shown, refusal, lean, reason: verdict.reason,
+    leader: verdict.winner ? { teamId: verdict.winner.teamId, name: teamName(season, verdict.winner.teamId) } : null,
+    runnerUp: verdict.winner && verdict.second ? { teamId: verdict.second.teamId, name: teamName(season, verdict.second.teamId) } : null,
+    payroll: teamPayroll(user), roomToLimit: SEASON_APRON - teamPayroll(user) - shown.salary,
     yours: mine ? { winPct: mine.winPct, rank: mine.rank, trust: mine.factors.trust } : null,
     rivals: rivals.map((offer) => ({ teamId: offer.teamId, name: teamName(season, offer.teamId), winPct: offer.winPct, rank: offer.rank, salary: offer.salary, years: offer.years })),
   };
@@ -104,7 +110,11 @@ export function freeAgencyBoard(career) {
     : [];
   const lockerRoom = career.management?.lockerRoom;
   return {
-    open: state.status === "open", year: state.year, men, results: state.results,
+    open: state.status === "open", year: state.year, men,
+    results: state.results.map((result) => ({
+      ...result, teamName: result.teamId ? teamName(season, result.teamId) : null, fromName: result.from ? teamName(season, result.from) : null,
+      rivalName: result.rival ? teamName(season, result.rival.teamId) : null,
+    })),
     trust: { kept: Number(lockerRoom?.kept) || 0, broken: Number(lockerRoom?.broken) || 0, value: trustValue(career) },
   };
 }
