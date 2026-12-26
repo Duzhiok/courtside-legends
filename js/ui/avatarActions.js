@@ -18,15 +18,26 @@ export const AVATAR_ACTIONS = Object.freeze([
   { id: "jump", clips: ["Stylized_Jump", "Man_Jump"], zh: "跳跃", en: "Jump", mode: "once", ball: true, frame: 1.45 },
   { id: "run", clips: ["Stylized_Run", "Man_Run"], zh: "跑步", en: "Run", mode: "loop", ball: true, frame: 1 },
   { id: "sit", clips: ["Stylized_Sit", "Man_Sitting"], zh: "坐下", en: "Sit", mode: "hold", ball: true, seat: true, exit: ["Stylized_Stand"], frame: 1 },
-]);
+].map((def) => Object.freeze({ ...def, clips: Object.freeze(def.clips), ...(def.exit ? { exit: Object.freeze(def.exit) } : {}) })));
 
-const nameOf = (c) => String(c?.name ?? c);
+// B413 corrupt-input guards: only real clip names (a string entry, or a record whose name is
+// a real string) and real non-empty string suffixes can match. Corrupt shapes resolve to the
+// existing no-clip null; nothing is coerced into a clip, and a throwing entry is skipped.
+const clipName = (c) => {
+  try {
+    if (typeof c === "string") return c;
+    if (typeof c === "object" && c !== null && !Array.isArray(c) && typeof c.name === "string") return c.name;
+  } catch { /* throwing name getter: not a clip */ }
+  return null;
+};
 
 /** Pure: the first clip (by suffix priority) among `clips`; the suffix must end the name, so Man_Run never matches Man_RunningJump. */
 export function findClipBySuffix(clips, suffixes) {
-  for (const suffix of suffixes || []) {
-    const hit = (clips || []).find((c) => nameOf(c).endsWith(suffix));
-    if (hit) return hit;
+  if (!Array.isArray(clips) || !Array.isArray(suffixes)) return null;
+  for (const suffix of suffixes) {
+    if (typeof suffix !== "string" || !suffix) continue;
+    const hit = clips.find((c) => clipName(c)?.endsWith(suffix));
+    if (hit !== undefined) return hit;
   }
   return null;
 }
@@ -43,5 +54,11 @@ export function findExitClip(clips, actionId) {
   return def?.exit ? findClipBySuffix(clips, def.exit) : null;
 }
 
-/** Pure: does a held action really hold on this model? Only when the model brings its own seat. */
-export const holdsPose = (def, hasSeat) => def?.mode === "hold" && !!hasSeat;
+/**
+ * Pure: does a held action really hold on this model? Only when the model brings its own seat.
+ * The def must be a catalogue entry itself (a look-alike { mode: "hold" } holds nothing) and
+ * the seat a real prop object, never a truthy string/boolean.
+ */
+export const holdsPose = (def, hasSeat) =>
+  AVATAR_ACTIONS.includes(def) && def.mode === "hold" &&
+  typeof hasSeat === "object" && hasSeat !== null && !Array.isArray(hasSeat);

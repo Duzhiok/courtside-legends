@@ -18,8 +18,19 @@ export function createRunTracker() {
 
   return {
     observe(ev) {
-      const s = ev?.score;
-      if (ev?.type !== "score" || !s) return null;
+      // B413: only a real score event with non-negative integer scores counts. A corrupt
+      // event (string/boolean/NaN/Infinity/fractional/negative/coerced scores, throwing
+      // getters) is ignored like a non-score event and never poisons prev/run.
+      let s;
+      try {
+        if (typeof ev !== "object" || ev === null || Array.isArray(ev) || ev.type !== "score") return null;
+        s = ev.score;
+        if (typeof s !== "object" || s === null || Array.isArray(s)) return null;
+        if (!Number.isInteger(s.home) || !Number.isInteger(s.away) || s.home < 0 || s.away < 0) return null;
+        s = { home: s.home, away: s.away };
+      } catch {
+        return null;
+      }
 
       // First event ever, or a score going DOWN (a new game on the same feed): count from 0-0 again.
       if (!prev || s.home < prev.home || s.away < prev.away) {
