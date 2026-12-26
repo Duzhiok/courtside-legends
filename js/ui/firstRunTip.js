@@ -11,7 +11,14 @@ export const PLAY_NOW_TIP_KEY = "cls_tip_play_now_v1";
 
 const seenThisSession = new Set();
 
+// B409: only a non-empty string key identifies a tip. A corrupt key (42, null, an
+// object with a toString) must not coerce into a real tip's storage slot or write
+// junk keys ("null", "[object Object]") -- and a tip that can never be dismissed
+// by name must not nag, so it does not show.
+const isTipKey = (key) => typeof key === "string" && key.length > 0;
+
 export function shouldShowTip(storage, key) {
+  if (!isTipKey(key)) return false;
   if (seenThisSession.has(key)) return false;
   try {
     return storage?.getItem(key) !== "seen";
@@ -21,6 +28,7 @@ export function shouldShowTip(storage, key) {
 }
 
 export function markTipSeen(storage, key) {
+  if (!isTipKey(key)) return;
   seenThisSession.add(key);
   try {
     storage?.setItem(key, "seen");

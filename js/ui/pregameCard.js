@@ -11,14 +11,29 @@ import { TL } from "../i18n.js";
 /** 0.25 -> "25", 1.5 -> "1.5". */
 const pct = (fraction) => String(Math.round(fraction * 100));
 
-export function pregameCardHtml({ goals, lang = "zh" } = {}) {
-  if (!goals?.length) return "";
-  const rows = goals.slice(0, GAME_GOALS_PER_GAME).map((goal, index) => {
+// B409: a corrupt input/goals/entry must not throw or promise an empty goal row;
+// only goals goalText can actually word are shown, and no real goal means no card.
+const readField = (obj, key) => {
+  try { return obj?.[key]; } catch { return undefined; }
+};
+
+export function pregameCardHtml(input = {}) {
+  const goals = readField(input, "goals");
+  const lang = readField(input, "lang") ?? "zh";
+  if (!Array.isArray(goals)) return "";
+  const texts = [];
+  for (let i = 0; i < goals.length && texts.length < GAME_GOALS_PER_GAME; i += 1) {
+    let text = "";
+    try { text = goalText(goals[i], lang); } catch { text = ""; }
+    if (typeof text === "string" && text) texts.push(text);
+  }
+  if (!texts.length) return "";
+  const rows = texts.map((text, index) => {
     // The second goal only counts when you coach the game; say so on the row, not just in a footnote.
     const tag = index > 0
       ? ` <span class="pg-pre-tag">${esc(TL(lang, "亲自指挥才计入", "Counts if you coach"))}</span>`
       : "";
-    return `<li class="pg-pre-goal">${esc(goalText(goal, lang))}${tag}</li>`;
+    return `<li class="pg-pre-goal">${esc(text)}${tag}</li>`;
   }).join("");
   const note = TL(
     lang,
