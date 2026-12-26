@@ -17,6 +17,7 @@ export const furnitureIds = () => Object.keys(HEIGHT).concat(["star-poster", "ho
 
 /** SVG group for one furniture id, or "" when unknown (never throws on bad data). */
 export function furnitureSvgFor(id) {
+  if (typeof id !== "string") return ""; // ["sofa"]/{toString} must not coerce into a real piece (B421)
   const kind = placementKind(id);
   if (kind === "floor") return floorArt(id, 0, 0, 0, { trophyCount: 2 });
   if (kind === "wall") {
@@ -28,12 +29,13 @@ export function furnitureSvgFor(id) {
 
 /** Crop box for the single-item thumbnail. */
 export function furnitureViewBox(id) {
+  if (typeof id !== "string") return "0 0 100 100";
   const kind = placementKind(id);
   if (kind === "floor") {
     const f = footprint(id, 0);
     const left = proj(0, f.d)[0] - 10;
     const right = proj(f.w, 0)[0] + 10;
-    const top = proj(0, 0, HEIGHT[id])[1] - 12;
+    const top = proj(0, 0, Object.hasOwn(HEIGHT, id) ? HEIGHT[id] : 0)[1] - 12;
     const bottom = proj(f.w, f.d)[1] + 8;
     return [left, top, right - left, bottom - top].map((n) => Math.round(n)).join(" ");
   }
@@ -42,5 +44,15 @@ export function furnitureViewBox(id) {
 }
 
 /** Room preview for the shop's Owned tab: the player's real arrangement (or the default one). */
-export const roomPreviewSvg = (furnitureIdList, layout = null, lang = "zh") =>
-  renderIsoRoom({ placed: resolveHome(furnitureIdList, layout), lang, label: lang === "en" ? "My room preview" : "我的房间预览" });
+export function roomPreviewSvg(furnitureIdList, layout = null, lang = "zh") {
+  // Only a real list of string ids owns furniture: a bare string's includes() would fabricate
+  // ownership by substring, and a corrupt layout must not crash the preview (B421).
+  const owned = Array.isArray(furnitureIdList) ? furnitureIdList.filter((id) => typeof id === "string") : [];
+  const saved = layout && typeof layout === "object" && !Array.isArray(layout) ? layout : null;
+  const label = lang === "en" ? "My room preview" : "我的房间预览";
+  try {
+    return renderIsoRoom({ placed: resolveHome(owned, saved), lang: lang === "en" ? "en" : "zh", label });
+  } catch {
+    return renderIsoRoom({ placed: [], lang: lang === "en" ? "en" : "zh", label });
+  }
+}

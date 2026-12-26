@@ -11,13 +11,21 @@ import { esc } from "../../core/html.js";
 const HEX = /^#[0-9a-fA-F]{3,8}$/;
 const colour = (c, fallback) => (typeof c === "string" && HEX.test(c) ? c : fallback);
 const num = (n) => Math.round(n * 10) / 10;
+// Corrupt-input guards (B421): a throwing getter reads as absent, never crashes the art.
+const get = (o, k) => { try { return o?.[k]; } catch { return undefined; } };
+const str = (v) => (typeof v === "string" ? v : "");
 
 /** The jersey + shorts as a standalone SVG (viewBox 0 0 64 96). */
-export function jerseySvg(template, { size = 96, label = "" } = {}) {
-  const fam = UNIFORM_FAMILIES[template?.family] || UNIFORM_FAMILIES.oversized_2000s;
-  const primary = colour(template?.colors?.primary, "#1A3A2A");
-  const secondary = colour(template?.colors?.secondary, "#F3EFE4");
-  const trim = colour(template?.colors?.trim, "#FFFFFF");
+export function jerseySvg(template, opts = {}) {
+  const rawSize = get(opts, "size");
+  const size = Number.isFinite(rawSize) ? rawSize : 96;
+  const label = str(get(opts, "label"));
+  const family = get(template, "family");
+  const fam = (typeof family === "string" && Object.hasOwn(UNIFORM_FAMILIES, family) ? UNIFORM_FAMILIES[family] : null) || UNIFORM_FAMILIES.oversized_2000s;
+  const colors = get(template, "colors");
+  const primary = colour(get(colors, "primary"), "#1A3A2A");
+  const secondary = colour(get(colors, "secondary"), "#F3EFE4");
+  const trim = colour(get(colors, "trim"), "#FFFFFF");
 
   const hw = 11 + 9 * fam.body; // half chest width
   const sx = hw * 0.62; // strap outer offset
@@ -26,9 +34,11 @@ export function jerseySvg(template, { size = 96, label = "" } = {}) {
   const sw = hw * (0.78 + 0.2 * fam.shorts); // shorts half width
   const len = 12 + 18 * fam.shorts;
   const shorts = `M${num(32 - sw)} 58 H${num(32 + sw)} V${num(58 + len)} H35 V${num(58 + len - 8)} H29 V${num(58 + len)} H${num(32 - sw)} Z`;
-  const text = String(template?.number ?? "").slice(0, 2);
-  const shown = text && /^[0-9]{1,2}$/.test(text);
-  const name = label || template?.label?.zh || template?.playerName || "";
+  const rawNumber = get(template, "number");
+  const text = typeof rawNumber === "string" && /^[0-9]{1,2}$/.test(rawNumber) ? rawNumber
+    : Number.isInteger(rawNumber) && rawNumber >= 0 && rawNumber <= 99 ? String(rawNumber) : "";
+  const shown = text !== "";
+  const name = label || str(get(get(template, "label"), "zh")) || str(get(template, "playerName"));
 
   return `<svg class="jersey-svg" viewBox="0 0 64 96" width="${size * (2 / 3)}" height="${size}" role="img" aria-label="${esc(name)}">
     <path d="${shorts}" fill="${secondary}" stroke="#1a1a1a" stroke-width="1.2" stroke-linejoin="round"/>
