@@ -1,0 +1,14 @@
+# B401 measurement: why the 'benched' leaving reason never fires (scripts/measure/contracts-benched-funnel.mjs 3 41, 2026-12-25)
+# 3 seeds x 3 eras, every club a turn as 'mine', 41 games each. LIMIT: minutes come from the CPU coach's own rotation, so this measures a club nobody is steering; a user who deliberately benches a young man is NOT in these numbers.
+1996: 1044 rostered men | with a minutes expectation at all 83.6% | under the trigger 0.6% | expiring 14.4%
+      development-minded 420 (40.2%; age <=22 312, 23-28 108, 29+ 0): with an expectation 366 (87.1%), under the trigger 0 (0.0%)
+      of those, expiring 9: with an expectation 2, under the trigger 0  <- the only ones the contract rule can turn into a leaver
+      development-minded WITHOUT any expectation (rank 9+, older than 22): 54 men, minutes per game median 14.2, p25 13.3, p10 12.3
+2004: 1044 rostered men | with a minutes expectation at all 81.3% | under the trigger 1.5% | expiring 14.4%
+      development-minded 399 (38.2%; age <=22 300, 23-28 99, 29+ 0): with an expectation 354 (88.7%), under the trigger 6 (1.5%)
+      of those, expiring 5: with an expectation 3, under the trigger 0  <- the only ones the contract rule can turn into a leaver
+      development-minded WITHOUT any expectation (rank 9+, older than 22): 45 men, minutes per game median 14.4, p25 12.8, p10 11.9
+2014: 1056 rostered men | with a minutes expectation at all 83.8% | under the trigger 0.6% | expiring 14.9%
+      development-minded 408 (38.6%; age <=22 336, 23-28 72, 29+ 0): with an expectation 381 (93.4%), under the trigger 6 (1.5%)
+      of those, expiring 3: with an expectation 1, under the trigger 0  <- the only ones the contract rule can turn into a leaver
+      development-minded WITHOUT any expectation (rank 9+, older than 22): 27 men, minutes per game median 9.0, p25 7.1, p10 6.7
