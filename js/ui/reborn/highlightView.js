@@ -21,24 +21,44 @@ const FACT = Object.freeze({
   pts: ["分", "pts"], reb: ["篮板", "reb"], ast: ["助攻", "ast"], stl: ["抢断", "stl"], blk: ["盖帽", "blk"], tov: ["失误", "TO"], fg: ["投篮", "FG"], min: ["分钟", "min"],
   q4pts: ["末节分", "Q4 pts"], otpts: ["加时分", "OT pts"], sig: ["招牌发动", "signature moves"], goahead: ["次末节/加时反超", "Q4/OT go-ahead baskets"], streak: ["连中", "straight makes"],
 });
-const word = (table, id, lang) => (table[id] ? L(table[id][0], table[id][1], lang) : id);
+// Corrupt-input guards (B439): only real records/strings/booleans/finite numbers count, table
+// lookups are own-key (a prototype key is just an unknown id, never an inherited label), scans
+// are capped, and a throwing getter drops just its field. Valid input renders byte-identically;
+// corrupt input falls back to the existing "?"/legacy/empty shape and never fabricates a line.
+const record = (v) => (v && typeof v === "object" && !Array.isArray(v) ? v : null);
+const field = (o, k) => { try { return o?.[k]; } catch { return undefined; } };
+const str = (v) => (typeof v === "string" && v ? v : null);
+const list = (v, cap) => { try { return Array.isArray(v) ? v.slice(0, cap) : []; } catch { return []; } };
+const word = (table, id, lang) => (Object.hasOwn(table, id) ? L(table[id][0], table[id][1], lang) : id);
+const factOf = (f) => {
+  if (!record(f)) return null;
+  const k = field(f, "k"), v = field(f, "v");
+  if (!str(k) || !Object.hasOwn(FACT, k)) return null;
+  if (k === "fg") return typeof v === "string" && /^\d{1,3}\/\d{1,3}$/.test(v) ? { k, v } : null;
+  return Number.isFinite(v) && v >= 0 ? { k, v } : null;
+};
 const factText = (f, lang) => (lang === "en" ? `${f.v} ${FACT[f.k][1]}` : `${f.v} ${FACT[f.k][0]}`);
 
-export function highlightLineHtml(h, lang = "zh") {
+export function highlightLineHtml(input, lang = "zh") {
+  const h = record(input);
+  if (!h) return "";
   // Rows store the opponent as the display name of the day (a Chinese team name); translate it when read, here once, for every reader.
   // A name that is not in the table (a custom team, a hosted "2008 SuperSonics" label) passes through unchanged.
-  const where = `${L("对", "vs", lang)} ${esc(teamNameL(h.opp, lang) || "?")}`;
-  const result = h.won ? L("胜", "W", lang) : L("负", "L", lang);
-  const facts = h.facts.map((f) => factText(f, lang)).join(" · ");
-  const name = h.type ? word(TYPE, h.type, lang) : L("（早期记录，只有基本数据）", "(older game: basic line only)", lang);
-  const also = h.secondary.length ? ` · ${L("另外：", "also: ", lang)}${h.secondary.map((id) => word(TYPE, id, lang)).join(L("、", ", ", lang))}` : "";
-  return `<li data-testid="highlight" data-type="${esc(h.type || "legacy")}" data-played="${h.played ? 1 : 0}"><b>${result}</b> ${where}`
+  const opp = str(field(h, "opp"));
+  const where = `${L("对", "vs", lang)} ${esc(opp ? teamNameL(opp, lang) || "?" : "?")}`;
+  const result = field(h, "won") === true ? L("胜", "W", lang) : L("负", "L", lang);
+  const facts = list(field(h, "facts"), 100).map(factOf).filter(Boolean).map((f) => factText(f, lang)).join(" · ");
+  const type = str(field(h, "type"));
+  const name = type ? word(TYPE, type, lang) : L("（早期记录，只有基本数据）", "(older game: basic line only)", lang);
+  const secondary = list(field(h, "secondary"), 100).filter((id) => str(id));
+  const also = secondary.length ? ` · ${L("另外：", "also: ", lang)}${secondary.map((id) => esc(word(TYPE, id, lang))).join(L("、", ", ", lang))}` : "";
+  return `<li data-testid="highlight" data-type="${esc(type || "legacy")}" data-played="${field(h, "played") === true ? 1 : 0}"><b>${result}</b> ${where}`
     + ` — ${facts ? `${facts} ` : ""}<small>${esc(name)}${also}</small></li>`;
 }
 
 /** Sort key of a stored row's game (`game:<seed>:<year>:<n>`): [year, n], so the latest settled game is findable. */
 const gameOrder = (gameId) => {
-  const parts = String(gameId || "").split(":");
+  const parts = (typeof gameId === "string" ? gameId : "").split(":");
   const year = Number(parts.at(-2)), n = Number(parts.at(-1));
   return Number.isFinite(year) && Number.isFinite(n) ? year * 1000 + n : -1;
 };
@@ -49,9 +69,15 @@ const gameOrder = (gameId) => {
  * shown (that is tonight's roster, absent men included); departed teammates' rows stay stored, unshown.
  * Same row rendering as every other slice: facts first, type name second, never a grade.
  */
-export function teammateHighlightsHtml({ reborn, lang = "zh" } = {}) {
+const seasonLogOf = (reborn) => field(record(field(record(reborn) || {}, "player")) || {}, "seasonLog");
+const logPlayed = (reborn) => { try { const log = seasonLogOf(reborn); return Array.isArray(log) && log.length > 0; } catch { return false; } };
+
+export function teammateHighlightsHtml(input = {}) {
+  const params = record(input) || {};
+  const reborn = field(params, "reborn");
+  const lang = field(params, "lang") ?? "zh";
   const entries = Object.values(teammateHighlightsOf(reborn));
-  const played = (reborn?.player?.seasonLog || []).length > 0;
+  const played = logPlayed(reborn);
   if (!entries.length) {
     if (!played) return "";
     return `<details class="reborn-highlights" data-testid="teammate-highlights"><summary>${L("队友最近五场", "Teammates' last five games", lang)}</summary>`
@@ -70,8 +96,13 @@ export function teammateHighlightsHtml({ reborn, lang = "zh" } = {}) {
   return `<details class="reborn-highlights" data-testid="teammate-highlights"><summary>${L("队友最近五场", "Teammates' last five games", lang)}</summary>${men}</details>`;
 }
 
-export function highlightsHtml({ reborn, card, lang = "zh" } = {}) {
-  const log = reborn?.player?.seasonLog || [];
+export function highlightsHtml(input = {}) {
+  const params = record(input) || {};
+  const card = record(field(params, "card"));
+  const lang = field(params, "lang") ?? "zh";
+  // Only real log rows in the last-five window count: a corrupt entry fabricates no legacy/DNP line.
+  let log = [];
+  try { const raw = seasonLogOf(field(params, "reborn")); if (Array.isArray(raw)) log = raw.slice(-5).filter((row) => record(row)); } catch { log = []; }
   if (!log.length || !card) return "";
   const list = recentHighlights(card, log);
   const wins = list.filter((h) => h.won).length;
