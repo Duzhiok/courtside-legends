@@ -72,26 +72,75 @@ export const AIM_MAX_ATTRIBUTES = 3;
 // upkeep: B234 P1 (js/reborn/upkeep.js) - this summer's maintenance holds more of the body's slide; same life as summerBoost.
 const WEEKLY = Object.freeze({ intensiveWeek: null, specialWeek: null, specialSkill: null, specialAttrs: null, studyWeek: null, studySkill: null, studyKind: null, summerBoost: false, upkeep: false });
 const EMPTY = Object.freeze({ balance: 0, ...WEEKLY, history: [] });
-const intOrNull = (v) => (Number.isInteger(v) ? v : null);
+const intOrNull = (v) => (Number.isInteger(v) && v >= 1 ? v : null);
+
+/**
+ * Corrupt-input guards (B389): only plain records, own-key table reads and real typed values count - an array
+ * impersonating a save, a prototype key ("__proto__"/"constructor"/"toString"), a coerced string/boolean/Infinity
+ * or a throwing getter must never fabricate fragments, a balance, a skill or a result. Each field/entry is
+ * isolated, so one bad value falls back to the existing default without poisoning the rest.
+ */
+const isRecord = (v) => !!v && typeof v === "object" && !Array.isArray(v);
+const read = (fn, fallback = undefined) => { try { return fn(); } catch { return fallback; } };
+const field = (obj, key) => (isRecord(obj) ? read(() => obj[key]) : undefined);
+// Attribute/skill vocabulary is the caller's gate (aim.js; pinned by rebornAim tests 5/8: this low level accepts
+// arbitrary strings and cuts a stored aim to three) - only prototype keys, empties and duplicates are refused here.
+const PROTO_KEYS = new Set(["__proto__", "constructor", "toString", "hasOwnProperty", "valueOf"]);
+const validAttrs = (attrs) => Array.isArray(attrs) && attrs.length >= 1 && attrs.length <= AIM_MAX_ATTRIBUTES
+  && attrs.every((a) => typeof a === "string" && a && !PROTO_KEYS.has(a)) && new Set(attrs).size === attrs.length;
+const ledgerAttrs = (attrs) => (Array.isArray(attrs) && validAttrs(attrs.slice(0, AIM_MAX_ATTRIBUTES)) ? attrs.slice(0, AIM_MAX_ATTRIBUTES) : null);
+const knownSkill = (skillId) => typeof skillId === "string" && Object.hasOwn(SKILL_PACKS, skillId);
+const REASONS = new Set(["standout", "rivalry-win", "duel-win"]);
+/** History entries that can name the game they paid for, typed: a corrupt earned/reasons never displays as paid. */
+function normalizeHistory(history) {
+  if (!Array.isArray(history)) return [];
+  const out = [];
+  for (const h of history) {
+    const entry = read(() => {
+      if (!isRecord(h) || typeof h.gameId !== "string" || !h.gameId) return null;
+      const reasons = Array.isArray(h.reasons) ? h.reasons.filter((r) => REASONS.has(r)) : [];
+      return { gameId: h.gameId, earned: Number.isInteger(h.earned) && h.earned > 0 ? h.earned : 0, reasons };
+    }, null);
+    if (entry) out.push(entry);
+  }
+  return out.slice(-HISTORY);
+}
+/** This week's chosen focus week, or null: only a record training with a real week counts. */
+const trainingWeek = (reborn) => {
+  const training = field(field(reborn, "player"), "training");
+  return isRecord(training) ? intOrNull(field(training, "week")) : null;
+};
+/** Clone for a buy, or refuse with the buy's existing unavailable shape (an uncloneable save is not a crash). */
+function cloneForBuy(reborn, unavailable) {
+  const next = read(() => structuredClone(reborn), null);
+  if (!isRecord(next) || !isRecord(next.player)) throw new Error(unavailable);
+  return next;
+}
 
 /** The ledger of a Reborn save (an old save without one, or without the newer fields, reads as empty). */
 export function fragmentLedger(reborn) {
-  const f = reborn?.player?.fragments;
+  const f = field(field(reborn, "player"), "fragments");
+  const get = (key) => field(f, key);
+  const balance = get("balance");
+  const specialSkill = get("specialSkill");
+  const studySkill = get("studySkill");
+  const studyKind = get("studyKind");
+  const specialAttrs = get("specialAttrs");
   return {
-    balance: Number.isInteger(f?.balance) && f.balance > 0 ? f.balance : 0,
-    intensiveWeek: intOrNull(f?.intensiveWeek),
-    specialWeek: intOrNull(f?.specialWeek),
-    specialSkill: typeof f?.specialSkill === "string" ? f.specialSkill : null,
-    specialAttrs: Array.isArray(f?.specialAttrs) && f.specialAttrs.length && f.specialAttrs.every((a) => typeof a === "string") ? f.specialAttrs.slice(0, AIM_MAX_ATTRIBUTES) : null,
-    studyWeek: intOrNull(f?.studyWeek),
-    studySkill: typeof f?.studySkill === "string" ? f.studySkill : null,
-    studyKind: f?.studyKind === "practice" || f?.studyKind === "learn" || f?.studyKind === "mentor" ? f.studyKind : null,
-    summerBoost: f?.summerBoost === true,
-    upkeep: f?.upkeep === true,
+    balance: Number.isInteger(balance) && balance > 0 ? balance : 0,
+    intensiveWeek: intOrNull(get("intensiveWeek")),
+    specialWeek: intOrNull(get("specialWeek")),
+    specialSkill: typeof specialSkill === "string" && specialSkill ? specialSkill : null,
+    specialAttrs: read(() => ledgerAttrs(specialAttrs), null),
+    studyWeek: intOrNull(get("studyWeek")),
+    studySkill: typeof studySkill === "string" && studySkill ? studySkill : null,
+    studyKind: studyKind === "practice" || studyKind === "learn" || studyKind === "mentor" ? studyKind : null,
+    summerBoost: get("summerBoost") === true,
+    upkeep: get("upkeep") === true,
     // B255: a damaged history entry (null, a bare value, no gameId) must not brick every later settlement:
     // earnFromGame reads h.gameId on each entry, so one bad entry threw inside playGame and no game could settle.
     // Only entries that can name the game they paid for survive; the balance and the good entries are untouched.
-    history: Array.isArray(f?.history) ? f.history.filter((h) => h && typeof h.gameId === "string" && h.gameId) : [],
+    history: normalizeHistory(get("history")),
   };
 }
 
@@ -104,11 +153,17 @@ export function seasonResetFragments(reborn) {
 }
 
 /** Why this game pays, from its evidence only. */
-function fragmentReasons({ min = 0, gameScore = 0, role = "bench", build = null, rivalryWon = false, duelWon = false } = {}) {
+function fragmentReasons(evidence) {
+  const get = (key) => field(evidence, key);
+  const min = get("min");
+  const gameScore = get("gameScore");
+  const role = get("role");
   let reasons = [];
-  if (min > 0 && gameScore >= expectedGameScore(role) + standoutMargin(build)) reasons.push("standout");
-  if (rivalryWon) reasons.push("rivalry-win");
-  if (duelWon) reasons.push("duel-win"); // #6 S1: won the matchup itself, whether or not the team won
+  // Only real finite evidence pays: a coerced "99"/Infinity line is not a standout, a truthy flag is not a win.
+  if (Number.isFinite(min) && min > 0 && Number.isFinite(gameScore)
+    && gameScore >= expectedGameScore(typeof role === "string" ? role : "bench") + standoutMargin(get("build"))) reasons.push("standout");
+  if (get("rivalryWon") === true) reasons.push("rivalry-win");
+  if (get("duelWon") === true) reasons.push("duel-win"); // #6 S1: won the matchup itself, whether or not the team won
   if (reasons.length > MAX_PER_GAME) {
     // Q8: a team win and a duel win coexist under the same 2-a-game cap — when
     // all three fire, the two rivalry reasons survive and the standout drops.
@@ -121,18 +176,32 @@ function fragmentReasons({ min = 0, gameScore = 0, role = "bench", build = null,
  * Credit one finished game. Idempotent: a gameId already in the history pays nothing.
  * @returns { ledger, earned, reasons }
  */
-export function earnFromGame(ledger = EMPTY, { gameId, ...evidence } = {}) {
-  if (!gameId || ledger.history.some((h) => h?.gameId === gameId)) return { ledger, earned: 0, reasons: [] };
+export function earnFromGame(ledger = EMPTY, evidence = {}) {
+  const gameId = field(evidence, "gameId");
+  const history = normalizeHistory(field(ledger, "history"));
+  const balance = field(ledger, "balance");
+  const cleanBalance = Number.isInteger(balance) && balance > 0 ? balance : 0;
+  // A ledger already in the normalised shape keeps its identity on a no-pay game (a replay changes nothing);
+  // a corrupt one is handed back normalised rather than carrying a fabricated balance/history forward.
+  const alreadyClean = read(() => isRecord(ledger) && balance === cleanBalance && Array.isArray(ledger.history)
+    && ledger.history.length === history.length
+    && ledger.history.every((h, i) => h?.gameId === history[i].gameId && h?.earned === history[i].earned
+      && Array.isArray(h?.reasons) && h.reasons.length === history[i].reasons.length
+      && h.reasons.every((r, j) => r === history[i].reasons[j])), false);
+  const clean = alreadyClean ? ledger
+    : { ...read(() => (isRecord(ledger) ? { ...ledger } : { ...EMPTY }), { ...EMPTY }), balance: cleanBalance, history };
+  if (typeof gameId !== "string" || !gameId || history.some((h) => h.gameId === gameId)) return { ledger: clean, earned: 0, reasons: [] };
   const reasons = fragmentReasons(evidence);
-  if (!reasons.length) return { ledger, earned: 0, reasons };
-  const history = [...ledger.history, { gameId, earned: reasons.length, reasons }].slice(-HISTORY);
-  return { ledger: { ...ledger, balance: ledger.balance + reasons.length, history }, earned: reasons.length, reasons };
+  if (!reasons.length) return { ledger: clean, earned: 0, reasons };
+  const nextHistory = [...history, { gameId, earned: reasons.length, reasons }].slice(-HISTORY);
+  const base = read(() => ({ ...clean }), { ...EMPTY });
+  return { ledger: { ...base, balance: cleanBalance + reasons.length, history: nextHistory }, earned: reasons.length, reasons };
 }
 
 /** Why intensive training can't be bought this week (null when it can). */
 export function intensiveBlocker(reborn, week) {
   const ledger = fragmentLedger(reborn);
-  if (reborn?.player?.training?.week !== week) return "no-focus";
+  if (!Number.isInteger(week) || trainingWeek(reborn) !== week) return "no-focus";
   if (ledger.intensiveWeek === week) return "already";
   if (ledger.balance < INTENSIVE_COST) return "short";
   return null;
@@ -143,7 +212,7 @@ export function buyIntensive(reborn, week) {
   const blocker = intensiveBlocker(reborn, week);
   if (blocker) throw new Error(`intensive training unavailable: ${blocker}`);
   const ledger = fragmentLedger(reborn);
-  const next = structuredClone(reborn);
+  const next = cloneForBuy(reborn, "intensive training unavailable: unknown");
   next.player.fragments = { ...ledger, balance: ledger.balance - INTENSIVE_COST, intensiveWeek: week };
   return next;
 }
@@ -151,7 +220,7 @@ export function buyIntensive(reborn, week) {
 /** The XP multiplier a game of `week` trains with (1 unless intensive training was bought for that week). */
 export function intensiveMultiplier(reborn, week) {
   const ledger = fragmentLedger(reborn);
-  return ledger.intensiveWeek === week && reborn?.player?.training?.week === week ? INTENSIVE_XP_MULTIPLIER : 1;
+  return Number.isInteger(week) && ledger.intensiveWeek === week && trainingWeek(reborn) === week ? INTENSIVE_XP_MULTIPLIER : 1;
 }
 
 // ---- specialisation ----------------------------------------------------------------------------------------------
@@ -159,9 +228,14 @@ const familyOf = (skillId) => EPIPHANY_RULES.find((rule) => rule.skills.includes
 
 /** The skills this card can specialise: the ones it HAS that belong to an awakening family. [{ skillId, family, attributes }] */
 export function specializableSkills(card) {
-  return [...new Set(card?.skills || [])]
-    .filter((skillId) => SKILL_PACKS[skillId] && familyOf(skillId))
-    .map((skillId) => ({ skillId, family: familyOf(skillId), attributes: [...SPECIALTY_ATTRIBUTES[familyOf(skillId)]] }));
+  const skills = field(card, "skills");
+  if (!Array.isArray(skills)) return [];
+  const ids = [];
+  for (const skillId of skills) {
+    const id = read(() => skillId, null);
+    if (knownSkill(id) && familyOf(id) && !ids.includes(id)) ids.push(id);
+  }
+  return ids.map((skillId) => ({ skillId, family: familyOf(skillId), attributes: [...SPECIALTY_ATTRIBUTES[familyOf(skillId)]] }));
 }
 
 /** Why `skillId` can't be specialised this week (null when it can). `card` is the player's current card (his skills). */
@@ -174,7 +248,7 @@ export function specializeBlocker(reborn, week, card, skillId) {
 
 /** The part of "can I specialise this week" that does not depend on WHICH skill: a focus must be chosen and the week's one specialisation unspent (null when free). Plain and aimed specialisation share it. */
 export function specialSlotBlocker(reborn, week) {
-  if (reborn?.player?.training?.week !== week) return "no-focus";
+  if (!Number.isInteger(week) || trainingWeek(reborn) !== week) return "no-focus";
   return fragmentLedger(reborn).specialWeek === week ? "already" : null;
 }
 
@@ -185,10 +259,11 @@ export function specialSlotBlocker(reborn, week) {
 export function buyAimedSpecialization(reborn, week, skillId, attributes) {
   const blocker = specialSlotBlocker(reborn, week);
   if (blocker) throw new Error(`specialisation unavailable: ${blocker}`);
-  if (!Array.isArray(attributes) || !attributes.length || attributes.length > 3 || !attributes.every((a) => typeof a === "string")) throw new Error("aimed specialisation needs one to three attributes");
+  if (typeof skillId !== "string" || !skillId || PROTO_KEYS.has(skillId)) throw new Error("specialisation unavailable: unknown");
+  if (read(() => !validAttrs(attributes), true)) throw new Error("aimed specialisation needs one to three attributes");
   const ledger = fragmentLedger(reborn);
   if (ledger.balance < SPECIALIZE_COST) throw new Error("specialisation unavailable: short");
-  const next = structuredClone(reborn);
+  const next = cloneForBuy(reborn, "specialisation unavailable: unknown");
   next.player.fragments = { ...ledger, balance: ledger.balance - SPECIALIZE_COST, specialWeek: week, specialSkill: skillId, specialAttrs: [...attributes] };
   return next;
 }
@@ -198,7 +273,7 @@ export function buySpecialization(reborn, week, card, skillId) {
   const blocker = specializeBlocker(reborn, week, card, skillId);
   if (blocker) throw new Error(`specialisation unavailable: ${blocker}`);
   const ledger = fragmentLedger(reborn);
-  const next = structuredClone(reborn);
+  const next = cloneForBuy(reborn, "specialisation unavailable: unknown");
   next.player.fragments = { ...ledger, balance: ledger.balance - SPECIALIZE_COST, specialWeek: week, specialSkill: skillId, specialAttrs: null };
   return next;
 }
@@ -209,8 +284,8 @@ export function buySpecialization(reborn, week, card, skillId) {
  */
 export function activeSpecialty(reborn, week) {
   const ledger = fragmentLedger(reborn);
-  if (!Number.isInteger(week) || ledger.specialWeek !== week || reborn?.player?.training?.week !== week) return null;
-  return ledger.specialAttrs || familyOf(ledger.specialSkill) ? ledger.specialSkill : null;
+  if (!Number.isInteger(week) || ledger.specialWeek !== week || trainingWeek(reborn) !== week) return null;
+  return ledger.specialSkill && !PROTO_KEYS.has(ledger.specialSkill) && (ledger.specialAttrs || familyOf(ledger.specialSkill)) ? ledger.specialSkill : null;
 }
 
 /** The attributes a game of `week` levels when a specialisation is on, else null (training.js trainingPlan reads it). */
@@ -221,13 +296,17 @@ export function specialtyAttributes(reborn, week) {
 }
 
 // ---- the legacy jersey ------------------------------------------------------------------------------------------
-const legacyId = (reborn, year) => `legacy:${reborn?.identity?.bref}:${year}`;
+const legacyId = (reborn, year) => `legacy:${field(field(reborn, "identity"), "bref")}:${year}`;
 
 /** Why the season's legacy jersey can't be redeemed (null when it can). `year` is the current season's year. */
 export function legacyBlocker(reborn, year) {
-  if (!Number.isInteger(year) || !reborn?.identity?.bref) return "no-season";
-  if (!identityCard(reborn.identity)?.revealed) return "unrevealed";
-  if (jerseyState(reborn).collection.some((j) => j.id === legacyId(reborn, year))) return "already";
+  const identity = field(reborn, "identity");
+  const bref = field(identity, "bref");
+  if (!Number.isInteger(year) || typeof bref !== "string" || !bref) return "no-season";
+  if (!read(() => identityCard(identity)?.revealed, false)) return "unrevealed";
+  // An unreadable collection cannot prove the jersey is not already held: refuse rather than mint a second one.
+  const held = read(() => jerseyState(reborn).collection.some((j) => j?.id === legacyId(reborn, year)), true);
+  if (held) return "already";
   if (fragmentLedger(reborn).balance < LEGACY_COST) return "short";
   return null;
 }
@@ -236,20 +315,25 @@ export function legacyBlocker(reborn, year) {
  * Spend LEGACY_COST on this season's own jersey: a story jersey in the run's collection (the account gets its copy
  * through the usual mirrorJerseysToAccount). Returns { reborn, jersey }; throws when blocked.
  */
-export function buyLegacyJersey(reborn, year, { week = null } = {}) {
+export function buyLegacyJersey(reborn, year, options = {}) {
+  const week = Number.isInteger(field(options, "week")) ? options.week : null;
   const blocker = legacyBlocker(reborn, year);
   if (blocker) throw new Error(`legacy jersey unavailable: ${blocker}`);
   const ledger = fragmentLedger(reborn);
-  const shown = identityCard(reborn.identity);
-  const team = reborn.player?.teamId || reborn.identity.team || null;
-  const template = legacyTemplate({ bref: reborn.identity.bref, name: shown.name, nameEn: shown.nameEn, team, year });
+  const identity = field(reborn, "identity");
+  const shown = read(() => identityCard(identity), null);
+  if (!shown) throw new Error("legacy jersey unavailable: unknown");
+  const team = field(field(reborn, "player"), "teamId") || field(identity, "team") || null;
+  const template = read(() => legacyTemplate({ bref: identity.bref, name: shown.name, nameEn: shown.nameEn, team, year }), null);
+  if (!template) throw new Error("legacy jersey unavailable: unknown");
   const jersey = {
     id: legacyId(reborn, year), templateId: template.id, template, source: "legacy",
     acquiredAt: { year, week }, signed: false, equipped: false, displayed: false,
     provenance: { year, team, playerName: shown.name, playerNameEn: shown.nameEn, cost: LEGACY_COST },
   };
-  const next = structuredClone(reborn);
-  const jerseys = jerseyState(next);
+  const next = cloneForBuy(reborn, "legacy jersey unavailable: unknown");
+  const jerseys = read(() => jerseyState(next), null);
+  if (!jerseys || !Array.isArray(jerseys.collection)) throw new Error("legacy jersey unavailable: unknown");
   next.jerseys = { ...jerseys, collection: [...jerseys.collection, jersey] };
   next.player.fragments = { ...ledger, balance: ledger.balance - LEGACY_COST };
   return { reborn: next, jersey };
@@ -267,10 +351,11 @@ const UNLOCK_EARNED = Object.freeze({
 
 /** Why honour `id` can't be redeemed in this run (null when it can). */
 export function unlockBlocker(reborn, id) {
-  const unlock = unlockById(id);
-  if (!unlock || !UNLOCK_EARNED[id]) return "unknown";
-  if (runUnlockIds(reborn).includes(id)) return "already";
-  if (!UNLOCK_EARNED[id](reborn)) return "not-earned";
+  const unlock = typeof id === "string" ? unlockById(id) : null;
+  if (!unlock || !Object.hasOwn(UNLOCK_EARNED, id)) return "unknown";
+  // An unreadable honours list cannot prove the honour is not already held: refuse rather than sell it twice.
+  if (read(() => runUnlockIds(reborn).includes(id), true)) return "already";
+  if (!read(() => UNLOCK_EARNED[id](reborn), false)) return "not-earned";
   if (fragmentLedger(reborn).balance < unlock.cost) return "short";
   return null;
 }
@@ -280,8 +365,9 @@ export function buyUnlock(reborn, id, year = null) {
   const blocker = unlockBlocker(reborn, id);
   if (blocker) throw new Error(`honour unavailable: ${blocker}`);
   const ledger = fragmentLedger(reborn);
-  const next = structuredClone(reborn);
-  next.player.unlocks = [...(Array.isArray(next.player.unlocks) ? next.player.unlocks : []), { id, year: Number.isInteger(year) ? year : null }];
+  const next = cloneForBuy(reborn, "honour unavailable: unknown");
+  const held = read(() => next.player.unlocks, null);
+  next.player.unlocks = [...(Array.isArray(held) ? held : []), { id, year: Number.isInteger(year) ? year : null }];
   next.player.fragments = { ...ledger, balance: ledger.balance - unlockById(id).cost };
   return next;
 }
