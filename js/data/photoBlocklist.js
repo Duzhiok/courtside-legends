@@ -7,7 +7,9 @@
  * Matched against the decoded URL; a card that loses its era photo falls back to
  * the NBA CDN headshot. Keep exact — "World_Basketball_Festival_<player>" is fine.
  */
-export const NOT_A_PORTRAIT = [
+// B423: frozen so a corrupt caller cannot splice the blocklist away (or pad it
+// to block every photo); the list is data, not shared mutable state.
+export const NOT_A_PORTRAIT = Object.freeze([
   "signed_basketball",
   "signed_Lakers_jersey",
   "Basketball_Center,_Syracuse",
@@ -35,10 +37,13 @@ export const NOT_A_PORTRAIT = [
   "Guerin_and_maravich",
   "Larry_Bird_vs_Adrian_Dantley",
   "Carter_vs_Gasol",
-];
+]);
 
 export function isPortrait(url) {
-  if (!url) return false;
+  // B423: only a real string is a URL. A number/object/array used to coerce
+  // through decodeURIComponent and fabricate a portrait verdict (or throw on
+  // a Symbol / throwing toString); corrupt input is simply not a portrait.
+  if (typeof url !== "string" || !url) return false;
   let decoded = url;
   try {
     decoded = decodeURIComponent(url);

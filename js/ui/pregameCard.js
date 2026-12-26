@@ -21,8 +21,17 @@ export function pregameCardHtml(input = {}) {
   const goals = readField(input, "goals");
   const lang = readField(input, "lang") ?? "zh";
   if (!Array.isArray(goals)) return "";
+  // B423: read the length once, defensively -- a Proxy goals array can throw
+  // on `length` or lie about it ("1"/Infinity), and a huge sparse corrupt
+  // array must not be scanned end to end. Real goal lists hold at most
+  // GAME_GOALS_PER_GAME entries; the cap only trims corrupt scans.
+  let scan = 0;
+  try {
+    const len = goals.length;
+    if (Number.isSafeInteger(len) && len > 0) scan = Math.min(len, 100);
+  } catch { scan = 0; }
   const texts = [];
-  for (let i = 0; i < goals.length && texts.length < GAME_GOALS_PER_GAME; i += 1) {
+  for (let i = 0; i < scan && texts.length < GAME_GOALS_PER_GAME; i += 1) {
     let text = "";
     try { text = goalText(goals[i], lang); } catch { text = ""; }
     if (typeof text === "string" && text) texts.push(text);
