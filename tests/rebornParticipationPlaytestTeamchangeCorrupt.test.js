@@ -99,15 +99,20 @@ test("playtestRecord: corrupt season-log entries fabricate no played game, win o
   assert.match(text, /minutes per game, last 1 played: 20/);
 });
 
-test("playtestRecord: corrupt fragment history fabricates no earnings; prototype reasons count plainly", () => {
+test("playtestRecord: corrupt fragment history fabricates no earnings; prototype/unknown reasons are dropped, only the real vocabulary counts", () => {
+  // B389: fragmentLedger types history reasons against the REASONS vocabulary
+  // (standout/rivalry-win/duel-win), so prototype keys and unknown strings in a
+  // corrupt save never reach the record — they are dropped, not counted.
   const history = [
     { gameId: "g1", earned: "5", reasons: "standout" },
-    { gameId: "g2", earned: 3, reasons: ["__proto__", "constructor", "standout", null, 5] },
+    { gameId: "g2", earned: 3, reasons: ["__proto__", "constructor", "toString", "bogus", "standout", null, 5] },
   ];
   const text = playtestRecord({ reborn: { player: { seasonLog: [], fragments: { balance: 3, history } } }, now: NOW });
   assert.match(text, /earned in the last 2 paid games: 3/);
-  assert.match(text, /reasons in those games: __proto__ 1, constructor 1, standout 1/);
+  assert.match(text, /reasons in those games: standout 1\n/);
+  assert.doesNotMatch(text, /__proto__|constructor|bogus/);
   assert.equal({}.standout, undefined);
+  assert.equal(Object.prototype.standout, undefined);
 });
 
 test("teamchange: corrupt trust/skill/interest fabricate nothing", () => {
