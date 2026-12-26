@@ -265,3 +265,45 @@ test("auth: refresh settling after signIn as another user must not overwrite the
   assert.equal(JSON.parse(storage.getItem(SESSION_KEY)).refreshToken, "RT9");
   assert.equal(await auth.accessToken(), "AT9", "the new session's fresh token is served as before");
 });
+
+test("auth: signIn settling after signOut must not resurrect the session (B380)", async () => {
+  const storage = createMemoryStorage();
+  let release;
+  const fetch = async (url) => {
+    if (url.includes("/logout")) return reply(200, {});
+    await new Promise((r) => { release = r; }); // hold the sign-in in flight
+    return reply(200, { access_token: "AT1", refresh_token: "RT1", expires_in: 60, user: { id: "u1", email: "a@b.c" } });
+  };
+  const auth = createSupabaseAuth({ url: "https://x.co", key: "pub", fetch, storage, now: () => 0 });
+  const p = auth.signIn({ email: "a@b.c", password: "pw" });
+  await new Promise((r) => setImmediate(r));
+  await auth.signOut();
+  assert.equal(auth.session(), null);
+  release(); // the stale sign-in now completes
+  await assert.rejects(p, /not signed in/, "stale sign-in is discarded, not reported as a live session");
+  assert.equal(auth.session(), null, "late sign-in must not resurrect the signed-out session");
+  assert.equal(storage.getItem(SESSION_KEY), null);
+});
+
+test("auth: signIn settling after another signIn completed must not overwrite it (B380)", async () => {
+  const storage = createMemoryStorage();
+  let release;
+  const fetch = async (url, init) => {
+    const email = JSON.parse(init.body).email;
+    if (email === "a@b.c") {
+      await new Promise((r) => { release = r; }); // hold the first sign-in in flight
+      return reply(200, { access_token: "AT1", refresh_token: "RT1", expires_in: 60, user: { id: "u1", email: "a@b.c" } });
+    }
+    return reply(200, { access_token: "AT9", refresh_token: "RT9", expires_in: 3600, user: { id: "u2", email: "b@b.c" } });
+  };
+  const auth = createSupabaseAuth({ url: "https://x.co", key: "pub", fetch, storage, now: () => 0 });
+  const p = auth.signIn({ email: "a@b.c", password: "pw" });
+  await new Promise((r) => setImmediate(r));
+  await auth.signIn({ email: "b@b.c", password: "pw" }); // second sign-in completes first
+  assert.deepEqual(auth.session(), { userId: "u2", email: "b@b.c" });
+  release(); // the stale first sign-in now completes
+  await assert.rejects(p, /not signed in/, "stale sign-in is discarded; caller re-checks the current session");
+  assert.deepEqual(auth.session(), { userId: "u2", email: "b@b.c" }, "late sign-in must not overwrite the new session");
+  assert.equal(JSON.parse(storage.getItem(SESSION_KEY)).refreshToken, "RT9");
+  assert.equal(await auth.accessToken(), "AT9", "the current session's fresh token is served as before");
+});

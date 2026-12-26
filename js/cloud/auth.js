@@ -46,8 +46,13 @@ export function createSupabaseAuth({ url, key, fetch: doFetch = globalThis.fetch
   });
 
   async function enter(path, body) {
+    const startedGeneration = generation;
     const j = await call(path, body);
     if (!j.access_token) return { needsConfirmation: true }; // sign-up with e-mail confirmation on: no session yet
+    // Signed out (or another sign-in completed) while this one was out: writing now would resurrect a
+    // signed-out session or overwrite the current one. Discard it and reject "not signed in", same
+    // stale-result rule as the refresh guard below; the caller re-checks the current session.
+    if (startedGeneration !== generation) throw new Error("not signed in");
     const s = toSession(j);
     generation += 1; // a new session supersedes any refresh still in flight for the previous one
     write(s);
