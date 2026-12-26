@@ -38,16 +38,45 @@ function cloneJson(value) {
 }
 
 /**
+ * B447 corrupt-input guard: a real root carries its OWN schemaVersion (a
+ * JSON-parsed root always does). An inherited version, or a throwing
+ * getter, is not a root — read it once, safely, or not at all.
+ */
+function ownSchemaVersion(root) {
+  try {
+    if (!isObject(root) || !Object.hasOwn(root, "schemaVersion")) return null;
+    const version = root.schemaVersion;
+    return Number.isInteger(version) ? version : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
  * Pure: stamp a v3 root to v4. Returns a NEW object; the input is untouched
  * (byte-identical when serialised, except the schemaVersion field). Throws
  * unless the input is a v3 root — the orchestrator validates first, so this
  * is a second line of defence, not the only one.
  */
 export function migrateV3ToV4(root) {
-  if (!isObject(root) || root.schemaVersion !== MIGRATION_MIN_VERSION) {
+  if (ownSchemaVersion(root) !== MIGRATION_MIN_VERSION) {
     throw new Error("migrateV3ToV4 expects a v3 root");
   }
-  const next = cloneJson(root);
+  // B447: a root that cannot round-trip through JSON (circular, BigInt) or
+  // that swaps itself via toJSON (Date, hand-built object) is not a v3 root
+  // this migrator may stamp — reject with the canonical message instead of
+  // a raw TypeError or a silently substituted root. A JSON-parsed v3 root
+  // has no toJSON and always clones, so old saves are untouched.
+  let next;
+  try {
+    if (typeof root.toJSON === "function") throw new Error("toJSON root");
+    next = cloneJson(root);
+  } catch {
+    throw new Error("migrateV3ToV4 expects a v3 root");
+  }
+  if (!isObject(next) || next.schemaVersion !== MIGRATION_MIN_VERSION) {
+    throw new Error("migrateV3ToV4 expects a v3 root");
+  }
   next.schemaVersion = MIGRATION_MAX_VERSION;
   return next;
 }
@@ -59,12 +88,13 @@ export function migrateV3ToV4(root) {
  * Same messages as validateRoot, so callers treat both the same way.
  */
 export function migrateRoot(root) {
-  if (!isObject(root) || !Number.isInteger(root.schemaVersion)) {
+  const version = ownSchemaVersion(root);
+  if (version === null) {
     throw new Error("invalid root save");
   }
-  if (root.schemaVersion === MIGRATION_MAX_VERSION) return root;
-  if (root.schemaVersion === MIGRATION_MIN_VERSION) return migrateV3ToV4(root);
-  if (root.schemaVersion > MIGRATION_MAX_VERSION) {
+  if (version === MIGRATION_MAX_VERSION) return root;
+  if (version === MIGRATION_MIN_VERSION) return migrateV3ToV4(root);
+  if (version > MIGRATION_MAX_VERSION) {
     throw new Error("save was created by a newer game version");
   }
   throw new Error("save was created by an unsupported older game version");

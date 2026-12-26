@@ -16,25 +16,76 @@
  */
 export const SHOT_ZONES = Object.freeze(["paint", "mid", "three"]);
 
+/*
+ * B447 corrupt-input guards: a player/log/counter that is not the plain
+ * record shape above tallies nothing and is never overwritten, reset or
+ * string-concatenated; flags count only as real `true` ("false" is not a
+ * make); signature ids are real non-prototype strings. Valid logs tally
+ * exactly as before.
+ */
+const isRecord = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
+const isCount = (v) => Number.isInteger(v) && v >= 0;
 const slot = () => ({ a: 0, m: 0, sa: 0, sm: 0 });
+const isSlot = (z) => isRecord(z) && isCount(z.a) && isCount(z.m) && isCount(z.sa) && isCount(z.sm);
+const isSigRow = (r) => isRecord(r) && isCount(r.u) && isCount(r.m);
 
+/**
+ * The player's log, created on first use. Missing zones/sig on an existing
+ * record log are filled (existing zones preserved); a present-but-corrupt
+ * log returns null so the tally is skipped, never replaced.
+ */
 function logOf(p) {
-  if (!p.shotLog) p.shotLog = { paint: slot(), mid: slot(), three: slot(), sig: {} };
-  return p.shotLog;
+  try {
+    if (!isRecord(p)) return null;
+    if (p.shotLog === undefined || p.shotLog === null) {
+      p.shotLog = { paint: slot(), mid: slot(), three: slot(), sig: {} };
+    }
+    const log = p.shotLog;
+    if (!isRecord(log)) return null;
+    for (const zone of SHOT_ZONES) if (log[zone] === undefined) log[zone] = slot();
+    if (log.sig === undefined) log.sig = {};
+    return log;
+  } catch {
+    return null;
+  }
+}
+
+function readOpts(opts) {
+  if (opts === undefined) return {};
+  return isRecord(opts) ? opts : null;
 }
 
 /** One resolved field-goal attempt. `sigId`: the signature move that fired on this shot, if any. */
-export function tallyShot(p, zone, { made = false, selfCreated = false, sigId = null, creator = null } = {}) {
-  if (!p || !SHOT_ZONES.includes(zone)) return;
-  if (creator) tallyCreated(creator, { made });
-  const z = logOf(p)[zone];
-  z.a += 1;
-  if (selfCreated) z.sa += 1;
-  if (made) {
-    z.m += 1;
-    if (selfCreated) z.sm += 1;
-    if (sigId) tallySignature(p, sigId, { made: true });
+export function tallyShot(p, zone, opts = {}) {
+  const o = readOpts(opts);
+  if (!o || !SHOT_ZONES.includes(zone)) return;
+  let made;
+  let selfCreated;
+  let sigId;
+  let creator;
+  try {
+    made = o.made === true;
+    selfCreated = o.selfCreated === true;
+    sigId = o.sigId ?? null;
+    creator = o.creator ?? null;
+  } catch {
+    return;
   }
+  const log = logOf(p);
+  if (!log || !isSlot(log[zone])) return;
+  if (creator && creator !== p) tallyCreated(creator, { made });
+  const z = log[zone];
+  try {
+    z.a += 1;
+    if (selfCreated) z.sa += 1;
+    if (made) {
+      z.m += 1;
+      if (selfCreated) z.sm += 1;
+    }
+  } catch {
+    return;
+  }
+  if (made && sigId) tallySignature(p, sigId, { made: true });
 }
 
 /**
@@ -43,30 +94,78 @@ export function tallyShot(p, zone, { made = false, selfCreated = false, sigId = 
  * Kept apart from the shot log on purpose: a passer who never shot must still have NO shot log (missing = unknown, a zero line would be a claim), and this counter exists
  * only for a man who really set something up (no counter = none seen).
  */
-export function tallyCreated(p, { made = false } = {}) {
-  if (!p) return;
-  const c = p.created || (p.created = { a: 0, m: 0 });
-  c.a += 1;
-  if (made) c.m += 1;
+export function tallyCreated(p, opts = {}) {
+  const o = readOpts(opts);
+  if (!o || !isRecord(p)) return;
+  let made;
+  try {
+    made = o.made === true;
+    if (p.created === undefined || p.created === null) p.created = { a: 0, m: 0 };
+  } catch {
+    return;
+  }
+  const c = p.created;
+  if (!isRecord(c) || !isCount(c.a) || !isCount(c.m)) return;
+  try {
+    c.a += 1;
+    if (made) c.m += 1;
+  } catch {
+    /* frozen counter: tally nothing rather than throw into the sim */
+  }
 }
 
 /** A plain-data copy of what a player created this game, or null when he set nothing up. */
 export function createdOf(p) {
-  return p?.created ? { a: p.created.a, m: p.created.m } : null;
+  try {
+    if (!isRecord(p) || !isRecord(p.created)) return null;
+    const { a, m } = p.created;
+    return isCount(a) && isCount(m) ? { a, m } : null;
+  } catch {
+    return null;
+  }
 }
 
 /** A signature move fired (`made` false) or its shot went in (`made` true). */
-export function tallySignature(p, id, { made = false } = {}) {
-  if (!p || !id) return;
-  const sig = logOf(p).sig;
-  const row = sig[id] || (sig[id] = { u: 0, m: 0 });
-  if (made) row.m += 1;
-  else row.u += 1;
+export function tallySignature(p, id, opts = {}) {
+  const o = readOpts(opts);
+  if (!o || typeof id !== "string" || !id) return;
+  if (id === "__proto__" || id === "constructor" || id === "prototype") return;
+  let made;
+  try {
+    made = o.made === true;
+  } catch {
+    return;
+  }
+  const log = logOf(p);
+  if (!log || !isRecord(log.sig)) return;
+  try {
+    if (!Object.hasOwn(log.sig, id)) log.sig[id] = { u: 0, m: 0 };
+    const row = log.sig[id];
+    if (!isSigRow(row)) return;
+    if (made) row.m += 1;
+    else row.u += 1;
+  } catch {
+    /* frozen log: tally nothing rather than throw into the sim */
+  }
 }
 
 /** A plain-data copy for a game report, or null when the player never shot. */
 export function shotLogOf(p) {
-  if (!p?.shotLog) return null;
-  const { paint, mid, three, sig } = p.shotLog;
-  return { paint: { ...paint }, mid: { ...mid }, three: { ...three }, sig: Object.fromEntries(Object.entries(sig).map(([k, v]) => [k, { ...v }])) };
+  try {
+    if (!isRecord(p) || !isRecord(p.shotLog)) return null;
+    const { paint, mid, three, sig } = p.shotLog;
+    if (!isSlot(paint) || !isSlot(mid) || !isSlot(three) || !isRecord(sig)) return null;
+    const rows = [];
+    for (const [k, v] of Object.entries(sig).slice(0, 1024)) {
+      try {
+        if (isSigRow(v)) rows.push([k, { u: v.u, m: v.m }]);
+      } catch {
+        /* one corrupt row does not break the report */
+      }
+    }
+    const zone = (z) => ({ a: z.a, m: z.m, sa: z.sa, sm: z.sm });
+    return { paint: zone(paint), mid: zone(mid), three: zone(three), sig: Object.fromEntries(rows) };
+  } catch {
+    return null;
+  }
 }

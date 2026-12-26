@@ -24,17 +24,58 @@ function round1(n) {
   return Math.round(n * 10) / 10;
 }
 
+const isRecord = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
+
 export function expectedProspectAtSlot(slot) {
-  const current = Math.max(50, Math.round(73 - slot * 0.4));
-  const potential = Math.round(current + 12 - slot * 0.08);
+  // B447: only a real finite slot projects a prospect; a finite slot
+  // outside the draft clamps into it instead of fabricating a super-rookie.
+  if (typeof slot !== "number" || !Number.isFinite(slot)) return { current: 0, potential: 0 };
+  const clamped = Math.min(60, Math.max(1, slot));
+  const current = Math.max(50, Math.round(73 - clamped * 0.4));
+  const potential = Math.round(current + 12 - clamped * 0.08);
   return { current, potential };
 }
 
-export function estimateDraftPickValue(pick, { currentYear, lang = "zh" } = {}) {
-  const round = Number(pick?.round) === 2 ? 2 : 1;
-  const protection = pick?.protection === "lottery-protected" ? "lottery-protected" : "unprotected";
+/** B447: the honest shape for a pick that is not a pick — no value, no label. */
+function zeroValue(round = 1, protection = "unprotected") {
+  return {
+    year: undefined,
+    round,
+    protection,
+    label: "",
+    expectedSlot: 0,
+    prospectCurrent: 0,
+    prospectPotential: 0,
+    conveyChance: 0,
+    ovrEquivalent: 0,
+    explanation: "",
+  };
+}
+
+export function estimateDraftPickValue(pick, options = {}) {
+  // B447: a pick is a record with round exactly 1|2, an integer year (or no
+  // year yet — the existing "future" shape) and a known protection. String
+  // numbers, HTML years, throwing getters and non-record picks fabricate
+  // no trade value; they fall back to the zero shape.
+  if (!isRecord(options)) return zeroValue();
+  const { currentYear, lang = "zh" } = options;
+  let round;
+  let protection;
+  let year;
+  try {
+    if (!isRecord(pick)) return zeroValue();
+    round = pick.round;
+    protection = pick.protection;
+    year = pick.year;
+  } catch {
+    return zeroValue();
+  }
+  if (round !== 1 && round !== 2) return zeroValue();
+  if (protection === undefined || protection === null) protection = "unprotected";
+  if (protection !== "unprotected" && protection !== "lottery-protected") return zeroValue(round);
+  if (year !== undefined && year !== null && !Number.isInteger(year)) return zeroValue(round, protection);
   const profile = PICK_PROFILES[`${round}:${protection}`];
-  const yearsOut = Math.max(1, (Number(pick?.year) || 0) - (Number(currentYear) || 0));
+  const yearsOut = Math.max(1, (year ?? 0) - (typeof currentYear === "number" && Number.isFinite(currentYear) ? currentYear : 0));
   const discount = YEARLY_DISCOUNT ** (yearsOut - 1);
   const prospect = expectedProspectAtSlot(profile.slot);
   const ovrEquivalent = round1(
@@ -47,10 +88,10 @@ export function estimateDraftPickValue(pick, { currentYear, lang = "zh" } = {}) 
       : `；约 ${Math.round(profile.convey * 100)}% 概率当年兑现（进乐透则顺延）`
     : "";
   return {
-    year: pick?.year,
+    year,
     round,
     protection,
-    label: en ? `${pick?.year ?? "Future"} ${profile.labelEn}` : `${pick?.year ?? "未来"} 年${profile.label}`,
+    label: en ? `${year ?? "Future"} ${profile.labelEn}` : `${year ?? "未来"} 年${profile.label}`,
     expectedSlot: profile.slot,
     prospectCurrent: prospect.current,
     prospectPotential: prospect.potential,
@@ -63,7 +104,9 @@ export function estimateDraftPickValue(pick, { currentYear, lang = "zh" } = {}) 
 }
 
 export function totalPickValue(picks, options) {
-  const items = (picks || []).map((pick) => estimateDraftPickValue(pick, options));
+  // B447: only an array of picks totals; scan is capped and each row is
+  // isolated by estimateDraftPickValue's own guards.
+  const items = (Array.isArray(picks) ? picks.slice(0, 1024) : []).map((pick) => estimateDraftPickValue(pick, options));
   return {
     items,
     total: round1(items.reduce((sum, item) => sum + item.ovrEquivalent, 0)),
