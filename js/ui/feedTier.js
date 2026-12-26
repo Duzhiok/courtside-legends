@@ -12,30 +12,52 @@ const CLUTCH_BLOCK_MARGIN = 3; // 关键封盖：此时分差不超过 3 分
 
 const BLOCK_RE = /盖帽|\bblocks?\b/i;
 
-/** @returns {{ tier: "normal"|"important"|"legend", kind: string|null }} */
-export function feedEventTier(ev, { run = null } = {}) {
-  const normal = { tier: "normal", kind: null };
-  if (!ev || ev.type === "coach") return normal;
+// B412: corrupt-input guards. Only real typed fields count: a coerced quarter/clock/score/pts,
+// a truthy "false" made/milestone, or a toString block text must not fabricate a tier. A corrupt
+// field drops only the tiers that depend on it (bad clock: no legend, a real Q4 lead still counts).
+const isRecord = (v) => typeof v === "object" && v !== null && !Array.isArray(v);
+const read = (obj, key) => { try { return isRecord(obj) ? obj[key] : undefined; } catch { return undefined; } };
+const intAtLeast = (v, lo) => (Number.isInteger(v) && v >= lo ? v : null);
 
-  const shot = ev.meta?.shot;
-  const side = ev.possession === "home" || ev.possession === "away" ? ev.possession : null;
-  const late = ev.quarter >= 4 && ev.clock <= CLUTCH_SECONDS;
-  if (ev.type === "score" && shot?.made && side && ev.score) {
+/** @returns {{ tier: "normal"|"important"|"legend", kind: string|null }} */
+export function feedEventTier(ev, options = {}) {
+  const normal = { tier: "normal", kind: null };
+  if (!isRecord(ev)) return normal;
+  const type = read(ev, "type");
+  if (type === "coach") return normal;
+  const runRaw = read(options, "run");
+  const run = isRecord(runRaw) && read(runRaw, "milestone") === true
+    ? { side: read(runRaw, "side") } : null;
+  const possession = read(ev, "possession");
+  const side = possession === "home" || possession === "away" ? possession : null;
+  const quarter = intAtLeast(read(ev, "quarter"), 1);
+  const clockRaw = read(ev, "clock");
+  const clock = Number.isFinite(clockRaw) && clockRaw >= 0 ? clockRaw : null;
+  const late = quarter !== null && quarter >= 4 && clock !== null && clock <= CLUTCH_SECONDS;
+  const scoreRaw = read(ev, "score");
+  const home = intAtLeast(read(scoreRaw, "home"), 0);
+  const away = intAtLeast(read(scoreRaw, "away"), 0);
+  const score = home !== null && away !== null ? { home, away } : null;
+  const shotRaw = read(read(ev, "meta"), "shot");
+  const pts = read(shotRaw, "pts");
+  const shot = isRecord(shotRaw) && read(shotRaw, "made") === true && (pts === 2 || pts === 3) ? { pts } : null;
+  if (type === "score" && shot && side && score && quarter !== null) {
     const opp = side === "home" ? "away" : "home";
-    const after = ev.score[side] - ev.score[opp];
-    const before = after - (shot.pts || 0);
+    const after = score[side] - score[opp];
+    const before = after - shot.pts;
     const goAhead = before <= 0 && after > 0; // 平局或落后 → 反超
-    if (goAhead && late) return { tier: "legend", kind: ev.clock <= BUZZER_SECONDS ? "buzzer" : "goahead" };
-    if (run?.milestone && run.side === side) return { tier: "legend", kind: "run" };
-    if (goAhead && ev.quarter >= 3) return { tier: "important", kind: "lead" };
-    if (shot.pts === 3 && ev.quarter >= 4 && Math.abs(after) <= 6) return { tier: "important", kind: "clutch3" };
+    if (goAhead && late) return { tier: "legend", kind: clock <= BUZZER_SECONDS ? "buzzer" : "goahead" };
+    if (run && run.side === side) return { tier: "legend", kind: "run" };
+    if (goAhead && quarter >= 3) return { tier: "important", kind: "lead" };
+    if (shot.pts === 3 && quarter >= 4 && Math.abs(after) <= 6) return { tier: "important", kind: "clutch3" };
     return normal;
   }
   // A run milestone can also land on a plain made shot without shot meta (e.g. free throws).
-  if (ev.type === "score" && run?.milestone && run.side === side) return { tier: "legend", kind: "run" };
+  if (type === "score" && run && side && run.side === side) return { tier: "legend", kind: "run" };
 
-  if (ev.type === "miss" && BLOCK_RE.test(ev.text || "")) {
-    const close = ev.score && Math.abs(ev.score.home - ev.score.away) <= CLUTCH_BLOCK_MARGIN;
+  const text = read(ev, "text");
+  if (type === "miss" && typeof text === "string" && BLOCK_RE.test(text)) {
+    const close = score !== null && Math.abs(score.home - score.away) <= CLUTCH_BLOCK_MARGIN;
     return late && close ? { tier: "legend", kind: "block" } : { tier: "important", kind: "block" };
   }
   return normal;
@@ -48,9 +70,13 @@ const HEADLINES = {
 };
 
 /** Big title for a legend card (only legend kinds have one). `points` is the run length for kind "run". */
-export function legendHeadline(kind, lang = "zh", { points = 0 } = {}) {
+export function legendHeadline(kind, lang = "zh", options = {}) {
   const en = lang === "en";
-  if (kind === "run") return en ? `${points}-0 run!` : `${points}-0 攻击波！`;
-  const h = HEADLINES[kind];
+  if (kind === "run") {
+    const points = read(options, "points");
+    if (!Number.isInteger(points) || points <= 0) return ""; // no real run length, no headline
+    return en ? `${points}-0 run!` : `${points}-0 攻击波！`;
+  }
+  const h = typeof kind === "string" && Object.hasOwn(HEADLINES, kind) ? HEADLINES[kind] : null;
   return h ? h[en ? "en" : "zh"] : "";
 }
