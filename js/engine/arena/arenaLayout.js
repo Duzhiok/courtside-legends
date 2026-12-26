@@ -19,21 +19,49 @@ const AISLE_AFTER_ROW = 6; // one wide walkway splits lower and upper bowl
 const AISLE_RUN = 1.2;
 const AISLE_RISE = 0.5;
 
+// Rows frozen too (B442): a rewritten section would fabricate stand geometry for every later build.
 export const SECTIONS = Object.freeze([
   { id: "far", axis: "x", dir: -1, start: 12.5, rows: 14, from: -17, to: 17 },
   { id: "near", axis: "x", dir: 1, start: 12.0, rows: 5, from: -17, to: 17 },
   { id: "endNeg", axis: "z", dir: -1, start: 17.0, rows: 10, from: -25, to: 13 },
   { id: "endPos", axis: "z", dir: 1, start: 17.0, rows: 10, from: -25, to: 13 },
-]);
+].map((sec) => Object.freeze(sec)));
+
+// B442 corrupt-input guards: only real finite numbers / known axes build
+// geometry; a corrupt section is skipped and a corrupt point is not on
+// court, never coerced into fabricated steps, seats or a floor reading.
+const isRecord = (v) => !!v && typeof v === "object" && !Array.isArray(v);
+const field = (obj, key) => { try { return isRecord(obj) ? obj[key] : undefined; } catch { return undefined; } };
+const MAX_ROWS = 64; // real sections top out at 14; bounds a corrupt allocation
+const MAX_LEN = 500; // real sections span <= 38
+const MAX_SECTIONS = 64;
+
+/** A section row buildStands can read without coercion, or null. */
+function cleanSection(sec) {
+  const clean = {
+    id: field(sec, "id"), axis: field(sec, "axis"), dir: field(sec, "dir"),
+    start: field(sec, "start"), rows: field(sec, "rows"), from: field(sec, "from"), to: field(sec, "to"),
+  };
+  const ok = typeof clean.id === "string" && clean.id.length > 0
+    && (clean.axis === "x" || clean.axis === "z")
+    && (clean.dir === 1 || clean.dir === -1)
+    && Number.isFinite(clean.start) && clean.start >= 0
+    && Number.isInteger(clean.rows) && clean.rows >= 0
+    && Number.isFinite(clean.from) && Number.isFinite(clean.to)
+    && clean.to > clean.from && clean.to - clean.from <= MAX_LEN;
+  return ok ? { ...clean, rows: Math.min(clean.rows, MAX_ROWS) } : null;
+}
 
 /**
  * One row's geometry. d = distance from the court's centre line out to this row's front edge.
- * Returns { d, top } where top is the height of the row's tread.
+ * Returns { d, top } where top is the height of the row's tread, or null for a corrupt section/row.
  */
 export function rowGeometry(section, r) {
+  const start = field(section, "start");
+  if (!Number.isFinite(start) || start < 0 || !Number.isInteger(r) || r < 0 || r > MAX_ROWS) return null;
   const aisles = r > AISLE_AFTER_ROW ? 1 : 0;
   return {
-    d: section.start + r * STEP_RUN + aisles * AISLE_RUN,
+    d: start + r * STEP_RUN + aisles * AISLE_RUN,
     top: FIRST_ROW_Y + r * STEP_RISE + aisles * AISLE_RISE,
   };
 }
@@ -45,7 +73,9 @@ export function rowGeometry(section, r) {
 export function buildStands(sections = SECTIONS) {
   const steps = [];
   const seats = [];
-  for (const sec of sections) {
+  for (const raw of (Array.isArray(sections) ? sections.slice(0, MAX_SECTIONS) : [])) {
+    const sec = cleanSection(raw);
+    if (!sec) continue;
     const len = sec.to - sec.from;
     const mid = (sec.from + sec.to) / 2;
     for (let r = 0; r < sec.rows; r++) {
@@ -80,5 +110,7 @@ export const COURTSIDE = Object.freeze({
 
 /** Does a point stand on the playing floor (plus a safety margin)? Used by tests and by the crowd to refuse such seats. */
 export function onCourt(x, z, margin = 0) {
-  return Math.abs(x) < FLOOR_HALF_W + margin && Math.abs(z) < FLOOR_HALF_L + margin;
+  if (!Number.isFinite(x) || !Number.isFinite(z)) return false;
+  const m = Number.isFinite(margin) && margin > 0 ? margin : 0;
+  return Math.abs(x) < FLOOR_HALF_W + m && Math.abs(z) < FLOOR_HALF_L + m;
 }
