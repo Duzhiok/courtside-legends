@@ -15,7 +15,91 @@ const button = (kind, o, label, lang, extra = "") =>
 const group = (title, body, hint = "") =>
   `<div class="tb-pnr-group"><h4 class="tb-pnr-h">${esc(title)}</h4><div class="tb-actions">${body}</div>${hint ? `<p class="tb-pnr-hint">${esc(hint)}</p>` : ""}</div>`;
 
-export function pnrPanelHtml(pnr, lang = "zh") {
+/**
+ * Corrupt-input guards: the model always hands over a record with a handler name and four arrays of
+ * chips/options whose text fields are real strings and whose flags are real booleans. Anything else is
+ * not a panel (""), a corrupt entry drops on its own, flags count only when really true (so aria-pressed
+ * can never carry injected text), duplicates collapse and one selection/recommendation/change per group
+ * wins. Valid input renders byte-identical.
+ */
+const isRecord = (v) => !!v && typeof v === "object" && !Array.isArray(v);
+const isText = (v) => typeof v === "string" && v.length > 0;
+
+function cleanEntries(list, clean) {
+  const out = [];
+  let length;
+  try { length = list.length; } catch { return null; }
+  for (let i = 0; i < length; i += 1) {
+    try {
+      const entry = clean(list[i]);
+      if (entry) out.push(entry);
+    } catch { /* one unreadable entry drops, the rest still render */ }
+  }
+  return out;
+}
+
+function settle(list) {
+  const seen = new Set();
+  const flagged = new Set();
+  return list.filter((o) => {
+    if (seen.has(o.id)) return false;
+    seen.add(o.id);
+    for (const flag of ["selected", "recommended", "changed"]) {
+      if (o[flag] && flagged.has(flag)) o[flag] = false;
+      else if (o[flag]) flagged.add(flag);
+    }
+    return true;
+  });
+}
+
+const cleanChip = (p) => (isRecord(p) && isText(p.id) && isText(p.short) && isText(p.pos)
+  ? { id: p.id, short: p.short, pos: p.pos, selected: p.selected === true, recommended: p.recommended === true, changed: p.changed === true }
+  : null);
+
+const cleanOption = (o) => (isRecord(o) && isText(o.id) && isText(o.label)
+  ? {
+    id: o.id, label: o.label, hint: typeof o.hint === "string" ? o.hint : "",
+    selected: o.selected === true, recommended: o.recommended === true, changed: o.changed === true,
+  }
+  : null);
+
+const cleanChoice = (c) => (isRecord(c) && isText(c.id) && isText(c.label)
+  ? { id: c.id, label: c.label, selected: c.selected === true, recommended: c.recommended === true, changed: false }
+  : null);
+
+function cleanOffBall(p) {
+  if (!isRecord(p) || !isText(p.id) || !isText(p.short) || !isText(p.pos) || !Array.isArray(p.choices)) return null;
+  const choices = cleanEntries(p.choices, cleanChoice);
+  if (!choices || !choices.length) return null;
+  return { id: p.id, short: p.short, pos: p.pos, changed: p.changed === true, choices: settle(choices) };
+}
+
+function cleanPanel(pnr) {
+  if (!isRecord(pnr)) return null;
+  try {
+    const { handlerName, screener, afterScreen, offBall, finish, anyChanged } = pnr;
+    if (!isText(handlerName) || ![screener, afterScreen, offBall, finish].every(Array.isArray)) return null;
+    const cleanScreener = cleanEntries(screener, cleanChip);
+    const cleanAfter = cleanEntries(afterScreen, cleanOption);
+    const cleanOff = cleanEntries(offBall, cleanOffBall);
+    const cleanFinish = cleanEntries(finish, cleanOption);
+    if (!cleanScreener || !cleanAfter || !cleanOff || !cleanFinish) return null;
+    const seenOff = new Set();
+    return {
+      handlerName,
+      screener: settle(cleanScreener),
+      afterScreen: settle(cleanAfter),
+      offBall: cleanOff.filter((p) => !seenOff.has(p.id) && seenOff.add(p.id)),
+      finish: settle(cleanFinish),
+      anyChanged: anyChanged === true,
+    };
+  } catch {
+    return null;
+  }
+}
+
+export function pnrPanelHtml(rawPnr, lang = "zh") {
+  const pnr = cleanPanel(rawPnr);
   if (!pnr) return "";
   const screener = group(TL(lang, "掩护人", "Screener"), pnr.screener.map((p) => button("pnr-screener", p, `${p.short} · ${p.pos}`, lang)).join(""));
   const after = pnr.afterScreen.find((o) => o.selected);

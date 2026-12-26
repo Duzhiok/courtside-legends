@@ -3,7 +3,7 @@
  * likely means. It only PRE-FILLS the module picker; the player can always change it, and it is never stored as truth.
  * Keys are the real <main id> values in index.html.
  */
-const BY_SCREEN = {
+const BY_SCREEN = Object.freeze({
   "screen-account": "account",
   "screen-onboard": "account",
   "screen-collection": "account",
@@ -25,16 +25,21 @@ const BY_SCREEN = {
   "screen-setup": "gameplay",
   "screen-game": "gameplay",
   "screen-result": "gameplay",
-};
-const BY_HOME_TAB = { world: "world", players: "myteam", career: "career", custom: "custom" };
+});
+const BY_HOME_TAB = Object.freeze({ world: "world", players: "myteam", career: "career", custom: "custom" });
+
+const own = (table, key) => (Object.prototype.hasOwnProperty.call(table, key) ? table[key] : null);
 
 /**
  * screenId: id of the active screen. hint: the active home tab (on the home screen) or the current game mode
  * (on screen-season, which both the career and My Team seasons use). Unknown -> "game" (the whole game).
+ * Only real strings name a screen or hint, and lookups are own-key: a corrupt id/hint (array, toString
+ * object, Symbol, "constructor"/"__proto__") fabricates no module and falls back to the unknown shape.
  */
 export function moduleForScreen(screenId, hint = "") {
-  const id = String(screenId || "");
-  if (id === "screen-home") return BY_HOME_TAB[hint] || "game";
-  if (id === "screen-season") return /my.?team/i.test(String(hint)) ? "myteam" : "career";
-  return BY_SCREEN[id] || "game";
+  const id = typeof screenId === "string" ? screenId : "";
+  const tab = typeof hint === "string" ? hint : "";
+  if (id === "screen-home") return own(BY_HOME_TAB, tab) || "game";
+  if (id === "screen-season") return /my.?team/i.test(tab) ? "myteam" : "career";
+  return own(BY_SCREEN, id) || "game";
 }
