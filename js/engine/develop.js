@@ -353,6 +353,56 @@ export function advancePlayerOneYear(player, { rng = Math.random } = {}) {
 }
 
 /**
+ * Has he played his last season? A man whose real career goes on (a later card exists) never retires here; one whose real career is over is done at
+ * 40, or at 36 once he is under 45. `evolved` is his new-season card, `prior` the card he had.
+ */
+export function retiresAfterYear(evolved, prior) {
+  const hasFutureCard = historicalLadder(prior.bref).some((card) => Number(card.season) > Number(prior.season));
+  return !hasFutureCard && (Number(evolved.age) >= 40 || (Number(evolved.age) >= 36 && overall(evolved) < 45));
+}
+
+/**
+ * A year for a man who did not play (an unsigned free agent). Same clock as everyone (the real next card or the age curve), but no game and no
+ * training backed it, so a year that would have made him better is not credited: each rating is the lower of last year's and this year's, and so are
+ * his anchored rating and his box-score line. A year that keeps or lowers his rating goes exactly as the clock says. His percentages and sub-attributes follow.
+ */
+export function advanceFreeAgentOneYear(player, { rng = Math.random } = {}) {
+  const evolved = advancePlayerOneYear(player, { rng });
+  if (!evolved || evolved === player) return evolved;
+  // Only a year that would have made him BETTER is held back. A year that keeps or lowers his rating goes exactly as the clock says (no extra decline).
+  if (overall(evolved) <= overall(player)) return evolved;
+  const asDrawn = { ...evolved };
+  let held = 0;
+  for (const key of ATTR_KEYS) {
+    const before = Number(player[key]);
+    const after = Number(evolved[key]);
+    if (Number.isFinite(before) && Number.isFinite(after) && after > before) {
+      evolved[key] = before;
+      held += after - before;
+    }
+  }
+  // A real card's overall() is its anchored 2K rating, not a formula of the ratings above: hold that too, or the held ratings change nothing he is rated.
+  const before2k = Number(player.ovr2k);
+  const after2k = Number(evolved.ovr2k);
+  const holdsRating = Number.isFinite(before2k) && Number.isFinite(after2k) && after2k > before2k;
+  if (holdsRating) {
+    evolved.ovr2k = before2k;
+    held += after2k - before2k;
+  }
+  // overall() also floors a card by its season's box-score line (`raw`). The new card's line is a season he did not play: his last real production is the old one.
+  if (overall(evolved) > overall(player) && player.raw) {
+    evolved.raw = { ...player.raw };
+    held += 1;
+  }
+  if (held > 0) {
+    followRatings(evolved, asDrawn);
+    evolved._developAfterOvr = overall(evolved);
+    evolved._developNote = `${evolved._developNote || ""} · 无出场，成长未兑现`;
+  }
+  return evolved;
+}
+
+/**
  * Develop every roster in the league; renews salaries (stars who played well cost more).
  * Returns change log for user team.
  *
@@ -512,15 +562,7 @@ export function developLeagueRosters(
           `OVR $1→${after}`,
         );
       }
-      const hasFutureCard = historicalLadder(p.bref).some(
-        (card) => Number(card.season) > Number(p.season),
-      );
-      const retired =
-        !hasFutureCard &&
-        (
-          Number(evolved.age) >= 40 ||
-          (Number(evolved.age) >= 36 && overall(evolved) < 45)
-        );
+      const retired = retiresAfterYear(evolved, p);
       const leaving = evolved._leaving === true;
       delete evolved._leaving;
       if (leaving && !retired) contracts.leavers.push(evolved);
