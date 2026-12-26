@@ -20,8 +20,12 @@ const TEXT = {
 };
 
 export function tierName(id, lang) {
+  // Only a real own tier id names a tier: prototype keys ("constructor",
+  // "__proto__") and coercible ids (["legends"], toString objects) must not
+  // fabricate — or crash on — a league name (B410).
+  if (typeof id !== "string" || !Object.hasOwn(TEXT, id)) return "";
   const t = TEXT[id];
-  return t ? TL(lang, t.name[0], t.name[1]) : "";
+  return TL(lang, t.name[0], t.name[1]);
 }
 
 export function leagueTierPickerHtml(lang, selected = readTierPref()) {

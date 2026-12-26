@@ -25,8 +25,16 @@ const PATHS = {
   chat: '<path d="M4 5h16v11H9l-5 4z"/>',
 };
 
-export function icon(name, { size = 18, cls = "" } = {}) {
-  const body = PATHS[name];
-  if (!body) return "";
-  return `<svg class="tt-ico ${cls}" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">${body}</svg>`;
+export function icon(name, opts = {}) {
+  // Only a real own icon name renders: prototype keys ("constructor",
+  // "__proto__") and coercible names must not fabricate an svg body, and
+  // corrupt size/cls fall back to the defaults instead of breaking out of
+  // their attributes (B410).
+  if (typeof name !== "string" || !Object.hasOwn(PATHS, name)) return "";
+  const read = (key) => { try { return opts?.[key]; } catch { return undefined; } };
+  const rawSize = read("size");
+  const size = typeof rawSize === "number" && Number.isFinite(rawSize) && rawSize > 0 ? rawSize : 18;
+  const rawCls = read("cls");
+  const cls = typeof rawCls === "string" && /^[A-Za-z0-9 _-]*$/.test(rawCls) ? rawCls : "";
+  return `<svg class="tt-ico ${cls}" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">${PATHS[name]}</svg>`;
 }
