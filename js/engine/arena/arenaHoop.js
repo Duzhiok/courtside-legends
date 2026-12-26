@@ -12,7 +12,24 @@ const SQUARE = 0xd0352b;
  * @param group  the hoop's Group
  * @param opts   { rimZ, s (-1 for the -z hoop, +1 for the +z hoop), rimY, padColor (CSS/hex colour) }
  */
-export function addHoopDetails(T, group, { rimZ, s, rimY = 3.05, padColor = 0x216747 }) {
+const read = (obj, key) => { try { return obj?.[key]; } catch { return undefined; } };
+const finite = (v) => typeof v === "number" && Number.isFinite(v);
+// A pad colour THREE can take as-is: a 24-bit integer, #rgb/#rrggbb, or a CSS colour name.
+const padColour = (v) => (Number.isInteger(v) && v >= 0 && v <= 0xffffff)
+  || (typeof v === "string" && (/^#[0-9a-fA-F]{3}([0-9a-fA-F]{3})?$/.test(v) || /^[a-zA-Z]+$/.test(v))) ? v : 0x216747;
+
+export function addHoopDetails(T, group, opts) {
+  // B424: corrupt geometry adds no trim at all rather than fabricating
+  // positions ("12.61" used to string-concat into boardZ, s:true/[1] coerced
+  // to a real end, Symbol/BigInt/throwing getters threw mid-build).
+  const rimZ = read(opts, "rimZ");
+  const s = read(opts, "s");
+  if (!finite(rimZ) || (s !== -1 && s !== 1)) return;
+  if (typeof read(T, "Mesh") !== "function" || typeof read(T, "BoxGeometry") !== "function"
+    || typeof read(T, "MeshStandardMaterial") !== "function" || typeof read(group, "add") !== "function") return;
+  const rimYIn = read(opts, "rimY");
+  const rimY = finite(rimYIn) ? rimYIn : 3.05;
+  const padColor = padColour(read(opts, "padColor"));
   const boardZ = rimZ + s * 0.45;
   const faceZ = boardZ - s * 0.03; // just proud of the glass, toward the court
   const box = (w, h, d, color, x, y, z, rough = 0.6) => {
