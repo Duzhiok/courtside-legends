@@ -8,10 +8,18 @@ const DISC_GREEN = 0x2f9a68;
 const TOP = 0.03; // local height of the platform's top face
 
 function shadowTexture(T) {
-  const c = document.createElement("canvas");
-  c.width = c.height = 128;
-  const ctx = c.getContext("2d");
-  const g = ctx.createRadialGradient(64, 64, 6, 64, 64, 62);
+  // B425: no document / no 2d context / no gradient means no shadow texture
+  // (map: null), not a throw that takes the whole stage down with it.
+  let c, ctx, g;
+  try {
+    if (typeof document === "undefined" || typeof document.createElement !== "function") return null;
+    c = document.createElement("canvas");
+    c.width = c.height = 128;
+    ctx = typeof c.getContext === "function" ? c.getContext("2d") : null;
+    if (!ctx || typeof ctx.createRadialGradient !== "function" || typeof ctx.fillRect !== "function") return null;
+    g = ctx.createRadialGradient(64, 64, 6, 64, 64, 62);
+    if (!g || typeof g.addColorStop !== "function") return null;
+  } catch { return null; }
   g.addColorStop(0, "rgba(0,0,0,0.55)");
   g.addColorStop(1, "rgba(0,0,0,0)");
   ctx.fillStyle = g;
@@ -21,7 +29,15 @@ function shadowTexture(T) {
   return tex;
 }
 
+const read = (obj, key) => { try { return obj?.[key]; } catch { return undefined; } };
+const STAGE_CTORS = ["Group", "Mesh", "CylinderGeometry", "CircleGeometry", "TorusGeometry",
+  "PlaneGeometry", "MeshStandardMaterial", "MeshBasicMaterial", "CanvasTexture"];
+
+/** @returns the stage, or null when T cannot build one (callers already treat a missing floor as optional). */
 export function createStage(T) {
+  // B425: a corrupt T used to throw on the first constructor; null is the
+  // no-stage shape instead of a half-built group.
+  if (!STAGE_CTORS.every((name) => typeof read(T, name) === "function")) return null;
   const group = new T.Group();
   group.name = "ShowcaseStage";
   const flat = (geo, mat, y) => {
@@ -40,15 +56,31 @@ export function createStage(T) {
     group,
     /** Put the platform's top face at the feet of a figure `height` tall that is centred on the origin. */
     place(height) {
+      // B425: only a finite positive real height moves the platform
+      // ("2"/true/[2] coerced into a scale, NaN/Infinity/negative flipped
+      // or vanished it, Symbol/BigInt threw); corrupt heights keep the
+      // previous placement.
+      if (typeof height !== "number" || !Number.isFinite(height) || height <= 0) return;
       const r = height * 0.3;
       group.scale.setScalar(r);
       group.position.y = -height / 2 - TOP * r;
     },
     dispose() {
-      group.traverse((n) => {
-        n.geometry?.dispose?.();
-        [].concat(n.material || []).forEach((m) => { m.map?.dispose?.(); m.dispose?.(); });
-      });
+      // B425: corrupt material entries / throwing dispose must not stop
+      // the rest of the stage from being freed.
+      const kill = (o) => { try { if (o && typeof o.dispose === "function") o.dispose(); } catch { /* keep freeing */ } };
+      try {
+        group.traverse((n) => {
+          if (!n || typeof n !== "object") return;
+          kill(read(n, "geometry"));
+          const material = read(n, "material");
+          for (const m of Array.isArray(material) ? material : [material]) {
+            if (!m || typeof m !== "object") continue;
+            kill(read(m, "map"));
+            kill(m);
+          }
+        });
+      } catch { /* corrupt traverse: nothing more can be freed */ }
     },
   };
 }

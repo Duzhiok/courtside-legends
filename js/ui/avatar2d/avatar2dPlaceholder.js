@@ -40,11 +40,26 @@ const DRAW = {
 function ellipse(g, x, y, rx, ry, fill) { g.beginPath(); g.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2); g.fillStyle = fill; g.fill(); g.strokeStyle = EDGE; g.lineWidth = 4; g.stroke(); }
 function rect(g, x, y, w, h, fill) { g.fillStyle = fill; g.fillRect(x, y, w, h); g.strokeStyle = EDGE; g.lineWidth = 4; g.strokeRect(x, y, w, h); }
 
+const CTX_METHODS = ["beginPath", "ellipse", "fill", "stroke", "fillRect", "strokeRect", "closePath", "save", "restore", "fillText"];
+
 /** @returns a CANVAS-sized canvas holding the placeholder for `layer.role`, or null for a role with no placeholder. */
 export function placeholderImage(layer, createCanvas) {
-  const draw = DRAW[layer.role];
-  if (!draw) return null;
-  const canvas = createCanvas(CANVAS.width, CANVAS.height);
-  draw(canvas.getContext("2d"));
+  // B425: only a real string own-key role draws ("constructor"/"__proto__"
+  // used to resolve through Object.prototype and return a blank canvas,
+  // ["body"]/toString objects coerced into a real layer, a null layer or
+  // throwing role getter threw). A corrupt canvas factory/context is the
+  // existing no-placeholder null, never a half-drawn fabrication.
+  let role;
+  try { role = layer !== null && typeof layer === "object" ? layer.role : undefined; } catch { return null; }
+  if (typeof role !== "string" || !Object.hasOwn(DRAW, role)) return null;
+  if (typeof createCanvas !== "function") return null;
+  let canvas, ctx;
+  try {
+    canvas = createCanvas(CANVAS.width, CANVAS.height);
+    if (!canvas || typeof canvas !== "object" || typeof canvas.getContext !== "function") return null;
+    ctx = canvas.getContext("2d");
+  } catch { return null; }
+  if (!ctx || typeof ctx !== "object" || !CTX_METHODS.every((m) => { try { return typeof ctx[m] === "function"; } catch { return false; } })) return null;
+  try { DRAW[role](ctx); } catch { return null; }
   return canvas;
 }
