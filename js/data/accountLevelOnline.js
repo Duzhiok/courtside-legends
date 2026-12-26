@@ -43,10 +43,14 @@ function writeJson(store, key, value) {
 }
 
 function bump(axp) {
+  // B417: only a finite real number is XP — a coerced "100"/[100] must not impersonate a real
+  // total, and Infinity (a stored 1e999) must not be written back as totalXp:null, erasing it.
+  const xp = axp?.totalXp;
+  const base = typeof xp === "number" && Number.isFinite(xp) ? Math.max(0, Math.floor(xp)) : 0;
   const next = {
-    totalXp: Math.max(0, Math.floor(axp?.totalXp) || 0) + FRIEND_MATCH_XP,
+    totalXp: base + FRIEND_MATCH_XP,
     claimed: Array.isArray(axp?.claimed) ? [...axp.claimed] : [],
-    once: axp?.once && typeof axp.once === "object" ? { ...axp.once } : {},
+    once: axp?.once && typeof axp.once === "object" && !Array.isArray(axp.once) ? { ...axp.once } : {},
   };
   return next;
 }
@@ -75,10 +79,12 @@ export function awardFriendMatchXp(storage) {
   }
   if (account) {
     account.axp = bump(account.axp);
-    writeJson(store, ACCOUNTS_KEY, { ...accountsStore, accounts });
+    // B417: a failed write (quota, junk storage) is storage unavailable — never report a gain
+    // that was not persisted.
+    if (!writeJson(store, ACCOUNTS_KEY, { ...accountsStore, accounts })) return null;
     return { gained: FRIEND_MATCH_XP, totalXp: account.axp.totalXp, owner: "account" };
   }
   const guest = bump(readJson(store, GUEST_AXP_KEY));
-  writeJson(store, GUEST_AXP_KEY, guest);
+  if (!writeJson(store, GUEST_AXP_KEY, guest)) return null;
   return { gained: FRIEND_MATCH_XP, totalXp: guest.totalXp, owner: "guest" };
 }

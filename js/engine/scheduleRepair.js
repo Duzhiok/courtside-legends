@@ -12,18 +12,54 @@
  * The new games go into extra nights at the end, each team at most once a night, home to whoever has hosted fewer.
  *
  * Pure: the input nights are not mutated.
+ *
+ * Corrupt input (B417) never throws and never fabricates a game: a non-array `days` completes to
+ * nothing, a corrupt `target` returns the nights untouched, duplicate/non-string team ids are
+ * dropped (a duplicated id used to pair a team with itself), and corrupt nights/games are carried
+ * through uncounted and are never taken back for rewiring. Only own-key team ids count, so a game
+ * naming "toString" cannot borrow Object.prototype.
  */
+function teamList(teamIds) {
+  if (!Array.isArray(teamIds)) return null;
+  const seen = new Set();
+  const teams = [];
+  for (let i = 0; i < teamIds.length; i += 1) {
+    let id;
+    try { id = teamIds[i]; } catch { continue; }
+    if (typeof id !== "string" || seen.has(id)) continue;
+    seen.add(id);
+    teams.push(id);
+  }
+  return teams;
+}
+
+/** [homeId, awayId] of a game record, each a real string or null; null when not a record. */
+function gameIds(g) {
+  if (!g || typeof g !== "object" || Array.isArray(g)) return null;
+  let homeId; let awayId;
+  try { homeId = g.homeId; } catch { homeId = null; }
+  try { awayId = g.awayId; } catch { awayId = null; }
+  return [typeof homeId === "string" ? homeId : null, typeof awayId === "string" ? awayId : null];
+}
+
 export function completeSchedule(days, teamIds, target) {
-  const count = Object.fromEntries(teamIds.map((id) => [id, 0]));
+  if (!Array.isArray(days)) return [];
+  const teams = teamList(teamIds);
+  const nights = days.map((night) => (Array.isArray(night) ? night.slice() : night));
+  if (!teams || typeof target !== "number" || !Number.isFinite(target)) return nights;
+  const quota = Math.floor(target);
+  const count = Object.fromEntries(teams.map((id) => [id, 0]));
   const hosted = { ...count };
-  const nights = days.map((night) => night.slice());
   for (const night of nights) {
+    if (!Array.isArray(night)) continue;
     for (const g of night) {
-      if (g.homeId in count) { count[g.homeId] += 1; hosted[g.homeId] += 1; }
-      if (g.awayId in count) count[g.awayId] += 1;
+      const ids = gameIds(g);
+      if (!ids) continue;
+      if (ids[0] !== null && Object.hasOwn(count, ids[0])) { count[ids[0]] += 1; hosted[ids[0]] += 1; }
+      if (ids[1] !== null && Object.hasOwn(count, ids[1])) count[ids[1]] += 1;
     }
   }
-  const short = () => teamIds.filter((id) => count[id] < target).sort((a, b) => (count[a] - count[b]) || (teamIds.indexOf(a) - teamIds.indexOf(b)));
+  const short = () => teams.filter((id) => count[id] < quota).sort((a, b) => (count[a] - count[b]) || (teams.indexOf(a) - teams.indexOf(b)));
   const extra = []; // [a, b]
   for (let guard = 0; guard < 2000; guard += 1) {
     const hungry = short();
@@ -34,7 +70,7 @@ export function completeSchedule(days, teamIds, target) {
       continue;
     }
     const a = hungry[0];
-    const taken = takeBackLatestGameWithout(nights, a);
+    const taken = takeBackLatestGameWithout(nights, a, count);
     if (!taken) break;                                  // nothing to rewire (a league too small to need it)
     hosted[taken.homeId] -= 1;
     extra.push([a, taken.homeId], [a, taken.awayId]);
@@ -43,14 +79,18 @@ export function completeSchedule(days, teamIds, target) {
   return nights.concat(packIntoNights(extra, hosted));
 }
 
-/** Remove and return the latest game that does not involve `teamId`. */
-function takeBackLatestGameWithout(nights, teamId) {
+/** Remove and return the latest game between two known teams that does not involve `teamId`. */
+function takeBackLatestGameWithout(nights, teamId, count) {
   for (let n = nights.length - 1; n >= 0; n -= 1) {
+    if (!Array.isArray(nights[n])) continue;
     for (let i = nights[n].length - 1; i >= 0; i -= 1) {
       const g = nights[n][i];
-      if (g.homeId !== teamId && g.awayId !== teamId) {
+      const ids = gameIds(g);
+      if (ids && ids[0] !== null && ids[1] !== null
+        && Object.hasOwn(count, ids[0]) && Object.hasOwn(count, ids[1])
+        && ids[0] !== teamId && ids[1] !== teamId) {
         nights[n] = nights[n].filter((_, k) => k !== i);
-        return g;
+        return { homeId: ids[0], awayId: ids[1] };
       }
     }
   }
