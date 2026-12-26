@@ -30,12 +30,39 @@ import { tryoutType } from "./tryoutRules.js";
 
 export { BRANCHES, BRANCH_ORDER, BUILD_NAMES, SKILL_TREE, SKILL_TREE_BY_ID, TIER_COST };
 
+/** Corrupt-input guards (B387): only plain records, own-key table reads and real finite numbers count — a prototype key ("__proto__"/"constructor"/"toString") or a coerced string/boolean/Infinity must never fabricate a node, an owned skill or a price. */
+const isRecord = (v) => !!v && typeof v === "object" && !Array.isArray(v);
+const nodeOf = (skillId) => (typeof skillId === "string" && Object.hasOwn(SKILL_TREE_BY_ID, skillId) ? SKILL_TREE_BY_ID[skillId] : undefined);
+const finiteOr = (v, fallback) => (typeof v === "number" && Number.isFinite(v) ? v : fallback);
+const intOrNull = (v) => (Number.isInteger(v) ? v : null);
+const ratingOf = (card, attr) => {
+  try {
+    return finiteOr(card?.[attr], 0);
+  } catch {
+    return 0; // a card whose reads throw rates 0, never a fabricated gate pass
+  }
+};
+
 /** The tree ledger of a Reborn save (an old save without one reads as empty). */
 export function treeStateOf(reborn) {
-  const t = reborn?.player?.skillTree;
-  const unlocked = Array.isArray(t?.unlocked)
-    ? t.unlocked.filter((u) => u && typeof u.skillId === "string").map((u) => ({ skillId: u.skillId, source: u.source || "tree", season: u.season ?? null, game: u.game ?? null }))
-    : [];
+  let raw;
+  try {
+    raw = isRecord(reborn) && isRecord(reborn.player) && isRecord(reborn.player.skillTree) ? reborn.player.skillTree.unlocked : null;
+  } catch {
+    raw = null;
+  }
+  const unlocked = [];
+  if (Array.isArray(raw)) {
+    for (const u of raw) {
+      try {
+        if (isRecord(u) && typeof u.skillId === "string") {
+          unlocked.push({ skillId: u.skillId, source: typeof u.source === "string" && u.source ? u.source : "tree", season: intOrNull(u.season), game: intOrNull(u.game) });
+        }
+      } catch {
+        // an entry whose reads throw is no record at all
+      }
+    }
+  }
   return { version: SKILL_TREE_VERSION, unlocked };
 }
 
@@ -44,7 +71,12 @@ export const treeSkillIds = (reborn) => treeStateOf(reborn).unlocked.map((u) => 
 
 /** The shelved skill ids of a Reborn save (js/reborn/skillShelf.js owns the rules; the read lives here so the tree can count them as mastered without a cycle). */
 export function shelfOf(reborn) {
-  const ids = reborn?.player?.skillShelf?.ids;
+  let ids;
+  try {
+    ids = isRecord(reborn) && isRecord(reborn.player) && isRecord(reborn.player.skillShelf) ? reborn.player.skillShelf.ids : null;
+  } catch {
+    ids = null;
+  }
   return Array.isArray(ids) ? [...new Set(ids.filter((id) => typeof id === "string"))] : [];
 }
 
@@ -54,21 +86,36 @@ export function shelfOf(reborn) {
  * The card is the truth for ownership — a skill awakened before the tree existed still counts.
  */
 export function ownedTreeSkillIds(reborn, card) {
-  return [...new Set([...(card?.skills || []).filter((id) => SKILL_TREE_BY_ID[id]), ...treeSkillIds(reborn), ...shelfOf(reborn).filter((id) => SKILL_TREE_BY_ID[id])])];
+  let cardSkills = [];
+  try {
+    cardSkills = isRecord(card) && Array.isArray(card.skills) ? card.skills : [];
+  } catch {
+    cardSkills = [];
+  }
+  return [...new Set([...cardSkills, ...treeSkillIds(reborn), ...shelfOf(reborn)].filter((id) => nodeOf(id)))];
 }
 
 const checkMet = (card, check) => {
-  if (check.any) return Math.max(...check.any.map((a) => Number(card?.[a]) || 0)) >= check.min;
-  return (Number(card?.[check.attr]) || 0) >= check.min;
+  if (!isRecord(check) || typeof check.min !== "number" || !Number.isFinite(check.min)) return false;
+  if (check.any !== undefined) {
+    return Array.isArray(check.any) && check.any.length > 0 && check.any.every((a) => typeof a === "string")
+      && Math.max(...check.any.map((a) => ratingOf(card, a))) >= check.min;
+  }
+  return typeof check.attr === "string" && ratingOf(card, check.attr) >= check.min;
 };
 
 /** Whether the card meets a node's ability gate (every check must pass). */
 export function gateMet(card, node) {
-  return (node?.gate || []).every((check) => checkMet(card, check));
+  return isRecord(node) && Array.isArray(node.gate) && node.gate.every((check) => checkMet(card, check));
 }
 
-/** The fragment cost of a node (0 when the path is free: evidence or mentorship). `paid` is what skill preparation already put in: it counts toward the price (B185). */
-export const nodeCost = (node, via = "tree", paid = 0) => (via === "tree" ? Math.max(0, (TIER_COST[node?.tier] ?? 0) - paid) : 0);
+/** The fragment cost of a node (0 when the path is free: evidence or mentorship). `paid` is what skill preparation already put in: it counts toward the price (B185). A corrupt path is never free and a corrupt tier/paid never fabricates a price (B387). */
+export function nodeCost(node, via = "tree", paid = 0) {
+  if (via === "evidence" || via === "mentor") return 0;
+  const tier = isRecord(node) ? node.tier : undefined;
+  const base = (typeof tier === "number" || typeof tier === "string") && Object.hasOwn(TIER_COST, tier) ? TIER_COST[tier] : 0;
+  return Math.max(0, base - Math.max(0, finiteOr(paid, 0)));
+}
 
 /**
  * Why `skillId` can't be unlocked right now (null when it can). `via` is the path: `tree` (pay fragments),
@@ -76,9 +123,11 @@ export const nodeCost = (node, via = "tree", paid = 0) => (via === "tree" ? Math
  * table (tests use it to prove a T3 without a real interface stays locked).
  */
 export function canUnlock(reborn, card, skillId, { via = "tree", nodes = SKILL_TREE } = {}) {
-  const byId = Array.isArray(nodes) ? Object.fromEntries(nodes.map((n) => [n.id, n])) : SKILL_TREE_BY_ID;
-  const node = byId[skillId];
-  if (!node) return "unknown";
+  if (via !== "tree" && via !== "evidence" && via !== "mentor") return "unknown";
+  if (!Array.isArray(nodes)) return "unknown";
+  const byId = Object.fromEntries(nodes.filter((n) => isRecord(n) && typeof n.id === "string").map((n) => [n.id, n]));
+  const node = typeof skillId === "string" && Object.hasOwn(byId, skillId) ? byId[skillId] : undefined;
+  if (!node || !nodeOf(skillId)) return "unknown";
   const owned = new Set(ownedTreeSkillIds(reborn, card));
   if (owned.has(skillId)) return "owned";
   // T3 hooks to its own real execution interface; a T3 with none stays locked rather than being forced anywhere.
@@ -101,11 +150,17 @@ export function unlock(reborn, card, skillId, { via = "tree", season = null, gam
   const blocker = canUnlock(reborn, card, skillId, { via });
   if (blocker === "owned") return reborn;
   if (blocker) throw new Error(`skill tree unlock unavailable: ${blocker}`);
-  const node = SKILL_TREE_BY_ID[skillId];
-  const next = structuredClone(reborn);
+  const node = nodeOf(skillId);
+  let next;
+  try {
+    next = structuredClone(reborn);
+  } catch {
+    throw new Error("skill tree unlock unavailable: unknown"); // an uncloneable save buys nothing
+  }
+  if (!isRecord(next) || !isRecord(next.player)) throw new Error("skill tree unlock unavailable: unknown");
   const cost = nodeCost(node, via, paidOf(reborn, skillId));
   const state = treeStateOf(next);
-  next.player.skillTree = { ...state, unlocked: [...state.unlocked, { skillId, source: via, season: Number.isInteger(season) ? season : reborn?.player?.seasonYear ?? null, game }] };
+  next.player.skillTree = { ...state, unlocked: [...state.unlocked, { skillId, source: via, season: Number.isInteger(season) ? season : intOrNull(reborn?.player?.seasonYear), game: intOrNull(game) }] };
   if (cost > 0) {
     const ledger = fragmentLedger(next);
     next.player.fragments = { ...ledger, balance: ledger.balance - cost };
@@ -123,10 +178,10 @@ export function unlock(reborn, card, skillId, { via = "tree", season = null, gam
  * when the skill is not a tree node or is already recorded.
  */
 export function recordEvidenceUnlock(reborn, skillId, { game = null, season = null } = {}) {
-  if (!reborn?.player || !SKILL_TREE_BY_ID[skillId]) return null;
+  if (!isRecord(reborn) || !isRecord(reborn.player) || !Object.isExtensible(reborn.player) || !nodeOf(skillId)) return null;
   const state = treeStateOf(reborn);
   if (state.unlocked.some((u) => u.skillId === skillId)) return null;
-  const record = { skillId, source: "evidence", season: Number.isInteger(season) ? season : reborn.player.seasonYear ?? null, game };
+  const record = { skillId, source: "evidence", season: Number.isInteger(season) ? season : intOrNull(reborn.player.seasonYear), game: intOrNull(game) };
   reborn.player.skillTree = { ...state, unlocked: [...state.unlocked, record] };
   refundPrep(reborn, skillId); // B185: fragments prepared for a skill that came by play are not eaten
   return record;
@@ -139,6 +194,7 @@ export function recordEvidenceUnlock(reborn, skillId, { game = null, season = nu
  * ceilings reach (`future`) takes fragments even though his body cannot keep it today: that is the whole point of preparing for it.
  */
 export function prepareBlocker(reborn, card, skillId) {
+  if (!nodeOf(skillId)) return "unknown";
   const owned = new Set(ownedTreeSkillIds(reborn, card));
   const blocker = prepBlocker(reborn, owned, skillId);
   if (blocker) return blocker;
@@ -187,14 +243,34 @@ export const PERMANENT_ACCESS = Object.freeze(new Set([ACCESS.POTENTIAL, ACCESS.
  * themselves. `only` limits it to those attributes.
  */
 export function atCeilings(card, { gain = Infinity, only = null } = {}) {
-  const next = { ...card };
-  for (const attribute of CUSTOM_ATTRIBUTES) {
-    if (only && !only.includes(attribute)) continue;
-    const have = Number(card?.[attribute]);
-    if (!Number.isFinite(have)) continue;
-    next[attribute] = Math.max(have, Math.min(have + gain, Math.min(99, Number(card?.ceilings?.[attribute] ?? 99))));
+  if (!isRecord(card)) return {};
+  const raise = gain === Infinity ? Infinity : finiteOr(gain, 0);
+  const subset = only === null ? null : Array.isArray(only) ? only : [];
+  const next = {};
+  for (const key of Object.keys(card)) {
+    try {
+      next[key] = card[key];
+    } catch {
+      // a field whose reads throw is simply not carried over
+    }
   }
-  return followRatings(next, card);
+  for (const attribute of CUSTOM_ATTRIBUTES) {
+    if (subset && !subset.includes(attribute)) continue;
+    try {
+      const have = card[attribute];
+      if (typeof have !== "number" || !Number.isFinite(have)) continue;
+      const rawCeiling = isRecord(card.ceilings) ? card.ceilings[attribute] : undefined;
+      const ceiling = rawCeiling === undefined ? 99 : finiteOr(rawCeiling, have);
+      next[attribute] = Math.max(have, Math.min(have + raise, Math.min(99, ceiling)));
+    } catch {
+      // a rating whose reads throw is left exactly as it was
+    }
+  }
+  try {
+    return followRatings(next, card);
+  } catch {
+    return next;
+  }
 }
 
 /**
@@ -215,27 +291,29 @@ const BODY_AGE_HORIZON = 33; // training stops mattering: the last development b
  * (scripts/measure/skill-tree-access.mjs, part D) the 45% training share alone wrongly refused 6% of what careers later bought.
  */
 export function reachablePoints(card, skillId, raising) {
+  if (!isRecord(card) || !nodeOf(skillId) || !Array.isArray(raising)) return 0;
   const limit = retentionGatesFor(card, skillId).find((g) => g.key === "age")?.need;
-  const horizon = Math.min(limit ?? BODY_AGE_HORIZON, BODY_AGE_HORIZON);
+  const horizon = Math.min(finiteOr(limit, BODY_AGE_HORIZON), BODY_AGE_HORIZON);
   let points = 0;
-  for (let age = Math.floor(Number(card?.age) || 26); age < horizon; age += 1) points += developmentBudget(age);
+  const startAge = finiteOr(card.age, 26);
+  for (let age = Math.floor(startAge > 0 ? startAge : 26); age < horizon; age += 1) points += developmentBudget(age);
   return points / Math.max(1, raising.length);
 }
 
 /** The node's ability checks the card does not meet: [{ key, have, need, kind: "ability" }]. */
-const abilityGaps = (card, node) => (node.gate || [])
-  .filter((check) => !checkMet(card, check))
-  .map((check) => ({ key: check.any ? check.any.join("/") : check.attr, have: check.any ? Math.max(...check.any.map((a) => Number(card?.[a]) || 0)) : Number(card?.[check.attr]) || 0, need: check.min, kind: "ability" }));
+const abilityGaps = (card, node) => (Array.isArray(node.gate) ? node.gate : [])
+  .filter((check) => isRecord(check) && !checkMet(card, check))
+  .map((check) => ({ key: Array.isArray(check.any) ? check.any.join("/") : check.attr, have: Array.isArray(check.any) ? Math.max(...check.any.map((a) => ratingOf(card, a))) : ratingOf(card, check.attr), need: check.min, kind: "ability" }));
 
 const unmetBody = (card, skillId) => retentionGatesFor(card, skillId).filter((g) => !g.met);
 
 /** The trainable ratings a list of unmet lines is made of (athleticism, handle and off-dribble broken into what they are built from), in the order of the lines. */
-const raisingOf = (gaps) => [...new Set(gaps.flatMap((g) => g.key.split("/").flatMap((k) => LINE_SOURCES[k] || [k])).filter((k) => CUSTOM_ATTRIBUTES.includes(k)))];
+const raisingOf = (gaps) => [...new Set(gaps.flatMap((g) => g.key.split("/").flatMap((k) => (Object.hasOwn(LINE_SOURCES, k) ? LINE_SOURCES[k] : [k]))).filter((k) => CUSTOM_ATTRIBUTES.includes(k)))];
 
 /** What `skillId` still needs from training: the ratings of its unmet gate lines and body limits (the single definition `skillAccess` and the aimed specialisation, js/reborn/aim.js, both use). [] when nothing is unmet; null for an unknown id. */
 export function aimAttributes(card, skillId) {
-  const node = SKILL_TREE_BY_ID[skillId];
-  return node ? raisingOf([...abilityGaps(card, node), ...unmetBody(card, skillId)]) : null;
+  const node = nodeOf(skillId);
+  return node && isRecord(card) ? raisingOf([...abilityGaps(card, node), ...unmetBody(card, skillId)]) : null;
 }
 
 /** One node judged on its own (prerequisite, price and slots aside): { state: now | future | potential | body | exclusive, reasons }. */
@@ -264,17 +342,17 @@ function ownAccess(card, node) {
  * never hold is unreachable. Returns { state, reasons, via?, missing?, then?, note? } or null for an unknown id.
  */
 export function skillAccess(reborn, card, skillId) {
-  const node = SKILL_TREE_BY_ID[skillId];
-  if (!node) return null;
+  const node = nodeOf(skillId);
+  if (!node || !isRecord(card)) return null;
   const owned = new Set(ownedTreeSkillIds(reborn, card));
   if (owned.has(skillId)) return { state: ACCESS.OWNED, reasons: [] };
   const own = ownAccess(card, node);
   if (PERMANENT_ACCESS.has(own.state)) return own;
   let missing = null;
-  for (let up = node.requires; up; up = SKILL_TREE_BY_ID[up]?.requires) {
+  for (let up = node.requires; up; up = nodeOf(up)?.requires) {
     if (owned.has(up)) continue;
     missing ??= up;
-    const link = ownAccess(card, SKILL_TREE_BY_ID[up]);
+    const link = ownAccess(card, nodeOf(up));
     if (PERMANENT_ACCESS.has(link.state)) return { state: link.state, reasons: [{ key: "chain", skillId: up }, ...link.reasons], via: up };
   }
   if (missing) return { state: ACCESS.PREREQUISITE, reasons: [{ key: "requires", skillId: missing }], missing, then: own.state };
@@ -297,14 +375,19 @@ export function deriveBuild(reborn, card) {
   const owned = ownedTreeSkillIds(reborn, card);
   if (!owned.length) return null;
   const counts = {};
-  for (const id of owned) counts[SKILL_TREE_BY_ID[id].branch] = (counts[SKILL_TREE_BY_ID[id].branch] || 0) + 1;
+  for (const id of owned) counts[nodeOf(id).branch] = (counts[nodeOf(id).branch] || 0) + 1;
   const best = Math.max(...Object.values(counts));
   let tied = BRANCH_ORDER.filter((b) => counts[b] === best);
   if (tied.length > 1) {
-    const equipped = loadoutOf(reborn?.player).equipped;
+    let equipped = [];
+    try {
+      equipped = loadoutOf(isRecord(reborn) ? reborn.player : null).equipped;
+    } catch {
+      equipped = [];
+    }
     const equipCounts = {};
-    for (const id of equipped) {
-      const branch = SKILL_TREE_BY_ID[id]?.branch;
+    for (const id of Array.isArray(equipped) ? equipped : []) {
+      const branch = nodeOf(id)?.branch;
       if (branch && tied.includes(branch)) equipCounts[branch] = (equipCounts[branch] || 0) + 1;
     }
     const equipBest = Math.max(0, ...Object.values(equipCounts));
@@ -312,12 +395,18 @@ export function deriveBuild(reborn, card) {
     tied = byEquip.length ? byEquip : tied;
   }
   if (tied.length > 1) {
-    const axis = AXIS_BRANCH[tryoutType(card)];
+    let type = null;
+    try {
+      type = isRecord(card) ? tryoutType(card) : null;
+    } catch {
+      type = null;
+    }
+    const axis = typeof type === "string" && Object.hasOwn(AXIS_BRANCH, type) ? AXIS_BRANCH[type] : null;
     if (axis && tied.includes(axis)) tied = [axis];
-    else if (tryoutType(card) === "scorer") {
+    else if (type === "scorer") {
       // A scorer's axis is a scoring branch: the tied one his ratings back most (paint / mid / three).
       const attr = { paint: "paint", mid: "mid", three: "three" };
-      const scored = tied.filter((b) => attr[b]).sort((a, b) => (Number(card?.[attr[b]]) || 0) - (Number(card?.[attr[a]]) || 0));
+      const scored = tied.filter((b) => attr[b]).sort((a, b) => ratingOf(card, attr[b]) - ratingOf(card, attr[a]));
       if (scored.length) tied = [scored[0]];
     }
   }
