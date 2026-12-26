@@ -211,6 +211,9 @@ async function run(width, height, tag) {
   // Section J left us on the season center; go home first.
   await page.click("#btn-season-back");
   await page.waitForSelector("#screen-home.active", { timeout: 10000 });
+  // Section B entered the career market as a guest, which autosaved a guest-owned live game. Saves are now owner-checked
+  // (a signed-in player is refused rather than overwriting it), so drop that leftover before testing the save-first exit.
+  await page.evaluate(() => { localStorage.removeItem("cls_savegame_v1"); localStorage.removeItem("cls_save_owners_v1"); });
   await page.click("#btn-play-now");
   await page.waitForSelector("#screen-game.active", { timeout: 15000 });
   check(`[${tag}] pause-leave hidden while the game is live`, !(await visible(page, "#btn-pause-leave")));
@@ -230,8 +233,11 @@ async function run(width, height, tag) {
 
   // L. Quick-game result back is origin-aware too (home).
   await page.click("#btn-play-now");
+  // The game saved by 保存并离开 above is unfinished, so starting another asks before replacing it.
+  await page.click("#app-confirm-accept");
   await page.waitForSelector("#screen-game.active", { timeout: 15000 });
   await page.click("#btn-quick-sim");
+  await page.click("#app-confirm-accept"); // 快速模拟整场？ asks before it takes over
   await page.waitForSelector("#screen-result.active", { timeout: 30000 });
   check(`[${tag}] quick-game result back says 回主页`, (await backLabel(page, "#btn-home")) === "回主页", await backLabel(page, "#btn-home"));
   await page.click("#btn-home");

@@ -14,12 +14,16 @@ mkdirSync(OUT, { recursive: true });
 const browser = await chromium.launch({ executablePath: EXE });
 const out = [];
 const check = (l, ok, d = "") => { const line = `${ok ? "PASS" : "FAIL"} ${l}${d ? " — " + d : ""}`; out.push(line); console.log(line); };
-const reload = async (page) => { await page.reload({ waitUntil: "domcontentloaded" }); await homeActive(page); };
+// perf-r3: home-active no longer implies the player pool is built, and the clubhouse paints an empty court (and the
+// "fill your lineup" CTA) until it lands, so wait for it before reading anything off the page.
+const poolReady = (page) => page.evaluate(async () => { await (await import("/js/data/players.js")).playersReady(); });
+const reload = async (page) => { await page.reload({ waitUntil: "domcontentloaded" }); await homeActive(page); await poolReady(page); };
 const BREFS = ["antetgi01", "gilgesh01", "jokicni01", "jordami01", "jamesle01", "curryst01", "duncati01", "onealsh01", "bryanko01", "birdla01"];
 
 /** Account with ten real cards (long names + a diacritic on purpose), a saved lineup and three real-shaped season records:
  *  a champion that saved its starting five (taken through the real startingFiveSnapshot), an older champion without one, and a miss. */
 const seed = (page) => page.evaluate(async (brefs) => {
+  localStorage.setItem("cls_guide_first_run_v1", "seen"); localStorage.setItem("cls_tip_play_now_v1", "seen"); // the first-run guide would swallow every click
   const players = await import("/js/data/players.js");
   await players.playersReady(); // perf-r3: home-active no longer implies the pool is built — wait before reading PLAYERS (B162); destructure after — PLAYERS is reassigned when the pool lands
   const { PLAYERS, overall } = players;
@@ -164,7 +168,12 @@ check("hero: latest season chip comes from the newest record", hero.includes("17
 check("hero: the featured portrait is big (>= 120px)", (await page.$eval(".mtc-feature-photo", (el) => el.getBoundingClientRect().width)) >= 120);
 const low = await heroContrast(page, [".mtc-kicker", "h3", ".mtc-tagline", ".mtc-chip", ".mtc-chip-gold", ".mtc-hero-cta", ".mtc-hero-sub", ".mtc-feature small", ".mtc-feature strong", ".mtc-feature figcaption span"]);
 check("hero: text contrast >= 4.5 on the lightest gradient colour (incl. the gold CTA)", low.length === 0, low.join(", "));
-check("hero: the gold CTA really is gold, not the generic primary green", await page.$eval(".mtc-hero-cta", (el) => getComputedStyle(el).backgroundColor === "rgb(233, 196, 106)"));
+// The arena theme (11-24) re-skins primary buttons with a slightly different gold than --mtc-gold (#e9c46a), so pin the hue
+// (warm, high red/green, low blue) instead of one exact shade: what this guards is "gold, not the generic primary green".
+check("hero: the gold CTA really is gold, not the generic primary green", await page.$eval(".mtc-hero-cta", (el) => {
+  const [r, g, b] = getComputedStyle(el).backgroundColor.match(/[\d.]+/g).map(Number);
+  return r >= 200 && g >= 170 && b <= 140 && r - b >= 80 && r >= g;
+}));
 
 // ---- honours ----
 const rows = await page.$$eval(".mtc-season", (els) => els.length);
