@@ -7,6 +7,25 @@ import { countsOf, experimentGames, optionTable } from "../../reborn/playtest.js
 
 const L = (zh, en, lang) => (lang === "en" ? en : zh);
 
+// Corrupt-input guards (B435): only real shapes render. A corrupt field falls back to the
+// module's existing default/empty shape; nothing here fabricates a switch state, a count, or text.
+const isRecord = (v) => !!v && typeof v === "object" && !Array.isArray(v);
+const field = (obj, key) => { try { return isRecord(obj) ? obj[key] : undefined; } catch { return undefined; } };
+const count = (v) => (typeof v === "number" && Number.isFinite(v) && v >= 0 ? v : 0);
+
+/** The playtest counts with only real tallies kept: finite, non-negative numbers (scan capped). */
+function cleanCounts(counts) {
+  const out = Object.create(null);
+  if (!isRecord(counts)) return out;
+  let scanned = 0;
+  for (const key of Object.keys(counts)) {
+    if (++scanned > 4096) break;
+    const value = field(counts, key);
+    if (typeof value === "number" && Number.isFinite(value) && value >= 0) out[key] = value;
+  }
+  return out;
+}
+
 /** The names of the options a game can put to him; an id nobody named yet is shown as it is (honest, never blank). */
 const OPTION = Object.freeze({
   pass: ["顺势打", "Play on"], follow: ["听教练的", "Follow the coach"], setup: ["给队友做球", "Set up a teammate"], screen: ["挡拆", "Pick and roll"],
@@ -16,12 +35,17 @@ const OPTION = Object.freeze({
   rim: ["补防篮下", "Rim help"], box: ["防守卡位", "Box out"], surge: ["球星爆发", "Star Surge"], clutch: ["关键球", "The clutch shot"],
   pullup: ["急停跳投", "Pull-up"], drive: ["突破", "Drive"],
 });
-const optionName = (id, lang) => (OPTION[id] ? L(OPTION[id][0], OPTION[id][1], lang) : id);
-const pct = (r) => (r === null ? "–" : `${Math.round(r * 100)}%`);
+const optionName = (id, lang) => (typeof id === "string" && Object.hasOwn(OPTION, id) ? L(OPTION[id][0], OPTION[id][1], lang) : id);
+const pct = (r) => (typeof r === "number" && Number.isFinite(r) ? `${Math.round(r * 100)}%` : "–");
 
 /** One experiment's row: its name, whether it is on, how many games it has been played with, and the button. */
-export function experimentRowHtml({ name, on, games, lang = "zh" }) {
-  const label = EXPERIMENTS[name][lang === "en" ? "en" : "zh"];
+export function experimentRowHtml(input) {
+  const name = field(input, "name");
+  if (typeof name !== "string" || !Object.hasOwn(EXPERIMENTS, name)) return "";
+  const lang = field(input, "lang") === "en" ? "en" : "zh";
+  const on = field(input, "on") === true;
+  const games = count(field(input, "games"));
+  const label = EXPERIMENTS[name][lang];
   const state = on ? L("开", "On", lang) : L("关", "Off", lang);
   const played = games ? L(`开着打了 ${games} 场`, `${games} games played with it on`, lang) : L("还没开着打过", "not played with it on yet", lang);
   return `<li data-testid="lab-exp" data-exp="${esc(name)}" data-on="${on ? 1 : 0}"><span class="reborn-lab-name">${esc(label)}</span> `
@@ -30,8 +54,11 @@ export function experimentRowHtml({ name, on, games, lang = "zh" }) {
 }
 
 /** The questions the games asked: the option, how often it was on the table, how often he took it, and the share (– when never offered). */
-export function optionTableHtml({ counts, lang = "zh", limit = 14 }) {
-  const rows = optionTable(counts).slice(0, limit);
+export function optionTableHtml(input) {
+  const lang = field(input, "lang") === "en" ? "en" : "zh";
+  const rawLimit = field(input, "limit");
+  const limit = Number.isInteger(rawLimit) && rawLimit > 0 ? rawLimit : 14;
+  const rows = optionTable(cleanCounts(field(input, "counts"))).slice(0, limit);
   if (!rows.length) return `<p class="reborn-hint" data-testid="lab-empty">${L("还没有记录：打几场比赛，这里会显示每种选择被提供了多少次、你选了多少次。", "Nothing booked yet: play a few games and this shows how often each choice was offered and how often you took it.", lang)}</p>`;
   const head = `<tr><th>${L("选项", "Option", lang)}</th><th>${L("提供", "Offered", lang)}</th><th>${L("选了", "Taken", lang)}</th><th>${L("选中率", "Taken %", lang)}</th></tr>`;
   const body = rows.map((r) => `<tr data-testid="lab-option" data-option="${esc(r.option)}"><td>${esc(optionName(r.option, lang))}</td><td>${r.offered}</td><td>${r.taken}</td><td>${pct(r.rate)}</td></tr>`).join("");
@@ -39,8 +66,14 @@ export function optionTableHtml({ counts, lang = "zh", limit = 14 }) {
 }
 
 /** The whole panel: `on` is the Set of experiments that are on (the page asks js/core/experiments.js once and hands it down). */
-export function labHtml({ reborn, lang = "zh", on = new Set(), open = false } = {}) {
-  const counts = countsOf(reborn);
+export function labHtml(input = {}) {
+  const lang = field(input, "lang") === "en" ? "en" : "zh";
+  const onSet = field(input, "on");
+  const on = onSet instanceof Set ? onSet : new Set();
+  const open = field(input, "open") === true;
+  let rawCounts = {};
+  try { rawCounts = countsOf(field(input, "reborn")); } catch { rawCounts = {}; }
+  const counts = cleanCounts(rawCounts);
   const games = experimentGames(counts);
   const rows = Object.keys(EXPERIMENTS).map((name) => experimentRowHtml({ name, on: on.has(name), games: games[name] || 0, lang })).join("");
   const total = counts.games || 0;
@@ -55,13 +88,22 @@ export function labHtml({ reborn, lang = "zh", on = new Set(), open = false } = 
 }
 
 /** True when the click was on "Copy record" (the page builds the text: it owns the save and the clipboard). */
-export const labCopyClick = (event) => !!event?.target?.closest?.("[data-lab-copy]");
+export function labCopyClick(event) {
+  try { return !!event?.target?.closest?.("[data-lab-copy]"); } catch { return false; }
+}
 
 /** The line under the button after the copy: what happened, per language. */
-export const labCopyMessage = (ok, lang = "zh") => (ok ? L("已复制。", "Copied.", lang) : L("复制失败：请长按下面文字框全选复制。", "Copy failed: select the text box below and copy it by hand.", lang));
+export const labCopyMessage = (ok, lang = "zh") => (ok === true ? L("已复制。", "Copied.", lang) : L("复制失败：请长按下面文字框全选复制。", "Copy failed: select the text box below and copy it by hand.", lang));
 
 /** The experiment whose switch was pressed in a click event, or null. */
 export function labClick(event) {
-  const button = event?.target?.closest?.("[data-lab-toggle]");
-  return button ? { name: button.dataset.labToggle, on: button.getAttribute("aria-pressed") !== "true" } : null;
+  try {
+    const button = event?.target?.closest?.("[data-lab-toggle]");
+    if (!button) return null;
+    const name = button.dataset?.labToggle;
+    if (typeof name !== "string" || !Object.hasOwn(EXPERIMENTS, name)) return null;
+    return { name, on: button.getAttribute("aria-pressed") !== "true" };
+  } catch {
+    return null;
+  }
 }
