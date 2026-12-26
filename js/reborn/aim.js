@@ -11,12 +11,21 @@ import { AIM_MAX_ATTRIBUTES, SPECIALIZE_COST, buyAimedSpecialization, fragmentLe
 
 export { AIM_MAX_ATTRIBUTES };
 
-/** The skills worth aiming at: [{ skillId, attributes }] for every tree skill he does not own whose ceilings reach it, those with the fewest ratings to raise first. */
+/** A real tree skill id, own-key only: "__proto__"/"constructor"/"toString" must read as unknown, never borrow a prototype node and fabricate a state (B386). */
+const knownSkill = (skillId) => typeof skillId === "string" && Object.hasOwn(SKILL_TREE_BY_ID, skillId);
+
+/** The skills worth aiming at: [{ skillId, attributes }] for every tree skill he does not own whose ceilings reach it, those with the fewest ratings to raise first. A card whose reads throw (or a null attribute read) simply offers nothing (B386). */
 export function aimable(reborn, card) {
   return Object.keys(SKILL_TREE_BY_ID)
-    .filter((skillId) => skillAccess(reborn, card, skillId)?.state === ACCESS.FUTURE)
-    .map((skillId) => ({ skillId, attributes: aimAttributes(card, skillId).slice(0, AIM_MAX_ATTRIBUTES) }))
-    .filter((a) => a.attributes.length)
+    .flatMap((skillId) => {
+      try {
+        if (skillAccess(reborn, card, skillId)?.state !== ACCESS.FUTURE) return [];
+        const attributes = aimAttributes(card, skillId);
+        return Array.isArray(attributes) && attributes.length ? [{ skillId, attributes: attributes.slice(0, AIM_MAX_ATTRIBUTES) }] : [];
+      } catch {
+        return [];
+      }
+    })
     .sort((a, b) => a.attributes.length - b.attributes.length || a.skillId.localeCompare(b.skillId));
 }
 
@@ -24,10 +33,18 @@ export function aimable(reborn, card) {
 export function aimBlocker(reborn, week, card, skillId) {
   const slot = specialSlotBlocker(reborn, week);
   if (slot) return slot;
-  const access = skillAccess(reborn, card, skillId);
+  if (!knownSkill(skillId)) return "unknown";
+  let access;
+  let attributes;
+  try {
+    access = skillAccess(reborn, card, skillId);
+    attributes = aimAttributes(card, skillId);
+  } catch {
+    return "unknown"; // a card whose reads throw names no aimable skill (B386)
+  }
   if (!access) return "unknown";
   if (access.state !== ACCESS.FUTURE) return access.state;
-  if (!aimAttributes(card, skillId).length) return "nothing-to-train";
+  if (!Array.isArray(attributes) || !attributes.length) return "nothing-to-train";
   return fragmentLedger(reborn).balance < SPECIALIZE_COST ? "short" : null;
 }
 
@@ -35,5 +52,7 @@ export function aimBlocker(reborn, week, card, skillId) {
 export function buyAim(reborn, week, card, skillId) {
   const blocker = aimBlocker(reborn, week, card, skillId);
   if (blocker) throw new Error(`aim unavailable: ${blocker}`);
-  return buyAimedSpecialization(reborn, week, skillId, aimAttributes(card, skillId).slice(0, AIM_MAX_ATTRIBUTES));
+  const attributes = aimAttributes(card, skillId);
+  if (!Array.isArray(attributes) || !attributes.length) throw new Error("aim unavailable: nothing-to-train");
+  return buyAimedSpecialization(reborn, week, skillId, attributes.slice(0, AIM_MAX_ATTRIBUTES));
 }
