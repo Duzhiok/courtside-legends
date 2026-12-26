@@ -9,23 +9,35 @@ const FLAME =
   '<svg class="feed-flame" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" focusable="false">' +
   '<path fill="currentColor" d="M8 1c.5 2.2 3.5 3.8 3.5 7.2A3.5 3.5 0 0 1 8 11.8a3.5 3.5 0 0 1-3.5-3.6c0-1.4.7-2.4 1.5-3.2.1 1 .6 1.6 1.2 1.9C7 5.3 7.2 3 8 1Z"/></svg>';
 
-const SIDE_LABEL = { home: { zh: "主队", en: "HOME" }, away: { zh: "客队", en: "AWAY" } };
-export const sideLabel = (side, lang) => SIDE_LABEL[side]?.[lang === "en" ? "en" : "zh"] ?? "";
+// B430: corrupt-input guards. Only real typed fields count: a coerced side/name/points or a
+// throwing getter must not fabricate a highlight; corrupt fragments drop to the empty shape.
+const isRecord = (v) => typeof v === "object" && v !== null && !Array.isArray(v);
+const read = (obj, key) => { try { return isRecord(obj) ? obj[key] : undefined; } catch { return undefined; } };
+const text = (v) => (typeof v === "string" ? v : "");
+
+const SIDE_LABEL = Object.freeze({
+  home: Object.freeze({ zh: "主队", en: "HOME" }),
+  away: Object.freeze({ zh: "客队", en: "AWAY" }),
+});
+export const sideLabel = (side, lang) => (typeof side === "string" && Object.hasOwn(SIDE_LABEL, side)
+  ? SIDE_LABEL[side][lang === "en" ? "en" : "zh"] : "");
 
 /** The one-sentence description under the title. Names are plain text here; the caller's escFn runs on the result. */
 function legendSubline(kind, { actorName, ev, run, side, lang }) {
   const en = lang === "en";
   if (kind === "run") {
     const who = sideLabel(side, lang);
-    return en ? `${who} has scored ${run?.points ?? 0} straight — no answer yet!` : `${who}连拿 ${run?.points ?? 0} 分，对手还没还手！`;
+    const rawPoints = read(run, "points");
+    const points = Number.isInteger(rawPoints) && rawPoints > 0 ? rawPoints : 0;
+    return en ? `${who} has scored ${points} straight — no answer yet!` : `${who}连拿 ${points} 分，对手还没还手！`;
   }
   if (kind === "block") {
-    const blocked = ev?.meta?.block?.blockedName;
+    const blocked = text(read(read(read(ev, "meta"), "block"), "blockedName"));
     if (actorName && blocked) return en ? `${actorName} rejects ${blocked}!` : `${actorName} 盖掉了 ${blocked} 的出手！`;
     return en ? "A huge block in crunch time!" : "关键时刻的一记大帽！";
   }
   // buzzer / goahead: a made shot that takes the lead
-  const three = ev?.meta?.shot?.pts === 3;
+  const three = read(read(read(ev, "meta"), "shot"), "pts") === 3;
   if (actorName) {
     return en
       ? `${actorName} hits the key ${three ? "three" : "shot"} to take the lead!`
@@ -48,16 +60,32 @@ function legendSubline(kind, { actorName, ev, run, side, lang }) {
  * @param {function} p.escFn
  * @param {string} p.lang
  */
-export function legendCardHtml({ kind, ev, run, side, chipHtml, metaHtml, scoreHtml, actorName, avatarHtml, escFn, lang }) {
-  const title = legendHeadline(kind, lang, { points: run?.points });
+const LEGEND_KINDS = new Set(["buzzer", "goahead", "block", "run"]);
+
+export function legendCardHtml(p) {
+  if (!isRecord(p)) return "";
+  const kind = read(p, "kind");
+  const escFn = read(p, "escFn");
+  if (!LEGEND_KINDS.has(kind) || typeof escFn !== "function") return "";
+  const ev = read(p, "ev");
+  const run = read(p, "run");
+  const side = read(p, "side");
+  const chipHtml = text(read(p, "chipHtml"));
+  const metaHtml = text(read(p, "metaHtml"));
+  const scoreHtml = text(read(p, "scoreHtml"));
+  const actorName = text(read(p, "actorName"));
+  const avatarHtml = text(read(p, "avatarHtml"));
+  const lang = read(p, "lang");
+  const esc = (v) => { try { const out = escFn(v); return typeof out === "string" ? out : ""; } catch { return ""; } };
+  const title = legendHeadline(kind, lang, { points: read(run, "points") });
   const sub = legendSubline(kind, { actorName, ev, run, side, lang });
   const head =
-    `<span class="feed-legend-head">${FLAME}<span class="feed-legend-label">HIGHLIGHT · ${escFn(sideLabel(side, lang))}</span>` +
+    `<span class="feed-legend-head">${FLAME}<span class="feed-legend-label">HIGHLIGHT · ${esc(sideLabel(side, lang))}</span>` +
     `${chipHtml}${metaHtml}</span>`;
   const avatar = avatarHtml ? `<span class="feed-legend-avatar">${avatarHtml}</span>` : "";
   const body =
     `<span class="feed-legend-body">${avatar}` +
-    `<span class="feed-legend-copy"><strong class="feed-legend-title">${escFn(title)}</strong>` +
-    `<span class="feed-legend-sub">${escFn(sub)}</span></span>${scoreHtml}</span>`;
+    `<span class="feed-legend-copy"><strong class="feed-legend-title">${esc(title)}</strong>` +
+    `<span class="feed-legend-sub">${esc(sub)}</span></span>${scoreHtml}</span>`;
   return head + body;
 }
