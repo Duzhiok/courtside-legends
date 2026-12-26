@@ -8,7 +8,8 @@
  * any place not listed here still works via country fallback / the
  * chosen-idol entry (see hometown.js).
  */
-export const LOCATIONS = [
+// Deep-frozen (B428): shared catalog data; no caller may rewrite a place for every other mode.
+export const LOCATIONS = Object.freeze([
   // China
   { id: "CN", level: "country", parentId: null, names: { zh: "中国", en: "China" }, aliases: [] },
   { id: "CN-SH", level: "region", parentId: "CN", names: { zh: "上海", en: "Shanghai" }, aliases: [] },
@@ -57,4 +58,4 @@ export const LOCATIONS = [
   { id: "AU", level: "country", parentId: null, names: { zh: "澳大利亚", en: "Australia" }, aliases: [] },
   { id: "AU-VIC", level: "region", parentId: "AU", names: { zh: "维多利亚州", en: "Victoria" }, aliases: [] },
   { id: "AU-VIC-MELBOURNE", level: "city", parentId: "AU-VIC", names: { zh: "墨尔本", en: "Melbourne" }, aliases: [] },
-];
+].map((l) => Object.freeze({ ...l, names: Object.freeze(l.names), aliases: Object.freeze(l.aliases) })));

@@ -13,7 +13,8 @@
  * team/pos/ppg/rpg/apg are copied from that roster row; tests pin them to the roster,
  * so a roster correction fails loudly instead of silently drifting.
  */
-export const GALLERY_LEGENDS = [
+// Deep-frozen (B428): shared catalog data; no caller may rewrite a legend for every other mode.
+export const GALLERY_LEGENDS = Object.freeze([
   { bref: "russebi01", season: 1969, name: "比尔·拉塞尔", nameEn: "Bill Russell", team: "BOS", pos: "C", ppg: 9.9, rpg: 19.3, apg: 4.9 },
   { bref: "chambwi01", season: 1972, name: "威尔特·张伯伦", nameEn: "Wilt Chamberlain", team: "LAL", pos: "C", ppg: 14.8, rpg: 19.2, apg: 4.0 },
   { bref: "westje01", season: 1972, name: "杰里·韦斯特", nameEn: "Jerry West", team: "LAL", pos: "SG", ppg: 25.8, rpg: 4.2, apg: 9.7 },
@@ -54,4 +55,4 @@ export const GALLERY_LEGENDS = [
   { bref: "tatumja01", season: 2024, name: "杰森·塔图姆", nameEn: "Jayson Tatum", team: "BOS", pos: "PF", ppg: 26.9, rpg: 8.1, apg: 4.9 },
   { bref: "gilgesh01", season: 2024, name: "谢伊·吉尔杰斯-亚历山大", nameEn: "Shai Gilgeous-Alexander", team: "OKC", pos: "PG", ppg: 30.1, rpg: 5.5, apg: 6.2 },
   { bref: "wembavi01", season: 2024, name: "维克托·文班亚马", nameEn: "Victor Wembanyama", team: "SAS", pos: "C", ppg: 21.4, rpg: 10.6, apg: 3.9 },
-];
+].map((l) => Object.freeze(l)));
