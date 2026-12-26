@@ -16,7 +16,7 @@ import { FRANCHISES } from "../data/franchises.js";
  * stable id -> [[first season (roster.json season = end year), abbreviation, English name, Chinese name], ...] in order. Same season keys as
  * FRANCHISE_CODES (teamCodes.js), except that a club renamed with no change of roster code gets a row of its own.
  */
-export const CLUB_HISTORY = Object.freeze({
+export const CLUB_HISTORY = Object.freeze(Object.fromEntries(Object.entries({
   WSB: [[0, "WSB", "Washington Bullets", "华盛顿子弹"], [1998, "WAS", "Washington Wizards", "华盛顿奇才"]],
   VAN: [[0, "VAN", "Vancouver Grizzlies", "温哥华灰熊"], [2002, "MEM", "Memphis Grizzlies", "孟菲斯灰熊"]],
   CHH: [
@@ -30,30 +30,33 @@ export const CLUB_HISTORY = Object.freeze({
   NJN: [[0, "NJN", "New Jersey Nets", "新泽西篮网"], [2013, "BRK", "Brooklyn Nets", "布鲁克林篮网"]],
   // The Charlotte expansion club: the Bobcats 2005-2014, the Hornets again from 2015. Its roster codes (CHA, CHR, CHA, CHO) differ, its abbreviation does not.
   CHA: [[0, "CHA", "Charlotte Bobcats", "夏洛特山猫"], [2015, "CHA", "Charlotte Hornets", "夏洛特黄蜂"]],
-});
+}).map(([id, rows]) => [id, Object.freeze(rows.map((row) => Object.freeze(row)))])));
 
-const NICKNAMES = Object.freeze(Object.fromEntries(FRANCHISES.map((f) => [f.id, { en: f.nameEn || f.id, zh: f.name }])));
+const NICKNAMES = Object.freeze(Object.fromEntries(FRANCHISES.map((f) => [f.id, Object.freeze({ en: f.nameEn || f.id, zh: f.name })])));
 
+// Corrupt-input guards (B415): only a real string id names a club (["WSB"] / toString objects / numbers /
+// Symbols fabricate nothing), table lookups are own-key (constructor/__proto__/toString are unknown clubs,
+// not inherited values), and only a real finite season picks an era — a coerced season reads as no season.
 function rowFor(teamId, season) {
+  if (typeof teamId !== "string" || !Object.hasOwn(CLUB_HISTORY, teamId)) return null;
   const rows = CLUB_HISTORY[teamId];
-  if (!rows) return null;
-  const year = Number(season);
   let hit = rows[0];
-  if (Number.isFinite(year)) for (const row of rows) if (year >= row[0]) hit = row;
+  if (typeof season === "number" && Number.isFinite(season)) for (const row of rows) if (season >= row[0]) hit = row;
   return hit;
 }
 
 /** The abbreviation a player sees for a stable team id in a season. Without a season (or for an unknown id) the id itself. */
 export function clubCode(teamId, season) {
-  if (!teamId) return "";
+  if (typeof teamId !== "string" || !teamId) return "";
   return rowFor(teamId, season)?.[1] || teamId;
 }
 
 /** The club's name that season ("Washington Bullets", "温哥华灰熊"); a club that never moved is its nickname ("Lakers"); anything unknown is its code. */
 export function clubName(teamId, season, lang = "en") {
-  if (!teamId) return "";
+  if (typeof teamId !== "string" || !teamId) return "";
   const row = rowFor(teamId, season);
   if (row) return lang === "zh" ? row[3] : row[2];
-  const nick = NICKNAMES[teamId];
-  return nick ? (lang === "zh" ? nick.zh : nick.en) : teamId;
+  const nick = Object.hasOwn(NICKNAMES, teamId) ? NICKNAMES[teamId] : null;
+  const name = nick ? (lang === "zh" ? nick.zh : nick.en) : null;
+  return typeof name === "string" && name ? name : teamId;
 }

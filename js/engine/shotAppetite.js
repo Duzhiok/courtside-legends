@@ -12,22 +12,36 @@ const LEAGUE_FGA_PER_36 = 13;
 const PRIOR_GAMES = 10;
 const SHOT_TEND_NEUTRAL = 60;
 
+// Corrupt-input guards (B415): only real finite numbers count as a real season. Coerced values ("36", [36],
+// fga: null -> 0, mpg: Infinity) must not fabricate shot volume, a corrupt gp must not poison the ratio to
+// NaN, and throwing getters fall back to the tendency / neutral instead of propagating.
+const isRecord = (v) => typeof v === "object" && v !== null && !Array.isArray(v);
+const read = (o, k) => { try { return o?.[k]; } catch { return undefined; } };
+const finite = (v) => typeof v === "number" && Number.isFinite(v);
+
+function realVolume(p) {
+  const raw = read(p, "raw");
+  if (!isRecord(raw)) return null;
+  const mpg = read(raw, "mpg");
+  const fga = read(raw, "fga");
+  return finite(mpg) && mpg >= 6 && finite(fga) ? { mpg, fga, gp: read(raw, "gp") } : null;
+}
+
 /** True when the card carries a real season's minutes and shots (custom / Reborn players do not). */
 export function hasRealShotVolume(p) {
-  return (Number(p?.raw?.mpg) || 0) >= 6 && Number.isFinite(Number(p?.raw?.fga));
+  return realVolume(p) !== null;
 }
 
 /** Real shot volume relative to the league middle: 1 = ~13 shots per 36, 0.56 = Mutombo 1995, 1.4 = Olajuwon. */
 export function shotAppetiteRatio(p) {
-  if (hasRealShotVolume(p)) {
-    const raw = p.raw;
-    const mpg = Number(raw.mpg);
-    const fga = Number(raw.fga);
-    const gp = Math.max(0, Number(raw.gp) || 0);
-    const per36 = (fga / mpg) * 36;
+  const raw = realVolume(p);
+  if (raw) {
+    const gp = finite(raw.gp) ? Math.max(0, raw.gp) : 0;
+    const per36 = (raw.fga / raw.mpg) * 36;
     return (per36 * gp + LEAGUE_FGA_PER_36 * PRIOR_GAMES) / (gp + PRIOR_GAMES) / LEAGUE_FGA_PER_36;
   }
-  return Number.isFinite(p?.shotTend) ? p.shotTend / SHOT_TEND_NEUTRAL : 1;
+  const tend = read(p, "shotTend");
+  return finite(tend) ? tend / SHOT_TEND_NEUTRAL : 1;
 }
 
 /**
