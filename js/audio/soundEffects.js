@@ -30,7 +30,9 @@ export const sfx = {
   swish: () => run((c, o, t) => noiseHit(c, o, t, { v: 0.22, decay: 0.28, type: "highpass", freq: 4200 })),
   whistle: () => run((c, o, t) => { blip(c, o, t, 2900, 0.32, 0.1, "sine", 3100); blip(c, o, t + 0.36, 2900, 0.4, 0.1, "sine", 3000); }),
   buzzer: () => run((c, o, t) => blip(c, o, t, 220, 0.75, 0.22, "square")),
-  roar: (level = 1) => run((c, o, t) => roar(c, o, t, level)),
+  // Only a real finite number is a level: a string/boolean/Infinity/Symbol level
+  // reads as the default 1, never a coerced or non-finite gain (B422).
+  roar: (level = 1) => run((c, o, t) => roar(c, o, t, Number.isFinite(level) ? level : 1)),
   victory: () => { duck(0.25, 1.4); run((c, o, t) => { notes(c, o, t, [60, 64, 67, 72], 0.12, { type: "triangle", v: 0.22, cut: 3000 }); roar(c, o, t + 0.4, 0.8, 1.6); }); },
   champion: () => { duck(0.2, 3); run((c, o, t) => { notes(c, o, t, [60, 64, 67, 72, 67, 72, 76, 79], 0.13, { type: "sawtooth", v: 0.16, cut: 2800 }); roar(c, o, t + 0.6, 1.4, 2.6); }); },
   defeat: () => { duck(0.3, 1.2); run((c, o, t) => notes(c, o, t, [67, 63, 58], 0.28, { type: "sine", v: 0.22, cut: 1200 })); },
@@ -39,7 +41,11 @@ export const sfx = {
   clutchMiss: () => { duck(0.15, 1.2); run((c, o, t) => { blip(c, o, t, 330, 0.9, 0.16, "sine", 110); }); },
   /** Pull reveal: bigger rarity, bigger sting. `band` is a gacha band id. */
   reveal: (band) => {
-    const lvl = { rotation: 1, starter: 1, allstar: 2, superstar: 3, legend: 4, myth: 5 }[band] || 0;
+    // Own-key string lookup only: a prototype key ("constructor"/"__proto__")
+    // used to read as a truthy level and duck the music for NaN seconds, and an
+    // array/toString band coerced into a real sting (B422).
+    const levels = { rotation: 1, starter: 1, allstar: 2, superstar: 3, legend: 4, myth: 5 };
+    const lvl = typeof band === "string" && Object.hasOwn(levels, band) ? levels[band] : 0;
     if (!lvl) return;
     duck(0.45, 0.4 + lvl * 0.25);
     run((c, o, t) => {
