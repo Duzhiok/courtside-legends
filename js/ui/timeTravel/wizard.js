@@ -14,7 +14,17 @@ const ERA_NOTES = {
   2020: ["无位置篮球与全能球员", "Positionless basketball and do-it-all stars"],
 };
 
-export const decadeOf = (year) => Math.floor(Number(year) / 10) * 10;
+for (const note of Object.values(ERA_NOTES)) Object.freeze(note);
+Object.freeze(ERA_NOTES);
+
+const isRecord = (v) => typeof v === "object" && v !== null && !Array.isArray(v);
+const safeGet = (obj, key) => { try { return obj[key]; } catch { return undefined; } };
+// A real calendar year from the dial: a finite integer, never a coerced
+// string/boolean/array/object, and never an attribute-injection payload.
+const isYear = (v) => typeof v === "number" && Number.isInteger(v) && v >= 0 && v <= 9999;
+
+export const decadeOf = (year) =>
+  typeof year === "number" && Number.isFinite(year) ? Math.floor(year / 10) * 10 : NaN;
 
 export function eraNote(year, lang = "zh") {
   const note = ERA_NOTES[decadeOf(year)];
@@ -23,11 +33,14 @@ export function eraNote(year, lang = "zh") {
 
 /** Quick-jump chips: the first available year of each decade present in `years`. */
 export function decadeChipsHtml(years, selectedYear, lang = "zh") {
+  if (!Array.isArray(years)) return "";
+  let valid;
+  try { valid = years.slice(0, 1000).filter(isYear).sort((a, b) => a - b); } catch { return ""; }
   const firstOfDecade = new Map();
-  for (const year of [...years].sort((a, b) => a - b)) {
+  for (const year of valid) {
     if (!firstOfDecade.has(decadeOf(year))) firstOfDecade.set(decadeOf(year), year);
   }
-  const active = decadeOf(selectedYear);
+  const active = isYear(selectedYear) ? decadeOf(selectedYear) : null;
   return [...firstOfDecade].map(([decade, year]) => {
     const on = decade === active;
     return `<button type="button" class="tt-chip${on ? " is-on" : ""}" data-decade-year="${year}" aria-pressed="${on}">${esc(TL(lang, `${decade}年代`, `${decade}s`))}</button>`;
@@ -44,6 +57,9 @@ const PHILOSOPHIES = [
   { id: "tactics", ico: "scroll", zh: "战术大师", en: "Tactician", blurbZh: "战术板就是你的武器", blurbEn: "The whiteboard is your weapon" },
   { id: "scouting", ico: "eye", zh: "球探眼光", en: "Scouting", blurbZh: "永远盯着下一个未被发现的明星", blurbEn: "Always chasing the next unseen star" },
 ];
+
+for (const p of PHILOSOPHIES) Object.freeze(p);
+Object.freeze(PHILOSOPHIES);
 
 export function philosophyCardsHtml(selected, lang = "zh") {
   return PHILOSOPHIES.map((p) => {
@@ -65,20 +81,29 @@ export function originDeltasHtml(origin, lang = "zh") {
     ["authorityDelta", TL(lang, "权限", "Authority"), 1],
     ["pressureDelta", TL(lang, "压力", "Pressure"), -1],
   ];
-  const chips = rows
-    .filter(([key]) => origin[key])
-    .map(([key, label, goodSign]) => {
-      const tone = Math.sign(origin[key]) === goodSign ? "good" : "bad";
-      return `<span class="tt-eff tt-eff-${tone}"><span class="tt-eff-name">${esc(label)}</span><span class="tt-eff-num">${SIGNED(origin[key])}</span></span>`;
-    });
+  const chips = !isRecord(origin) ? [] : rows.flatMap(([key, label, goodSign]) => {
+    const value = safeGet(origin, key);
+    if (typeof value !== "number" || !Number.isFinite(value) || value === 0) return [];
+    const tone = Math.sign(value) === goodSign ? "good" : "bad";
+    return [`<span class="tt-eff tt-eff-${tone}"><span class="tt-eff-name">${esc(label)}</span><span class="tt-eff-num">${SIGNED(value)}</span></span>`];
+  });
   return chips.length
     ? `<span class="tt-effects">${chips.join("")}</span>`
     : `<span class="tt-faint">${esc(TL(lang, "没有任何加成或惩罚", "No bonuses or penalties"))}</span>`;
 }
 
 export function originChipsHtml(origins, selected, lang = "zh") {
-  return origins.map((origin) => {
-    const on = origin.id === selected;
-    return `<button type="button" class="tt-chip tt-chip-origin${on ? " is-on" : ""}" role="radio" aria-checked="${on}" data-origin="${esc(origin.id)}">${esc(TL(lang, origin.label, origin.labelEn))}</button>`;
+  if (!Array.isArray(origins)) return "";
+  let list;
+  try { list = origins.slice(0, 100); } catch { return ""; }
+  return list.flatMap((origin) => {
+    if (!isRecord(origin)) return [];
+    const id = safeGet(origin, "id");
+    if (typeof id !== "string" || id === "") return [];
+    const label = safeGet(origin, "label");
+    const labelEn = safeGet(origin, "labelEn");
+    const on = id === selected;
+    const text = TL(lang, typeof label === "string" ? label : "", typeof labelEn === "string" ? labelEn : "");
+    return [`<button type="button" class="tt-chip tt-chip-origin${on ? " is-on" : ""}" role="radio" aria-checked="${on}" data-origin="${esc(id)}">${esc(text)}</button>`];
   }).join("");
 }

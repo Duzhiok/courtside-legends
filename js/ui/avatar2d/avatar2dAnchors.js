@@ -76,5 +76,17 @@ export const ANCHORS = Object.freeze({
   }),
 });
 
+// Deep-freeze the measured tables: the outer objects were frozen, but the
+// region rows and anchor rows inside were still writable, so one stray write
+// corrupted every later render.
+for (const set of Object.values(ANCHORS)) {
+  for (const row of Object.values(set.regions)) Object.freeze(row);
+  for (const row of set.armAnchors) Object.freeze(row);
+  for (const row of set.legAnchors) Object.freeze(row);
+}
+
 /** The numbers for a presentation; anything unknown is the male set (the same fallback the layers use). */
-export const anchorsFor = (presentation) => ANCHORS[presentation] || ANCHORS.male;
+export const anchorsFor = (presentation) =>
+  typeof presentation === "string" && Object.prototype.hasOwnProperty.call(ANCHORS, presentation)
+    ? ANCHORS[presentation]
+    : ANCHORS.male;

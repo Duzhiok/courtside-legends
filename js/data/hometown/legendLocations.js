@@ -84,3 +84,11 @@ export const LEGEND_LOCATIONS = [
   { bref: "inglejo01", locationId: "AU", relation: "BIRTHPLACE", source: bref("Joe Ingles", "born in Adelaide, Australia — recorded at country level") },
   { bref: "rubiori01", locationId: "ES-CT", relation: "BIRTHPLACE", source: bref("Ricky Rubio", "born in El Masnou, Catalonia, Spain — recorded at region level") },
 ];
+
+// The catalog is sourced assertions, not scratch state: deep-freeze it so a
+// stray write cannot rewrite a birthplace or its citation for later renders.
+for (const record of LEGEND_LOCATIONS) {
+  Object.freeze(record.source);
+  Object.freeze(record);
+}
+Object.freeze(LEGEND_LOCATIONS);
