@@ -38,6 +38,21 @@ import { goldTitles as goldTitlesOf } from "../data/honours.js";
 
 const NO_RECORD = { zh: "无记录", en: "No record" };
 
+// B385: corrupt-input guards — arrays are not records, counts/levels are
+// real non-negative integers, titles are real strings, and a legacy tier
+// is an own key of LEGACY_TIERS. Anything else reads as no record, never
+// a coerced/fabricated level, tier or count.
+const isRecord = (v) => !!v && typeof v === "object" && !Array.isArray(v);
+const isCount = (v) => Number.isInteger(v) && v >= 0;
+const countOr0 = (v) => (isCount(v) ? v : 0);
+const cleanLevel = (level) => (isRecord(level) && Number.isInteger(level.level) && level.level > 0
+  ? {
+    level: level.level,
+    title: typeof level.title === "string" ? level.title : null,
+    titleEn: typeof level.titleEn === "string" ? level.titleEn : null,
+  }
+  : null);
+
 /**
  * The readout: the five facts the account page renders. `level` is the
  * levelSnapshot the page already shows (so the level fact can never disagree
@@ -46,21 +61,33 @@ const NO_RECORD = { zh: "无记录", en: "No record" };
  * that save is not this account's to read. A fact with no stored source is
  * null — never a guessed zero.
  */
-export function rpReadout({ level = null, account = null, archive = [], honours = null, coach = null } = {}) {
-  const levelFact = level && Number.isFinite(level.level)
-    ? { level: level.level, title: level.title ?? null, titleEn: level.titleEn ?? null }
+export function rpReadout(input = {}) {
+  const { level = null, account = null, archive = [], honours = null, coach = null } = isRecord(input) ? input : {};
+  const levelFact = cleanLevel(level);
+  // buildLegacy coerces string/NaN stint numbers; hand it only real counts.
+  const legacy = isRecord(coach)
+    ? buildLegacy({
+      reputation: Number.isFinite(coach.reputation) ? coach.reputation : 0,
+      stints: (Array.isArray(coach.stints) ? coach.stints : []).filter(isRecord).map((s) => ({
+        ...s,
+        seasons: countOr0(s.seasons), wins: countOr0(s.wins),
+        losses: countOr0(s.losses), championships: countOr0(s.championships),
+      })),
+    })
     : null;
-  const legacy = coach ? buildLegacy(coach) : null;
-  const coachLegacy = legacy && legacy.seasons > 0 ? { score: legacy.score, tier: legacy.tier } : null;
+  const coachLegacy = legacy && legacy.seasons > 0 && Number.isFinite(legacy.score) && Object.hasOwn(LEGACY_TIERS, legacy.tier)
+    ? { score: legacy.score, tier: legacy.tier }
+    : null;
   const list = Array.isArray(archive) ? archive : [];
   // B230 A1: the honours ledger is the source (it survives deleting a record and capping the list); the list is only the fallback for a caller that has no ledger
   const fromLedger = goldTitlesOf(honours);
-  const titles = fromLedger !== null
+  const titles = isCount(fromLedger)
     ? fromLedger
     : list.length
-      ? list.filter((e) => e?.kind === "career" && e?.outcome === "champion").length
+      ? list.filter((e) => isRecord(e) && e.kind === "career" && e.outcome === "champion").length
       : null;
-  const rebornEnds = retiredCount(account);
+  const ends = retiredCount(isRecord(account) ? account : null);
+  const rebornEnds = isCount(ends) ? ends : null;
   return { level: levelFact, coachLegacy, goldTitles: titles, rebornEnds };
 }
 
@@ -74,17 +101,22 @@ export function rpLine(r, lang = "zh") {
   const en = lang === "en";
   const noRecord = NO_RECORD[en ? "en" : "zh"];
   const sep = en ? ": " : "：";
-  const levelPart = r?.level
-    ? `Lv.${r.level.level} ${(en ? r.level.titleEn || r.level.title : r.level.title || r.level.titleEn) || ""}`.trim()
+  const root = isRecord(r) ? r : {};
+  const level = cleanLevel(root.level);
+  const levelPart = level
+    ? `Lv.${level.level} ${(en ? level.titleEn || level.title : level.title || level.titleEn) || ""}`.trim()
     : `${en ? "Account level" : "账号等级"}${sep}${noRecord}`;
-  const legacyPart = r?.coachLegacy
-    ? `${en ? "Coaching legacy" : "教练生涯"}${sep}${LEGACY_TIERS[r.coachLegacy.tier]?.[en ? "labelEn" : "label"] || r.coachLegacy.tier}`
+  const tier = isRecord(root.coachLegacy) && typeof root.coachLegacy.tier === "string" && Object.hasOwn(LEGACY_TIERS, root.coachLegacy.tier)
+    ? root.coachLegacy.tier
+    : null;
+  const legacyPart = tier
+    ? `${en ? "Coaching legacy" : "教练生涯"}${sep}${LEGACY_TIERS[tier][en ? "labelEn" : "label"]}`
     : `${en ? "Coaching legacy" : "教练生涯"}${sep}${noRecord}`;
-  const goldPart = r?.goldTitles == null
+  const goldPart = !isCount(root.goldTitles)
     ? `${en ? "Gold Challenge titles" : "金币挑战赛夺冠"}${sep}${noRecord}`
-    : `${en ? "Gold Challenge titles" : "金币挑战赛夺冠"} ×${r.goldTitles}`;
-  const rebornPart = r?.rebornEnds == null
+    : `${en ? "Gold Challenge titles" : "金币挑战赛夺冠"} ×${root.goldTitles}`;
+  const rebornPart = !isCount(root.rebornEnds)
     ? `${en ? "Reborn careers ended" : "Reborn 生涯终结"}${sep}${noRecord}`
-    : `${en ? "Reborn careers ended" : "Reborn 生涯终结"} ×${r.rebornEnds}`;
+    : `${en ? "Reborn careers ended" : "Reborn 生涯终结"} ×${root.rebornEnds}`;
   return `${en ? "Hall Points readout: " : "殿堂积分读数："}${[levelPart, legacyPart, goldPart, rebornPart].join(" · ")}`;
 }

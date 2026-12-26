@@ -19,9 +19,42 @@ import { activeRivals, headToHead, rivalryLedger } from "./rivalry.js";
 
 // B339: corrupt honours entries (null/non-object, string/NaN year,
 // non-string team) read as missing facts, never a crash or a fabricated year.
-const cleanHonor = (h) => ({ year: Number.isFinite(h?.year) ? h.year : null, teamId: typeof h?.teamId === "string" ? h.teamId : null });
+// B385: arrays are not records — an array carrying player/honour/log/rival
+// fields is corrupt input, not a save; corrupt log/rival entries are
+// pre-cleaned here so the milestones/rivalry derives never throw on them
+// or coerce string/Infinity/negative numbers into fabricated facts.
+const isRecord = (v) => !!v && typeof v === "object" && !Array.isArray(v);
+const cleanHonor = (h) => ({
+  year: Number.isInteger(h?.year) && h.year > 0 ? h.year : null,
+  teamId: typeof h?.teamId === "string" && h.teamId ? h.teamId : null,
+});
 const byYear = (a, b) => (a.year ?? 0) - (b.year ?? 0);
-const honorFacts = (list) => (Array.isArray(list) ? list : []).filter((h) => h && typeof h === "object").map(cleanHonor).sort(byYear);
+const honorFacts = (list) => (Array.isArray(list) ? list : []).filter(isRecord).map(cleanHonor).sort(byYear);
+
+const countOr0 = (v) => (Number.isInteger(v) && v >= 0 ? v : 0);
+/** One season-log line with only real numbers/flags; corrupt fields read as absent/zero. */
+const cleanLogEntry = (e) => {
+  const out = {
+    ...e,
+    min: Number.isFinite(e.min) && e.min >= 0 ? e.min : 0,
+    pts: countOr0(e.pts), reb: countOr0(e.reb), ast: countOr0(e.ast), stl: countOr0(e.stl), blk: countOr0(e.blk),
+    started: e.started === true,
+    won: e.won === true,
+    po: isRecord(e.po) ? e.po : null,
+  };
+  if (!Number.isInteger(out.year)) delete out.year;
+  if (!Number.isInteger(out.game)) delete out.game;
+  if (typeof out.opp !== "string") delete out.opp;
+  return out;
+};
+/** One rival with a real name and only decided meetings (boolean `won`). */
+const cleanRival = (r) => ({
+  ...r,
+  since: isRecord(r.since) ? { ...r.since, year: Number.isInteger(r.since.year) ? r.since.year : undefined } : undefined,
+  games: (Array.isArray(r.games) ? r.games : [])
+    .filter((g) => isRecord(g) && typeof g.won === "boolean")
+    .map((g) => ({ ...g, year: Number.isInteger(g.year) ? g.year : undefined })),
+});
 
 /**
  * The reputation readout: the facts the player card and the panel both
@@ -29,24 +62,40 @@ const honorFacts = (list) => (Array.isArray(list) ? list : []).filter((h) => h &
  * sums over the log; `rivals` the active rivals with their head-to-head.
  */
 export function reputationReadout(reborn) {
-  const trust = Number.isFinite(reborn?.player?.coachTrust) ? reborn.player.coachTrust : TRUST_START;
+  const root = isRecord(reborn) ? reborn : {};
+  const player = isRecord(root.player) ? root.player : {};
+  const trust = Number.isFinite(player.coachTrust) ? player.coachTrust : TRUST_START;
   const role = roleForTrust(trust);
-  const year = Number.isFinite(reborn?.player?.seasonYear) ? reborn.player.seasonYear : null;
-  const rivals = activeRivals(rivalryLedger(reborn), year).map((r) => ({
-    name: typeof r.name === "string" ? r.name : "",
-    nameEn: typeof r.nameEn === "string" && r.nameEn ? r.nameEn : (typeof r.name === "string" ? r.name : ""),
+  const year = Number.isInteger(player.seasonYear) ? player.seasonYear : null;
+  const ledger = rivalryLedger(root);
+  const cleanRivals = ledger.rivals
+    .filter((r) => isRecord(r) && ((typeof r.name === "string" && r.name) || (typeof r.nameEn === "string" && r.nameEn)))
+    .map(cleanRival);
+  const rivals = activeRivals({ ...ledger, rivals: cleanRivals }, year).map((r) => ({
+    name: typeof r.name === "string" && r.name ? r.name : r.nameEn,
+    nameEn: typeof r.nameEn === "string" && r.nameEn ? r.nameEn : r.name,
     ...headToHead(r),
   }));
   // A malformed honours field on an old save reads as none (honors.js itself
   // assumes an array); the readout never crashes on a save it does not own.
-  const honors = (Array.isArray(reborn?.honors) ? reborn.honors : []).filter((h) => h && typeof h === "object");
-  const milestones = milestonesFor(reborn);
+  const honors = (Array.isArray(root.honors) ? root.honors : []).filter(isRecord);
+  // The milestones/totals derives assume record log entries and a record
+  // playoffs shape; hand them a pre-cleaned copy (valid saves unchanged).
+  const clean = {
+    ...root,
+    player: { ...player, seasonLog: (Array.isArray(player.seasonLog) ? player.seasonLog : []).filter(isRecord).map(cleanLogEntry) },
+    honors,
+    playoffs: isRecord(root.playoffs) && Array.isArray(root.playoffs.series)
+      ? { ...root.playoffs, series: root.playoffs.series.filter(isRecord) }
+      : undefined,
+  };
+  const milestones = milestonesFor(clean);
   return {
     role,
-    championships: honorFacts(championships({ ...reborn, honors })),
+    championships: honorFacts(championships(clean)),
     finalsLosses: honorFacts(honors.filter((h) => h?.type === "finalist")),
     firsts: milestones.filter((m) => m?.kind === "first"),
-    totals: careerTotals(reborn),
+    totals: careerTotals(clean),
     rivals,
   };
 }
