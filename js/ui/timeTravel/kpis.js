@@ -42,8 +42,23 @@ function pips(count) {
   return `<span class="tt-pips" aria-hidden="true">${Array.from({ length: 5 }, (_, i) => `<i class="${i < shown ? "on" : ""}"></i>`).join("")}</span>`;
 }
 
+// Corrupt-input guards (B438): only a record model with finite real numbers
+// renders a meter. A null/non-record model or a throwing getter reads as the
+// existing zero strip; string/boolean/array/toString/NaN/Infinity/Symbol
+// values never coerce into a value, a word, a tone, or a cash tile (corrupt
+// cash omits the tile, the existing absent-cash shape).
+const field = (o, k) => { try { return o?.[k]; } catch { return undefined; } };
+const meter = (v) => (Number.isFinite(v) ? v : 0);
+
 /** The persistent HUD: the five numbers a coach checks before every decision. */
-export function kpiStripHtml({ trust = 0, pressure = 0, divergence = 0, knowledge = 0, cash = null }, lang = "zh") {
+export function kpiStripHtml(model, lang = "zh") {
+  const m = model && typeof model === "object" && !Array.isArray(model) ? model : null;
+  const trust = meter(field(m, "trust"));
+  const pressure = meter(field(m, "pressure"));
+  const divergence = meter(field(m, "divergence"));
+  const knowledge = meter(field(m, "knowledge"));
+  const rawCash = field(m, "cash");
+  const cash = Number.isFinite(rawCash) ? rawCash : null;
   const tiles = [
     tile({
       kpi: "trust", tone: gaugeTone(trust, true), ico: "shield",

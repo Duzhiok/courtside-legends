@@ -10,7 +10,7 @@ import { myTeamSeasonLine } from "./myWorldView.js";
 import { esc, displayName } from "./myTeamViewKit.js";
 import { TL } from "../i18n.js";
 
-// Corrupt-input guards (B422): a throwing getter reads as missing, counts are
+// Corrupt-input guards (B422, B438): a throwing getter reads as missing, counts are
 // real finite numbers only (they interpolate unescaped into the note line, so
 // a string count was HTML injection), and a damaged season/lineup renders the
 // existing empty/plain shape instead of throwing or fabricating a result.
@@ -55,16 +55,21 @@ function seasonRow(r, lang) {
 }
 
 export function honoursHtml(s, lang) {
-  const raw = read(() => s?.seasons, null);
-  const seasons = (Array.isArray(raw) ? raw : []).filter((r) => r && typeof r === "object" && !Array.isArray(r));
+  // Only a record state holds honours (an array carrying seasons/counts is not
+  // one), and the seasons scan is bounded and trap-safe: a huge list renders
+  // at most 1000 rows, a Proxy list reads as the existing empty state.
+  const state = s && typeof s === "object" && !Array.isArray(s) ? s : null;
+  const raw = state ? read(() => state.seasons, null) : null;
+  const bounded = read(() => (Array.isArray(raw) ? raw.slice(0, 1000) : []), []);
+  const seasons = bounded.filter((r) => r && typeof r === "object" && !Array.isArray(r));
   if (!seasons.length) {
     return `<section class="mtc-card"><h3>${TL(lang, "王朝荣誉", "Dynasty Honours")}</h3>
       <p class="mtc-empty">${TL(lang, "还没有赛季记录。打完一个我的赛季，战绩与冠军会出现在这里。", "No season records yet. Finish a My Team season and your results and titles will show up here.")}</p></section>`;
   }
   const formats = read(() => ["quick", "full"].filter((v) => seasons.some((r) => r?.variant === v)).map((v) => esc(seasonRecordSummary(seasons, v, lang))).join(" · "), "");
-  const playoffs = countOf(() => s.playoffs);
-  const finals = countOf(() => s.finals);
-  const played = countOf(() => s.played);
+  const playoffs = countOf(() => state.playoffs);
+  const finals = countOf(() => state.finals);
+  const played = countOf(() => state.played);
   return `<section class="mtc-card"><h3>${TL(lang, "王朝荣誉", "Dynasty Honours")}</h3>
     <ul class="mtc-honours-list">${seasons.map((r) => read(() => seasonRow(r, lang), "")).join("")}</ul>
     <p class="mtc-note">${TL(lang, `季后赛 ${playoffs} 次 · 总决赛 ${finals} 次 · 共打了 ${played} 个赛季`, `${playoffs} playoff runs · ${finals} Finals · ${played} seasons played`)}</p>
