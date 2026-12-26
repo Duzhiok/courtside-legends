@@ -153,10 +153,26 @@ export function createCloudSync({ storage, transport, userId, linkedAccountId = 
     // THIS device's linked account is that cloud user, so the restored career becomes this account's (never someone else's).
     if (linkedAccountId && incoming.profile) incoming = { ...incoming, profile: { ...incoming.profile, accountId: linkedAccountId } };
     const current = readRootSave(storage);
-    if (current) storage.setItem(SYNC_BACKUP_KEY, exportRootSave(current));
+    // The backup is a single slot: capture what it holds now, so a failed restore can put it back byte-for-byte
+    // instead of destroying the previous backup while the current save stays untouched.
+    const previousBackup = current ? storage.getItem(SYNC_BACKUP_KEY) : null;
+    if (current) {
+      try {
+        storage.setItem(SYNC_BACKUP_KEY, exportRootSave(current));
+      } catch (error) {
+        // No backup, no restore: proceeding would overwrite the local save with nothing to fall back to.
+        return { status: "blocked", error: error.message };
+      }
+    }
     try {
       writeRootSave(incoming, storage);
     } catch (error) {
+      if (current) {
+        try {
+          if (previousBackup === null) storage.removeItem(SYNC_BACKUP_KEY);
+          else storage.setItem(SYNC_BACKUP_KEY, previousBackup);
+        } catch { /* best effort: the restore is already blocked */ }
+      }
       return { status: "blocked", error: error.message };
     }
     remember({ revision: remote.revision, hash: contentHash(incoming), at: now() });

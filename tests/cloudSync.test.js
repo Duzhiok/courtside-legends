@@ -301,3 +301,55 @@ test("sync/keepLocal drop a late answer after the signed-in user changed mid-req
     assert.equal(cloud.rows.size, 0, `${method} wrote nothing to the cloud`);
   }
 });
+
+// B381 (B284④): restore() must not destroy the single-slot backup when the restore itself fails, and a failed
+// backup write must stop the restore instead of proceeding without a backup.
+const failingStorage = (storage, failKeys) => ({
+  getItem: (key) => storage.getItem(key),
+  setItem: (key, value) => {
+    if (failKeys(key)) throw new Error("quota exceeded");
+    storage.setItem(key, value);
+  },
+  removeItem: (key) => storage.removeItem(key),
+});
+
+test("restore blocked while writing the incoming save restores the previous backup byte-for-byte", async () => {
+  const cloud = createFakeCloud();
+  const a = device({ n: "cloud" }, cloud);
+  await a.sync.sync();
+  const b = device({ n: "local" }, cloud);
+  const previousBackup = '{"previous":"backup"}';
+  b.storage.setItem(SYNC_BACKUP_KEY, previousBackup);
+  const before = b.storage.getItem(ROOT_SAVE_KEY);
+  // every write except the backup slot fails (quota): writeRootSave(incoming) is blocked
+  const sync = createCloudSync({ storage: failingStorage(b.storage, (key) => key !== SYNC_BACKUP_KEY), transport: cloud, userId: "user-1", linkedAccountId: "acc-1" });
+  assert.equal((await sync.restore()).status, "blocked");
+  assert.equal(b.storage.getItem(SYNC_BACKUP_KEY), previousBackup, "previous backup survives a failed restore");
+  assert.equal(b.storage.getItem(ROOT_SAVE_KEY), before, "current save untouched");
+});
+
+test("restore blocked with no previous backup leaves no backup behind", async () => {
+  const cloud = createFakeCloud();
+  const a = device({ n: "cloud" }, cloud);
+  await a.sync.sync();
+  const b = device({ n: "local" }, cloud);
+  const before = b.storage.getItem(ROOT_SAVE_KEY);
+  const sync = createCloudSync({ storage: failingStorage(b.storage, (key) => key !== SYNC_BACKUP_KEY), transport: cloud, userId: "user-1", linkedAccountId: "acc-1" });
+  assert.equal((await sync.restore()).status, "blocked");
+  assert.equal(b.storage.getItem(SYNC_BACKUP_KEY), null, "no backup is left claiming a restore happened");
+  assert.equal(b.storage.getItem(ROOT_SAVE_KEY), before, "current save untouched");
+});
+
+test("restore whose backup write fails is blocked and never writes the incoming save", async () => {
+  const cloud = createFakeCloud();
+  const a = device({ n: "cloud" }, cloud);
+  await a.sync.sync();
+  const b = device({ n: "local" }, cloud);
+  const previousBackup = '{"previous":"backup"}';
+  b.storage.setItem(SYNC_BACKUP_KEY, previousBackup);
+  const before = b.storage.getItem(ROOT_SAVE_KEY);
+  const sync = createCloudSync({ storage: failingStorage(b.storage, (key) => key === SYNC_BACKUP_KEY), transport: cloud, userId: "user-1", linkedAccountId: "acc-1" });
+  assert.equal((await sync.restore()).status, "blocked", "no backup, no restore: proceeding would silently lose the local save");
+  assert.equal(b.storage.getItem(ROOT_SAVE_KEY), before, "incoming not written");
+  assert.equal(b.storage.getItem(SYNC_BACKUP_KEY), previousBackup, "previous backup untouched");
+});
