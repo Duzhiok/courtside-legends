@@ -13,8 +13,31 @@ export const TRAIL_POINTS = 28;
 const RING_COLOR = 0xffd34d;
 const TRAIL_COLOR = 0xffe08a;
 
+// B445: corrupt-input guards. Presentation only, but a corrupt focus/ball/
+// shot/sample must hide the aid, never fabricate a position or throw into
+// the render loop. Valid frames draw exactly as before.
+const isRecord = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
+const finite = (v) => Number.isFinite(v);
+const point = (v, keys) => {
+  if (!isRecord(v)) return null;
+  try {
+    const out = {};
+    for (const k of keys) { if (!finite(v[k])) return null; out[k] = v[k]; }
+    return out;
+  } catch { return null; }
+};
+
 export function createBallAids(T, scene) {
-  if (!T?.RingGeometry || !T.CircleGeometry || !T.Line || !T.LineBasicMaterial || !T.BufferGeometry || !T.Float32BufferAttribute) return null;
+  try {
+    return buildBallAids(T, scene);
+  } catch {
+    return null;
+  }
+}
+
+function buildBallAids(T, scene) {
+  if (!T?.RingGeometry || !T.CircleGeometry || !T.Line || !T.LineBasicMaterial || !T.BufferGeometry || !T.Float32BufferAttribute
+    || !T.Mesh || !T.MeshBasicMaterial || typeof scene?.add !== "function") return null;
   const flat = (mesh, y) => {
     mesh.rotation.x = -Math.PI / 2;
     mesh.position.y = y;
@@ -41,14 +64,26 @@ export function createBallAids(T, scene) {
     parts: { focusRing, shadow, rimRing, trail },
     /** The shot path: `sample(u)` -> {x,y,z} for u in 0..1 (court3d's own flight function). `rim` = {x,y,z}. */
     setShot(sample, rim) {
-      const attr = geometry.getAttribute("position");
-      for (let i = 0; i < TRAIL_POINTS; i++) {
-        const p = sample(i / (TRAIL_POINTS - 1));
-        attr.setXYZ(i, p.x, p.y, p.z);
+      const rimPoint = point(rim, ["x", "y", "z"]);
+      const pts = [];
+      if (typeof sample === "function" && rimPoint) {
+        for (let i = 0; i < TRAIL_POINTS; i++) {
+          let p = null;
+          try { p = point(sample(i / (TRAIL_POINTS - 1)), ["x", "y", "z"]); } catch { p = null; }
+          if (!p) { pts.length = 0; break; }
+          pts.push(p);
+        }
       }
+      if (pts.length !== TRAIL_POINTS) {
+        trail.visible = false;
+        rimRing.visible = false;
+        return;
+      }
+      const attr = geometry.getAttribute("position");
+      for (let i = 0; i < TRAIL_POINTS; i++) attr.setXYZ(i, pts[i].x, pts[i].y, pts[i].z);
       attr.needsUpdate = true;
       trail.visible = true;
-      rimRing.position.set(rim.x, rim.y, rim.z);
+      rimRing.position.set(rimPoint.x, rimPoint.y, rimPoint.z);
       rimRing.visible = true;
     },
     clearShot() {
@@ -60,33 +95,40 @@ export function createBallAids(T, scene) {
      * @param ball  {x,y,z,visible}|null
      * @param shot  progress 0..1 of a flight in the air, or null
      */
-    update({ now, focus, ball, shot }) {
-      if (focus) {
+    update(opts = {}) {
+      const { now, focus, ball, shot } = isRecord(opts) ? (() => { try { return { ...opts }; } catch { return {}; } })() : {};
+      const t = finite(now) ? now : 0;
+      const focusPoint = point(focus, ["x", "z"]);
+      if (focusPoint) {
         focusRing.visible = true;
-        focusRing.position.x = focus.x;
-        focusRing.position.z = focus.z;
-        focusRing.scale.setScalar(1 + 0.07 * Math.sin(now * 0.008));
+        focusRing.position.x = focusPoint.x;
+        focusRing.position.z = focusPoint.z;
+        focusRing.scale.setScalar(1 + 0.07 * Math.sin(t * 0.008));
       } else {
         focusRing.visible = false;
       }
-      const airborne = !!ball?.visible && ball.y > 0.35;
+      const ballPoint = point(ball, ["x", "y", "z"]);
+      let ballVisible = false;
+      try { ballVisible = isRecord(ball) && ball.visible === true; } catch { ballVisible = false; }
+      const airborne = ballVisible && !!ballPoint && ballPoint.y > 0.35;
       shadow.visible = airborne;
       if (airborne) {
-        shadow.position.x = ball.x;
-        shadow.position.z = ball.z;
-        shadow.scale.setScalar(1 + ball.y * 0.12);
-        shadow.material.opacity = 0.38 / (1 + ball.y * 0.35);
+        shadow.position.x = ballPoint.x;
+        shadow.position.z = ballPoint.z;
+        shadow.scale.setScalar(1 + ballPoint.y * 0.12);
+        shadow.material.opacity = 0.38 / (1 + ballPoint.y * 0.35);
       }
-      if (trail.visible && typeof shot === "number") {
-        trail.material.opacity = 0.9 * (1 - 0.55 * shot);
-        rimRing.scale.setScalar(1 + 0.12 * Math.sin(now * 0.014));
+      if (trail.visible && finite(shot)) {
+        const progress = Math.min(1, Math.max(0, shot));
+        trail.material.opacity = 0.9 * (1 - 0.55 * progress);
+        rimRing.scale.setScalar(1 + 0.12 * Math.sin(t * 0.014));
       }
     },
     dispose() {
       for (const o of [focusRing, shadow, rimRing, trail]) {
-        scene.remove?.(o);
-        o.geometry?.dispose?.();
-        o.material?.dispose?.();
+        try { if (typeof scene.remove === "function") scene.remove(o); } catch { /* keep disposing the rest */ }
+        try { o.geometry?.dispose?.(); } catch { /* keep disposing the rest */ }
+        try { o.material?.dispose?.(); } catch { /* keep disposing the rest */ }
       }
     },
   };

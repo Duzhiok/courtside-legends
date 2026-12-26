@@ -8,21 +8,44 @@ import { historicalSeason } from "../../data/historicalSeasons.js";
 import { teamColors } from "../../data/teamColors.js";
 import { TL } from "../../i18n.js";
 
+// B445: corrupt-input guards. A forged/imported save must not throw the
+// screen or fabricate a team/coach/contract fact: only real strings are
+// ids/names, only finite real numbers are years/ratings/contract counts,
+// and prototype keys ("constructor"/"__proto__") are never a team.
+const isRecord = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
+const safe = (read, fallback) => { try { return read(); } catch { return fallback; } };
+const finiteOr = (v, fallback = 0) => (Number.isFinite(v) ? v : fallback);
+const nonNegIntOr = (v, fallback) => (Number.isInteger(v) && v >= 0 ? v : fallback);
+const realString = (v) => (typeof v === "string" && v ? v : null);
+
 /** Roster code for a historical team (cards use `bref || id`), then its colours. */
 export function teamColorsFor(year, teamId) {
-  const meta = historicalSeason(year)?.teams?.find((team) => team.id === teamId);
-  return teamColors(meta?.bref || meta?.id || teamId);
+  const meta = Number.isFinite(year)
+    ? safe(() => historicalSeason(year)?.teams?.find((team) => isRecord(team) && team.id === teamId), undefined)
+    : undefined;
+  return teamColors(realString(safe(() => meta?.bref, undefined)) || realString(safe(() => meta?.id, undefined)) || teamId);
 }
 
 /** Top-N players of one historical team by overall, for the "core players" row on offer cards. */
-export function teamCore({ players, overall, year, teamId, count = 3 }) {
-  const meta = historicalSeason(year)?.teams?.find((team) => team.id === teamId);
-  const key = meta?.bref || teamId;
-  return players
-    .filter((player) => Number(player.season) === year && player.team === key)
-    .map((player) => ({ name: player.name, ovr: Math.round(overall(player)) }))
-    .sort((left, right) => right.ovr - left.ovr)
-    .slice(0, count);
+export function teamCore(opts = {}) {
+  const { players, overall, year, teamId, count = 3 } = isRecord(opts) ? safe(() => ({ ...opts }), {}) : {};
+  if (!Array.isArray(players) || typeof overall !== "function" || !Number.isFinite(year)) return [];
+  const meta = safe(() => historicalSeason(year)?.teams?.find((team) => isRecord(team) && team.id === teamId), undefined);
+  const key = realString(safe(() => meta?.bref, undefined)) || realString(teamId);
+  if (!key) return [];
+  const limit = Math.min(nonNegIntOr(count, 3), 100);
+  const rows = [];
+  for (const player of players.slice(0, 20000)) {
+    if (!isRecord(player)) continue;
+    const season = safe(() => player.season, undefined);
+    const team = safe(() => player.team, undefined);
+    const name = safe(() => player.name, undefined);
+    if (season !== year || team !== key || typeof name !== "string") continue;
+    const ovr = safe(() => overall(player), undefined);
+    if (!Number.isFinite(ovr)) continue;
+    rows.push({ name, ovr: Math.round(ovr) });
+  }
+  return rows.sort((left, right) => right.ovr - left.ovr).slice(0, limit);
 }
 
 /**
@@ -30,57 +53,71 @@ export function teamCore({ players, overall, year, teamId, count = 3 }) {
  * `report` is eventEngine.buildCareerReport(root) -- passed in so it is computed once per render.
  */
 export function hqModel(root, report, lang = "zh") {
-  const career = root.leagueCareer;
-  const story = root.story;
-  const season = career?.season;
-  const teamId = story.employer || season?.userTeamId || "";
-  const employment = story.employment || {};
-  const contractYears = employment.contractYears ?? INITIAL_CONTRACT_YEARS;
-  const tenureStart = employment.tenureStartSeasonCount ?? 0;
-  const contractSeasons = report.seasons.slice(tenureStart);
-  const lastSeason = report.seasons.at(-1);
-  const status = employment.status;
+  const career = safe(() => root.leagueCareer, undefined);
+  const story = safe(() => root.story, undefined);
+  const season = safe(() => career?.season, undefined);
+  const teamId = realString(safe(() => story?.employer, undefined))
+    || realString(safe(() => season?.userTeamId, undefined)) || "";
+  const employment = isRecord(safe(() => story?.employment, undefined)) ? story.employment : {};
+  const contractYears = nonNegIntOr(safe(() => employment.contractYears, undefined), INITIAL_CONTRACT_YEARS);
+  const tenureStart = nonNegIntOr(safe(() => employment.tenureStartSeasonCount, undefined), 0);
+  const rep = isRecord(report) ? report : {};
+  const seasons = Array.isArray(safe(() => rep.seasons, undefined)) ? rep.seasons : [];
+  const contractSeasons = seasons.slice(Math.min(tenureStart, seasons.length));
+  const lastSeason = seasons.at(-1);
+  const status = safe(() => employment.status, undefined);
+  const currentYear = finiteOr(safe(() => rep.currentYear, undefined));
   let label = "";
   if (status === "fired") label = TL(lang, "已被解雇", "Fired");
   else if (status === "departed") label = TL(lang, "已离任", "Departed");
   else if (status === "retired") label = TL(lang, "已退休", "Retired");
-  else if (story.pendingDecision?.type === "contract-renewal") label = TL(lang, "续约谈判中", "Renewal talks");
+  else if (safe(() => story?.pendingDecision?.type, undefined) === "contract-renewal") label = TL(lang, "续约谈判中", "Renewal talks");
+  const teams = safe(() => season?.teams, undefined);
+  const teamRow = isRecord(teams) && teamId && Object.hasOwn(teams, teamId) ? safe(() => teams[teamId], undefined) : undefined;
+  const lastRecord = safe(() => lastSeason?.record, undefined);
   return {
     labelTone: status === "retired" ? "gold" : "alert",
     teamId,
-    teamName: season?.teams?.[teamId]?.name || season?.userTeamName || teamId,
-    year: report.currentYear,
-    colors: teamColorsFor(report.currentYear, teamId),
+    teamName: realString(safe(() => teamRow?.name, undefined))
+      || realString(safe(() => season?.userTeamName, undefined)) || teamId,
+    year: currentYear,
+    colors: teamColorsFor(currentYear, teamId),
     coach: (() => {
-      const coach = ensureCoachProfile(root);
+      const coach = safe(() => ensureCoachProfile(root), ensureCoachProfile(null));
+      const fresh = ensureCoachProfile(null);
+      const level = safe(() => coach.level, undefined);
+      const age = safe(() => coach.age, undefined);
       return {
-        level: coach.level,
-        perkPoints: coach.perkPoints ?? 0,
-        reputation: Math.round(coach.reputation ?? 0),
-        age: coach.age,
-        mood: Math.round(coach.mood ?? 0),
+        level: Number.isInteger(level) && level >= 1 ? level : fresh.level,
+        perkPoints: nonNegIntOr(safe(() => coach.perkPoints, undefined), 0),
+        reputation: Math.round(finiteOr(safe(() => coach.reputation, undefined))),
+        age: Number.isFinite(age) && age >= 0 ? age : fresh.age,
+        mood: Math.round(finiteOr(safe(() => coach.mood, undefined))),
       };
     })(),
     contractYears,
     yearsPlayed: Math.min(contractYears, contractSeasons.length),
     currentContractSeasons: contractSeasons,
-    startYear: contractSeasons[0]?.year ?? report.currentYear,
-    record: lastSeason?.record || null,
-    titles: report.championships,
-    finished: report.finished,
+    startYear: finiteOr(safe(() => contractSeasons[0]?.year, undefined), currentYear),
+    record: isRecord(lastRecord)
+      ? { ...safe(() => ({ ...lastRecord }), {}), w: finiteOr(safe(() => lastRecord.w, undefined)), l: finiteOr(safe(() => lastRecord.l, undefined)) }
+      : null,
+    titles: nonNegIntOr(safe(() => rep.championships, undefined), 0),
+    finished: safe(() => rep.finished, undefined) === true,
     label,
   };
 }
 
 /** The four numbers shown in the KPI HUD (+ cash). */
 export function kpiModel(root) {
-  const coach = ensureCoachProfile(root);
+  const coach = safe(() => ensureCoachProfile(root), ensureCoachProfile(null));
+  const story = safe(() => root.story, undefined);
   return {
-    trust: root.story.frontOfficeTrust ?? 0,
-    pressure: root.story.mediaPressure ?? 0,
-    divergence: root.story.timelineDivergence ?? 0,
-    knowledge: root.story.futureKnowledge ?? 0,
-    cash: coach.cash ?? 0,
+    trust: finiteOr(safe(() => story?.frontOfficeTrust, undefined)),
+    pressure: finiteOr(safe(() => story?.mediaPressure, undefined)),
+    divergence: finiteOr(safe(() => story?.timelineDivergence, undefined)),
+    knowledge: finiteOr(safe(() => story?.futureKnowledge, undefined)),
+    cash: finiteOr(safe(() => coach.cash, undefined)),
   };
 }
 
@@ -88,6 +125,13 @@ export function kpiModel(root) {
  * (careerPerformance().consecutiveMissedGoals is a boolean for "two in a row" -- by then the coach is
  * already fired, so it can't drive a warning; this reads the last single result instead.) */
 export function onThinIce(root) {
-  const last = [...(root?.story?.eventLog || [])].reverse().find((entry) => entry.type === "season-goal-result");
-  return last?.achieved === false;
+  const log = safe(() => root?.story?.eventLog, undefined);
+  if (!Array.isArray(log)) return false;
+  for (let i = log.length - 1, scanned = 0; i >= 0 && scanned < 4096; i--, scanned++) {
+    const entry = log[i];
+    if (isRecord(entry) && safe(() => entry.type, undefined) === "season-goal-result") {
+      return safe(() => entry.achieved, undefined) === false;
+    }
+  }
+  return false;
 }
