@@ -15,7 +15,7 @@
  *    card can be a 妖人, so we warn before recycling a good roll.
  */
 import { overall, PLAYERS } from "./players.js";
-import { resolvePlayers, saveAccount, uniqueByPerson } from "./account.js";
+import { resolvePlayers, saveAccount, sortByOverallDesc, uniqueByPerson } from "./account.js";
 import { isInTraining } from "./trainingCamp.js";
 import { bandOf } from "./gacha.js";
 import {
@@ -57,8 +57,7 @@ export function recycleValue(card, ovrOf = overall) {
 /** Ids of the cards that actually play (best copy per person, top 12). */
 export function lineupIds(account, pool = PLAYERS) {
   return new Set(
-    uniqueByPerson(resolvePlayers(account.playerIds, account, pool))
-      .sort((a, b) => overall(b) - overall(a))
+    sortByOverallDesc(uniqueByPerson(resolvePlayers(account.playerIds, account, pool)))
       .slice(0, MIN_KEEP)
       .map((p) => p.id)
   );

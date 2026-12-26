@@ -14,7 +14,7 @@
  * card packs (Lv.5 / Lv.50, claimed once per level). The coin extra draw
  * (¤200, 2/day) and the unconditional free daily pull are deleted.
  */
-import { resolvePlayers, saveAccount, todayKey, uniqueByPerson } from "./account.js";
+import { resolvePlayers, saveAccount, sortByOverallDesc, todayKey, uniqueByPerson } from "./account.js";
 import { awardAccountXp, recordDailyTaskXp } from "./accountLevel.js";
 import { drawOneCard } from "./accountGacha.js";
 import { MAX_CARDS, cardRoom, MIN_KEEP, lineupIds } from "./accountRecycle.js";
@@ -263,7 +263,7 @@ export function lastDrawJourney(account) {
   if (!entry) return null;
   const player = PLAYERS.find((p) => p.id === entry.id);
   if (!player) return null;
-  const sorted = uniqueByPerson(resolvePlayers(account.playerIds || [], account)).sort((a, b) => overall(b) - overall(a));
+  const sorted = sortByOverallDesc(uniqueByPerson(resolvePlayers(account.playerIds || [], account)));
   const rank = sorted.findIndex((c) => c.bref === player.bref) + 1;
   return {
     playerId: player.id,
