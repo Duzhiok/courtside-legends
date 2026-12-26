@@ -15,14 +15,26 @@ import { esc } from "../core/html.js";
 import { TL } from "../i18n.js";
 
 
+// Corrupt-input guards (B444): only real records/strings/true are read; a
+// corrupt identity/names/table falls back to the existing empty state and
+// never coerces a place, legend or challenge into existence.
+const isRecord = (v) => !!v && typeof v === "object" && !Array.isArray(v);
+const field = (o, k) => { try { return isRecord(o) ? o[k] : undefined; } catch { return undefined; } };
+const str = (v) => (typeof v === "string" && v ? v : null);
+const nameOf = (names, bref) => {
+  if (!isRecord(names) || !str(bref) || !Object.prototype.hasOwnProperty.call(names, bref)) return str(bref);
+  return str(field(names, bref)) || bref;
+};
+
 function legendRows(resolution, lang, names) {
-  if (!resolution) return "";
+  if (!isRecord(resolution)) return "";
   if (resolution.needsIdol) {
     return `<p class="mw-empty">${TL(lang, "这里还没有策展传奇。先选一位童年偶像，这里永远不会空着。", "No curated legends here yet. Pick your chosen idol — this spot is never empty.")}</p>`;
   }
   const level = `<span class="mw-ht-level">${esc(levelLabel(resolution.level, lang))}</span>`;
-  const rows = resolution.legends.map((l) => {
-    const name = names?.[l.bref] || l.bref;
+  const legends = Array.isArray(resolution.legends) ? resolution.legends.slice(0, 100) : [];
+  const rows = legends.filter((l) => str(field(l, "bref")) && str(field(l, "relation"))).map((l) => {
+    const name = nameOf(names, l.bref);
     const where = resolution.matchedLocation ? locationName(resolution.matchedLocation, lang) : "";
     const label = l.relation === "IDOL" ? relationLabel("IDOL", lang) : `${relationLabel(l.relation, lang)}${where ? ` · ${where}` : ""}`;
     return `<li class="mw-ht-legend"><span class="mw-ht-name">${esc(name)}</span><span class="mw-ht-rel">${esc(label)}</span></li>`;
@@ -31,8 +43,8 @@ function legendRows(resolution, lang, names) {
 }
 
 function placeBlock(title, resolution, lang, names) {
-  if (!resolution) return "";
-  return `<div class="mw-ht-place"><p class="mw-line tiny"><strong>${title}</strong> · ${esc(resolution.placeText)}</p>${legendRows(resolution, lang, names)}</div>`;
+  if (!isRecord(resolution)) return "";
+  return `<div class="mw-ht-place"><p class="mw-line tiny"><strong>${title}</strong> · ${esc(str(field(resolution, "placeText")) || "")}</p>${legendRows(resolution, lang, names)}</div>`;
 }
 
 /**
@@ -42,9 +54,28 @@ function placeBlock(title, resolution, lang, names) {
  * represented city's lineup reached 5 people.
  * Records/locations may be injected (tests); defaults are the curated tables.
  */
-export function hometownHtml({ identity, state, lang = "zh", names = {}, challengeAvailable = false, records, locations } = {}) {
-  const st = sanitizeHometownState(state);
-  const resolved = resolveForIdentity(identity?.identityPlaces, { records, locations, idolBref: st.idolBref });
+export function hometownHtml(opts = {}) {
+  const o = isRecord(opts) ? opts : {};
+  const lang = str(field(o, "lang")) || "zh";
+  const names = isRecord(field(o, "names")) ? field(o, "names") : {};
+  const challengeAvailable = field(o, "challengeAvailable") === true;
+  const records = Array.isArray(field(o, "records")) ? field(o, "records") : undefined;
+  const locations = Array.isArray(field(o, "locations")) ? field(o, "locations") : undefined;
+  const placesIn = field(field(o, "identity"), "identityPlaces");
+  const identityPlaces = {
+    birthplace: str(field(placesIn, "birthplace")) || undefined,
+    grewUpIn: str(field(placesIn, "grewUpIn")) || undefined,
+    representedCity: str(field(placesIn, "representedCity")) || undefined,
+  };
+  const identity = { identityPlaces };
+  const st = sanitizeHometownState(field(o, "state"));
+  let resolved;
+  try {
+    resolved = resolveForIdentity(identityPlaces, { records, locations, idolBref: st.idolBref });
+  } catch {
+    resolved = { birthplace: null, grewUpIn: [], representedCity: null };
+  }
+  if (!isRecord(resolved) || !Array.isArray(resolved.grewUpIn)) resolved = { birthplace: null, grewUpIn: [], representedCity: null };
   const honours = hometownHonours(identity, st);
   const hasPlaces = !!(resolved.birthplace || resolved.grewUpIn.length || resolved.representedCity);
   const head = `<h3>🏠 ${TL(lang, "家乡传奇", "Hometown Legends")}</h3>`;
@@ -77,7 +108,7 @@ export function hometownHtml({ identity, state, lang = "zh", names = {}, challen
 }
 
 function idolBlock(honours, lang, names) {
-  const idol = honours.idolBref ? esc(names?.[honours.idolBref] || honours.idolBref) : null;
+  const idol = honours.idolBref ? esc(nameOf(names, honours.idolBref)) : null;
   const current = idol
     ? `<p class="mw-line tiny">${TL(lang, `童年偶像 · ${idol}（纯故事与展示，不影响比赛，也不是导师）`, `Childhood idol · ${idol} (story and display only — no effect on games, and not a mentor)`)}</p>`
     : `<p class="mw-line tiny">${TL(lang, "还没有童年偶像。从全名册里任选一位，不受时间线限制。", "No childhood idol yet. Pick anyone from the full roster — no timeline limits.")}</p>`;
