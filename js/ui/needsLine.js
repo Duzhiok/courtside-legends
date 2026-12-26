@@ -10,6 +10,21 @@ import { NEED_LABELS } from "../engine/playerNeeds.js";
 
 export function needsLineHtml(focus, lang) {
   const en = lang === "en";
-  const labels = focus.map((id) => `<span class="nowrap">${escapeHtml(NEED_LABELS[id][en ? 1 : 0])}</span>`).join(" · ");
-  return `${en ? "Character (game inference)" : "性格倾向（游戏推断）"}: ${labels}`;
+  // Corrupt focus (B405): only real string ids naming a known need render a label; unknown/prototype/non-string
+  // ids and unreadable entries are dropped, never coerced into a character claim. Nothing valid -> "" (no
+  // prefix-only line), so callers print an empty slot instead of an inference about nobody.
+  const labels = [];
+  let count = 0;
+  try { count = Array.isArray(focus) ? focus.length : 0; } catch { count = 0; }
+  if (count > 0) {
+    for (let i = 0; i < count; i++) {
+      let id;
+      try { id = focus[i]; } catch { continue; }
+      if (typeof id === "string" && Object.hasOwn(NEED_LABELS, id)) {
+        labels.push(`<span class="nowrap">${escapeHtml(NEED_LABELS[id][en ? 1 : 0])}</span>`);
+      }
+    }
+  }
+  if (!labels.length) return "";
+  return `${en ? "Character (game inference)" : "性格倾向（游戏推断）"}: ${labels.join(" · ")}`;
 }
