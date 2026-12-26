@@ -2,7 +2,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { completeCareerOffseason, createLeagueCareer, makeCareerDraftPick, prepareCareerOffseason } from "../js/modes/leagueCareer.js";
-import { freeAgencyBoard, freeAgencyOpen, freeAgencyState, resolveFreeAgency, setOffer, withdrawOffer } from "../js/modes/careerFreeAgency.js";
+import { freeAgencyBoard, freeAgencyOpen, freeAgencyState, leanOf, resolveFreeAgency, setOffer, withdrawOffer } from "../js/modes/careerFreeAgency.js";
+import { FA_TUNING } from "../js/career/freeAgency.js";
 import { teamPayroll } from "../js/engine/seasonMarket.js";
 import { overall } from "../js/data/players.js";
 import { playerNeeds } from "../js/engine/playerNeeds.js";
@@ -223,4 +224,42 @@ test("a CPU club's man who stays re-signs at the market price; the same characte
   const userCard = season.teams.B.players[4];
   assert.equal(rollover.settle(cpuCard, { teamId: "C", ...args }).salary, market(cpuCard), "a CPU club pays the market price");
   assert.ok(rollover.settle(userCard, { teamId: "B", ...args }).salary > market(userCard), "fixture: the user's money-minded man does ask more, so the comparison above means something");
+});
+
+test("the club he walked out of never gets him back, even when it is the best club in the league", () => {
+  const star = titleChaser("star");
+  const career = windowOpen([star], { from: { star: "T0" } }); // T0 won .800: the one a title-minded man would pick
+  const [result] = freeAgencyState(resolveFreeAgency(career)).results;
+  assert.equal(result.outcome, "club");
+  assert.notEqual(result.teamId, "T0");
+  assert.equal(find(resolveFreeAgency(career), "star"), result.teamId);
+});
+
+test("a club signs at most one man in a window: the second-best man goes elsewhere or stays unsigned", () => {
+  const men = ["a", "b", "c", "d"].map((id) => titleChaser(id));
+  const done = resolveFreeAgency(windowOpen(men));
+  for (const id of ["T0", "T1", "T2"]) {
+    assert.ok(done.season.teams[id].players.length <= 11, `${id} took on at most one of the four`);
+  }
+});
+
+test("'neck and neck' is only said when the user is one of the two at the top: two CPU clubs a hair apart is not news to him", () => {
+  const man = titleChaser("star");
+  const open = windowOpen([man], { records: { T0: 0.8, T1: 0.8, T2: 0.1, T3: 0.2 } }); // T0 and T1 identical: only the tie-break tells them apart
+  const { salaries } = freeAgencyBoard(open).men[0].range;
+  const low = freeAgencyBoard(setOffer(open, "star", { salary: salaries[0], years: 1 })).men[0];
+  assert.notEqual(low.lean, "close", "the user's low offer is nowhere near the top two");
+  assert.equal(low.lean, "rival");
+});
+
+test("leanOf: 'close' only when the user is one of the two at the top and the gap is within the tie margin", () => {
+  const v = (winner, second, margin) => ({ winner: winner && { teamId: winner }, second: second && { teamId: second }, margin });
+  const gap = FA_TUNING.close;
+  assert.equal(leanOf(v(null, "T0", 0), "T3", true), "none");
+  assert.equal(leanOf(v("T0", "T1", gap / 2), "T3", true), "rival", "two CPU clubs a hair apart, the user an also-ran: not news to him");
+  assert.equal(leanOf(v("T0", "T3", gap / 2), "T3", true), "close", "the user is second, a hair behind");
+  assert.equal(leanOf(v("T3", "T0", gap / 2), "T3", true), "close", "the user is first, a hair ahead");
+  assert.equal(leanOf(v("T0", "T3", gap * 3), "T3", true), "rival");
+  assert.equal(leanOf(v("T3", "T0", gap * 3), "T3", true), "you");
+  assert.equal(leanOf(v("T0", "T1", gap / 2), "T3", false), "rival", "no offer from the user: never 'close'");
 });

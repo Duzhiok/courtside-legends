@@ -64,6 +64,17 @@ export function openFreeAgency(working, rollover) {
 
 const teamName = (season, id) => season?.teams?.[id]?.name || id;
 
+/**
+ * Where he leans, from `decide`'s verdict: "none" (no offer is good enough), "you", "rival", or "close". "Neck and neck" is only a fact about the user when
+ * the user is one of the two at the top: two CPU clubs a hair apart is no news to him.
+ */
+export function leanOf(verdict, userTeamId, hasOffer) {
+  if (!verdict.winner) return "none";
+  const youAtTop = hasOffer && (verdict.winner.teamId === userTeamId || verdict.second?.teamId === userTeamId);
+  if (youAtTop && verdict.margin <= FA_TUNING.close) return "close";
+  return verdict.winner.teamId === userTeamId ? "you" : "rival";
+}
+
 /** One man as the panel shows him, with the verdict his current offer would get. Reads only. */
 function manView(career, state, entry, card) {
   const season = career.season;
@@ -80,9 +91,7 @@ function manView(career, state, entry, card) {
   });
   if (mine) mine.score = scoreOffer(card, mine, seed);
   const verdict = decide(card, mine ? [...rivals, mine] : rivals);
-  // "Neck and neck" is only a fact about the user when the user is one of the two at the top: two CPU clubs a hair apart is no news to him.
-  const youAtTop = Boolean(mine) && (verdict.winner?.teamId === season.userTeamId || verdict.second?.teamId === season.userTeamId);
-  const lean = !verdict.winner ? "none" : youAtTop && verdict.margin <= FA_TUNING.close ? "close" : verdict.winner.teamId === season.userTeamId ? "you" : "rival";
+  const lean = leanOf(verdict, season.userTeamId, Boolean(mine));
   return {
     id: card.id, name: card.name || card.bref, pos: card.playPos || card.pos, age: resolvedAge(card), overall: overall(card),
     from: entry.from, fromName: entry.from ? teamName(season, entry.from) : null,

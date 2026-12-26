@@ -62,3 +62,23 @@ test("after the window closes the panel is the list of what happened, and nothin
   assert.match(html, /data-fa-result="star" data-outcome="unsigned"/);
   assert.ok(!html.includes("fa-offer"), "no offer controls once it is closed");
 });
+
+test("a payroll over the limit says how much to clear, with the real figures", () => {
+  const open = windowOpen([moneyMan("m")], { salaries: { T3: 240 } }); // 2400: over the hard limit already
+  const board = freeAgencyBoard(open);
+  const [man] = board.men;
+  assert.equal(man.refusal, "apron");
+  const en = freeAgencyHtml(board, { lang: "en" });
+  assert.match(en, /payroll is ¤2400/);
+  assert.match(en, new RegExp(`release about ¤${-man.roomToLimit} on the Free Market tab`));
+  assert.ok(-man.roomToLimit >= 100, "2400 + his lowest price is well past 2300");
+  assert.match(freeAgencyHtml(board, { lang: "zh" }), new RegExp(`球队工资 ¤2400.*裁掉约 ¤${-man.roomToLimit} 的工资`));
+});
+
+test("an English panel shows the English club name, a Chinese one the Chinese name", () => {
+  const open = structuredClone(windowOpen([titleChaser("star")], { from: { star: "T1" } }));
+  open.season.teams.T0.name = "尼克斯";
+  const board = freeAgencyBoard(open);
+  assert.match(freeAgencyHtml(board, { lang: "en" }), /go to Knicks/);
+  assert.match(freeAgencyHtml(board, { lang: "zh" }), /他会去 尼克斯/);
+});

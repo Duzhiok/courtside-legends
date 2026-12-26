@@ -132,3 +132,19 @@ test("trust is promises kept over promises made, neutral with none; win shares r
   assert.deepEqual(winPcts(undefined), {});
   assert.equal(FACTOR_IDS.length, 5);
 });
+
+test("the user's limits hold exactly at their edges: reaching the hard limit is allowed, being AT the soft cap is already over it", () => {
+  const tight = league({ salaries: { T3: 220 } }).season.teams.T3; // 2200
+  assert.equal(capRefusal(tight, 100), "cap", "2200 + 100 reaches 2300 exactly: not over the hard limit, but over the soft cap for a deal that size");
+  assert.equal(capRefusal(league({ salaries: { T3: 190 } }).season.teams.T3, 100), null, "1900 + 100 = 2000, under the cap: fine");
+  const atCap = league({ salaries: { T3: 200 } }).season.teams.T3; // exactly 2000
+  assert.equal(capRefusal(atCap, 90), null);
+  assert.equal(capRefusal(atCap, 91), "cap", "a payroll AT the cap is over it: only a small deal");
+});
+
+test("a CPU club needs him to be one of its four best: the fourth place bids, the fifth does not", () => {
+  const season = league().season; // every CPU club: 90, 86, 82, 78, 74 ...
+  const bidders = (ovr) => cpuOffers(season, { ...card(`m${ovr}`, ovr), salary: 100 }, { records: {}, seed: "s" }).map((o) => o.teamId);
+  assert.ok(bidders(80).includes("T0"), "an 80 is the club's 4th best (90, 86, 82 above)");
+  assert.ok(!bidders(76).includes("T0"), "a 76 is its 5th best: filler, so no bid");
+});
