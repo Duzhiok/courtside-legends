@@ -3,20 +3,36 @@
 //
 // Moved out of app.js unchanged: same legacy fallbacks, same screen priority, same markup (i18n-phrases.js depends on the strings).
 import { POS_SLOTS, franchiseName } from "../data/franchises.js";
+import { esc } from "../core/html.js";
+
+// B448: corrupt-input guards. A save is user data: only real types count,
+// corrupt fields fall back to the existing defaults, and nothing here
+// fabricates a switch, a finished game, a route, or markup.
+const isRecord = (v) => !!v && typeof v === "object" && !Array.isArray(v);
+const field = (obj, key) => { try { return isRecord(obj) ? obj[key] : undefined; } catch { return undefined; } };
 
 /**
  * The app-level switches a save carries. A save from before the three-way auto toggles has one `managed` flag: it turns into all three.
  * (`timeoutTier` is normalised by the caller, which owns that rule.)
  */
 export function resumeSettings(app) {
-  const legacyManaged = !!app.managed;
+  // Pinned legacy coercion: a set 1/0 switch still counts; any other corrupt
+  // value ("false", "true", objects) reads as unset, so the legacy flag applies.
+  const legacyManaged = field(app, "managed") === true || field(app, "managed") === 1;
+  const toggle = (key) => {
+    const v = field(app, key);
+    return v === true || v === 1 ? true : v === false || v === 0 ? false : legacyManaged;
+  };
+  const mode = typeof field(app, "mode") === "string" ? field(app, "mode") : undefined;
+  const lastMode = typeof field(app, "lastMode") === "string" && field(app, "lastMode") ? field(app, "lastMode") : mode;
+  const speed = field(app, "speed");
   return {
-    mode: app.mode,
-    lastMode: app.lastMode || app.mode,
-    speed: app.speed || 1,
-    autoOffense: app.autoOffense != null ? !!app.autoOffense : legacyManaged,
-    autoDefense: app.autoDefense != null ? !!app.autoDefense : legacyManaged,
-    autoRotation: app.autoRotation != null ? !!app.autoRotation : legacyManaged,
+    mode,
+    lastMode,
+    speed: Number.isFinite(speed) && speed > 0 ? speed : 1,
+    autoOffense: toggle("autoOffense"),
+    autoDefense: toggle("autoDefense"),
+    autoRotation: toggle("autoRotation"),
   };
 }
 
@@ -30,25 +46,39 @@ export function resumeSettings(app) {
  * the finished game as a live one; resuming it replayed the ending and settled (paid) the game a second time.
  */
 export function isFinishedSimSave(sim) {
-  if (!sim || typeof sim !== "object") return false;
-  const s = sim.score || {};
-  return (Number(sim.quarter) || 1) >= 4 && Number(sim.clock ?? 1) <= 0 && Number(s.home) !== Number(s.away);
+  if (!isRecord(sim)) return false;
+  const quarter = field(sim, "quarter");
+  const clock = field(sim, "clock");
+  const home = field(field(sim, "score"), "home");
+  const away = field(field(sim, "score"), "away");
+  return (Number.isFinite(quarter) ? quarter : 1) >= 4
+    && (Number.isFinite(clock) ? clock : 1) <= 0
+    && Number.isFinite(home) && Number.isFinite(away) && home !== away;
 }
 
 export function resumeRoute(data, loaded) {
-  if (data.sim && !isFinishedSimSave(data.sim)) return "game";
-  if (data.sim && loaded.career) return "market"; // its result is already settled: back to the run, not the replay
-  const needs = { draft: loaded.draft, setup: loaded.pendingMatch, legend: loaded.legend, market: loaded.career, tournament: loaded.tournament };
+  const sim = isRecord(field(data, "sim")) ? field(data, "sim") : null;
+  if (sim && !isFinishedSimSave(sim)) return "game";
+  if (sim && field(loaded, "career")) return "market"; // its result is already settled: back to the run, not the replay
+  const needs = { draft: field(loaded, "draft"), setup: field(loaded, "pendingMatch"), legend: field(loaded, "legend"), market: field(loaded, "career"), tournament: field(loaded, "tournament") };
   // A save is user data: only a real string that names one of these screens counts. ("constructor" / "toString" would pass an `in` test,
   // and ["draft"] coerces to the key "draft".)
-  const screen = data.screen;
+  const screen = field(data, "screen");
   return typeof screen === "string" && Object.hasOwn(needs, screen) && needs[screen] ? screen : "incomplete";
 }
 
 /** The franchise chips of a legend run (the eight franchises that run is drawn from). */
 export function legendChipsHtml(franchises, lang) {
+  if (!Array.isArray(franchises)) return "";
   return franchises
-    .map((f) => `<span class="franchise-chip" data-id="${f.id}">${franchiseName(f, lang)} <small>${f.id}</small></span>`)
+    .slice(0, 64)
+    .filter((f) => typeof field(f, "id") === "string" && field(f, "id"))
+    .map((f) => {
+      const id = field(f, "id");
+      let name;
+      try { name = franchiseName(f, lang); } catch { name = undefined; }
+      return `<span class="franchise-chip" data-id="${esc(id)}">${esc(typeof name === "string" && name ? name : id)} <small>${esc(id)}</small></span>`;
+    })
     .join("");
 }
 

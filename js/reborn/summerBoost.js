@@ -25,7 +25,7 @@ export const SUMMER_BOOST_PRICES = Object.freeze([
 const DEFAULT_AGE = 26;
 
 export function summerBoostPrice(age) {
-  const a = Number.isFinite(age) ? age : DEFAULT_AGE;
+  const a = Number.isFinite(age) && age >= 0 ? age : DEFAULT_AGE;
   return SUMMER_BOOST_PRICES.find((row) => a <= row.maxAge).price;
 }
 
@@ -36,7 +36,20 @@ export const summerBoostBonus = (reborn) => (fragmentLedger(reborn).summerBoost 
  * Why the boost can't be bought now (null when it can): `applies` is whether this summer's development applies to him at all (`seasonDevelopment(...) !== null`:
  * false for a hero whose next real card brings its own growth), `age` his card's age, `gain` (optional) what the boost would add: { points, steps }, `no-gain` when it adds nothing.
  */
-export function summerBoostBlocker(reborn, { applies, age, gain }) {
+// B448: corrupt-input guards. Only a real `true` applies, only a gain with
+// real finite points/steps counts as a preview; anything else reads as the
+// existing no-summer-growth / no-gain-given shapes, never a purchasable boost.
+const isRecord = (v) => !!v && typeof v === "object" && !Array.isArray(v);
+const field = (obj, key) => { try { return isRecord(obj) ? obj[key] : undefined; } catch { return undefined; } };
+const cleanGain = (gain) => {
+  const points = field(gain, "points");
+  const steps = field(gain, "steps");
+  return Number.isFinite(points) && Number.isFinite(steps) ? { points, steps } : null;
+};
+const cleanOpts = (opts) => ({ applies: field(opts, "applies") === true, age: field(opts, "age"), gain: cleanGain(field(opts, "gain")) });
+
+export function summerBoostBlocker(reborn, opts) {
+  const { applies, age, gain } = cleanOpts(opts);
   if (!applies) return "no-summer-growth";
   const ledger = fragmentLedger(reborn);
   if (ledger.summerBoost) return "already";
@@ -45,16 +58,20 @@ export function summerBoostBlocker(reborn, { applies, age, gain }) {
 }
 
 /** What a panel needs to draw the offer: { price, bought, blocker, gain }. */
-export function summerBoostOffer(reborn, { applies, age, gain }) {
-  return { price: summerBoostPrice(age), bought: fragmentLedger(reborn).summerBoost, blocker: summerBoostBlocker(reborn, { applies, age, gain }), gain: gain || null };
+export function summerBoostOffer(reborn, opts) {
+  const { applies, age, gain } = cleanOpts(opts);
+  return { price: summerBoostPrice(age), bought: fragmentLedger(reborn).summerBoost, blocker: summerBoostBlocker(reborn, { applies, age, gain }), gain };
 }
 
 /** Spend the price: this season's summer budget grows by SUMMER_BOOST. Returns a new reborn state; throws when blocked. */
-export function buySummerBoost(reborn, { applies, age, gain }) {
+export function buySummerBoost(reborn, opts) {
+  const { applies, age, gain } = cleanOpts(opts);
   const blocker = summerBoostBlocker(reborn, { applies, age, gain });
   if (blocker) throw new Error(`summer boost unavailable: ${blocker}`);
   const ledger = fragmentLedger(reborn);
-  const next = structuredClone(reborn);
+  let next;
+  try { next = structuredClone(reborn); } catch { next = null; }
+  if (!isRecord(next) || !isRecord(next.player)) throw new Error("summer boost unavailable: unknown");
   next.player.fragments = { ...ledger, balance: ledger.balance - summerBoostPrice(age), summerBoost: true };
   return next;
 }
