@@ -13,10 +13,10 @@
  * existed comes out byte-identical.
  */
 export const FACE_PARTS = Object.freeze([
-  { id: "eyes", zh: "眼睛", en: "Eyes" },
-  { id: "brows", zh: "眉毛", en: "Eyebrows" },
-  { id: "nose", zh: "鼻子", en: "Nose" },
-  { id: "mouth", zh: "嘴", en: "Mouth" },
+  Object.freeze({ id: "eyes", zh: "眼睛", en: "Eyes" }),
+  Object.freeze({ id: "brows", zh: "眉毛", en: "Eyebrows" }),
+  Object.freeze({ id: "nose", zh: "鼻子", en: "Nose" }),
+  Object.freeze({ id: "mouth", zh: "嘴", en: "Mouth" }),
 ]);
 export const FACE_PART_IDS = Object.freeze(FACE_PARTS.map((p) => p.id));
 export const DEFAULT_VARIANT = "default";
@@ -27,7 +27,8 @@ export function sanitizeFace(raw) {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
   const face = {};
   for (const part of FACE_PART_IDS) {
-    const id = raw[part];
+    let id;
+    try { id = Object.hasOwn(raw, part) ? raw[part] : undefined; } catch { continue; }
     if (typeof id === "string" && id !== DEFAULT_VARIANT && VARIANT_ID.test(id)) face[part] = id;
   }
   return Object.keys(face).length ? face : null;
@@ -36,5 +37,5 @@ export function sanitizeFace(raw) {
 /** `face` with one part set to `id` ("default" clears it). Never mutates; null when nothing is left. */
 export function withFacePart(face, part, id) {
   if (!FACE_PART_IDS.includes(part)) return sanitizeFace(face);
-  return sanitizeFace({ ...(face || {}), [part]: id });
+  return sanitizeFace({ ...(sanitizeFace(face) || {}), [part]: id });
 }

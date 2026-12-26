@@ -22,9 +22,8 @@ const GRAY_MAX = 0.94;         // never a pure flat grey: a little of the natura
 
 /** Whitelist a stored age. Junk, missing and the default age are all "no age set" (null), so an untouched look stays byte-identical. */
 export function sanitizeAge(raw) {
-  const n = Number(raw);
-  if (raw === null || raw === undefined || raw === "" || !Number.isFinite(n)) return null;
-  const age = Math.min(AGE.max, Math.max(AGE.min, Math.round(n)));
+  if (typeof raw !== "number" || !Number.isFinite(raw)) return null;
+  const age = Math.min(AGE.max, Math.max(AGE.min, Math.round(raw)));
   return age === AGE.default ? null : age;
 }
 
@@ -32,7 +31,7 @@ const smooth = (t) => t * t * (3 - 2 * t);
 
 /** 0 = natural colour, GRAY_MAX = as grey as it gets. */
 export function grayFraction(age) {
-  const a = Number.isFinite(Number(age)) ? Number(age) : AGE.default;
+  const a = typeof age === "number" && Number.isFinite(age) ? age : AGE.default;
   if (a <= GRAY_FROM) return 0;
   return GRAY_MAX * smooth(Math.min(1, (a - GRAY_FROM) / (AGE.max - GRAY_FROM)));
 }
@@ -41,11 +40,12 @@ const channels = (hex) => { const n = parseInt(hex.slice(1), 16); return [(n >> 
 const toHex = (rgb) => `#${rgb.map((c) => Math.round(c).toString(16).padStart(2, "0")).join("")}`;
 
 /** `hex` mixed toward grey by the age's fraction. Age null / <= 34 returns the very same string. `target` is the grey it turns towards (the brows use BROWS_GRAY_HEX). */
+const HEX6 = /^#[0-9a-fA-F]{6}$/;
 export function agedHex(hex, age, target = GRAY_HEX) {
   const t = grayFraction(age);
-  if (!t) return hex;
+  if (!t || typeof hex !== "string" || !HEX6.test(hex)) return hex;
   const from = channels(hex);
-  const to = channels(target);
+  const to = channels(typeof target === "string" && HEX6.test(target) ? target : GRAY_HEX);
   return toHex(from.map((c, i) => c + (to[i] - c) * t));
 }
 
