@@ -76,16 +76,16 @@ export function legendCardHtml(p) {
   const actorName = text(read(p, "actorName"));
   const avatarHtml = text(read(p, "avatarHtml"));
   const lang = read(p, "lang");
-  const esc = (v) => { try { const out = escFn(v); return typeof out === "string" ? out : ""; } catch { return ""; } };
+  const safeEsc = (v) => { try { const out = escFn(v); return typeof out === "string" ? out : ""; } catch { return ""; } };
   const title = legendHeadline(kind, lang, { points: read(run, "points") });
   const sub = legendSubline(kind, { actorName, ev, run, side, lang });
   const head =
-    `<span class="feed-legend-head">${FLAME}<span class="feed-legend-label">HIGHLIGHT · ${esc(sideLabel(side, lang))}</span>` +
+    `<span class="feed-legend-head">${FLAME}<span class="feed-legend-label">HIGHLIGHT · ${safeEsc(sideLabel(side, lang))}</span>` +
     `${chipHtml}${metaHtml}</span>`;
   const avatar = avatarHtml ? `<span class="feed-legend-avatar">${avatarHtml}</span>` : "";
   const body =
     `<span class="feed-legend-body">${avatar}` +
-    `<span class="feed-legend-copy"><strong class="feed-legend-title">${esc(title)}</strong>` +
-    `<span class="feed-legend-sub">${esc(sub)}</span></span>${scoreHtml}</span>`;
+    `<span class="feed-legend-copy"><strong class="feed-legend-title">${safeEsc(title)}</strong>` +
+    `<span class="feed-legend-sub">${safeEsc(sub)}</span></span>${scoreHtml}</span>`;
   return head + body;
 }
