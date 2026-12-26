@@ -36,7 +36,8 @@ async function run(width, height, tag) {
   page.on("dialog", (d) => d.accept());
   const fresh = async () => {
     await page.goto(BASE, { waitUntil: "domcontentloaded" });
-    await page.evaluate(() => { localStorage.clear(); sessionStorage.clear(); });
+    // The first-run guide dialog would swallow every click on a cleared profile: mark it (and the Play Now tip) seen.
+    await page.evaluate(() => { localStorage.clear(); sessionStorage.clear(); localStorage.setItem("cls_guide_first_run_v1", "seen"); localStorage.setItem("cls_tip_play_now_v1", "seen"); });
     await page.reload({ waitUntil: "domcontentloaded" });
     await homeActive(page);
   };
@@ -77,21 +78,27 @@ async function run(width, height, tag) {
   await page.click("#btn-account-create");
   await page.waitForSelector("#screen-onboard.active", { timeout: 10000 });
   check(`[${tag}] onboard step-back hidden on step 1`, !(await visible(page, "#btn-onboard-prev")));
+  // Onboarding is 3 steps (1/3 opening draws -> 2/3 coach -> 3/3 system); the draws are dealt, not picked.
+  const stepIs = (n) => page.waitForFunction((k) => document.querySelector("#onboard-step-label")?.textContent.includes(`${k}/3`), n, { timeout: 10000 });
+  await page.waitForFunction(() => !document.querySelector("#btn-onboard-next").disabled, null, { timeout: 10000 });
+  const draws = await text(page, "#onboard-pool");
   await page.click("#btn-onboard-next"); // step 1 -> 2
-  await page.waitForFunction(() => document.querySelector("#onboard-step-label")?.textContent.includes("2/4"), null, { timeout: 10000 });
-  for (let i = 0; i < 5; i++) await page.click("#onboard-pool [data-pick]:not(.selected)");
+  await stepIs(2);
+  await page.click("#onboard-pool [data-coach]");
   await page.waitForFunction(() => !document.querySelector("#btn-onboard-next").disabled, null, { timeout: 10000 });
   await page.click("#btn-onboard-next"); // step 2 -> 3
-  await page.waitForFunction(() => document.querySelector("#onboard-step-label")?.textContent.includes("3/4"), null, { timeout: 10000 });
+  await stepIs(3);
   check(`[${tag}] onboard step-back visible on step 3`, await visible(page, "#btn-onboard-prev"));
   await page.click("#btn-onboard-prev"); // step 3 -> 2
-  await page.waitForFunction(() => document.querySelector("#onboard-step-label")?.textContent.includes("2/4"), null, { timeout: 10000 });
-  check(`[${tag}] step-back keeps the 5 picks`, (await text(page, "#onboard-step-label")).includes("5/5"), await text(page, "#onboard-step-label"));
-  await page.click("#btn-onboard-next"); // step 2 -> 3
-  await page.waitForFunction(() => document.querySelector("#onboard-step-label")?.textContent.includes("3/4"), null, { timeout: 10000 });
-  await page.click("#onboard-pool [data-coach]");
-  await page.click("#btn-onboard-next"); // step 3 -> 4
-  await page.waitForFunction(() => document.querySelector("#onboard-step-label")?.textContent.includes("4/4"), null, { timeout: 10000 });
+  await stepIs(2);
+  check(`[${tag}] step-back keeps the coach pick`, (await page.$("#onboard-pool .coach-card.selected")) !== null);
+  await page.click("#btn-onboard-prev"); // step 2 -> 1
+  await stepIs(1);
+  check(`[${tag}] step-back keeps the 5 dealt draws`, (await text(page, "#onboard-pool")) === draws);
+  await page.click("#btn-onboard-next"); // step 1 -> 2
+  await stepIs(2);
+  await page.click("#btn-onboard-next"); // step 2 -> 3 (coach still selected)
+  await stepIs(3);
   await page.click("#onboard-pool [data-tactic]");
   await page.click("#btn-onboard-next"); // finish -> collection
   await page.waitForSelector("#screen-collection.active", { timeout: 15000 });
@@ -161,6 +168,8 @@ async function run(width, height, tag) {
   await page.click("#btn-tour-back");
   await page.waitForSelector("#screen-home.active", { timeout: 10000 });
   check(`[${tag}] tournament back returns home`, (await screen(page)) === "screen-home");
+  await page.click("#btn-about"); // the credits link now lives inside the About dialog
+  await page.waitForSelector("#about-dialog[open]", { timeout: 10000 });
   await page.click("#btn-open-credits");
   await page.waitForSelector("#screen-credits.active", { timeout: 10000 });
   await page.click("#btn-credits-back");
@@ -168,6 +177,18 @@ async function run(width, height, tag) {
   check(`[${tag}] credits back returns home`, (await screen(page)) === "screen-home");
 
   // J. Season hub -> home; season result back is origin-aware (season center).
+  // Onboarding now deals only the 5 starters and a season needs 8+: top the account up with cheap cards (same as pick-calendar.mjs).
+  await page.evaluate(async () => {
+    const acc = await import("/js/data/account.js");
+    const players = await import("/js/data/players.js");
+    await players.playersReady();
+    const market = await import("/js/engine/seasonMarket.js");
+    const a = acc.getAccount();
+    const extra = players.PLAYERS.filter((p) => players.overall(p) >= 55 && players.overall(p) <= 72 && !a.playerIds.includes(p.id))
+      .map((p) => ({ id: p.id, sal: market.playerSalary(p) })).sort((x, y) => x.sal - y.sal).slice(0, 10).map((p) => p.id);
+    a.playerIds = [...a.playerIds, ...extra];
+    acc.saveAccount(a);
+  });
   await openSingleSeason(page);
   await page.waitForSelector("#screen-season.active", { timeout: 10000 });
   await page.click("#btn-season-back");
