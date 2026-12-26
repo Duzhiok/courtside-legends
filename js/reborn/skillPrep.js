@@ -17,24 +17,60 @@ import { fragmentLedger } from "./fragments.js";
 
 export const PREP_VERSION = 1;
 
+/** Corrupt-input guards (B388): only plain records, own-key table reads and real whole numbers count - a prototype key ("__proto__"/"constructor"/"toString") or a coerced string/boolean/Infinity must never fabricate a node, a paid amount or a blocker. */
+const isRecord = (v) => !!v && typeof v === "object" && !Array.isArray(v);
+const nodeOf = (skillId) => (typeof skillId === "string" && Object.hasOwn(SKILL_TREE_BY_ID, skillId) ? SKILL_TREE_BY_ID[skillId] : undefined);
+const ownsSkill = (owned, skillId) => {
+  try {
+    return owned instanceof Set && owned.has(skillId);
+  } catch {
+    return false; // a set whose reads throw owns nothing we can prove
+  }
+};
+const balanceOf = (reborn) => {
+  try {
+    const balance = fragmentLedger(reborn).balance;
+    return typeof balance === "number" && Number.isFinite(balance) ? balance : 0;
+  } catch {
+    return 0; // an unreadable ledger is an empty one, never a fabricated balance
+  }
+};
+
 /** The price of a node in fragments (0 for an unknown id). */
-export const prepCost = (skillId) => TIER_COST[SKILL_TREE_BY_ID[skillId]?.tier] || 0;
+export const prepCost = (skillId) => TIER_COST[nodeOf(skillId)?.tier] || 0;
 
 /** The preparation ledger of a save: only real tree nodes, whole positive amounts, never above the price. */
 export function prepStateOf(reborn) {
-  const raw = reborn?.player?.skillPrep?.byId;
+  let raw;
+  try {
+    raw = isRecord(reborn) && isRecord(reborn.player) && isRecord(reborn.player.skillPrep) ? reborn.player.skillPrep.byId : null;
+  } catch {
+    raw = null;
+  }
   const byId = {};
-  if (raw && typeof raw === "object") {
-    for (const [id, v] of Object.entries(raw)) {
-      const paid = Number(v?.paid);
-      if (SKILL_TREE_BY_ID[id] && Number.isInteger(paid) && paid > 0) byId[id] = { paid: Math.min(paid, prepCost(id)) };
+  if (isRecord(raw)) {
+    let entries;
+    try {
+      entries = Object.entries(raw);
+    } catch {
+      entries = [];
+    }
+    for (const [id, v] of entries) {
+      try {
+        if (nodeOf(id) && isRecord(v) && Number.isInteger(v.paid) && v.paid > 0) byId[id] = { paid: Math.min(v.paid, prepCost(id)) };
+      } catch {
+        // an entry whose reads throw is no preparation at all
+      }
     }
   }
   return { version: PREP_VERSION, byId };
 }
 
 /** Fragments already put into this skill. */
-export const paidOf = (reborn, skillId) => prepStateOf(reborn).byId[skillId]?.paid || 0;
+export const paidOf = (reborn, skillId) => {
+  const byId = prepStateOf(reborn).byId;
+  return typeof skillId === "string" && Object.hasOwn(byId, skillId) ? byId[skillId].paid : 0;
+};
 
 /** Every skill with something invested, as `[{ skillId, paid, cost }]`. */
 export const preparedList = (reborn) => Object.entries(prepStateOf(reborn).byId).map(([skillId, v]) => ({ skillId, paid: v.paid, cost: prepCost(skillId) }));
@@ -44,12 +80,12 @@ export const preparedList = (reborn) => Object.entries(prepStateOf(reborn).byId)
  * A skill whose Tier-3 interface is not live stays closed (it could never be unlocked), and a fully prepared one is done.
  */
 export function prepBlocker(reborn, owned, skillId) {
-  const node = SKILL_TREE_BY_ID[skillId];
+  const node = nodeOf(skillId);
   if (!node) return "unknown";
-  if (owned.has(skillId)) return "owned";
+  if (ownsSkill(owned, skillId)) return "owned";
   if (node.tier === 3 && !node.interface) return "no-interface";
   if (paidOf(reborn, skillId) >= prepCost(skillId)) return "full";
-  if (fragmentLedger(reborn).balance < 1) return "short";
+  if (balanceOf(reborn) < 1) return "short";
   return null;
 }
 
@@ -57,7 +93,13 @@ export function prepBlocker(reborn, owned, skillId) {
 export function prepare(reborn, owned, skillId) {
   const blocker = prepBlocker(reborn, owned, skillId);
   if (blocker) throw new Error(`skill preparation unavailable: ${blocker}`);
-  const next = structuredClone(reborn);
+  let next;
+  try {
+    next = structuredClone(reborn);
+  } catch {
+    throw new Error("skill preparation unavailable: unknown");
+  }
+  if (!isRecord(next.player)) throw new Error("skill preparation unavailable: unknown");
   const state = prepStateOf(next);
   next.player.skillPrep = { version: PREP_VERSION, byId: { ...state.byId, [skillId]: { paid: (state.byId[skillId]?.paid || 0) + 1 } } };
   const ledger = fragmentLedger(next);
@@ -68,10 +110,14 @@ export function prepare(reborn, owned, skillId) {
 /** Drop a skill's entry (in place); returns what had been paid. The caller decides whether that counts toward a price or goes back to the balance. */
 export function clearPrep(reborn, skillId) {
   const state = prepStateOf(reborn);
-  const paid = state.byId[skillId]?.paid || 0;
+  const paid = typeof skillId === "string" && Object.hasOwn(state.byId, skillId) ? state.byId[skillId].paid : 0;
   if (!paid) return 0;
   const { [skillId]: _gone, ...rest } = state.byId;
-  reborn.player.skillPrep = { version: PREP_VERSION, byId: rest };
+  try {
+    reborn.player.skillPrep = { version: PREP_VERSION, byId: rest };
+  } catch {
+    return 0; // a frozen save clears nothing; the entry stays for a later sweep
+  }
   return paid;
 }
 
@@ -80,10 +126,20 @@ export function clearPrep(reborn, skillId) {
  * a second call returns 0. Returns the fragments returned.
  */
 export function refundPrep(reborn, skillId) {
+  const before = prepStateOf(reborn);
   const paid = clearPrep(reborn, skillId);
   if (paid > 0) {
-    const ledger = fragmentLedger(reborn);
-    reborn.player.fragments = { ...ledger, balance: ledger.balance + paid };
+    try {
+      const ledger = fragmentLedger(reborn);
+      reborn.player.fragments = { ...ledger, balance: ledger.balance + paid };
+    } catch {
+      try {
+        reborn.player.skillPrep = before;
+      } catch {
+        // the entry could not be restored either; nothing more can be done here
+      }
+      return 0;
+    }
   }
   return paid;
 }
@@ -92,7 +148,7 @@ export function refundPrep(reborn, skillId) {
 export function refundOwnedPrep(reborn, owned) {
   const back = [];
   for (const { skillId } of preparedList(reborn)) {
-    if (!owned.has(skillId)) continue;
+    if (!ownsSkill(owned, skillId)) continue;
     const paid = refundPrep(reborn, skillId);
     if (paid > 0) back.push({ skillId, paid });
   }
