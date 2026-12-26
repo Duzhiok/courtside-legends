@@ -52,21 +52,46 @@ async function viaIdb(op, ...args) {
 export const isPersistent = () => persistent;
 export const _resetForTests = () => { memory = []; persistent = false; };
 
-const isAudioFile = (f) => !!f && (String(f.type || "").startsWith("audio/") || AUDIO_EXT.test(f.name || ""));
-const titleOf = (name) => String(name || "Untitled").replace(/\.[a-z0-9]+$/i, "").slice(0, 80) || "Untitled";
+// Corrupt-input guards (B383): a stored record or an imported "file" is only
+// trusted field by field. String()/regex coercion of a non-string name/type
+// would fabricate a track or title (and a throwing toString would throw), so
+// only real strings count; likewise only finite numbers are metadata.
+const isRecord = (v) => !!v && typeof v === "object" && !Array.isArray(v);
+const isAudioFile = (f) => isRecord(f) && ((typeof f.type === "string" && f.type.startsWith("audio/")) || (typeof f.name === "string" && AUDIO_EXT.test(f.name)));
+const titleOf = (name) => (typeof name === "string" ? name.replace(/\.[a-z0-9]+$/i, "").slice(0, 80) : "") || "Untitled";
+const isValidId = (id) => typeof id === "string" && id.length > 0;
 
 /** Tracks of one profile, oldest first. The returned list carries no blobs (getAll still reads them; B283). */
 export async function listTracks(profile) {
   const rows = (await viaIdb("all")) || memory;
-  return rows.filter((r) => r.profile === profile).sort((a, b) => a.addedAt - b.addedAt).map(({ id, name, size, addedAt }) => ({ id, name, size, addedAt }));
+  if (!Array.isArray(rows)) return [];
+  // Drop non-record/id-less rows (unplayable, unremovable); sanitise the rest
+  // so a corrupt row cannot crash the panel or fabricate a title/size/order.
+  // An unknown addedAt sorts after every dated track rather than coercing.
+  const at = (r) => (Number.isFinite(r.addedAt) ? r.addedAt : Infinity);
+  return rows
+    .filter((r) => isRecord(r) && r.profile === profile && isValidId(r.id))
+    .sort((a, b) => (at(a) === at(b) ? 0 : at(a) - at(b)))
+    .map(({ id, name, size, addedAt }) => ({
+      id,
+      name: typeof name === "string" && name ? name : "Untitled",
+      size: Number.isFinite(size) && size >= 0 ? size : 0,
+      addedAt: Number.isFinite(addedAt) ? addedAt : 0,
+    }));
 }
 
 export async function getBlob(profile, id) {
+  // A corrupt id must not reach IndexedDB: get() throws DataError on a
+  // non-string key, and viaIdb would read that as "IndexedDB is gone" and
+  // hide the whole stored library for the session (B383).
+  if (!isValidId(id)) return null;
   // One record by key: getAll would pull every stored song's blob into memory
   // (up to MAX_TRACKS x MAX_BYTES) just to play one of them (B283). A missing
   // key resolves to the request object via tx(), which has no profile/blob.
   const rec = (await viaIdb("get", id)) || memory.find((r) => r.id === id);
-  return rec?.profile === profile ? rec.blob || null : null;
+  // Only an object can be a Blob/File; a primitive stored blob would throw
+  // in the player's URL.createObjectURL instead of reading as unavailable.
+  return isRecord(rec) && rec.profile === profile && isRecord(rec.blob) ? rec.blob : null;
 }
 
 /** Add files; returns what was kept and what was refused (with a reason) so the UI can say so. */
@@ -74,10 +99,17 @@ export async function addFiles(profile, files) {
   const added = [];
   const rejected = [];
   let count = (await listTracks(profile)).length;
-  for (const f of Array.from(files || [])) {
-    if (!isAudioFile(f)) { rejected.push({ name: f?.name, reason: "not-audio" }); continue; }
-    if (f.size > MAX_BYTES) { rejected.push({ name: f.name, reason: "too-big" }); continue; }
-    if (count >= MAX_TRACKS) { rejected.push({ name: f.name, reason: "full" }); continue; }
+  // Only a list (Array/FileList/array-like) is iterated: Array.from("a.mp3")
+  // would fabricate one rejection per character (B383).
+  for (const f of Array.isArray(files) || isRecord(files) ? Array.from(files) : []) {
+    const name = typeof f?.name === "string" ? f.name : undefined;
+    if (!isAudioFile(f)) { rejected.push({ name, reason: "not-audio" }); continue; }
+    // A real File always carries a finite, non-negative size; anything else
+    // ("10"/NaN/-5/true/missing) is not a file and must not be stored as
+    // track metadata. Infinity keeps the existing too-big shape below.
+    if (typeof f.size !== "number" || Number.isNaN(f.size) || f.size < 0) { rejected.push({ name, reason: "not-audio" }); continue; }
+    if (f.size > MAX_BYTES) { rejected.push({ name, reason: "too-big" }); continue; }
+    if (count >= MAX_TRACKS) { rejected.push({ name, reason: "full" }); continue; }
     const rec = { id: `u${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`, profile, name: titleOf(f.name), size: f.size, addedAt: Date.now(), blob: f };
     if ((await viaIdb("put", rec)) === null) memory.push(rec);
     added.push({ id: rec.id, name: rec.name, size: rec.size, addedAt: rec.addedAt });
@@ -87,10 +119,11 @@ export async function addFiles(profile, files) {
 }
 
 export async function removeTrack(profile, id) {
+  if (!isValidId(id)) return; // corrupt id: no-op, and no DataError poisoning persistence (B383)
   memory = memory.filter((r) => !(r.id === id && r.profile === profile));
   // The IndexedDB delete is by key alone, so check ownership first: one
   // profile must not be able to delete another profile's song (B283; the
   // memory path above already scoped by profile).
   const rec = await viaIdb("get", id);
-  if (rec?.profile === profile) await viaIdb("del", id);
+  if (isRecord(rec) && rec.profile === profile) await viaIdb("del", id);
 }
