@@ -16,8 +16,15 @@
  * exact moment a tenure ends (fired or departed) and appends the result to root.coach.stints.
  */
 
+const isRecord = (value) => !!value && typeof value === "object" && !Array.isArray(value);
+// B384: only a real finite count is a stat; "5"/Infinity/true used to coerce
+// into fabricated seasons/wins/losses/championships on the archived stint.
+const cleanCount = (value) =>
+  typeof value === "number" && Number.isFinite(value) ? Math.max(0, value) : 0;
+const cleanYear = (value) => (Number.isInteger(value) ? value : null);
+
 function requireRoot(root) {
-  if (!root?.story || !root?.leagueCareer) {
+  if (!isRecord(root?.story) || !isRecord(root?.leagueCareer)) {
     throw new TypeError("root with a career story is required");
   }
 }
@@ -29,15 +36,17 @@ function requireRoot(root) {
  */
 export function buildStintRecord(root, performance, reason) {
   requireRoot(root);
+  const perf = isRecord(performance) ? performance : {};
+  const wins = cleanCount(perf.wins);
   return {
-    teamId: root.story.employer,
-    startYear: root.story.startYear ?? null,
-    endYear: root.leagueCareer.season?.year ?? null,
-    seasons: performance.seasons,
-    wins: performance.wins,
-    losses: Math.max(0, performance.games - performance.wins),
-    championships: performance.championships,
-    reason,
+    teamId: typeof root.story.employer === "string" ? root.story.employer : null,
+    startYear: cleanYear(root.story.startYear),
+    endYear: cleanYear(isRecord(root.leagueCareer.season) ? root.leagueCareer.season.year : null),
+    seasons: cleanCount(perf.seasons),
+    wins,
+    losses: Math.max(0, cleanCount(perf.games) - wins),
+    championships: cleanCount(perf.championships),
+    reason: typeof reason === "string" ? reason : null,
   };
 }
 
@@ -48,7 +57,11 @@ export function buildStintRecord(root, performance, reason) {
  */
 export function burnedBridgeTeamIds(root) {
   const stints = Array.isArray(root?.coach?.stints) ? root.coach.stints : [];
-  return stints.filter((stint) => stint?.reason === "poached").map((stint) => stint.teamId); // B322: a null/junk stint is no bridge
+  // B322: a null/junk stint is no bridge. B384: nor is a poached stint whose
+  // teamId is not a real team id string (undefined/42/toString object).
+  return stints
+    .filter((stint) => isRecord(stint) && stint.reason === "poached" && typeof stint.teamId === "string" && stint.teamId)
+    .map((stint) => stint.teamId);
 }
 
 /**
@@ -59,7 +72,10 @@ export function burnedBridgeTeamIds(root) {
  * story layer (`js/story/endingShareCard.js`) no longer imports from `js/ui/`.
  */
 export function stintSpan(stint) {
-  if (!Number.isInteger(stint.startYear)) return "";
-  const last = stint.startYear + Math.max(1, stint.seasons) - 1;
+  if (!isRecord(stint) || !Number.isInteger(stint.startYear)) return "";
+  // B384: only an integer season count extends the span; "5"/Infinity/2.5
+  // used to fabricate end years like "1991–Infinity" / "1991–1992.5".
+  const seasons = Number.isInteger(stint.seasons) ? stint.seasons : 1;
+  const last = stint.startYear + Math.max(1, seasons) - 1;
   return last > stint.startYear ? `${stint.startYear}–${last}` : String(stint.startYear);
 }

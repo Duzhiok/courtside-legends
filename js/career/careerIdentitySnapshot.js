@@ -27,8 +27,19 @@ import { sanitizeIdentityPlaces } from "../data/profile.js";
  * @param {object|null|undefined} raw places in identityPlaces shape
  * @returns {{birthplace: string|null, grewUpIn: string|null, representedCity: string|null}|null}
  */
+const isRecord = (value) => !!value && typeof value === "object" && !Array.isArray(value);
+
 export function snapshotIdentityPlaces(raw) {
-  return sanitizeIdentityPlaces(raw);
+  if (!isRecord(raw)) return null;
+  // B384: only real strings are places. sanitizeIdentityPlaces' clean()
+  // String()-coerces, so 123/true/["Chicago"]/{toString} used to fabricate
+  // a city (and a throwing toString threw); corrupt fields drop to null.
+  const place = (value) => (typeof value === "string" ? value : null);
+  return sanitizeIdentityPlaces({
+    birthplace: place(raw.birthplace),
+    grewUpIn: place(raw.grewUpIn),
+    representedCity: place(raw.representedCity),
+  });
 }
 
 /**
@@ -39,7 +50,7 @@ export function snapshotIdentityPlaces(raw) {
  * @returns {{birthplace: string|null, grewUpIn: string|null, representedCity: string|null}|null}
  */
 export function careerIdentitySnapshot(career) {
-  const snapshot = snapshotIdentityPlaces(career?.identitySnapshot);
+  const snapshot = snapshotIdentityPlaces(isRecord(career) ? career.identitySnapshot : null);
   return snapshot ? { ...snapshot } : null;
 }
 
@@ -58,5 +69,7 @@ export function careerIdentitySnapshot(career) {
 export function resolveCareerIdentityPlaces(career, account) {
   const snapshot = careerIdentitySnapshot(career);
   if (snapshot) return snapshot;
-  return snapshotIdentityPlaces(account?.profile?.identityPlaces ?? account?.identityPlaces);
+  if (!isRecord(account)) return null;
+  const profilePlaces = isRecord(account.profile) ? account.profile.identityPlaces : null;
+  return snapshotIdentityPlaces(profilePlaces ?? account.identityPlaces);
 }
