@@ -21,10 +21,15 @@ export const STAGES = Object.freeze(["none", "preparing", "waiting-prerequisite"
 
 const BLOCKED = new Set(["unknown", "retain", "no-interface"]);
 
+// Corrupt-input guards (B396): a prototype key, a non-record chain or a throwing getter reads as
+// "nothing there" - never a fabricated node/stage/notice, never a throw. Valid inputs are untouched.
+const isRecord = (v) => typeof v === "object" && v !== null && !Array.isArray(v);
+const safeRead = (obj, key) => { try { return isRecord(obj) ? obj[key] : undefined; } catch { return undefined; } };
+
 /** `{ stage, paid, cost, left, blocker }` for one tree skill. `left` is what still has to be paid to take it (0 when the price is fully in). */
 export function skillStage(reborn, card, skillId) {
-  const node = SKILL_TREE_BY_ID[skillId];
-  const cost = node ? TIER_COST[node.tier] ?? 0 : 0;
+  const node = typeof skillId === "string" && Object.hasOwn(SKILL_TREE_BY_ID, skillId) ? SKILL_TREE_BY_ID[skillId] : undefined;
+  const cost = node && Number.isFinite(TIER_COST[node.tier]) ? TIER_COST[node.tier] : 0;
   const paid = paidOf(reborn, skillId);
   const left = node ? nodeCost(node, "tree", paid) : 0;
   const blocker = canUnlock(reborn, card, skillId);
@@ -40,12 +45,12 @@ export function skillStage(reborn, card, skillId) {
 }
 
 /** How a skill came to him from the tree ledger: "tree" (fragments), "evidence" (awakened by play), "mentor"; null for innate / not in the ledger. */
-export const masterySourceOf = (reborn, skillId) => treeStateOf(reborn).unlocked.find((u) => u.skillId === skillId)?.source ?? null;
+export const masterySourceOf = (reborn, skillId) => (typeof skillId === "string" ? treeStateOf(reborn).unlocked.find((u) => u.skillId === skillId)?.source ?? null : null);
 
 /** The skills already announced as ready (an old save without the ledger reads as empty). */
 export function noticeStateOf(reborn) {
-  const raw = reborn?.player?.skillNotice?.ready;
-  return { ready: Array.isArray(raw) ? [...new Set(raw.filter((id) => typeof id === "string"))] : [] };
+  const raw = safeRead(safeRead(safeRead(reborn, "player"), "skillNotice"), "ready");
+  return { ready: Array.isArray(raw) ? [...new Set(raw.filter((id) => typeof id === "string" && id))] : [] };
 }
 
 /**
@@ -53,17 +58,27 @@ export function noticeStateOf(reborn) {
  * the awakening ledger). A skill that stops being takeable (a body line slipped) is forgotten, so it can be announced again if it returns. Returns `[{ skillId, paid, cost, left }]`.
  */
 export function collectReadyNotices(reborn, card) {
-  if (!reborn?.player) return [];
+  const player = safeRead(reborn, "player");
+  if (!isRecord(player)) return [];
   const { ready: seen } = noticeStateOf(reborn);
   const fresh = [];
   const stillReady = [];
-  for (const { skillId } of preparedList(reborn)) {
-    const s = skillStage(reborn, card, skillId);
-    if (s.stage !== "ready") continue;
-    stillReady.push(skillId);
-    if (!seen.includes(skillId)) fresh.push({ skillId, paid: s.paid, cost: s.cost, left: s.left });
+  try {
+    for (const { skillId } of preparedList(reborn)) {
+      const s = skillStage(reborn, card, skillId);
+      if (s.stage !== "ready") continue;
+      stillReady.push(skillId);
+      if (!seen.includes(skillId)) fresh.push({ skillId, paid: s.paid, cost: s.cost, left: s.left });
+    }
+  } catch {
+    return []; // an unreadable card/save isolates to no notices rather than a crash or a half-recorded announcement
   }
   // What is remembered is exactly what is ready now: an owned skill no longer matters, one that slipped out of reach is forgotten.
-  reborn.player.skillNotice = { ready: stillReady };
+  // A notice that cannot be recorded (frozen/sealed save) is not announced: it would repeat on every refresh.
+  try {
+    player.skillNotice = { ready: stillReady };
+  } catch {
+    return [];
+  }
   return fresh;
 }

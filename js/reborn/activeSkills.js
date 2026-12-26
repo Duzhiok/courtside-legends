@@ -80,8 +80,16 @@ export const GAIN = Object.freeze({ press: (boost) => 1.7 * boost, rim: () => 0.
  */
 export const BASE_BOOST = Object.freeze({ press: 0.05, rim: 0.06, box: 0.03, crash: 0.03 });
 
+// Corrupt-input guards (B396): prototype keys, coerced string/boolean/Infinity numbers, non-record
+// facts/options and throwing getters read as "unknown" (the existing defaults / stay-home 0 / no
+// request), never a fabricated move/boost/fatigue/value and never a throw. Valid inputs are untouched.
+const isRecord = (v) => typeof v === "object" && v !== null && !Array.isArray(v);
+const own = (table, key) => (typeof key === "string" && Object.hasOwn(table, key) ? table[key] : undefined);
+const finiteOr = (v, fallback) => (typeof v === "number" && Number.isFinite(v) ? v : fallback);
+const safeRead = (obj, key) => { try { return isRecord(obj) ? obj[key] : undefined; } catch { return undefined; } };
+
 /** How much of the box-out's team delta he delivers, from his own rebounding: a 30 is 0.6 of it, a 90 is 1.4 (he is the one in the way). */
-export const boxFactor = (rebound) => 0.6 + 0.8 * Math.min(1, Math.max(0, ((Number(rebound) || 50) - 30) / 60));
+export const boxFactor = (rebound) => 0.6 + 0.8 * Math.min(1, Math.max(0, ((finiteOr(rebound, 0) || 50) - 30) / 60));
 
 /** Every move he can ask for, press then rim: his own skill's version where he has one, the basic version otherwise. [{ move, skill (null = basic), boost, base }] */
 export function defenseMovesFor(skills = []) {
@@ -95,8 +103,8 @@ export function defenseMovesFor(skills = []) {
  */
 export function offenseMovesFor(skills = []) {
   const best = {};
-  for (const id of skills || []) {
-    const a = ACTIVE_OFFENSE[id];
+  for (const id of Array.isArray(skills) ? skills : []) {
+    const a = own(ACTIVE_OFFENSE, id);
     if (a && (!best[a.move] || a.boost > best[a.move].boost)) best[a.move] = { move: a.move, skill: id, boost: a.boost };
   }
   return OFFENSE_ORDER.map((move) => best[move] || (move === "crash" ? { move, skill: null, boost: BASE_BOOST.crash, base: true } : { move, skill: null, boost: 0, base: true }));
@@ -105,8 +113,8 @@ export function offenseMovesFor(skills = []) {
 /** The moves a player owns, one per kind: the strongest skill for it. [{ move, skill, boost }], press before rim. Unknown skills and duplicates are ignored. */
 export function defenseMovesOf(skills = []) {
   const best = {};
-  for (const id of skills || []) {
-    const a = ACTIVE_DEFENSE[id];
+  for (const id of Array.isArray(skills) ? skills : []) {
+    const a = own(ACTIVE_DEFENSE, id);
     if (a && (!best[a.move] || a.boost > best[a.move].boost)) best[a.move] = { move: a.move, skill: id, boost: a.boost };
   }
   return MOVE_ORDER.filter((m) => best[m]).map((m) => best[m]);
@@ -116,44 +124,56 @@ export function defenseMovesOf(skills = []) {
 export function createCooldowns() {
   const left = {};
   return {
-    ready: (move) => !(left[move] > 0),
-    left: (move) => left[move] || 0,
+    ready: (move) => !(own(left, move) > 0),
+    left: (move) => own(left, move) || 0,
     /** One of his opponent's possessions has gone by. */
     tick: () => { for (const k of Object.keys(left)) if (left[k] > 0) left[k] -= 1; },
-    start: (move) => { left[move] = MOVES[move].cooldown; },
+    start: (move) => { const m = own(MOVES, move); if (m) left[move] = m.cooldown; },
   };
 }
 
 /** The `sim.requestedDefense` object for one move. */
-export function requestFor(playerId, { move, skill, boost }, me = null) {
+export function requestFor(playerId, req, me = null) {
+  if (!isRecord(req)) return null;
+  const move = safeRead(req, "move");
+  const skill = typeof safeRead(req, "skill") === "string" ? req.skill : null;
+  const boost = finiteOr(safeRead(req, "boost"), 0);
+  const rating = (primary) => safeRead(me, primary) ?? safeRead(me, "rebound");
   // The box-out's delta is on the other side's chance (so negative) and scales with what he can do on the glass; the other two are the engine's own boosts.
-  if (move === "box") return { playerId, id: move, kind: "box", skill, teamDelta: -boost * boxFactor(me?.defReb ?? me?.rebound) };
+  if (move === "box") return { playerId, id: move, kind: "box", skill, teamDelta: -boost * boxFactor(rating("defReb")) || 0 };
   // The offensive glass: his side's chance goes UP (positive), and he is the likelier one to get it (the weight the measurement used).
-  if (move === "crash") return { playerId, id: move, kind: "crash", skill, teamDelta: boost * boxFactor(me?.offReb ?? me?.rebound), weight: 1.5 };
-  return { playerId, id: move, skill, [DEFENSE_MOVES[move].field]: boost };
+  if (move === "crash") return { playerId, id: move, kind: "crash", skill, teamDelta: boost * boxFactor(rating("offReb")) || 0, weight: 1.5 };
+  const def = own(DEFENSE_MOVES, move);
+  if (!def) return null; // an unknown move (or a gameplan-only one) arms no engine request
+  return { playerId, id: move, skill, [def.field]: boost };
 }
 
 /** Which engine seam a move asks (offence or defence). */
-export const moveEngine = (move) => MOVES[move]?.engine;
+export const moveEngine = (move) => own(MOVES, move)?.engine;
 
 /** Fatigue a used move costs him, and the clamp the engine already uses (100). */
-export const fatigueAfter = (fatigue, move) => Math.min(100, (Number(fatigue) || 0) + MOVES[move].fatigue);
+export const fatigueAfter = (fatigue, move) => Math.min(100, Math.max(0, finiteOr(fatigue, 0)) + (own(MOVES, move)?.fatigue ?? 0));
 
 /**
  * Points per possession the move is worth right now, in the same currency as defense.js's `gamble` (stay home = 0).
  * `applies` is how likely the request is to be his to use at all (a press needs him to be the man on the ball; a rim needs a paint shot he guards): a starting
  * number from the measurement. A tired man pays for the fatigue, a tired man in foul trouble pays more (the rim move invites contact).
  */
-export function moveValue(move, facts, { boost, applies }) {
+export function moveValue(move, facts, options) {
+  const gain = own(GAIN, move);
+  if (!gain || !isRecord(options)) return 0; // an unknown move is worth the stay-home 0
+  let boost = safeRead(options, "boost");
+  const applies = safeRead(options, "applies");
+  if (!Number.isFinite(boost) || !Number.isFinite(applies)) return 0;
   // The request names HIM as the man on the ball, so what he is worth there is his own steal rating too (defense.js prices the gamble the same way, 0.002 a point); the rim help is a block, so it is his block rating.
   // a box-out is worth what the engine's delta is worth with HIS rebounding behind it (boxFactor); the other two are worth their own rating on top of the boost
   const glass = move === "box" || move === "crash";
-  const skill = glass ? 0 : (((move === "press" ? Number(facts.stealRating) : Number(facts.blockRating)) || 50) - 50) * 0.002;
-  if (glass) boost *= boxFactor(facts.reboundRating);
-  const tired = facts.fatigue >= 70 ? 0.04 : 0;
-  const trouble = 0.03 * Math.max(0, facts.fouls - 3); // he guards more possessions than usual, so he fouls more (+0.08 a press, measured)
-  const state = facts.state === "chasing" ? 0.03 : facts.state === "protecting" ? -0.02 : 0;
-  return Math.round((GAIN[move](boost) * POSSESSION_VALUE * applies + skill - tired - trouble + state) * 1000) / 1000;
+  const skill = glass ? 0 : (((finiteOr(safeRead(facts, move === "press" ? "stealRating" : "blockRating"), 0) || 50) - 50) * 0.002);
+  if (glass) boost *= boxFactor(safeRead(facts, "reboundRating"));
+  const tired = finiteOr(safeRead(facts, "fatigue"), 0) >= 70 ? 0.04 : 0;
+  const trouble = 0.03 * Math.max(0, Math.min(6, finiteOr(safeRead(facts, "fouls"), 0)) - 3); // he guards more possessions than usual, so he fouls more (+0.08 a press, measured); past a foul-out there is no more of him to price
+  const state = safeRead(facts, "state") === "chasing" ? 0.03 : safeRead(facts, "state") === "protecting" ? -0.02 : 0;
+  return Math.round((gain(boost) * POSSESSION_VALUE * applies + skill - tired - trouble + state) * 1000) / 1000;
 }
 
 /** How likely a request is really his to use once the engine honours it (the request names the man): 79% of presses, 33% of rim helps (only a paint shot counts). */
