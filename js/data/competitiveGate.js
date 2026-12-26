@@ -18,9 +18,20 @@
 /** Roster size at which ranked / My Team Season / online-roster duels unlock. */
 export const MIN_COMPETITIVE_ROSTER = 8;
 
-/** Roster size for the gate: raw account.playerIds length. */
+/** Roster size for the gate: real (non-empty string) entries in account.playerIds, copies included. */
 export function competitiveRosterCount(account) {
-  return Array.isArray(account?.playerIds) ? account.playerIds.length : 0;
+  // Corrupt-input guard (B397): holes / null / non-string entries are not players and
+  // unlock nothing; duplicate ids still count (legitimate copies). A throwing
+  // getter/proxy reads as an empty roster, never a crash.
+  try {
+    const ids = account?.playerIds;
+    if (!Array.isArray(ids)) return 0;
+    let count = 0;
+    for (const id of ids) if (typeof id === "string" && id !== "") count += 1;
+    return count;
+  } catch {
+    return 0;
+  }
 }
 
 /** True once the account holds at least MIN_COMPETITIVE_ROSTER players. */

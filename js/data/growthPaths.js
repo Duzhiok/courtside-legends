@@ -16,13 +16,36 @@ export const GROWTH_OVR_HEADROOM = 8;
 
 /** Mutates a cloned card: +levels on each attribute of the chosen path. */
 export function applyGrowth(player, growth) {
-  const path = GROWTH_PATHS[growth?.path];
-  const levels = Math.min(MAX_GROWTH_LEVEL, Math.max(0, growth?.levels || 0));
-  if (!path || !levels) return player;
-  for (const key of path.attrs) {
-    if (player[key] == null) continue;
-    player[key] = Math.min(100, Math.round(Number(player[key]) || 0) + levels);
+  // Corrupt-input guards (B397): prototype keys ("constructor", "__proto__", ...) are not
+  // paths, coerced levels ("5", true, Infinity, 2.5) fabricate no growth, coerced ratings
+  // ("90", true, Infinity, NaN) are left untouched, and a non-record/frozen/throwing card
+  // is returned unchanged with no partial write. Valid inputs are unchanged.
+  try {
+    if (!player || typeof player !== "object" || Array.isArray(player)) return player;
+    const pathName = growth?.path;
+    const path = typeof pathName === "string" && Object.hasOwn(GROWTH_PATHS, pathName)
+      ? GROWTH_PATHS[pathName] : null;
+    const rawLevels = growth?.levels;
+    if (!path || !Number.isInteger(rawLevels)) return player;
+    const levels = Math.min(MAX_GROWTH_LEVEL, Math.max(0, rawLevels));
+    if (!levels) return player;
+    const writes = [];
+    for (const key of path.attrs) {
+      const value = player[key];
+      if (value == null) continue;
+      if (typeof value !== "number" || !Number.isFinite(value) || value < 0) continue;
+      writes.push([key, Math.min(100, Math.round(value) + levels)]);
+    }
+    // Preflight every write (attrs + growthLevel) so a frozen/sealed/accessor card
+    // refuses whole instead of throwing halfway through.
+    for (const [key] of [...writes, ["growthLevel"]]) {
+      const desc = Object.getOwnPropertyDescriptor(player, key);
+      if (desc ? !("value" in desc && desc.writable) : !Object.isExtensible(player)) return player;
+    }
+    for (const [key, value] of writes) player[key] = value;
+    player.growthLevel = levels;
+    return player;
+  } catch {
+    return player;
   }
-  player.growthLevel = levels;
-  return player;
 }

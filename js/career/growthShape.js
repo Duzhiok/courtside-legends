@@ -7,6 +7,11 @@
 export function validGrowth(growth) {
   if (growth === undefined) return true;
   if (!growth || typeof growth !== "object" || Array.isArray(growth)) return false;
+  // A throwing getter/proxy in a corrupted save is malformed, not a crash (B397).
+  try { return growthEntriesValid(growth); } catch { return false; }
+}
+
+function growthEntriesValid(growth) {
   return Object.entries(growth).every(([bref, entry]) => (
     bref.trim() !== ""
     && entry && typeof entry === "object" && !Array.isArray(entry)
@@ -19,12 +24,18 @@ export function validGrowth(growth) {
 }
 
 const isObject = (value) => value && typeof value === "object" && !Array.isArray(value);
-const isGameLine = (line) => isObject(line) && Object.values(line).every((n) => Number.isFinite(n) && n >= 0);
+// An empty object is not a game line: it would count as a form game with no evidence (B397).
+const isGameLine = (line) => isObject(line) && Object.keys(line).length > 0
+  && Object.values(line).every((n) => Number.isFinite(n) && n >= 0);
 
 /** `{ [bref]: { form: [game line], learned: [skillId] } }`, or undefined for saves from before C3. */
 export function validEpiphany(ledger) {
   if (ledger === undefined) return true;
   if (!isObject(ledger)) return false;
+  try { return epiphanyEntriesValid(ledger); } catch { return false; }
+}
+
+function epiphanyEntriesValid(ledger) {
   return Object.entries(ledger).every(([bref, entry]) => (
     bref.trim() !== ""
     && isObject(entry)
