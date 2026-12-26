@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { prewarmWhenIdle } from "../js/audio/prewarm.js";
-import { createAccountLinks, LINKS_KEY } from "../js/cloud/accountLink.js";
+import { createAccountLinks } from "../js/cloud/accountLink.js";
 import { portraitSrc, presetPortraitSvg, presetPortraitUri } from "../js/ui/avatarPortraitArt.js";
 import { PORTRAIT_PRESETS } from "../js/data/avatarPortrait.js";
 
@@ -41,7 +41,7 @@ test("prewarm: corrupt opts/fns/timings fall back to defaults, never throw or po
   assert.doesNotThrow(() => { prewarmWhenIdle(() => { throw new Error("ctx"); }, { ...t3, lastInput: () => -1e9 }); t3.tick(10000); });
   const t4 = fakeTime(); let b4 = 0;
   prewarmWhenIdle(() => { b4 += 1; }, throwing("now", { wait: t4.wait, lastInput: () => -1e9, done: () => { throw new Error("d"); } }));
-  assert.doesNotThrow(() => t4.tick(10000));
+  assert.doesNotThrow(() => t4.tick(10000)); assert.equal(b4, 0, "throwing now getter fabricates no build");
   const t5 = fakeTime(); let b5 = 0;
   prewarmWhenIdle(() => { b5 += 1; }, { ...t5, now: () => "99999", lastInput: () => "0", done: () => "false" });
   t5.tick(10000); assert.equal(b5, 0, "corrupt clock/done fabricates no build"); assert.equal(t5.pending(), 0, "and does not poll forever");

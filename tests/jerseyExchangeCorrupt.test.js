@@ -27,7 +27,7 @@ const offer = (overrides = {}) => ({
 const stateWith = (o) => ({ version: 1, offers: [o], collection: [] });
 
 test("a pending offer whose template is missing is refused, not minted as an invisible jersey", () => {
-  const { template, ...noTemplate } = offer();
+  const { template: _template, ...noTemplate } = offer();
   const out = acceptJerseyExchange(stateWith(noTemplate), noTemplate.id);
   assert.equal(out.ok, false);
   assert.equal(out.reason, "INVALID_OFFER");
@@ -50,7 +50,7 @@ test("a valid offer still accepts exactly as before, and a refused corrupted off
   assert.equal(ok.duplicate, false);
   assert.equal(listOwnedJerseys({ shop: {}, jerseyCollection: ok.state.collection }).length, 1, "the kept jersey is visible");
 
-  const { template, ...noTemplate } = offer();
+  const { template: _template, ...noTemplate } = offer();
   const declined = declineJerseyExchange(stateWith(noTemplate), noTemplate.id);
   assert.equal(declined.ok, true);
   assert.equal(declined.state.offers[0].status, "declined");
