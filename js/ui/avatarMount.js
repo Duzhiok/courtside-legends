@@ -11,12 +11,31 @@ import { avatarRenderer, mountAvatar2d, mountAvatar2dProto } from "./avatar2d/av
 export const RENDERER_PREF_KEY = "cls_avatar_renderer_v1";
 
 const MOUNTS = { "2d": mountAvatar2d, "2d-proto": mountAvatar2dProto, "3d": mountAvatar3d };
-const store = (storage) => storage ?? globalThis.localStorage ?? null;
+// B427 corrupt-input guards: only a real record can be storage/a handle, only a
+// real string can be a search/key, and every field read is defensive -- a
+// coerced "?avatar=3d" (array/toString), an array posing as storage, or a
+// throwing getter must never fabricate a renderer choice or break the screen.
+const isRecord = (v) => !!v && typeof v === "object" && !Array.isArray(v);
+const field = (obj, key) => { try { return obj[key]; } catch { return undefined; } };
+// `undefined` means "this device's storage"; anything else corrupt (null
+// included) is refused rather than silently redirected at the real storage.
+const store = (storage) => {
+  if (storage !== undefined) return isRecord(storage) ? storage : null;
+  try {
+    const local = globalThis.localStorage;
+    return isRecord(local) ? local : null;
+  } catch {
+    return null;
+  }
+};
 
 /** The saved device choice: "2d" | "3d" | null (nothing saved, or storage unavailable / holds junk). */
 export function readRendererPref(storage) {
   try {
-    const v = store(storage)?.getItem(RENDERER_PREF_KEY);
+    const s = store(storage);
+    const getItem = s && field(s, "getItem");
+    if (typeof getItem !== "function") return null;
+    const v = getItem.call(s, RENDERER_PREF_KEY);
     return v === "2d" || v === "3d" ? v : null;
   } catch {
     return null;
@@ -27,21 +46,27 @@ export function readRendererPref(storage) {
 export function writeRendererPref(choice, storage) {
   if (choice !== "2d" && choice !== "3d") return false;
   try {
-    store(storage)?.setItem(RENDERER_PREF_KEY, choice);
-    return !!store(storage);
+    const s = store(storage);
+    const setItem = s && field(s, "setItem");
+    if (typeof setItem !== "function") return false;
+    setItem.call(s, RENDERER_PREF_KEY, choice);
+    return true;
   } catch {
     return false;
   }
 }
 
 /** True when the URL forces a renderer (then the My World toggle has nothing to decide, so it is hidden). */
-export const hasRendererOverride = (search) => /[?&]avatar=/.test(String(search || ""));
+export const hasRendererOverride = (search) => typeof search === "string" && /[?&]avatar=/.test(search);
 
 /** "2d" | "3d" | "2d-proto" for this page load. */
-export const chosenRenderer = (search, storage) => avatarRenderer(search, readRendererPref(storage));
+export const chosenRenderer = (search, storage) => avatarRenderer(typeof search === "string" ? search : "", readRendererPref(storage));
 
 /** The mount function for this page load (same `(container, opts) => Promise<handle>` contract for every renderer). */
-export const chooseAvatarMount = (search = globalThis.location?.search, storage) => MOUNTS[chosenRenderer(search, storage)] || mountAvatar2d;
+export const chooseAvatarMount = (search = globalThis.location?.search, storage) => {
+  const chosen = chosenRenderer(search, storage);
+  return Object.hasOwn(MOUNTS, chosen) ? MOUNTS[chosen] : mountAvatar2d;
+};
 
 /**
  * Can a figure that is already on screen be kept through a re-render of its panel instead of being built again? Putting a 2D figure
@@ -52,5 +77,6 @@ export const chooseAvatarMount = (search = globalThis.location?.search, storage)
  * @param {string|null} mountedKey describes what it was built from, null once it was changed since
  * @param {string} nowKey describes what the panel would build now
  */
-export const canReuseViewer = (handle, mountedKey, nowKey) => !!handle && handle.renderer === "2d" && !!handle.canvas && mountedKey != null && mountedKey === nowKey;
-
+export const canReuseViewer = (handle, mountedKey, nowKey) =>
+  isRecord(handle) && field(handle, "renderer") === "2d" && isRecord(field(handle, "canvas")) &&
+  typeof mountedKey === "string" && mountedKey !== "" && mountedKey === nowKey;
