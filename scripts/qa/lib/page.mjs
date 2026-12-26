@@ -49,7 +49,7 @@ export const lowContrast = (page, root, selectors, min = 4.5) => page.evaluate((
  * Returns one line per offending element kind: "tag.class xN worst 1.13 \"sample\"".
  */
 /** `gradient`: the colour to treat a gradient-painted ancestor as (its LIGHTEST stop is the worst case for light text); backgroundColor alone cannot see gradients. */
-export const textContrast = (page, root, { min = 4.5, under = [255, 255, 255], gradient = null } = {}) => page.evaluate(([rootSel, floor, base0, grad]) => {
+export const textContrast = (page, root, { min = 4.5, under = [255, 255, 255], gradient = null, skip = null } = {}) => page.evaluate(([rootSel, floor, base0, grad, skipSel]) => {
   const parse = (css) => { const m = css.match(/[\d.]+/g).map(Number); return { r: m[0], g: m[1], b: m[2], a: m.length > 3 ? m[3] : 1 }; };
   const over = (top, under) => ({ r: top.r * top.a + under.r * (1 - top.a), g: top.g * top.a + under.g * (1 - top.a), b: top.b * top.a + under.b * (1 - top.a), a: 1 });
   const lum = ({ r, g, b }) => [r, g, b].map((v) => { const c = v / 255; return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; }).reduce((s, v, i) => s + v * [0.2126, 0.7152, 0.0722][i], 0);
@@ -66,6 +66,7 @@ export const textContrast = (page, root, { min = 4.5, under = [255, 255, 255], g
   const found = new Map();
   for (const el of document.querySelector(rootSel).querySelectorAll("*")) {
     if (!hasOwnText(el) || !el.getClientRects().length || el.closest("[disabled], :disabled, [aria-hidden='true']")) continue;
+    if (skipSel && el.closest(skipSel)) continue; // judged elsewhere (e.g. a gradient button measured against its own stops)
     const cs = getComputedStyle(el);
     if (cs.visibility === "hidden") continue;
     const bg = backdrop(el);
@@ -82,7 +83,7 @@ export const textContrast = (page, root, { min = 4.5, under = [255, 255, 255], g
     found.set(key, seen);
   }
   return [...found].map(([key, v]) => `${key} x${v.n} worst ${v.worst.toFixed(2)} "${v.sample}"`);
-}, [root, min, under, gradient]);
+}, [root, min, under, gradient, skip]);
 /** The dark stage behind the season hub tabs (#season-hub-panel's gradient, sampled at its middle). */
 export const SEASON_HUB_BASE = [14, 24, 20];
 // Guest-first home: the card/draw/switch buttons sit in the collapsed My Profile panel, so open it first.

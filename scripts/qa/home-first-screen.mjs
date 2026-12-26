@@ -34,7 +34,7 @@ async function openHome(width, height, { lang = "zh", withCareer = false } = {})
     ? route.fulfill({ status: 200, contentType: "image/svg+xml", body: PORTRAIT })
     : route.abort()));
   await page.goto(BASE, { waitUntil: "domcontentloaded" });
-  await page.evaluate((l) => { localStorage.clear(); sessionStorage.clear(); localStorage.setItem("courtside.lang", l); }, lang);
+  await page.evaluate((l) => { localStorage.clear(); sessionStorage.clear(); localStorage.setItem("cls_guide_first_run_v1", "seen"); localStorage.setItem("cls_tip_play_now_v1", "seen"); localStorage.setItem("courtside.lang", l); }, lang); // first-run guide seen: it is a modal that covers the CTA by design
   await page.reload({ waitUntil: "domcontentloaded" });
   await homeActive(page); // NB: home-active no longer implies the pool is built (perf-r3 lazy backfill) — the evaluate below awaits playersReady() first
   if (withCareer) {
@@ -109,9 +109,22 @@ for (const [width, height, size] of [[390, 844, "mobile"], [1280, 800, "desktop"
     // the CTA block now sits on the dark banner (a gradient: textContrast reads no gradients), so it is measured
     // against the banner's mid green; the bars below are on solid backgrounds
     for (const [root, under] of [[".play-now-hero", [18, 53, 34]], ["#long-career-home-bar", undefined], [".home-category-hint", undefined]]) {
-      const low = await textContrast(page, root, under ? { min: 4.5, under } : { min: 4.5 });
+      // the CTA is a gold gradient button (arena theme): textContrast reads no gradients, so it is judged below
+      const low = await textContrast(page, root, { min: 4.5, ...(under ? { under } : {}), skip: root === ".play-now-hero" ? "#btn-play-now" : null });
       check(`${tag} B17 ${root} text reaches AA (4.5:1, large text 3:1)`, low.length === 0, low.slice(0, 4).join(" ; "));
     }
+    // B17 for the gradient CTA: its text against the DARKEST stop of its own gradient (the worst point it sits on)
+    const cta = await page.$eval("#btn-play-now", (el) => {
+      const cs = getComputedStyle(el);
+      const rgb = (css) => css.match(/[\d.]+/g).slice(0, 3).map(Number);
+      const lum = ([r, g, b]) => [r, g, b].map((v) => { const c = v / 255; return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; }).reduce((s, v, i) => s + v * [0.2126, 0.7152, 0.0722][i], 0);
+      const stops = (cs.backgroundImage.match(/rgba?\([^)]*\)/g) || []).map(rgb);
+      if (!stops.length) stops.push(rgb(cs.backgroundColor));
+      const ink = lum(rgb(cs.color));
+      const worst = Math.min(...stops.map((s) => { const [hi, lo] = [ink, lum(s)].sort((a, b) => b - a); return (hi + 0.05) / (lo + 0.05); }));
+      return { worst, stops: stops.length };
+    });
+    check(`${tag} B17 the gradient CTA text reaches AA against its darkest stop`, cta.stops > 0 && cta.worst >= 4.5, `${cta.worst.toFixed(2)}:1 over ${cta.stops} stops`);
     check(`${tag} no page errors`, errors.length === 0, errors.join(" | "));
     await page.screenshot({ path: `${OUT}/${size}${withCareer ? "-career" : ""}.png` });
     await page.close();
