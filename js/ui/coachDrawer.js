@@ -7,10 +7,17 @@
  * real GameSim wiring in app.js, nothing here changes a rule.
  */
 
+// B432 corrupt-input guards: only a real `true` opens or forces the drawer (a "false" string / 1 / [] must not
+// fabricate a dead-ball window), and corrupt panel/button/getLang deps degrade to the missing-element shape the
+// module already tolerates instead of throwing. Valid inputs are byte-identical.
+const field = (obj, key) => { try { return obj?.[key]; } catch { return undefined; } };
+const usable = (el, method) => (el !== null && (typeof el === "object" || typeof el === "function") && typeof field(el, method) === "function" ? el : null);
+
 /** Pure: the drawer is open in any dead-ball window, or when the player opened it. */
-export function drawerState({ userOpen = false, paused = false } = {}) {
-  const open = !!paused || !!userOpen;
-  return { open, forced: !!paused };
+export function drawerState(input = {}) {
+  const paused = field(input, "paused") === true;
+  const open = paused || field(input, "userOpen") === true;
+  return { open, forced: paused };
 }
 
 const LABEL = {
@@ -24,21 +31,30 @@ const LABEL = {
  *   panel body during live play and repaints it once when it opens).
  * @returns {{ setPaused(paused: boolean): void, toggle(): void, isOpen(): boolean }}
  */
-export function createCoachDrawer({ panel, button, getLang = () => "zh", onOpenChange = null }) {
+export function createCoachDrawer(deps = {}) {
+  const rawPanel = field(deps, "panel");
+  const panel = usable(field(rawPanel, "classList"), "toggle") ? rawPanel : null;
+  const button = usable(field(deps, "button"), "setAttribute");
+  const rawGetLang = field(deps, "getLang");
+  const getLang = typeof rawGetLang === "function" ? rawGetLang : () => "zh";
+  const rawOnOpenChange = field(deps, "onOpenChange");
+  const onOpenChange = typeof rawOnOpenChange === "function" ? rawOnOpenChange : null;
   let userOpen = false;
   let paused = false;
   let lastOpen = null;
 
   function render() {
     const { open, forced } = drawerState({ userOpen, paused });
-    panel?.classList.toggle("coach-open", open);
-    panel?.classList.toggle("coach-paused", forced);
+    try { panel?.classList.toggle("coach-open", open); } catch { /* corrupt panel: state still tracked */ }
+    try { panel?.classList.toggle("coach-paused", forced); } catch { /* ditto */ }
     if (button) {
-      button.setAttribute("aria-expanded", String(open));
-      const text = LABEL[getLang() === "en" ? "en" : "zh"];
-      button.textContent = open ? text.open : text.closed;
+      try { button.setAttribute("aria-expanded", String(open)); } catch { /* ditto */ }
+      let lang;
+      try { lang = getLang(); } catch { lang = "zh"; }
+      const text = LABEL[lang === "en" ? "en" : "zh"];
+      try { button.textContent = open ? text.open : text.closed; } catch { /* ditto */ }
     }
-    if (lastOpen !== null && open !== lastOpen && typeof onOpenChange === "function") {
+    if (lastOpen !== null && open !== lastOpen && onOpenChange) {
       try {
         onOpenChange(open);
       } catch (err) {
@@ -54,12 +70,12 @@ export function createCoachDrawer({ panel, button, getLang = () => "zh", onOpenC
     render();
   }
 
-  button?.addEventListener("click", toggle);
+  try { usable(button, "addEventListener")?.addEventListener("click", toggle); } catch { /* a button that cannot listen still renders honestly */ }
   render();
 
   return {
     setPaused(next) {
-      paused = !!next;
+      paused = next === true;
       render();
     },
     toggle,
