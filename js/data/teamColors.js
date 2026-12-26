@@ -8,7 +8,7 @@
  * row, and BLB / INO / WSC are 1950s teams that folded without a successor.
  */
 
-const pair = (primary, secondary) => ({ primary, secondary });
+const pair = (primary, secondary) => Object.freeze({ primary, secondary }); // B443: shared pairs are read-only
 
 const HAWKS = pair("#C8102E", "#FDB927");
 const CELTICS = pair("#007A33", "#F2EDE1");
@@ -45,9 +45,9 @@ const WIZARDS = pair("#002B5C", "#E31837");
 const GRIZZLIES_VAN = pair("#00B2A9", "#6F263D");
 
 export const NEUTRAL_COLORS = pair("#1A3A2A", "#F3EFE4");
-export const NEUTRAL_TEAMS = ["NBA", "BLB", "INO", "WSC"];
+export const NEUTRAL_TEAMS = Object.freeze(["NBA", "BLB", "INO", "WSC"]);
 
-export const TEAM_COLORS = {
+export const TEAM_COLORS = Object.freeze({
   ATL: HAWKS, MLH: HAWKS, STL: HAWKS, TRI: HAWKS,
   BOS: CELTICS,
   BRK: NETS, NYN: NETS,
@@ -81,8 +81,12 @@ export const TEAM_COLORS = {
   TOR: RAPTORS,
   UTA: JAZZ, NOJ: JAZZ,
   WAS: WIZARDS, WSB: WIZARDS, BAL: WIZARDS, CAP: WIZARDS, CHP: WIZARDS, CHZ: WIZARDS,
-};
+});
 
 export function teamColors(code) {
-  return TEAM_COLORS[code] || NEUTRAL_COLORS;
+  // B443: only a real own-key team code has colours. Prototype keys
+  // ("constructor"/"__proto__"/"toString") borrowed Object members, and
+  // ["LAL"] / toString objects coerced into a fabricated palette (a
+  // throwing toString or a Symbol threw); all of those are neutral.
+  return typeof code === "string" && Object.hasOwn(TEAM_COLORS, code) ? TEAM_COLORS[code] : NEUTRAL_COLORS;
 }

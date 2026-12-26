@@ -19,14 +19,17 @@ function shadowTexture(T) {
     if (!ctx || typeof ctx.createRadialGradient !== "function" || typeof ctx.fillRect !== "function") return null;
     g = ctx.createRadialGradient(64, 64, 6, 64, 64, 62);
     if (!g || typeof g.addColorStop !== "function") return null;
+    // B443: the paint/texture steps were outside the guard — a throwing
+    // addColorStop/fillRect/CanvasTexture took the whole stage down;
+    // a corrupt shadow is just no shadow texture.
+    g.addColorStop(0, "rgba(0,0,0,0.55)");
+    g.addColorStop(1, "rgba(0,0,0,0)");
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, 128, 128);
+    const tex = new T.CanvasTexture(c);
+    tex.colorSpace = T.SRGBColorSpace;
+    return tex;
   } catch { return null; }
-  g.addColorStop(0, "rgba(0,0,0,0.55)");
-  g.addColorStop(1, "rgba(0,0,0,0)");
-  ctx.fillStyle = g;
-  ctx.fillRect(0, 0, 128, 128);
-  const tex = new T.CanvasTexture(c);
-  tex.colorSpace = T.SRGBColorSpace;
-  return tex;
 }
 
 const read = (obj, key) => { try { return obj?.[key]; } catch { return undefined; } };
@@ -38,6 +41,13 @@ export function createStage(T) {
   // B425: a corrupt T used to throw on the first constructor; null is the
   // no-stage shape instead of a half-built group.
   if (!STAGE_CTORS.every((name) => typeof read(T, name) === "function")) return null;
+  // B443: function-shaped is not buildable — throwing constructors, a
+  // group without add, or meshes without rotation/position used to throw
+  // mid-build; any of those is the same no-stage null.
+  try { return buildStage(T); } catch { return null; }
+}
+
+function buildStage(T) {
   const group = new T.Group();
   group.name = "ShowcaseStage";
   const flat = (geo, mat, y) => {
@@ -62,8 +72,10 @@ export function createStage(T) {
       // previous placement.
       if (typeof height !== "number" || !Number.isFinite(height) || height <= 0) return;
       const r = height * 0.3;
-      group.scale.setScalar(r);
-      group.position.y = -height / 2 - TOP * r;
+      try { // B443: a group corrupted after build keeps its placement
+        group.scale.setScalar(r);
+        group.position.y = -height / 2 - TOP * r;
+      } catch { /* keep previous placement */ }
     },
     dispose() {
       // B425: corrupt material entries / throwing dispose must not stop
@@ -74,7 +86,7 @@ export function createStage(T) {
           if (!n || typeof n !== "object") return;
           kill(read(n, "geometry"));
           const material = read(n, "material");
-          for (const m of Array.isArray(material) ? material : [material]) {
+          for (const m of (Array.isArray(material) ? material.slice(0, 64) : [material])) { // B443: cap corrupt material scans
             if (!m || typeof m !== "object") continue;
             kill(read(m, "map"));
             kill(m);
