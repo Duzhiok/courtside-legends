@@ -14,13 +14,28 @@ const BLOCKER = {
 };
 const pct = Math.round(SUMMER_BOOST * 100);
 
+const isRecord = (v) => typeof v === "object" && v !== null && !Array.isArray(v);
+const UNREADABLE = Symbol("unreadable");
+const read = (obj, key) => { try { return obj[key]; } catch { return UNREADABLE; } };
+
 export function summerOfferHtml(offer, lang) {
-  if (!offer) return "";
+  if (!isRecord(offer)) return "";
   const head = `<h4>${esc(TL(lang, "加练休赛期", "A bigger summer"))}</h4>`;
-  if (offer.bought) return `${head}<p class="reborn-fragments-on" data-summer-on>${esc(TL(lang, `今年休赛期的成长点数 +${pct}%（已买）`, `This summer's growth points +${pct}% (bought)`))}</p>`;
-  const why = offer.blocker ? (typeof BLOCKER[offer.blocker] === "function" ? BLOCKER[offer.blocker](offer.price) : BLOCKER[offer.blocker]) : null;
-  const text = TL(lang, `每个赛季一次：本赛季休赛期的成长点数 +${pct}%（−${offer.price} 碎片，年纪越小越贵但越值）。只是更快长，不会超过潜力上限。`, `Once a season: this summer's growth points +${pct}% (−${offer.price} fragments; costs more when young, and is worth more). Faster, never past your potential.`);
-  const gain = offer.gain && !offer.blocker ? TL(lang, ` 预览：多 ${offer.gain.points} 点成长点数。`, ` Preview: ${offer.gain.points} more growth point${offer.gain.points === 1 ? "" : "s"}.`) : "";
-  const why2 = offer.blocker === "no-gain" ? TL(lang, ...BLOCKER["no-gain"]) : "";
-  return `${head}<p class="tiny">${esc(text + gain)}</p>${why2 ? `<p class="muted">${esc(why2)}</p>` : ""}<button type="button" class="btn small" data-summer-boost ${offer.blocker ? "disabled" : ""} title="${esc(why ? TL(lang, ...why) : "")}">${esc(TL(lang, `买下 (−${offer.price})`, `Buy (−${offer.price})`))}</button>`;
+  // Only a real true is bought ("false" must not fabricate the bought panel);
+  // the bought panel shows no price, so it renders whatever price says.
+  if (read(offer, "bought") === true) return `${head}<p class="reborn-fragments-on" data-summer-on>${esc(TL(lang, `今年休赛期的成长点数 +${pct}%（已买）`, `This summer's growth points +${pct}% (bought)`))}</p>`;
+  // A corrupt price or an unknown/prototype blocker cannot be drawn honestly
+  // (BLOCKER["constructor"] is a function, BLOCKER["toString"] spreads into a
+  // fabricated title): no panel, the existing no-offer shape.
+  const price = read(offer, "price");
+  const blocker = read(offer, "blocker");
+  if (!Number.isFinite(price) || price <= 0) return "";
+  if (blocker === UNREADABLE || (blocker != null && !(typeof blocker === "string" && Object.hasOwn(BLOCKER, blocker)))) return "";
+  const why = blocker ? (typeof BLOCKER[blocker] === "function" ? BLOCKER[blocker](price) : BLOCKER[blocker]) : null;
+  const text = TL(lang, `每个赛季一次：本赛季休赛期的成长点数 +${pct}%（−${price} 碎片，年纪越小越贵但越值）。只是更快长，不会超过潜力上限。`, `Once a season: this summer's growth points +${pct}% (−${price} fragments; costs more when young, and is worth more). Faster, never past your potential.`);
+  const rawGain = read(offer, "gain");
+  const points = isRecord(rawGain) ? read(rawGain, "points") : undefined;
+  const gain = Number.isFinite(points) && points >= 0 && !blocker ? TL(lang, ` 预览：多 ${points} 点成长点数。`, ` Preview: ${points} more growth point${points === 1 ? "" : "s"}.`) : "";
+  const why2 = blocker === "no-gain" ? TL(lang, ...BLOCKER["no-gain"]) : "";
+  return `${head}<p class="tiny">${esc(text + gain)}</p>${why2 ? `<p class="muted">${esc(why2)}</p>` : ""}<button type="button" class="btn small" data-summer-boost ${blocker ? "disabled" : ""} title="${esc(why ? TL(lang, ...why) : "")}">${esc(TL(lang, `买下 (−${price})`, `Buy (−${price})`))}</button>`;
 }
