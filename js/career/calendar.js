@@ -20,14 +20,17 @@ import { OFFSEASON_ENERGY, WEEKLY_ENERGY } from "./balance.js";
 export const GAMES_PER_WEEK = 4;
 
 /** True exactly on the game that completes a week (the 4th, 8th, 12th, ... game of the season). */
+const cadence = (gamesPerWeek) =>
+  (Number.isInteger(gamesPerWeek) && gamesPerWeek > 0 ? gamesPerWeek : GAMES_PER_WEEK);
+
 export function isWeekBoundary(gamesPlayed, gamesPerWeek = GAMES_PER_WEEK) {
-  return Number.isInteger(gamesPlayed) && gamesPlayed > 0 && gamesPlayed % gamesPerWeek === 0;
+  return Number.isInteger(gamesPlayed) && gamesPlayed > 0 && gamesPlayed % cadence(gamesPerWeek) === 0;
 }
 
 /** How many complete weeks have elapsed after `gamesPlayed` games this season. */
 export function weeksElapsed(gamesPlayed, gamesPerWeek = GAMES_PER_WEEK) {
   const played = Number.isFinite(gamesPlayed) ? gamesPlayed : 0;
-  return Math.max(0, Math.floor(played / gamesPerWeek));
+  return Math.max(0, Math.floor(played / cadence(gamesPerWeek)));
 }
 
 /**
@@ -37,25 +40,36 @@ export function weeksElapsed(gamesPlayed, gamesPerWeek = GAMES_PER_WEEK) {
  * so later code calling advanceWeek()/advanceOffseason() doesn't need to change when E adds a
  * real preset -- only what `apply` does changes.
  */
-export const NULL_SCHEDULE_PRESET = {
+export const NULL_SCHEDULE_PRESET = Object.freeze({
   id: "none",
   apply(coach) {
     return coach;
   },
-};
+});
 
 /**
  * Grant weekly energy, then let the schedule preset auto-spend it. This is the one function a
  * bulk-simulation loop should call per elapsed week -- it never prompts, so simulating a whole
  * season never pops up a per-week dialog (roadmap principle 5).
  */
+const isRecord = (v) => typeof v === "object" && v !== null && !Array.isArray(v);
+const readField = (obj, key) => { try { return obj?.[key]; } catch { return undefined; } };
+// A corrupt preset/coach falls back to the existing no-op/default shapes; a real preset's
+// own apply() throwing is that preset's code, not corrupt data, and still propagates.
+function advance(coach, preset, energy) {
+  if (!isRecord(coach)) return coach;
+  const apply = readField(preset, "apply");
+  const granted = grantEnergy(coach, energy);
+  return typeof apply === "function" ? apply.call(preset, granted) : granted;
+}
+
 export function advanceWeek(coach, preset = NULL_SCHEDULE_PRESET) {
-  return preset.apply(grantEnergy(coach, WEEKLY_ENERGY));
+  return advance(coach, preset, WEEKLY_ENERGY);
 }
 
 /** Same idea as advanceWeek(), but the once-per-offseason lump grant. */
 export function advanceOffseason(coach, preset = NULL_SCHEDULE_PRESET) {
-  return preset.apply(grantEnergy(coach, OFFSEASON_ENERGY));
+  return advance(coach, preset, OFFSEASON_ENERGY);
 }
 
 /**
@@ -64,11 +78,10 @@ export function advanceOffseason(coach, preset = NULL_SCHEDULE_PRESET) {
  * (running `preset` on it); otherwise the coach is returned unchanged. Callers don't need to
  * duplicate the week-boundary math themselves.
  */
-export function onGameCompleted(
-  coach,
-  gamesPlayed,
-  { gamesPerWeek = GAMES_PER_WEEK, preset = NULL_SCHEDULE_PRESET } = {},
-) {
+export function onGameCompleted(coach, gamesPlayed, options = {}) {
+  const opts = isRecord(options) ? options : {};
+  const gamesPerWeek = readField(opts, "gamesPerWeek") ?? GAMES_PER_WEEK;
+  const preset = readField(opts, "preset") ?? NULL_SCHEDULE_PRESET;
   if (!isWeekBoundary(gamesPlayed, gamesPerWeek)) return coach;
   return advanceWeek(coach, preset);
 }
