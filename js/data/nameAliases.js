@@ -84,3 +84,8 @@ export const CN_ALIASES = {
   edwaran01: ["安东尼·爱德华兹","爱德华兹"],
   mitchdo01: ["多诺万·米切尔","米切尔"],
 };
+
+// B441: the catalog is read-only search data; freeze it (and each alias list)
+// so no caller can rewrite another player's aliases at runtime.
+for (const aliases of Object.values(CN_ALIASES)) Object.freeze(aliases);
+Object.freeze(CN_ALIASES);

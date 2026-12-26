@@ -7,23 +7,106 @@ import { STREAK_NEEDED, TRYOUT_BOOST_GAMES, TRYOUT_TRUST, GOALS_NEEDED, TRYOUT_G
 
 const L = (zh, en, lang) => (lang === "en" ? en : zh);
 const TYPE_LABEL = { scorer: ["进攻型", "scoring"], playmaker: ["组织型", "playmaking"], defender: ["防守型", "defensive"], big: ["内线型", "big-man"] };
+for (const label of Object.values(TYPE_LABEL)) Object.freeze(label);
+Object.freeze(TYPE_LABEL);
+
+// B441 corrupt-input guards: valid input renders byte-identically; corrupt
+// input falls back to the existing no-card shape and never fabricates a
+// streak, a tryout result, trust, or a boost. The rule helpers in
+// tryoutRules.js coerce (Number(boostLeft), string minutes compare as
+// unplayed), so this view hands them a sanitized copy of just the fields
+// they read instead of the raw save objects.
+const isRecord = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
+const read = (o, k) => { try { return o?.[k]; } catch { return undefined; } };
+const finite = (v) => typeof v === "number" && Number.isFinite(v);
+const JUDGED = { min: 999 }; // a corrupt log line breaks a cold-bench run; it is never counted as unplayed
+
+function cleanLog(log) {
+  if (!Array.isArray(log)) return [];
+  try {
+    return log.slice(-10000).map((entry) => {
+      if (!isRecord(entry)) return JUDGED;
+      const min = read(entry, "min");
+      if (min === undefined) return {}; // legacy line with no minutes reads as unplayed, as before
+      return finite(min) && min >= 0 ? { min } : JUDGED;
+    });
+  } catch { return []; }
+}
+
+const cleanWeek = (w) => (isRecord(w) ? { year: read(w, "year"), week: read(w, "week") } : undefined);
+
+function cleanReport(report) {
+  if (report === null || report === undefined) return null;
+  if (!isRecord(report)) return undefined; // corrupt report: no card, never a fabricated result
+  const passed = read(report, "passed");
+  const line = read(report, "line");
+  const goals = read(report, "goals");
+  if (typeof passed !== "boolean" || !isRecord(line) || !Array.isArray(goals)) return undefined;
+  const cleanLine = {};
+  for (const k of ["min", "pts", "reb", "ast", "stl", "blk", "tov", "pf"]) {
+    const v = read(line, k);
+    if (!finite(v)) return undefined;
+    cleanLine[k] = v;
+  }
+  let cleanGoals;
+  try {
+    cleanGoals = goals.slice(0, 100)
+      .filter((x) => isRecord(x) && typeof read(x, "zh") === "string" && typeof read(x, "en") === "string")
+      .map((x) => ({ zh: read(x, "zh"), en: read(x, "en"), met: read(x, "met") === true ? true : read(x, "met") === false ? false : null }));
+  } catch { return undefined; }
+  const type = read(report, "type");
+  const trustBefore = read(report, "trustBefore");
+  const trustAfter = read(report, "trustAfter");
+  const bothTrust = finite(trustBefore) && finite(trustAfter);
+  return {
+    type: typeof type === "string" && Object.hasOwn(TYPE_LABEL, type) ? type : null,
+    passed, line: cleanLine, goals: cleanGoals,
+    trustBefore: bothTrust ? trustBefore : null, trustAfter: bothTrust ? trustAfter : null,
+  };
+}
 
 const lineText = (l, lang) => L(
   `${l.min} 分钟 · ${l.pts} 分 ${l.reb} 板 ${l.ast} 助 ${l.stl} 断 ${l.blk} 帽 ${l.tov} 失误 ${l.pf} 犯规`,
   `${l.min} min · ${l.pts} pts ${l.reb} reb ${l.ast} ast ${l.stl} stl ${l.blk} blk ${l.tov} tov ${l.pf} pf`, lang);
 
 /** `report` = this session's tryout report for the current week (or null). */
-export function recoveryHtml({ reborn, year, week, card, report = null, lang = "zh" } = {}) {
-  if (!reborn || !card) return "";
-  const streak = unplayedStreak(reborn.player.seasonLog);
-  const boost = tryoutBoostLeft(reborn);
-  const offered = tryoutOffered(reborn, year, week);
+export function recoveryHtml(opts = {}) {
+  if (!isRecord(opts)) return "";
+  const reborn = read(opts, "reborn");
+  const card = read(opts, "card");
+  const year = read(opts, "year");
+  const week = read(opts, "week");
+  const lang = read(opts, "lang") ?? "zh";
+  const report = cleanReport(read(opts, "report"));
+  if (!isRecord(reborn) || !isRecord(card) || report === undefined) return "";
+  const player = read(reborn, "player");
+  if (!isRecord(player)) return "";
+  const seasonLog = cleanLog(read(player, "seasonLog"));
+  const trustValue = read(player, "coachTrust");
+  const trust = finite(trustValue) ? trustValue : 0;
+  const tryout = read(player, "tryout");
+  const boostValue = isRecord(tryout) ? read(tryout, "boostLeft") : undefined;
+  const ask = read(player, "ask");
+  const safeReborn = { player: {
+    seasonLog, coachTrust: trust,
+    ask: isRecord(ask) ? { tryoutWeek: cleanWeek(read(ask, "tryoutWeek")) } : undefined,
+    tryout: isRecord(tryout)
+      ? { year: read(tryout, "year"), week: read(tryout, "week"), boostLeft: Number.isInteger(boostValue) && boostValue > 0 ? boostValue : 0 }
+      : undefined,
+  } };
+  const safeCard = { pos: typeof read(card, "pos") === "string" ? card.pos : undefined };
+  for (const k of ["scoring", "three", "mid", "paint", "pass", "handle", "defense", "perimDef", "interiorDef", "steal", "block"]) {
+    const v = read(card, k);
+    safeCard[k] = finite(v) ? v : 0;
+  }
+  const streak = unplayedStreak(seasonLog);
+  const boost = tryoutBoostLeft(safeReborn);
+  const offered = tryoutOffered(safeReborn, year, week);
   if (streak < STREAK_NEEDED && !boost && !report && !offered) return "";
-  const trust = reborn.player.coachTrust;
   const role = ROLE_LABEL[roleForTrust(trust)];
-  const type = report?.type || tryoutType(card);
+  const type = report?.type || tryoutType(safeCard);
   const typeLabel = TYPE_LABEL[type] || TYPE_LABEL.scorer;
-  const blocker = tryoutBlocker(reborn, { year, week });
+  const blocker = tryoutBlocker(safeReborn, { year, week });
   const goals = report ? report.goals : evaluateTryout(type, { pts: 0, reb: 0, ast: 0, stl: 0, blk: 0, tov: 0, pf: 0, fgm: 0, fga: 0, gs: 0 }).goals.map((x) => ({ ...x, met: null }));
   const goalItems = goals.map((x) => `<li${x.met === true ? ' class="met"' : ""}>${x.met === true ? "✓ " : x.met === false ? "✗ " : "· "}${esc(L(x.zh, x.en, lang))}</li>`).join("");
   // B221: what must stay in view (the one-line state, the tryout button, its result) and what can fold (the long reading).
@@ -51,8 +134,8 @@ export function recoveryHtml({ reborn, year, week, card, report = null, lang = "
       `本周试训（队内对抗赛，你首发约 28 分钟）。你是${typeLabel[0]}球员，所以考核你的是这几项，达成其中 ${GOALS_NEEDED} 项即通过：`,
       `This week's tryout (an intra-squad game, you start for about 28 minutes). You are a ${typeLabel[1]} player, so you are judged on these; meet ${GOALS_NEEDED} of them to pass:`, lang))}</p><ul class="reborn-tryout-goals" data-testid="recovery-goals">${goalItems}</ul>`);
     detail.push(`<p><small>${esc(L(
-      `通过：${tryoutTrust(reborn) ? `信任 +${TRYOUT_TRUST}，` : ""}接下来 ${TRYOUT_BOOST_GAMES} 场提升一档出场${tryoutTrust(reborn) ? "" : "（你现在有比赛可打，所以这次没有信任奖励：信任来自训练和比赛）"}。没通过：什么都不会扣，下周可以再来。试训不计入正式数据、奖项或荣誉，也不保证任何上场时间。`,
-      `Pass: ${tryoutTrust(reborn) ? `trust +${TRYOUT_TRUST} and ` : ""}your next ${TRYOUT_BOOST_GAMES} games one tier up${tryoutTrust(reborn) ? "" : " (no trust reward this time: you are playing, and trust comes from training and games)"}. Fail: nothing is taken and you can try again next week. A tryout counts for no stats, awards or honours, and promises no minutes.`, lang))}</small></p>`);
+      `通过：${tryoutTrust(safeReborn) ? `信任 +${TRYOUT_TRUST}，` : ""}接下来 ${TRYOUT_BOOST_GAMES} 场提升一档出场${tryoutTrust(safeReborn) ? "" : "（你现在有比赛可打，所以这次没有信任奖励：信任来自训练和比赛）"}。没通过：什么都不会扣，下周可以再来。试训不计入正式数据、奖项或荣誉，也不保证任何上场时间。`,
+      `Pass: ${tryoutTrust(safeReborn) ? `trust +${TRYOUT_TRUST} and ` : ""}your next ${TRYOUT_BOOST_GAMES} games one tier up${tryoutTrust(safeReborn) ? "" : " (no trust reward this time: you are playing, and trust comes from training and games)"}. Fail: nothing is taken and you can try again next week. A tryout counts for no stats, awards or honours, and promises no minutes.`, lang))}</small></p>`);
     tail.push(`<button type="button" class="btn primary" data-tryout="1" data-testid="tryout-btn">${esc(L("参加本周试训", "Take this week's tryout", lang))}</button>`);
   } else if (blocker === "used" && !report) {
     tail.push(`<p><small>${esc(L("本周的试训已经参加过，下周再来。每周训练和上场表现同样能涨信任。", "You have already taken this week's tryout; come back next week. Weekly training and any minutes you play move trust too.", lang))}</small></p>`);
@@ -71,7 +154,7 @@ export function recoveryHtml({ reborn, year, week, card, report = null, lang = "
       `${streak} games in a row under 3 minutes · trust ${trust} (${role.en})${canTryout ? " · this week's tryout is open" : blocker === "used" && !report ? " · this week's tryout is taken, back next week" : ""}`, lang)
     : offered && !report ? L("教练想先在本周的试训里看你打", "The coach wants to see you in this week's tryout first", lang) : "";
   // The first cold-bench stretch opens in full; a later one shows the summary (the same words, one tap away). A tryout result or the coach's own arrangement opens it too.
-  const expanded = !!report || (offered && streak < STREAK_NEEDED) || unplayedEpisodes(reborn.player.seasonLog) <= 1;
+  const expanded = !!report || (offered && streak < STREAK_NEEDED) || unplayedEpisodes(seasonLog) <= 1;
   const more = detail.length
     ? `<details data-testid="recovery-more"${expanded ? " open" : ""}><summary>${esc(L("为什么，以及考核什么", "Why, and what it asks", lang))}</summary>${detail.join("")}</details>`
     : "";
@@ -79,4 +162,4 @@ export function recoveryHtml({ reborn, year, week, card, report = null, lang = "
 }
 
 /** The goals for a type, as used by the panel (exported for tests and the browser check). */
-export const goalsOf = (type) => TRYOUT_GOALS[type] || TRYOUT_GOALS.scorer;
+export const goalsOf = (type) => (typeof type === "string" && Object.hasOwn(TRYOUT_GOALS, type) ? TRYOUT_GOALS[type] : TRYOUT_GOALS.scorer);
