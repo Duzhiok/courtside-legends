@@ -17,7 +17,19 @@ export function isSafeDisplayName(value) {
 
 /** A name built from user text (an account name) made safe to store: no < >, capped so the save guard above accepts it. */
 export function toSafeDisplayName(value, maxLength = MAX_SAVE_NAME_LENGTH) {
-  return String(value ?? "").replace(/[<>]/g, "").trim().slice(0, maxLength);
+  // Only a real string is a name: String() coercion fabricated names out of
+  // corrupt values (true -> "true", ["A","B"] -> "A,B", a toString object ->
+  // its text) and a throwing toString escaped. The cap is clamped to the
+  // guard's own limit so a corrupt maxLength (Infinity, negative, "3")
+  // cannot produce a name the guard then refuses.
+  if (typeof value !== "string") return "";
+  const cap = Number.isFinite(maxLength)
+    ? Math.min(MAX_SAVE_NAME_LENGTH, Math.max(0, Math.floor(maxLength)))
+    : MAX_SAVE_NAME_LENGTH;
+  const cut = value.replace(/[<>]/g, "").trim().slice(0, cap);
+  // Never leave a lone high surrogate where the cut split an astral character.
+  const last = cut.charCodeAt(cut.length - 1);
+  return last >= 0xd800 && last <= 0xdbff ? cut.slice(0, -1) : cut;
 }
 
 function checkNames(names, message) {
@@ -28,29 +40,46 @@ function checkNames(names, message) {
   }
 }
 
+const isObjectLike = (value) => !!value && (typeof value === "object" || typeof value === "function");
+
+// Own + inherited enumerable values: a render lookup by key can reach an
+// inherited entry, so the guard must see it too (JSON saves only have own).
+function allValues(record) {
+  const values = [];
+  for (const key in record) values.push(record[key]);
+  return values;
+}
+
 export function validateSeasonNames(season, message = "invalid season names") {
-  if (!season || typeof season !== "object") return;
-  const teams = season.teams;
-  if (teams && typeof teams === "object") {
-    for (const team of Object.values(teams)) {
-      if (!team || typeof team !== "object") continue;
-      checkNames([team.name], message);
-      if (Array.isArray(team.players)) {
-        checkNames(team.players.map((p) => p?.name), message);
-      }
-      if (team.coach && typeof team.coach === "object") {
-        checkNames([team.coach.name, team.coach.style], message);
+  const refusal = typeof message === "string" && message ? message : "invalid season names";
+  if (!isObjectLike(season)) return;
+  try {
+    const teams = season.teams;
+    if (isObjectLike(teams)) {
+      for (const team of allValues(teams)) {
+        if (!isObjectLike(team)) continue;
+        checkNames([team.name], refusal);
+        if (Array.isArray(team.players)) {
+          checkNames(team.players.map((p) => p?.name), refusal);
+        }
+        if (isObjectLike(team.coach)) {
+          checkNames([team.coach.name, team.coach.style], refusal);
+        }
       }
     }
-  }
-  // The free-agent pool is rendered by the market tab (name and position into innerHTML), and a crafted save could put markup there.
-  if (Array.isArray(season.freeAgents)) {
-    checkNames(season.freeAgents.map((p) => p?.name), message);
-  }
-  if (season.customNames && typeof season.customNames === "object") {
-    checkNames(Object.values(season.customNames), message);
-  }
-  if (season.league?.labels && typeof season.league.labels === "object") {
-    checkNames(Object.values(season.league.labels), message);
+    // The free-agent pool is rendered by the market tab (name and position into innerHTML), and a crafted save could put markup there.
+    if (Array.isArray(season.freeAgents)) {
+      checkNames(season.freeAgents.map((p) => p?.name), refusal);
+    }
+    if (isObjectLike(season.customNames)) {
+      checkNames(allValues(season.customNames), refusal);
+    }
+    if (isObjectLike(season.league) && isObjectLike(season.league.labels)) {
+      checkNames(allValues(season.league.labels), refusal);
+    }
+  } catch {
+    // A throwing getter/Proxy anywhere in the shape is a corrupt save:
+    // refuse with the same shape as a markup name, never a raw error.
+    throw new Error(refusal);
   }
 }

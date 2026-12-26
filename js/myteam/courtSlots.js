@@ -17,11 +17,11 @@ export const COURT_SLOTS = Object.freeze({
 
 /** Where a starter goes when his own spot is already taken: the closest positions first. */
 const NEAREST = Object.freeze({
-  PG: ["SG", "SF", "PF", "C"],
-  SG: ["PG", "SF", "PF", "C"],
-  SF: ["SG", "PF", "PG", "C"],
-  PF: ["C", "SF", "SG", "PG"],
-  C: ["PF", "SF", "SG", "PG"],
+  PG: Object.freeze(["SG", "SF", "PF", "C"]),
+  SG: Object.freeze(["PG", "SF", "PF", "C"]),
+  SF: Object.freeze(["SG", "PF", "PG", "C"]),
+  PF: Object.freeze(["C", "SF", "SG", "PG"]),
+  C: Object.freeze(["PF", "SF", "SG", "PG"]),
 });
 
 /**
@@ -32,26 +32,50 @@ const NEAREST = Object.freeze({
  */
 export function assignCourtSlots(starters, posOf, strength = () => 0) {
   const placed = { PG: null, SG: null, SF: null, PF: null, C: null };
-  const list = (Array.isArray(starters) ? starters : []).slice(0, SLOT_ORDER.length);
+  let raw = [];
+  try {
+    raw = Array.isArray(starters) ? starters.slice(0, 64) : [];
+  } catch {
+    raw = []; // a throwing Proxy list is no list
+  }
+  // Only real card objects, each at most once: null/falsy entries were
+  // "placed" then silently overwritten, and the same card filled two slots.
+  const list = [...new Set(raw.filter((card) => !!card && (typeof card === "object" || typeof card === "function")))]
+    .slice(0, SLOT_ORDER.length);
   // Corrupt callbacks degrade instead of throwing: no posOf means no natural spot (leftover
   // placement), a non-finite strength counts as 0 so the claim order stays deterministic.
-  const pos = typeof posOf === "function" ? posOf : () => null;
-  const str = (card) => {
-    const v = typeof strength === "function" ? strength(card) : 0;
-    return Number.isFinite(v) ? v : 0;
-  };
+  // Each callback is asked once per card, so an inconsistent one cannot move a
+  // card between the claim pass and the leftover pass.
+  const posOfCard = new Map();
+  const strengthOfCard = new Map();
+  for (const card of list) {
+    let slot = null;
+    try {
+      slot = typeof posOf === "function" ? posOf(card) : null;
+    } catch {
+      slot = null;
+    }
+    posOfCard.set(card, SLOT_ORDER.includes(slot) ? slot : null);
+    let value = 0;
+    try {
+      value = typeof strength === "function" ? strength(card) : 0;
+    } catch {
+      value = 0;
+    }
+    strengthOfCard.set(card, Number.isFinite(value) ? value : 0);
+  }
   const leftovers = [];
-  for (const card of [...list].sort((a, b) => str(b) - str(a))) {
-    const slot = pos(card);
+  for (const card of [...list].sort((a, b) => strengthOfCard.get(b) - strengthOfCard.get(a))) {
+    const slot = posOfCard.get(card);
     // Only the five real slot names claim a spot: "__proto__"/"constructor" satisfy
     // `slot in placed` and would write onto placed's prototype/fields, swallowing the card.
-    if (SLOT_ORDER.includes(slot) && !placed[slot]) placed[slot] = card;
+    if (slot && !placed[slot]) placed[slot] = card;
     else leftovers.push(card);
   }
   for (const card of leftovers) {
-    const slot = pos(card);
-    const order = [...(SLOT_ORDER.includes(slot) ? NEAREST[slot] : []), ...SLOT_ORDER];
-    const free = order.find((slot) => !placed[slot]);
+    const slot = posOfCard.get(card);
+    const order = [...(slot ? NEAREST[slot] : []), ...SLOT_ORDER];
+    const free = order.find((name) => !placed[name]);
     if (free) placed[free] = card;
   }
   return placed;
