@@ -7,10 +7,19 @@
 
 /** True when the browser can create a WebGL context at all (checked on a throwaway canvas). */
 export function webglAvailable(doc = globalThis.document) {
+  let canvas;
   try {
-    const canvas = doc.createElement("canvas");
-    return !!(canvas.getContext("webgl2") || canvas.getContext("webgl"));
+    canvas = doc.createElement("canvas");
   } catch {
     return false;
   }
+  // Each kind is isolated (B457): a canvas that throws on "webgl2" may still serve "webgl", and
+  // only a real context object counts — a truthy primitive ("yes"/true/1) fabricates no capability.
+  for (const kind of ["webgl2", "webgl"]) {
+    try {
+      const ctx = canvas.getContext(kind);
+      if (ctx && (typeof ctx === "object" || typeof ctx === "function")) return true;
+    } catch { /* try the next kind */ }
+  }
+  return false;
 }

@@ -8,18 +8,23 @@ export const LIGHTING_MODES = Object.freeze(["classic", "studio"]);
 
 export function addAvatarLights(T, scene, _renderer, mode = "classic") {
   const studio = mode === "studio"; // only the real studio mode; anything corrupt falls back to the classic default rig
+  // Each light is isolated (B457, arenaLights B453 pattern): a corrupt T/scene/light skips that
+  // light whole instead of throwing mid-rig and leaving a partial rig behind. Valid rigs add the
+  // same lights with the same args/positions in the same order.
+  const add = (make, pos) => {
+    try {
+      const light = make();
+      if (pos) light.position.set(...pos);
+      scene.add(light);
+    } catch { /* skip this light */ }
+  };
   // Studio: a warmer, brighter ground colour is what the downward-facing surfaces of the head pick up.
-  scene.add(new T.HemisphereLight(0xdfe9ff, studio ? 0xd9b79b : 0x8a7766, studio ? 0.85 : 0.9));
-  const key = new T.DirectionalLight(0xfff1de, 2.6);
-  key.position.set(-2.2, 3.6, 4.2);
-  const fill = new T.DirectionalLight(0xdbe8ff, 1.0);
-  fill.position.set(3.2, 1.4, 3.0);
-  const rim = new T.DirectionalLight(0xffffff, 1.6);
-  rim.position.set(1.5, 3.0, -3.5);
-  scene.add(key, fill, rim);
+  add(() => new T.HemisphereLight(0xdfe9ff, studio ? 0xd9b79b : 0x8a7766, studio ? 0.85 : 0.9));
+  add(() => new T.DirectionalLight(0xfff1de, 2.6), [-2.2, 3.6, 4.2]);   // key
+  add(() => new T.DirectionalLight(0xdbe8ff, 1.0), [3.2, 1.4, 3.0]);    // fill
+  add(() => new T.DirectionalLight(0xffffff, 1.6), [1.5, 3.0, -3.5]);   // rim
   if (studio) {
-    const bounce = new T.DirectionalLight(0xffd9bd, 0.55);   // floor bounce, from low and in front
-    bounce.position.set(0.5, -1.6, 3.4);
-    scene.add(bounce, new T.AmbientLight(0xffffff, 0.12));
+    add(() => new T.DirectionalLight(0xffd9bd, 0.55), [0.5, -1.6, 3.4]);   // floor bounce, from low and in front
+    add(() => new T.AmbientLight(0xffffff, 0.12));
   }
 }
