@@ -16,7 +16,10 @@ export function teamNameFor(year, teamId) {
   // ("1991"/[1991]/toString) must not fabricate a historical name, a throwing
   // toString must not propagate, and a corrupt id falls back to "" — never the
   // corrupt value itself.
-  if (typeof teamId !== "string" || !teamId) return "";
+  // B455: the unknown-id fallback only echoes a 1-16 char word token (every real
+  // id is 3 letters; prototype keys / lowercase stay readable unknowns). An
+  // unbounded, HTML, whitespace-padded or control-char id fabricates no name.
+  if (typeof teamId !== "string" || !/^\w{1,16}$/.test(teamId)) return "";
   if (!Number.isInteger(year)) return teamId;
   const meta = historicalSeason(year)?.teams?.find((team) => team?.id === teamId);
   return typeof meta?.name === "string" && meta.name ? meta.name : teamId;

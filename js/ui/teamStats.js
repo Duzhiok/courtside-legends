@@ -13,7 +13,14 @@
  * and Number(Symbol) / a throwing valueOf must not penetrate.
  */
 export function meterText(value) {
+  // B455: the string contract is a plain decimal reading ("61.4") only — hex /
+  // binary / exponent / whitespace-padded forms and unbounded digit strings are
+  // not readings the sim produced. A rounded value past safe-integer precision
+  // (1e21) is likewise corrupt: it printed scientific notation as a meter.
+  if (typeof value === "string" && !/^-?\d{1,16}(\.\d{1,16})?$/.test(value)) return "0";
   if (typeof value !== "number" && typeof value !== "string") return "0";
   const n = Number(value);
-  return Number.isFinite(n) ? String(Math.round(n)) : "0";
+  if (!Number.isFinite(n)) return "0";
+  const rounded = Math.round(n);
+  return Number.isSafeInteger(rounded) ? String(rounded) : "0";
 }
