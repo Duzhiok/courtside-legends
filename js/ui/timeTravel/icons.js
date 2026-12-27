@@ -33,8 +33,8 @@ export function icon(name, opts = {}) {
   if (typeof name !== "string" || !Object.hasOwn(PATHS, name)) return "";
   const read = (key) => { try { return opts?.[key]; } catch { return undefined; } };
   const rawSize = read("size");
-  const size = typeof rawSize === "number" && Number.isFinite(rawSize) && rawSize > 0 ? rawSize : 18;
+  const size = typeof rawSize === "number" && Number.isFinite(rawSize) && rawSize > 0 && rawSize <= 1024 ? rawSize : 18;
   const rawCls = read("cls");
-  const cls = typeof rawCls === "string" && /^[A-Za-z0-9 _-]*$/.test(rawCls) ? rawCls : "";
+  const cls = typeof rawCls === "string" && rawCls.length <= 64 && /^[A-Za-z0-9 _-]*$/.test(rawCls) ? rawCls : "";
   return `<svg class="tt-ico ${cls}" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">${PATHS[name]}</svg>`;
 }

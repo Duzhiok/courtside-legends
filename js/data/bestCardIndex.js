@@ -35,7 +35,9 @@ export function createBestCardIndex(getPlayers, rate) {
     let current;
     try { current = getPlayers(); } catch { return null; }
     if (!Array.isArray(current)) return null;
-    if (current !== list || current.length !== size) build(current);
+    // A Proxy library can throw on length/index reads mid-build; that is a
+    // throwing library, so it reads as empty and the cache stays unpoisoned.
+    try { if (current !== list || current.length !== size) build(current); } catch { return null; }
     return byBref.get(bref) ?? null;
   };
 }
