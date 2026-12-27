@@ -8,7 +8,8 @@
 import { UNIFORM_FAMILIES } from "../../collectibles/jerseyEras.js";
 import { esc } from "../../core/html.js";
 
-const HEX = /^#[0-9a-fA-F]{3,8}$/;
+// Only real CSS hex lengths (3/4/6/8); a 5/7-digit value is not a colour.
+const HEX = /^#(?:[0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/;
 const colour = (c, fallback) => (typeof c === "string" && HEX.test(c) ? c : fallback);
 const num = (n) => Math.round(n * 10) / 10;
 // Corrupt-input guards (B421): a throwing getter reads as absent, never crashes the art.
@@ -18,7 +19,8 @@ const str = (v) => (typeof v === "string" ? v : "");
 /** The jersey + shorts as a standalone SVG (viewBox 0 0 64 96). */
 export function jerseySvg(template, opts = {}) {
   const rawSize = get(opts, "size");
-  const size = Number.isFinite(rawSize) ? rawSize : 96;
+  // A corrupt size (negative/zero/huge) must not fabricate invalid dimensions.
+  const size = Number.isFinite(rawSize) && rawSize > 0 && rawSize <= 1024 ? rawSize : 96;
   const label = str(get(opts, "label"));
   const family = get(template, "family");
   const fam = (typeof family === "string" && Object.hasOwn(UNIFORM_FAMILIES, family) ? UNIFORM_FAMILIES[family] : null) || UNIFORM_FAMILIES.oversized_2000s;

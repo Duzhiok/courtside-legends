@@ -25,7 +25,9 @@ export function manageBarHtml(input) {
   const junkCount = count(read(junk, "count"));
   const junkGold = read(junk, "gold");
   const junkFragments = read(junk, "fragments");
-  const junkLine = junkCount > 0 && Number.isFinite(junkGold) && junkGold >= 0 && Number.isFinite(junkFragments) && junkFragments >= 0
+  // Gold/fragments are whole units (recycleValue rounds); a fractional total
+  // is corrupt and hides the line instead of printing ¤45.5.
+  const junkLine = junkCount > 0 && Number.isInteger(junkGold) && junkGold >= 0 && Number.isInteger(junkFragments) && junkFragments >= 0
     ? `<button type="button" class="btn small" data-recycle-junk>一键分解低价值卡（${junkCount} 张 → ¤${junkGold} + ${junkFragments} 碎片）</button>`
     : '<span class="tiny">没有明显的低价值卡可分解</span>';
   return `<div class="manage-bar${full ? " full" : ""}">
