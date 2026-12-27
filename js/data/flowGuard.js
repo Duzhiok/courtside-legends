@@ -8,13 +8,23 @@
 // purpose. A flow with no id (an old save resumed) is never retired: it keeps exactly the old behaviour.
 // A new live game revives it: Duel loops game -> result -> rematch inside ONE flow and each rematch must save on unload again.
 
+// B453: corrupt-input guards. Only a real non-empty string id retires a flow
+// (retire(0)/retire("")/retire(["f1"]) used to match and suppress saves), and
+// unloadAction reads own fields of a record defensively: null/throwing
+// getters used to crash the unload hook, while coerced truthiness
+// (leagueCareer "false"/[], simPaused "false") fabricated a league career or
+// a paused game and wrote a finished flow straight back.
+const isRecord = (v) => { try { return typeof v === "object" && v !== null && !Array.isArray(v); } catch { return false; } };
+const own = (obj, key) => { try { return Object.hasOwn(obj, key) ? obj[key] : undefined; } catch { return undefined; } };
+const isFlowId = (v) => typeof v === "string" && v !== "";
+
 export function createFlowGuard() {
   let retired = null;
-  const isRetired = (flowId) => flowId != null && flowId === retired;
+  const isRetired = (flowId) => isFlowId(flowId) && flowId === retired;
   return {
     /** The flow's save was cleared on purpose (final buzzer, finished challenge, quit, discard). */
     retire(flowId) {
-      retired = flowId ?? null;
+      retired = isFlowId(flowId) ? flowId : null;
     },
     /** A game is live again in this flow (a rematch, or a resumed save). */
     revive() {
@@ -25,11 +35,14 @@ export function createFlowGuard() {
      * @param {{ flowId?: string|null, leagueCareer?: any, career?: {kind?: string}|null, simPaused?: boolean }} s
      * @returns {"career"|"progress"|null} which autosave the unload hook may run
      */
-    unloadAction({ flowId, leagueCareer, career, simPaused }) {
+    unloadAction(s) {
+      if (!isRecord(s)) return null;
+      const flowId = own(s, "flowId");
       // A long career saves into its own root, not the one-slot session save a retired flow was cleared from: never suppress it.
-      if (isRetired(flowId) && !leagueCareer) return null;
-      if (career?.kind === "career") return "career";
-      return simPaused ? "progress" : null;
+      if (isRetired(flowId) && !isRecord(own(s, "leagueCareer"))) return null;
+      const career = own(s, "career");
+      if (isRecord(career) && own(career, "kind") === "career") return "career";
+      return own(s, "simPaused") === true ? "progress" : null;
     },
   };
 }

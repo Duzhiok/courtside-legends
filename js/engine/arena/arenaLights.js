@@ -20,18 +20,25 @@ export function addArenaLights(T, scene, lighting = "warm") {
   const rig = (typeof lighting === "string" && Object.hasOwn(RIGS, lighting)) ? RIGS[lighting] : RIGS.warm;
   const add = read(scene, "add");
   if (typeof add !== "function") return { key: null };
+  // B453: each light is isolated — a throwing constructor (or an arrow
+  // function, which is not constructible), a throwing scene.add, or a
+  // throwing position.set used to crash the whole rig; now that light is
+  // skipped (key stays null unless it actually landed) and the rest land.
   let key = null;
   const DirectionalLight = read(T, "DirectionalLight");
   if (typeof DirectionalLight === "function") {
-    key = new DirectionalLight(rig.key[0], rig.key[1]);
-    const position = read(key, "position");
-    const set = read(position, "set");
-    if (typeof set === "function") set.call(position, ...rig.key[2]);
-    add.call(scene, key);
+    try {
+      const light = new DirectionalLight(rig.key[0], rig.key[1]);
+      const position = read(light, "position");
+      const set = read(position, "set");
+      if (typeof set === "function") { try { set.call(position, ...rig.key[2]); } catch { /* unpositioned, still added */ } }
+      add.call(scene, light);
+      key = light;
+    } catch { /* no key light; ambient/hemisphere still land */ }
   }
   const AmbientLight = read(T, "AmbientLight");
-  if (typeof AmbientLight === "function") add.call(scene, new AmbientLight(rig.ambient[0], rig.ambient[1]));
+  if (typeof AmbientLight === "function") { try { add.call(scene, new AmbientLight(rig.ambient[0], rig.ambient[1])); } catch { /* skipped */ } }
   const HemisphereLight = read(T, "HemisphereLight");
-  if (typeof HemisphereLight === "function") add.call(scene, new HemisphereLight(rig.hemi[0], rig.hemi[1], rig.hemi[2]));
+  if (typeof HemisphereLight === "function") { try { add.call(scene, new HemisphereLight(rig.hemi[0], rig.hemi[1], rig.hemi[2])); } catch { /* skipped */ } }
   return { key };
 }

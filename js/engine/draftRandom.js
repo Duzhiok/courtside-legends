@@ -25,10 +25,11 @@ export function seededRandom(seed) {
 }
 
 export function randomInt(rng, minimum, maximum) {
-  // Corrupt bounds/rng never fabricate a roll: no finite minimum is 0, no usable maximum is the
-  // minimum itself, and a missing/throwing/non-finite roll reads as 0 (the range floor).
-  if (!Number.isFinite(minimum)) return 0;
-  if (!Number.isFinite(maximum) || maximum < minimum) return minimum;
+  // Corrupt bounds/rng never fabricate a roll: no safe-integer minimum is 0, no usable maximum is the
+  // minimum itself, and a missing/throwing/non-finite roll reads as 0 (the range floor). B453:
+  // fractional/unsafe bounds used to return a non-integer "roll" (48.5..78.5 -> 78.5, 0..1e308 -> 5e307).
+  if (!Number.isSafeInteger(minimum)) return 0;
+  if (!Number.isSafeInteger(maximum) || maximum < minimum) return minimum;
   let roll = 0;
   try { roll = typeof rng === "function" ? rng() : 0; } catch { roll = 0; }
   if (!Number.isFinite(roll) || roll < 0) roll = 0;
