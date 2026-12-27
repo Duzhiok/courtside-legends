@@ -15,7 +15,9 @@ export function opponentLabel(key, lang) {
   if (typeof key !== "string" || !key) return "";
   const parts = key.split("|");
   const abbr = parts[0];
-  if (!abbr) return "";
+  // B454: an abbreviation is a short word-character token; an unbounded,
+  // whitespace-padded or HTML-carrying segment is corrupt, not a label.
+  if (!/^[A-Za-z0-9_]{1,16}$/.test(abbr)) return "";
   const season = parts.length === 2 && /^\d{4}$/.test(parts[1]) ? parts[1] : "";
   const zh = Object.hasOwn(TEAM_NAMES_ZH, abbr) ? TEAM_NAMES_ZH[abbr] : null;
   const name = typeof zh === "string" && zh ? teamNameL(zh, lang) : abbr;

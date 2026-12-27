@@ -12,11 +12,17 @@ export function wikimediaFile(url) {
   if (typeof url !== "string") return null;
   const match = COMMONS_FILE.exec(url);
   if (!match) return null;
+  // B454: a Commons title is at most 255 bytes, so an unbounded segment (or a
+  // decoded name carrying characters no Commons title can hold — control,
+  // HTML, brackets, fragment, path separators) is corrupt, not a credit name.
+  if (match[1].length > 1024) return null;
   let name = match[1];
   try {
     name = decodeURIComponent(name);
   } catch {
     // keep the raw segment when it is not valid percent-encoding
   }
-  return name.replace(/_/g, " ");
+  name = name.replace(/_/g, " ");
+  if (name.length > 255 || !name.trim() || /[\u0000-\u001f\u007f<>\[\]{}|#\/\\]/.test(name)) return null;
+  return name;
 }
