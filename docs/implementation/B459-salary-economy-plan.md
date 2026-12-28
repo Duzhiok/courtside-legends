@@ -1,0 +1,104 @@
+# B459 — Salary economy: plan, era measurement, candidate caps
+
+2026-12-28 · Code Puppy. Owner decisions (2026-12-28): era-scaled cap (measure first), CPU and user under the same rules (CPU must be given the means to manage its payroll first), renewals may exceed the soft cap but never the hard cap, draftees count toward payroll but a legal pick is never blocked by the cap. `7058b37e` (direction-only hard-cap check for trades) accepted.
+Companion: `B459-salary-cap-audit.md` (the read-only audit this builds on).
+
+## Slices
+
+| # | Slice | Status |
+|---|---|---|
+| 1 | Era distribution audit, long-run baseline, candidate era caps | **this document** (measurement only, no rule changed) |
+| 2 | CPU payroll management: decline renewals, waive, salary-dump trades, cap-aware draft | not started |
+| 3 | CPU free-agent bids checked against the real cap (`FA_TUNING` untouched) | not started, **only after 2** |
+| 4 | Renewal exception (soft cap only) | not started |
+| 5 | Rookie contracts counted | not started |
+| 6 | One source of truth for payroll legality (trade, three-team, proposals, free agency, renewal, draft) | not started; done together with 2-5 so no rule is written twice |
+| 7 | Full multi-season economy validation (5/10/20 seasons) | baseline in slice 1; the "after" run belongs to the end |
+
+## What the measurement says (slice 1)
+
+Scripts (read-only, seeded, rerunnable): `scripts/measure/b459-era-cap-candidates.mjs` (era distribution + candidate caps), `scripts/measure/b459-payroll-summers.mjs <seeds> <summers> <years>` (real seasons and real summers).
+
+### The unit
+
+There is no real historical salary in the data (0 of 23,448 rows). Every salary is the game's own estimate (`estimateMarketContract` -> `playerPrice`), a multiple of the era's league-average salary turned into the game's unit. The price formula already has era steps of its own: x0.72 before 1980, x0.85 before 1995, x1.06 from 2018, and absolute scoring thresholds (ppg > 12, >= 22, >= 27) that make modern scoring lines cost more. The cap, by contrast, is one constant (2000) for every year.
+
+### Opening distribution by era (one real league per sampled year, 12-man rosters)
+
+| year | clubs | club payroll P10 / P50 / P90 | 15-man P50 | median salary: star (top 2) / starter / rotation / bench | richest man |
+|---|---|---|---|---|---|
+| 1980 | 22 | 1860 / 2026 / 2310 | 2275 | 344 / 204 / 100 / 73 | 518 |
+| 1992 | 27 | 1796 / 2053 / 2198 | 2302 | 349 / 159 / 98 / 72 | 525 |
+| 1996 | 29 | 2007 / 2216 / 2604 | 2465 | 409 / 185 / 115 / 86 | 617 |
+| 2004 | 29 | 1950 / 2164 / 2436 | 2413 | 391 / 175 / 114 / 86 | 608 |
+| 2012 | 30 | 1802 / 2097 / 2374 | 2346 | 299 / 170 / 114 / 85 | 679 |
+| 2020 | 30 | 2077 / 2614 / 2964 | 2863 | 440 / 189 / 127 / 115 | 728 |
+| 2023 | 30 | 2468 / 2765 / 2983 | 3014 | 490 / 202 / 126 / 99 | 731 |
+
+("15-man" = opening + 3 x 83: after one real summer a club carries 15 men, see the audit; a draftee averages 81-83 on the rookie scale.)
+
+The price level has two steps, both traceable to the price formula: **1992 -> 1996 (+7%)** where the x0.85 factor ends at 1995, and **2016 -> 2020 (+20%)**, the x1.06 from 2018 plus scoring inflation.
+
+### Candidate caps
+
+Target (a design choice, change it if you disagree): the median club at 15 men sits at 1.05 x the cap. The apron keeps the ratio the game ships (1.15 x cap; the CPU line adds 0.025 x cap).
+
+| | formula | median 15-man club / cap, across 23 sampled years 1980-2023 |
+|---|---|---|
+| F0 | constant 2000 (shipped) | **1.09 - 1.51** (2023: 1.51; 1980-94: 1.09-1.15) |
+| F1 | exact per year (median / 1.05) | 1.05 (by construction; not usable: it needs the league's own payrolls) |
+| F2 | anchors at 1980/90/2000/10/20/23, linear between | 0.96 - 1.09 |
+| **F3** | **one constant per price era: 2160 (before 1995), 2330 (1995-2017), 2700 (2018+)** | **0.97 - 1.12** |
+
+F3 is as good as the anchor table (F2), has three numbers instead of six, and its two steps sit exactly where the price formula's own steps are, so a career crossing 1995 or 2018 sees the cap move by the same amount as prices. The weak spots: it is a step (a career that crosses 2018 gets +16% cap in one year, and the same men are priced +6% plus the ppg-driven rise at the same time), and 2023 still sits at 1.12.
+
+Share of clubs able to sign a median free agent under the cap (12-man, user rule): F0 3-63% depending on year (**3% in 2018-2023, 7% in 1996**), F3 40-93% (lowest 2023, 40%). So F0 locks the free market closed from 1996 on, and F3 opens it without making the cap meaningless: 59-91% of 15-man clubs are still over the soft cap and 4-37% over the apron (the apron share is highest in 2023, 37%).
+
+**Recommendation for slice 1 (to implement as part of 6, not alone):** F3 with `cap = [2160, 2330, 2700]` by era of the season year, `apron = round10(1.15 x cap)` (2480, 2680, 3100), CPU line `apron + round10(0.025 x cap)`. Not applied: the numbers above are a one-league-per-year measurement of the opening state, before the CPU can manage a payroll; they should be re-checked once slice 2 exists (CPU clubs that shed money will pull the median down and the right target may be 1.0, not 1.05).
+Not done on purpose: raising 2300/2350, or any change to a player's salary.
+
+## Design for slices 2-6 (to be built, not yet)
+
+### One source of truth (slice 6)
+
+New module `js/engine/salaryRules.js`, the only place that knows the cap numbers and the legality questions, used by every caller:
+- `salaryLimits(year)` -> `{ cap, apron, cpuLine }` (era table above).
+- `payrollAfter(team, { takesIn, sendsOut })` and the direction rule that already exists twice (`userCapBlocksTrade` / `cpuCapBlocksTrade` become one function with a side parameter).
+- One legality function per operation, all reading `salaryLimits`: `tradeAllowed`, `signingAllowed` (the soft-cap/minimum-deal/apron rule of `capRefusal`/`signFreeAgent`), `renewalAllowed`, `draftSigningAllowed`.
+Callers that today restate the constants: `seasonMarket.js` (`signFreeAgent`, `executeTrade`, `executeThreeTeamTrade`, staff hire), `tradeProposals.js` (3 filters), `freeAgency.js` (`capRefusal`), `careerFreeAgency.js` (`roomToLimit`), `tradeComparison.js`, `seasonDraft.js` and `app.js` (My Team's own draft; **out of scope**: different economy).
+
+### Renewal exception (slice 4)
+Rule in one line: a club may re-sign its OWN expiring man over the soft cap, but never past the hard cap. If the re-signing would pass the hard cap, he walks (CPU) or the user is told and must clear room. This needs no new money: it reuses `renewedContract`. The bounds that keep it from being an infinite-stars loophole are the hard cap itself, plus (to measure) a limit on how many men a club can keep over the cap in one summer. Value of the limit: to be measured, not assumed.
+
+### Rookie contracts (slice 5)
+Draftees already get a rookie-scale contract (`rookieContractForPick`, 190 down to 45 by pick) and it is on the payroll like any salary, but nothing checks the club's position against a legal limit and the draft never refuses. Rule: a draftee is always signed (the pick is never blocked by the cap), his salary counts toward payroll from that moment, and if that puts the club over the hard cap the club must shed salary before it can add anything else (the direction rule handles trades; signings are refused until under). Rookie scale: keep the existing pick-based scale (CPU and user already share it); check no free-salary asset (the `_seasonFree` zero-salary flag is the existing exception and must not apply to draftees).
+
+### CPU payroll management (slice 2) — the order is the point
+Before any CPU is constrained it must be able to: (1) let a man walk instead of renewing him when the club is over the hard cap, picking who by value per salary, age and the club's situation; (2) waive the worst value-per-salary man when over the hard cap after the draft; (3) make salary-dump trades (already allowed in both directions now); (4) when drafting at 15, waive by value per salary rather than OVR - age x 0.25. Six management styles (contender / rebuilding / frugal / star-driven / development / stable) are a later layer and are NOT part of this slice.
+Only then (slice 3) are CPU free-agent bids checked against the real cap, using the same `signingAllowed` as the user.
+
+## Long-run baseline (current game, before any change): 1 league per era x 20 real summers
+
+Script: `scripts/measure/b459-payroll-summers.mjs 1 20 <year>` (seed 0, the real draft each summer, the real contract rollover). Median club payroll as a multiple of the shipped cap (2000); "over hard" = above the CPU line 2350.
+
+| start | opening | summer 1 | 3 | 5 | 10 | 15 | 20 |
+|---|---|---|---|---|---|---|---|
+| 1996 median x cap | 1.09 | 1.21 | 1.28 | 1.29 | 1.29 | 1.06 | **0.83** |
+| 1996 over hard | 21% | 66% | 86% | 86% | 69% | 31% | 0% |
+| 2004 median x cap | 1.07 | 1.19 | 1.24 | 1.27 | 1.22 | 1.01 | **0.89** |
+| 2004 over hard | 17% | 55% | 66% | 76% | 62% | 10% | 0% |
+| 2014 median x cap | 1.06 | 1.15 | 1.16 | 1.16 | 1.17 | 1.05 | **0.92** |
+| 2014 over hard | 23% | 43% | 43% | 47% | 47% | 10% | 0% |
+| 2023 median x cap | 1.40 | 1.51 | 1.46 | 1.46 | 1.43 | 1.11 | **0.89** |
+| 2023 over hard | 90% | 93% | 87% | 87% | 80% | 37% | 0% |
+
+Findings (each is one league, so read them as a pattern, not a rate):
+1. **Payroll inflation is a plateau, not a runaway.** It rises over summers 1-2 (roster 12 -> 15) and then sits flat (1.2-1.3 x the cap for 1996-2014; 1.45 for 2023) until about summer 10. Retained men do get dearer, +0.2 to +10% a summer (mean ratio 1.00 in summer 1, 1.04-1.11 by summers 10-20), but it is not what moves the median.
+2. **After summer 10 the league's payroll falls**, to 0.83-0.92 x the cap by summer 20, with 0% of clubs over the hard line. Draftees cost the rookie scale (`rookieContractForPick`: pick 1 = 190, minus 5 a pick, floor 45; the 81-83 in the table is the mean over a 2-round class); leavers cost 100-176 on average and retire; the generated draft classes replace them. A draftee's price follows his PICK, not his ceiling, so a late pick with a star's potential is a cheap asset for as long as his deal runs: the thing Decision 4 calls a permanent free salary asset, to be checked in slice 5 against how long a rookie deal lasts and what the renewal then costs.
+3. **The free-agent pool is thin and drains.** 0-20 men after a summer (typically 1-7), best man 54-95 OVR; at summers 15-20 it is often empty (best OVR 0). Caveat: this script runs the summer, not the free-agency window's settlement, so "pool" is the pool the window would start from; **CPU signing counts are not measured here** (every "new face" in the table is a draftee: 58 = 2 x 29 clubs, 60 = 2 x 30). The window's settlement must be measured in the "after" run.
+4. **Team strength spread** (sd of the mean OVR of a club's top 8) stays 1.6-3.6; the 2014 league widens to 3.6 around summers 3-5 and narrows to 1.8-1.9 at the end, so the league tends to flatten over 20 summers. Thin rosters (< 13 men) are 0-17% of clubs, no collapse.
+5. **The fixed cap is wrong in both directions over a career**: 2023 starts at 1.40 x the cap (90% over the hard line from day one) and 20 summers later the same league sits at 0.89. An era cap fixes the first, only a payroll mechanism fixes the second.
+
+Measured but not yet possible: `high-value men who go unsigned for years` (needs the window's CPU settlement), trades by CPU (the CPU does none on its own in this flow; the user-facing proposals are the only trade AI), CPU waives (the draft waives only at exactly 15 men).
+
+Limits: one league per era, seed 0; no free-agency settlement; cards past the end of the dataset's real careers become generated, so summers 15-20 mix real and generated men.
