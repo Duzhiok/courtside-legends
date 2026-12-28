@@ -1,7 +1,7 @@
 import { overall } from "../data/players.js";
 import { BUZZ_EXTRA_PICK } from "../core/tuning.js";
 import { buzzBonus, buzzKey, buzzOf, isHot } from "../data/buzz.js";
-import { SEASON_APRON, SEASON_MAX_ROSTER, SEASON_MIN_ROSTER, cpuCapBlocksTrade, executeTrade, pickValueOf, playerSalary, teamDraftAssets, teamPayroll } from "./seasonMarket.js";
+import { SEASON_MAX_ROSTER, SEASON_MIN_ROSTER, cpuCapBlocksTrade, executeTrade, pickValueOf, playerSalary, teamDraftAssets, teamPayroll, userCapBlocksTrade } from "./seasonMarket.js";
 import { parsePickId } from "./pickLedger.js";
 import {
   DEFAULT_LISTING_PREF,
@@ -213,7 +213,7 @@ function buildProposal(st, { player, row, listed: isListed, pref, fromTeamId, fr
     if (gate || picksOnlyMode === "force") {
       const sigOk = !declined.has(tradeSignature(fromTeamId, player.id, "PICKS"));
       const capOk = !cpuCapBlocksTrade(teamPayroll(fromTeam), playerSalary(player), 0)
-        && teamPayroll(user) - playerSalary(player) <= SEASON_APRON;
+        && !userCapBlocksTrade(teamPayroll(user), 0, playerSalary(player));
       const rosterOk = tradeRosterOk(user.players.length, fromTeam.players.length, 1, 0);
       const trialPicks = chooseOfferPicks(st, fromTeamId, PICKS_ONLY_BASE_COUNT, new Set(usedPickIds));
       if (sigOk && capOk && rosterOk && trialPicks.length) picksOnly = true;
@@ -275,7 +275,7 @@ function buildProposal(st, { player, row, listed: isListed, pref, fromTeamId, fr
     const outgoing = ids.reduce((sum, id) => sum + playerSalary(fromTeam.players.find((p) => p.id === id)), 0);
     const incoming = playerSalary(player);
     // The CPU club must be allowed to take this on, and the player must be able to hold what they would get.
-    return !cpuCapBlocksTrade(teamPayroll(fromTeam), incoming, outgoing) && teamPayroll(user) - incoming + outgoing <= SEASON_APRON;
+    return !cpuCapBlocksTrade(teamPayroll(fromTeam), incoming, outgoing) && !userCapBlocksTrade(teamPayroll(user), outgoing, incoming);
   };
   // A picks-only package cannot be patched with a player -- that would change its shape.
   // (Its entry pre-checks already ran this exact test, so this is defensive only.)
@@ -350,7 +350,7 @@ function buildProposal(st, { player, row, listed: isListed, pref, fromTeamId, fr
       + askPickObjs.reduce((sum, pick) => sum + pickValueOf(st, pick), 0);
     const pkgOvr = sendBackIds.reduce((sum, id) => sum + overall(fromTeam.players.find((p) => p.id === id)), 0)
       + picks.reduce((sum, pick) => sum + pickValueOf(st, pick), 0);
-    const capOk = teamPayroll(user) - givenSalary + pkgSalary <= SEASON_APRON
+    const capOk = !userCapBlocksTrade(teamPayroll(user), pkgSalary, givenSalary)
       && !cpuCapBlocksTrade(teamPayroll(fromTeam), givenSalary, pkgSalary);
     // No salary gate here, deliberately (G-P1-2): the old `||` band was vacuous, and
     // a live band does not fit this filter — a package routinely carries more players
