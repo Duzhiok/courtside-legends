@@ -236,6 +236,8 @@ async function run(width, height, tag) {
   // The game saved by 保存并离开 above is unfinished, so starting another asks before replacing it.
   await page.click("#app-confirm-accept");
   await page.waitForSelector("#screen-game.active", { timeout: 15000 });
+  // The coach drawer is open only in a dead-ball window or when the player opens it; quick-sim lives inside it.
+  if (!(await page.$eval("#btn-quick-sim", (el) => el.getBoundingClientRect().width > 0))) await page.click("#btn-coach-drawer");
   await page.click("#btn-quick-sim");
   await page.click("#app-confirm-accept"); // 快速模拟整场？ asks before it takes over
   await page.waitForSelector("#screen-result.active", { timeout: 30000 });
