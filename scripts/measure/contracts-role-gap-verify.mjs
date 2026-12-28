@@ -4,8 +4,9 @@
 //   FALSE POSITIVES: untouched men judged short.   DETECTION: the held-back young man (targetMinutes unset / 4 / 8 / 12, rotating per club) judged short.
 // Usage: node scripts/measure/contracts-role-gap-verify.mjs [seedsPerEra=3] [games=82]
 import { simulateSeason } from "./lib/simulateSeason.mjs";
+import { minutesGap } from "./lib/legacyMinutesGap.mjs";
 
-const { rankBaseline, roleGap, minutesGap, rankedRoster, seasonGamesPlayed, ROLE_GAP } = await import("../../js/career/lockerRoom.js");
+const { rankBaseline, roleGap, rankedRoster, seasonGamesPlayed, ROLE_GAP } = await import("../../js/career/lockerRoom.js");
 const SEEDS = Number(process.argv[2] || 3);
 const GAMES = Number(process.argv[3] || 82);
 const TARGETS = [null, 4, 8, 12];

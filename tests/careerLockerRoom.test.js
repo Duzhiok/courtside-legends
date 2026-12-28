@@ -1,8 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { declineTalk, lockerBoard, makePromise, settleLockerRoom } from "../js/modes/careerLockerRoom.js";
-import { LOCKER_RULE, minutesExpectation } from "../js/career/lockerRoom.js";
-import { career, play } from "./helpers/lockerRoomFixture.js";
+import { LOCKER_RULE, ROLE_GAP } from "../js/career/lockerRoom.js";
+import { lockerCareer as career, play } from "./helpers/lockerRoomFixture.js";
 
 const asked = (c) => lockerBoard(c).asked.map((x) => x.bref);
 
@@ -11,8 +11,8 @@ test("a man asks to talk only when the real minutes fall well short of his rank"
   const c = career({ minutes: { 1: 14, 6: 8, 9: 0 } });
   assert.deepEqual(asked(c), ["T3-p1", "T3-p6"], "a starter on 14 and a rotation man on 8; the 10th man never asks");
   const t = lockerBoard(c).asked[0];
-  assert.equal(t.wanted, minutesExpectation(1).expect);
-  assert.ok(Math.abs(t.actual - 14) < 1e-9 && t.actual < minutesExpectation(1).trigger);
+  assert.equal(t.wanted, 30, "what the league's men at his rank get (the fixture pace), not a table");
+  assert.ok(Math.abs(t.actual - 14) < 1e-9 && t.actual < t.wanted * ROLE_GAP.line);
   assert.deepEqual(asked(career({ games: LOCKER_RULE.minTeamGames - 1, minutes: { 1: 2 } })), [], "too early: a few games are noise");
 });
 
@@ -21,7 +21,7 @@ test("a promise is saved, starts his cooldown, and takes him off the board; the 
   const next = makePromise(c, "T3-p1");
   const [promise] = lockerBoard(next).open;
   assert.equal(promise.bref, "T3-p1");
-  assert.equal(promise.check.minMpg, 20); // expects 24, promised 24 - 4
+  assert.equal(promise.check.minMpg, 26); // his rank gets 30, promised 30 - 4
   assert.deepEqual(asked(next), []);
   assert.equal(c.management.lockerRoom, undefined);
 });
@@ -50,7 +50,7 @@ test("kept: judged on the window's real minutes, morale +4, counted once", () =>
   const early = play(made, LOCKER_RULE.windowGames - 1, { 1: 35 });
   assert.equal(settleLockerRoom(early), early, "not due before the window is over: nothing changes");
   assert.equal(lockerBoard(early).open[0].progress.status, "open");
-  const done = play(made, LOCKER_RULE.windowGames, { 1: 21 });
+  const done = play(made, LOCKER_RULE.windowGames, { 1: 28 });
   const settled = settleLockerRoom(done);
   const [p] = lockerBoard(settled).settled;
   assert.equal(p.status, "fulfilled");
@@ -96,7 +96,7 @@ test("a man with an open promise does not ask again, and an old save without loc
 
 test("a promise that is due but not yet written down is shown with its outcome now (pending), and counted once", () => {
   const made = makePromise(career({ minutes: { 1: 14 } }), "T3-p1");
-  const due = play(made, LOCKER_RULE.windowGames, { 1: 25 });
+  const due = play(made, LOCKER_RULE.windowGames, { 1: 28 });
   const board = lockerBoard(due);
   assert.equal(board.open.length, 0);
   assert.equal(board.settled[0].status, "fulfilled");

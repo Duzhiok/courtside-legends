@@ -408,6 +408,7 @@ export function renderDevelopmentPlans(container, { career, lang = getLang() } =
     }
     if (button.dataset.action === "locker-promise") return invoke(handlers.lockerPromise, button, button.dataset.bref);
     if (button.dataset.action === "locker-decline") return invoke(handlers.lockerDecline, button, button.dataset.bref);
+    if (button.dataset.action === "locker-explain") return invoke(handlers.lockerExplain, button, button.dataset.bref);
     if (button.dataset.action === "fa-offer") {
       const row = event.target.closest?.("[data-fa-offer-row]");
       return invoke(handlers.freeAgentOffer, button, button.dataset.id, Number(row?.querySelector(".fa-salary")?.value), Number(row?.querySelector(".fa-years")?.value));

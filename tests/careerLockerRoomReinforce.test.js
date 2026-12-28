@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { declineTalk, lockerBoard, makePromise, settleLockerRoom } from "../js/modes/careerLockerRoom.js";
 import { LOCKER_RULE } from "../js/career/lockerRoom.js";
-import { card, career, play } from "./helpers/lockerRoomFixture.js";
+import { card, lockerCareer as career, play } from "./helpers/lockerRoomFixture.js";
 
 const R = LOCKER_RULE.reinforce;
 const STAR = "T3-p0";

@@ -8,11 +8,11 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
-  minutesExpectation, promisedMinutes, winPct, teamGames, gamesRemaining,
+  rotationRank, promisedMinutes, winPct, teamGames, gamesRemaining,
   rankedRoster, concerns, reinforceConcerns, promiseBlock, newPromise, promiseProgress,
 } from "../js/career/lockerRoom.js";
 import { canonicalPromise, listCanonicalPromises, settleGamePromises, settleCoachingPromises } from "../js/career/promiseEngine.js";
-import { card } from "./helpers/lockerRoomFixture.js";
+import { card, lockerCareer } from "./helpers/lockerRoomFixture.js";
 
 const season = (extra = {}) => ({
   userTeamId: "T3", year: 2030,
@@ -22,9 +22,9 @@ const season = (extra = {}) => ({
 });
 
 test("anchor: valid lockerRoom/promise inputs unchanged", () => {
-  assert.deepEqual(minutesExpectation(0), { expect: 24, trigger: 17 });
-  assert.deepEqual(minutesExpectation(6), { expect: 16, trigger: 10 });
-  assert.equal(minutesExpectation(8), null);
+  assert.equal(rotationRank(0), true);
+  assert.equal(rotationRank(7), true);
+  assert.equal(rotationRank(8), false);
   assert.equal(promisedMinutes({ wanted: 24 }), 20);
   assert.equal(winPct({ w: 3, l: 1 }), 0.75);
   assert.equal(teamGames(season()), 20);
@@ -39,9 +39,9 @@ test("anchor: valid lockerRoom/promise inputs unchanged", () => {
   assert.deepEqual(canon.evidence.requiredCondition, { type: "core-pts", minCorePtsPerGame: 12, games: 3 });
 });
 
-test("③ minutesExpectation/promisedMinutes: corrupt rank/wanted never read as starter/NaN floor", () => {
+test("③ rotationRank/promisedMinutes: corrupt rank/wanted never read as starter/NaN floor", () => {
   for (const rank of [null, -1, "0", NaN, Infinity, 1.5, undefined, {}]) {
-    assert.equal(minutesExpectation(rank), null, String(rank));
+    assert.equal(rotationRank(rank), false, String(rank));
   }
   for (const concern of [null, undefined, {}, { wanted: NaN }, { wanted: "24" }, { wanted: Infinity }]) {
     assert.equal(promisedMinutes(concern), 1, JSON.stringify(concern));
@@ -64,9 +64,12 @@ test("③ schedule/roster/promises non-array and null entries never throw", () =
   assert.deepEqual(rankedRoster("abc"), []);
   assert.deepEqual(rankedRoster(null), []);
   assert.equal(rankedRoster([null, card("a", 80), "x"]).length, 1);
-  const roster = [null, card("a", 90)];
-  assert.equal(concerns(season(), roster, { promises: "x", talks: {} }).length, 1);
-  assert.deepEqual(concerns(season(), roster, { promises: [null, { status: "open", bref: "a" }] }), []);
+  // The talk needs a league to measure against: the best man of a real fixture sits on 2 minutes a game.
+  const real = lockerCareer({ minutes: { 0: 2 } }).season;
+  const roster = [null, ...real.teams.T3.players];
+  assert.equal(concerns(real, roster, { promises: "x", talks: {} }).length, 1);
+  assert.deepEqual(concerns(real, roster, { promises: [null, { status: "open", bref: "T3-p0" }] }), []);
+  assert.deepEqual(concerns(season(), roster, { promises: "x" }), [], "no league minutes, no baseline: nobody is judged")
   assert.deepEqual(reinforceConcerns(season({ standings: { T3: { w: 2, l: 18, streak: -9 } } }), roster, { promises: {} }), []);
   assert.equal(promiseBlock(season(), { promises: "xx" }, { kind: "minutes" }), null);
   assert.equal(promiseBlock(season(), { promises: [null, null] }, { kind: "minutes" }), null);

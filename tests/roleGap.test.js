@@ -5,7 +5,7 @@
  */
 import test from "node:test";
 import assert from "node:assert/strict";
-import { ROLE_GAP, minutesGap, rankBaseline, roleGap } from "../js/career/lockerRoom.js";
+import { ROLE_GAP, rankBaseline, roleGap } from "../js/career/lockerRoom.js";
 import { career, usual, withFocus, withLeagueMinutes } from "./helpers/lockerRoomFixture.js";
 
 const ROOM = (c) => c.season.teams.T3.players;
@@ -42,16 +42,13 @@ test("short is a ratio under 0.6 of what his rank gets: the edge is not short", 
   assert.deepEqual([low.wanted, low.actual, Math.round(low.ratio * 100)], [30, 12, 40]);
 });
 
-test("it follows the league: the same 12 minutes is fine in a league whose rank-6 men get 16, and short where they get 24", () => {
+test("it follows the league: the same 12 minutes is fine in a league whose rank-6 men get 16, and short where they get 24 (no fixed table could say both)", () => {
   const slow = [30, 30, 30, 30, 30, 22, 16, 16, 5, 5];
   const fast = [30, 30, 30, 30, 30, 22, 24, 24, 5, 5];
   const a = league({ minutes: { 6: 12 } }, slow);
   const b = league({ minutes: { 6: 12 } }, fast);
   assert.equal(roleGap(a.season, ROOM(a)[6], 6).short, false, "12 / 16 = 0.75");
   assert.equal(roleGap(b.season, ROOM(b)[6], 6).short, true, "12 / 24 = 0.50");
-  // The fixed lines say nothing about either league: 12 is over the old trigger of 10 in both.
-  assert.equal(minutesGap(a.season, ROOM(a)[6], 6).short, false);
-  assert.equal(minutesGap(b.season, ROOM(b)[6], 6).short, false);
 });
 
 test("a young man who wants to grow and never gets on the floor reads 0 and is caught; a veteran at the same rank is not asked about at all", () => {

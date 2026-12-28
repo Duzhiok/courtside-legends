@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { CONTRACT_TUNING, contractStance, renewedContract } from "../js/career/contracts.js";
 import { CONTRACT_RULE, contractYears, isExpiring, newContract, stampContracts, termYears } from "../js/engine/contractTerms.js";
 import { playerNeeds } from "../js/engine/playerNeeds.js";
-import { card, career, withFocus, withLeagueMinutes } from "./helpers/lockerRoomFixture.js";
+import { card, career, swapIn, withFocus, withLeagueMinutes } from "./helpers/lockerRoomFixture.js";
 
 const ROOM = (c) => c.season.teams.T3.players;
 const promise = (bref, kind, status, madeGame = 10, madeYear = 2030) => ({ id: `${bref}@${madeGame}`, bref, kind, status, madeGame, madeYear });
@@ -149,12 +149,7 @@ test("B401: the contract reads the role gap against his league, not the fixed li
   const grower = withFocus("development", { not: ["championship"], base: 66, extra: { age: 24 } });
   const mk = (pace) => {
     const c = withLeagueMinutes(career({ games: 40, left: 42, wins: 24, minutes: { 6: 12 } }), { pace });
-    // His character is seeded by his own id, so he keeps it and the minutes row of the man he replaces moves to him.
-    const row = `T3:${ROOM(c)[6].id}`;
-    c.season.playerSeason[`T3:${grower.id}`] = c.season.playerSeason[row];
-    delete c.season.playerSeason[row];
-    ROOM(c)[6] = grower;
-    return c;
+    return swapIn(c, 6, grower);
   };
   const fast = mk([30, 30, 30, 30, 30, 22, 24, 24, 5, 5]);
   const out = stance(fast, ROOM(fast)[6]);

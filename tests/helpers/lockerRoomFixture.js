@@ -52,8 +52,13 @@ export function play(c, n, mpg) {
   const record = next.season.standings.T3;
   record.w += n;
   // Everyone keeps his usual pace unless `mpg` says otherwise (a man not mentioned must not look like he sat).
-  for (let i = 0; i < 10; i += 1) next.season.playerSeason[`T3:T3-p${i}`].stats.min += (mpg[i] ?? usual(i)) * n;
-  for (let i = 0; i < 10; i += 1) next.season.playerSeason[`T3:T3-p${i}`].stats.gp += n;
+  // By roster slot, not by id: a man swapped in (swapIn) keeps his own id.
+  next.season.teams.T3.players.forEach((man, i) => {
+    const row = next.season.playerSeason[`T3:${man.id}`];
+    if (!row) return; // a man who arrived mid-season has no season row yet
+    row.stats.min += (mpg[i] ?? usual(i)) * n;
+    row.stats.gp += n;
+  });
   next.season.schedule = next.season.schedule.slice(n);
   return next;
 }
@@ -80,6 +85,9 @@ export function withLeagueMinutes(c, { extra = 7, pace = null } = {}) {
   return next;
 }
 
+/** The usual test career for talks and contracts: the user's club plus a league whose men play the usual pace per rank (what the role gap is measured against). */
+export const lockerCareer = (options, pace = null) => withLeagueMinutes(career(options), pace ? { pace } : {});
+
 /** A card whose own character stands out for `need` and for none of `not` (the focus has a small id-seeded jitter, so scan for one instead of hard-coding). */
 export function withFocus(need, { not = [], base = 70, extra = {} } = {}) {
   for (let i = 0; i < 400; i += 1) {
@@ -88,4 +96,18 @@ export function withFocus(need, { not = [], base = 70, extra = {} } = {}) {
     if (focus.includes(need) && !not.some((other) => focus.includes(other))) return candidate;
   }
   throw new Error(`no card found whose focus includes ${need}`);
+}
+
+/**
+ * Put `man` in the user's roster slot `index` (a new career). His character is seeded by his OWN id, so he keeps it, and the minutes row of the man he replaces moves
+ * to him: nobody reading the season can tell he was ever swapped in.
+ */
+export function swapIn(c, index, man) {
+  const next = structuredClone(c);
+  const room = next.season.teams.T3.players;
+  const rows = next.season.playerSeason;
+  rows[`T3:${man.id}`] = rows[`T3:${room[index].id}`];
+  delete rows[`T3:${room[index].id}`];
+  room[index] = man;
+  return next;
 }

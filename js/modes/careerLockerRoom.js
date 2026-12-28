@@ -1,8 +1,8 @@
 /**
  * GM2-S1 (B274): the locker room of a managed career -- the board of talks players ask for, the answers, and the settling of promises.
  *
- * Saved state is only `management.lockerRoom = {talks, promises, kept, broken}`: when each man was last talked to (team games), the
- * promises made (open, then settled with their outcome) and the running totals. What a player is asking for is never stored: it is read
+ * Saved state is only `management.lockerRoom = {talks, promises, answers, kept, broken}`: when each man was last talked to (team games), the
+ * promises made (open, then settled with their outcome), how each talk was answered (the manager's side of the conversation) and the running totals. What a player is asking for is never stored: it is read
  * off the season's real minutes every time (career/lockerRoom.js), so it cannot be farmed or fall out of step with the games.
  *
  * Only someone who can keep a promise can make it: minutes need the rotation (setRotation), a reinforcement needs the power to trade and
@@ -21,14 +21,23 @@ import {
   promiseProgress,
   PLAN_TALK,
   promisedMinutes,
+  recordWith,
   reinforceConcerns,
+  takesExplanation,
   teamGames,
+  watchList,
 } from "../career/lockerRoom.js";
 import { playerNeeds } from "../engine/playerNeeds.js";
 import { payrollSummary } from "../engine/seasonMarket.js";
 import { overall } from "../data/players.js";
 
 const clampMorale = (value) => Math.max(0, Math.min(100, value));
+
+/** Move one man's morale (a corrupt or missing value reads as 50), kept inside 0-100. The only thing a talk ever changes on a card. */
+function moveMorale(card, delta) {
+  const morale = Number.isFinite(Number(card.morale)) && card.morale !== null && card.morale !== "" ? Number(card.morale) : 50;
+  card.morale = clampMorale(morale + delta);
+}
 
 function rosterOf(career) {
   // B322: a corrupt roster (non-array players, null/junk entries) reads as
@@ -51,6 +60,7 @@ export function lockerRoomState(career) {
   return {
     talks: raw?.talks && typeof raw.talks === "object" && !Array.isArray(raw.talks) ? raw.talks : {},
     promises: list(raw?.promises),
+    answers: list(raw?.answers),
     kept: cleanCount(raw?.kept),
     broken: cleanCount(raw?.broken),
   };
@@ -70,6 +80,7 @@ export function lockerBoard(career) {
     return {
       ...concern,
       promisedMpg: concern.kind === "minutes" ? promisedMinutes(concern) : null,
+      record: recordWith(state, concern.bref),
       block: promiseBlock(season, state, concern),
       focus: playerNeeds(player, { overall: overall(player) }).focus,
     };
@@ -93,6 +104,9 @@ export function lockerBoard(career) {
     games: teamGames(season),
     remaining: gamesRemaining(season),
     asked,
+    // The quiet stage before anyone asks: slipping, but not yet a talk. Nothing to answer; a manager who looks can act first.
+    watching: watchList(season, roster, state),
+    answers: state.answers.slice(-5).reverse(),
     open: promises.filter((promise) => promise.status === "open"),
     settled: promises.filter((promise) => promise.status !== "open").reverse(),
     record: { kept: state.kept + pendingKept, broken: state.broken + pendingBroken },
@@ -131,6 +145,12 @@ function talked(career, state, concern) {
   return { ...state.talks, [concern.bref]: games, ...(concern.kind === "reinforce" ? { [PLAN_TALK]: games } : {}) };
 }
 
+/** The manager's side of the conversation, saved with the locker room (newest last, trimmed like the settled promises). */
+function logged(career, state, player, kind, extra = {}) {
+  const entry = { bref: player.bref, name: player.name || player.bref, kind, game: teamGames(career.season), year: career.season.year, ...extra };
+  return [...state.answers, entry].slice(-LOCKER_RULE.keep);
+}
+
 /** Promise him what he asks (minutes, or a reinforcement). Returns a new career; throws on any refusal. */
 export function makePromise(career, bref) {
   const state = lockerRoomState(career);
@@ -143,6 +163,7 @@ export function makePromise(career, bref) {
     ...state,
     talks: talked(career, state, concern),
     promises: [...state.promises, promise].slice(-LOCKER_RULE.keep - LOCKER_RULE.maxOpen),
+    answers: logged(career, state, player, "promise", { mpg: promise.check?.minMpg ?? null }),
   });
 }
 
@@ -151,7 +172,29 @@ export function declineTalk(career, bref) {
   const state = lockerRoomState(career);
   const concern = askedFor(career, bref);
   requireToAnswer(career, concern);
-  return withLockerRoom(career, { ...state, talks: talked(career, state, concern) });
+  const player = rosterOf(career).find((entry) => entry.bref === bref);
+  return withLockerRoom(career, { ...state, talks: talked(career, state, concern), answers: logged(career, state, player, "decline") });
+}
+
+/**
+ * Tell him honestly what his role is and why, and promise nothing (only the minutes talk: a plan talk has no role to explain). Whether he takes it is his
+ * character and your word to him (takesExplanation), never a roll. Taken: he stops asking for a longer silence. Not taken: he is brushed off, a little
+ * morale lost, and the old cooldown. Either way nothing about the games changes: the minutes are still what the rotation gives.
+ */
+export function explainRole(career, bref) {
+  const state = lockerRoomState(career);
+  const concern = askedFor(career, bref);
+  if (concern.kind !== "minutes") throw new Error("explain refused: only a playing-time talk has a role to explain");
+  requireToAnswer(career, concern);
+  const working = structuredClone(career);
+  const player = rosterOf(working).find((entry) => entry.bref === bref);
+  const accepted = takesExplanation(player, recordWith(state, bref));
+  const games = teamGames(working.season);
+  const { silenceFactor, moraleRefused } = LOCKER_RULE.explain;
+  if (!accepted) moveMorale(player, moraleRefused);
+  // A stamp in the future is a longer silence: the cooldown counts team games since the stamp.
+  const talks = { ...state.talks, [bref]: games + (accepted ? LOCKER_RULE.cooldownGames * (silenceFactor - 1) : 0) };
+  return withLockerRoom(working, { ...state, talks, answers: logged(working, state, player, "explain", { accepted }) });
 }
 
 /**
@@ -183,10 +226,7 @@ export function settleLockerRoom(career) {
     if (entry.status === "broken") broken += 1;
     const squad = working.season.teams?.[working.season.userTeamId]?.players;
     const card = (Array.isArray(squad) ? squad : []).find((player) => player?.bref === entry.promise.bref);
-    if (card) {
-      const morale = Number.isFinite(Number(card.morale)) && card.morale !== null && card.morale !== "" ? Number(card.morale) : 50;
-      card.morale = clampMorale(morale + moraleFor(entry.status));
-    }
+    if (card) moveMorale(card, moraleFor(entry.status));
   }
   const promises = state.promises.map((promise) => (settled.has(promise.id) ? { ...promise, status: settled.get(promise.id) } : promise));
   // Only the settled tail is trimmed; open promises and the totals are never lost.

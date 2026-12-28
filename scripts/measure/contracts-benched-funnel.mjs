@@ -15,7 +15,8 @@ const { historicalSeason } = await import("../../js/data/historicalSeasons.js");
 const { createLeagueCareer } = await import("../../js/modes/leagueCareer.js");
 const { contractBoard } = await import("../../js/modes/careerContracts.js");
 const { standsOutFor } = await import("../../js/engine/playerNeeds.js");
-const { minutesGap, rankedRoster, seasonGamesPlayed } = await import("../../js/career/lockerRoom.js");
+import { minutesGap } from "./lib/legacyMinutesGap.mjs";
+const { rankedRoster, seasonGamesPlayed } = await import("../../js/career/lockerRoom.js");
 const { resolvedAge } = await import("../../js/data/playerAge.js");
 
 const ROWS = JSON.parse(readFileSync(new URL("../../js/data/roster.json", import.meta.url), "utf8")).players;

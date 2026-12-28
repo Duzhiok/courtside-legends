@@ -3,7 +3,7 @@
  * It says only what the season's numbers say: his minutes, what he expects, what you promised and how it is going.
  */
 import { esc as escapeHtml } from "../core/html.js";
-import { LOCKER_RULE } from "../career/lockerRoom.js";
+import { LOCKER_RULE, ROLE_GAP } from "../career/lockerRoom.js";
 import { foldedNoteHtml } from "./foldedNote.js";
 import { needsLineHtml } from "./needsLine.js";
 
@@ -50,13 +50,13 @@ function talkWords(item, lang) {
     says: item.kid
       ? say(
         lang,
-        `想和你谈谈上场时间：他还年轻、想成长，却场均只打 <b class="nowrap">${one(item.actual)} 分钟</b>，他希望能有 <b class="nowrap">${item.wanted} 分钟</b>左右。`,
-        `Wants a word about playing time: he is young and wants to grow, yet averages only <b class="nowrap">${one(item.actual)} min</b>; he hopes for about <b class="nowrap">${item.wanted} min</b>.`,
+        `想和你谈谈上场时间：他还年轻、想成长，却场均只打 <b class="nowrap">${one(item.actual)} 分钟</b>；联盟里和他同排名的球员平均 <b class="nowrap">${one(item.wanted)} 分钟</b>。`,
+        `Wants a word about playing time: he is young and wants to grow, yet averages only <b class="nowrap">${one(item.actual)} min</b>; the league's men at his rank average <b class="nowrap">${one(item.wanted)} min</b>.`,
       )
       : say(
         lang,
-        `想和你谈谈上场时间：他场均只打 <b class="nowrap">${one(item.actual)} 分钟</b>，他认为自己该有 <b class="nowrap">${item.wanted} 分钟</b>左右。`,
-        `Wants a word about playing time: he averages only <b class="nowrap">${one(item.actual)} min</b> and thinks he should get about <b class="nowrap">${item.wanted} min</b>.`,
+        `想和你谈谈上场时间：他场均只打 <b class="nowrap">${one(item.actual)} 分钟</b>；联盟里和他同排名的球员平均 <b class="nowrap">${one(item.wanted)} 分钟</b>。`,
+        `Wants a word about playing time: he averages only <b class="nowrap">${one(item.actual)} min</b>; the league's men at his rank average <b class="nowrap">${one(item.wanted)} min</b>.`,
       ),
     promise: say(lang, `承诺未来 ${LOCKER_RULE.windowGames} 场每场至少 ${item.promisedMpg} 分钟`, `Promise ${item.promisedMpg}+ min a game for the next ${LOCKER_RULE.windowGames}`),
     rule: say(
@@ -68,6 +68,12 @@ function talkWords(item, lang) {
   };
 }
 
+/** How his word-with-you stands (only once there is one): the record he judges your next answer by. */
+function wordWithYouHtml(record, lang) {
+  if (!record || record.kept + record.broken === 0) return "";
+  return `<p class="tiny" data-locker-record>${say(lang, `你对他的承诺记录：守约 ${record.kept} · 违约 ${record.broken}`, `Your word to him so far: kept ${record.kept} · broken ${record.broken}`)}</p>`;
+}
+
 function askedCard(item, { lang, can, overCap }) {
   const words = talkWords(item, lang);
   const canPromise = can[item.kind] !== false;
@@ -77,9 +83,11 @@ function askedCard(item, { lang, can, overCap }) {
     <strong>${escapeHtml(item.name)}</strong>
     <p class="tiny">${words.says}</p>
     <p class="tiny">${needsLineHtml(item.focus, lang)}</p>
+    ${wordWithYouHtml(item.record, lang)}
     ${item.kind === "reinforce" && overCap ? `<p class="tiny locker-reason">${say(lang, "提示：球队已超软工资帽，签自由球员只能用最低档合同，或先腾出空间。", "Heads up: the club is over the soft cap, so a free agent can only be signed on a minimum-level deal, or after you clear room.")}</p>` : ""}
     <div class="btn-row">
       <button type="button" class="btn small primary" data-action="locker-promise" data-bref="${escapeHtml(item.bref)}"${block ? " disabled" : ""}>${words.promise}</button>
+      ${item.kind === "minutes" ? `<button type="button" class="btn small" data-action="locker-explain" data-bref="${escapeHtml(item.bref)}"${canPromise ? "" : " disabled"}>${say(lang, "坦诚解释他的角色", "Explain his role honestly")}</button>` : ""}
       <button type="button" class="btn small" data-action="locker-decline" data-bref="${escapeHtml(item.bref)}"${canPromise ? "" : " disabled"}>${say(lang, "婉拒", "Turn him down")}</button>
     </div>
     ${reason ? `<p class="tiny locker-reason">${escapeHtml(reason)}</p>` : ""}
@@ -111,14 +119,30 @@ function settledLine(promise, lang) {
 }
 
 /** The whole panel. `can` says per kind of talk whether the user holds the powers to keep that promise ({minutes, reinforce}). */
+const ANSWERS = {
+  promise: (a, lang) => say(lang, `承诺每场至少 ${a.mpg} 分钟`, `promised ${a.mpg}+ min a game`),
+  decline: (a, lang) => say(lang, "婉拒了他", "turned him down"),
+  explain: (a, lang) => (a.accepted
+    ? say(lang, "解释了他的角色，他接受了（会安静更久）", "explained his role; he took it (he will stay quiet longer)")
+    : say(lang, "解释了他的角色，他不满意（士气 −3）", "explained his role; he was not satisfied (morale −3)")),
+};
+
+const watchingHtml = (board, lang) => (board.watching?.length
+  ? `<h5>${say(lang, "开始落后（还没找你谈）", "Slipping (has not asked yet)")}</h5><ul>${board.watching.map((w) => `<li data-locker-watching="${escapeHtml(w.bref)}"><strong>${escapeHtml(w.name)}</strong>: ${say(lang, `场均 ${one(w.actual)} 分钟，同排名联盟平均 ${one(w.wanted)} 分钟`, `${one(w.actual)} min a game vs ${one(w.wanted)} for the league's men at his rank`)}</li>`).join("")}</ul>`
+  : "");
+
+const answersHtml = (board, lang) => (board.answers?.length
+  ? `<h5>${say(lang, "你的回应", "Your answers")}</h5><ul>${board.answers.map((a) => `<li data-locker-answer="${escapeHtml(a.kind)}"><strong>${escapeHtml(a.name)}</strong>: ${(ANSWERS[a.kind] || (() => ""))(a, lang)}<span class="tiny"> (${escapeHtml(a.year)})</span></li>`).join("")}</ul>`
+  : "");
+
 export function lockerRoomHtml(board, { lang = "zh", can = {} } = {}) {
   const record = board.record.kept + board.record.broken
     ? `<p class="tiny">${say(lang, `你的承诺记录：守约 ${board.record.kept} · 违约 ${board.record.broken}`, `Your word so far: kept ${board.record.kept} · broken ${board.record.broken}`)}</p>`
     : "";
   const asked = board.asked.length
     ? board.asked.map((item) => askedCard(item, { lang, can, overCap: board.overCap })).join("")
-    : `<p class="tiny">${board.games < LOCKER_RULE.minTeamGames
-      ? say(lang, `赛季刚开始（至少打满 ${LOCKER_RULE.minTeamGames} 场才看得出上场时间）。`, `The season is young (playing time only reads after ${LOCKER_RULE.minTeamGames} games).`)
+    : `<p class="tiny">${board.games < ROLE_GAP.minGames
+      ? say(lang, `赛季刚开始（球队打满 ${ROLE_GAP.minGames} 场后，才有联盟同排名的上场时间可以比较）。`, `The season is young (playing time is compared with the league's men at the same rank once the team has played ${ROLE_GAP.minGames} games).`)
       : say(lang, "目前没有球员找你谈话：上场时间都在正常范围，球队战绩也撑得住。", "Nobody is asking to talk: playing time is normal and the record is holding up.")}</p>`;
   const open = board.open.length ? `<h5>${say(lang, "未了结的承诺", "Open promises")}</h5><ul>${board.open.map((p) => openLine(p, lang)).join("")}</ul>` : "";
   const settled = board.settled.length
@@ -126,8 +150,8 @@ export function lockerRoomHtml(board, { lang = "zh", can = {} } = {}) {
     : "";
   return `<section class="locker-room-panel" data-locker-room>
     <header><h4>${say(lang, "更衣室", "Locker room")}</h4>
-      ${foldedNoteHtml(say(lang, "这是怎么判断的", "How this is decided"), say(lang, "球员只在真实数据支持时才会来找你：上场时间跟不上他的位置（想成长的年轻人迟迟得不到机会也算），或球队真的在输而他是冲着冠军来的。承诺由之后的比赛和交易记录兑现，兑现与否影响他的士气，不会直接改变能力。", "Players only come to you when the real numbers back it: playing time that lags their standing (a young man who wants to grow and never gets a chance counts too), or a team that is really losing with a title-minded star on it. Promises are judged by the games and deals that follow; keeping or breaking one moves his morale and never changes an attribute directly."))}
+      ${foldedNoteHtml(say(lang, "这是怎么判断的", "How this is decided"), say(lang, "球员只在真实数据支持时才会来找你：他的上场时间明显低于联盟里同排名球员的平均（想成长的年轻人迟迟得不到机会也算），或球队真的在输而他是冲着冠军来的。还没开口但已在落后的人会列在「开始落后」里，你可以先出手。你可以承诺最低分钟、坦诚解释他的角色（不承诺任何东西，他接不接受取决于他的性格和你过去是否守约），或婉拒。承诺由之后的比赛和交易记录兑现，兑现与否影响他的士气，不会直接改变能力。", "Players only come to you when the real numbers back it: playing time clearly below what the league's men at the same rank get (a young man who wants to grow and never gets a chance counts too), or a team that is really losing with a title-minded star on it. Men who are slipping but have not spoken up are listed under Slipping, so you can act first. You can promise a minutes floor, explain his role honestly (no promise; whether he takes it depends on his character and whether you have kept your word to him), or turn him down. Promises are judged by the games and deals that follow; keeping or breaking one moves his morale and never changes an attribute directly."))}
       ${record}</header>
-    <div class="locker-asked">${asked}</div>${open}${settled}
+    <div class="locker-asked">${asked}</div>${watchingHtml(board, lang)}${open}${settled}${answersHtml(board, lang)}
   </section>`;
 }

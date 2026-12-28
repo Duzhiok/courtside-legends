@@ -373,7 +373,7 @@ import {
   upgradeLeagueCareerManagement,
 } from "./modes/leagueCareer.js";
 import { scoutProspect as scoutCareerProspect } from "./modes/careerScouting.js";
-import { declineTalk as declineCareerTalk, makePromise as makeCareerPromise, settleLockerRoom } from "./modes/careerLockerRoom.js";
+import { declineTalk as declineCareerTalk, explainRole as explainCareerRole, makePromise as makeCareerPromise, settleLockerRoom } from "./modes/careerLockerRoom.js";
 import { follow as followRecruit, settleRecruiting, unfollow as unfollowRecruit } from "./modes/careerRecruiting.js";
 import { freeAgencyOpen, resolveFreeAgency, setOffer as setFreeAgentOffer, withdrawOffer as withdrawFreeAgentOffer } from "./modes/careerFreeAgency.js";
 import { inviteWorkout as inviteCareerWorkout } from "./modes/careerWorkout.js";
@@ -9960,6 +9960,15 @@ function renderLeagueManagement() {
         try {
           const current = settleLockerRoom(careerForPersistence(state.leagueCareer, state.season));
           commitManagedCareer(declineCareerTalk(current, bref), "development");
+        } catch (error) {
+          alert(error?.message || L("无法完成这次谈话", "Couldn't finish that talk."));
+        }
+      },
+      lockerExplain(bref) {
+        if (!isManagedCareer(state.leagueCareer) || state.season?.myTeam) return;
+        try {
+          const current = settleLockerRoom(careerForPersistence(state.leagueCareer, state.season));
+          commitManagedCareer(explainCareerRole(current, bref), "development");
         } catch (error) {
           alert(error?.message || L("无法完成这次谈话", "Couldn't finish that talk."));
         }

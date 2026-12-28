@@ -22,7 +22,7 @@ import {
 } from "../js/modes/careerLockerRoom.js";
 import { acceptPoachOffer, maybeCreatePoachOffer } from "../js/modes/poaching.js";
 import { burnedBridgeTeamIds } from "../js/career/stints.js";
-import { career as lockerCareer, play } from "./helpers/lockerRoomFixture.js";
+import { lockerCareer, play } from "./helpers/lockerRoomFixture.js";
 import { poachReadyRoot, rootWithPoachRoll } from "./helpers/careerFixtures.js";
 
 const scoutCareer = (patch = {}) => ({
@@ -41,7 +41,7 @@ test("anchor: valid seed, budget, locker state and bridges are unchanged", () =>
   assert.deepEqual(scoutingBudget(scoutCareer()), { earned: 2, spent: 0, available: 2 });
   const c = lockerCareer();
   c.management.lockerRoom = { talks: {}, promises: [], kept: 3, broken: 1 };
-  assert.deepEqual(lockerRoomState(c), { talks: {}, promises: [], kept: 3, broken: 1 });
+  assert.deepEqual(lockerRoomState(c), { talks: {}, promises: [], answers: [], kept: 3, broken: 1 }, "an old save without answers reads as none");
   assert.deepEqual(burnedBridgeTeamIds({ coach: { stints: [{ reason: "poached", teamId: "T1" }, { reason: "fired", teamId: "T2" }] } }), ["T1"]);
 });
 
@@ -113,7 +113,7 @@ test("lockerBoard: non-array roster, null players and null promises never throw"
 
 test("settleLockerRoom: null promises ignored, duplicate open id counted once", () => {
   const made = makePromise(lockerCareer({ minutes: { 1: 14 } }), "T3-p1");
-  const done = play(made, 20, { 1: 25 });
+  const done = play(made, 20, { 1: 28 });
   const promise = done.management.lockerRoom.promises[0];
   done.management.lockerRoom.promises = [null, promise, structuredClone(promise), "junk"];
   const settled = settleLockerRoom(done);

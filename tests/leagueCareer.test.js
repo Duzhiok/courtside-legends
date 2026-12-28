@@ -544,6 +544,7 @@ test("B274: the offseason judges a due locker-room promise on this season's minu
       id: "alpha@32", bref: "alpha", name: "alpha", kind: "minutes", status: "open", madeYear: withPromise.season.year, madeGame: 32, baseMinutes: 80,
       check: { type: "minutes", minGames: 8, minMpg: 20, dueAfterGames: 8 },
     }],
+    answers: [{ bref: "alpha", name: "alpha", kind: "explain", accepted: false, game: 30, year: withPromise.season.year }],
     kept: 0,
     broken: 0,
   };
@@ -553,5 +554,6 @@ test("B274: the offseason judges a due locker-room promise on this season's minu
   assert.equal(done.management.lockerRoom.broken, 1);
   assert.equal(done.management.lockerRoom.promises[0].status, "broken");
   assert.deepEqual(done.management.lockerRoom.talks, {}, "a new season counts team games from zero again");
+  assert.deepEqual(done.management.lockerRoom.answers, withPromise.management.lockerRoom.answers, "how he was answered is remembered across the offseason");
   assert.equal(moraleOf(base) - moraleOf(done), 8, "the broken promise cost exactly 8 morale before growth, nothing else differs");
 });

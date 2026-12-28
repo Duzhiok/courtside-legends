@@ -52,9 +52,12 @@ for (const [name, viewport] of [["desktop", { width: 1440, height: 900 }], ["mob
   await page.reload({ waitUntil: "domcontentloaded" });
   await resumeToHub(page);
 
-  for (let i = 0; i < 3; i += 1) await simWeek(page); // 12 real games
+  for (let i = 0; i < 6; i += 1) await simWeek(page); // 24 real games: the league's rank baseline needs 20
   await open(page);
-  check("with normal real minutes nobody is asking (and the panel says so)", !(await page.$(`${panel} [data-locker-asked]`)), await textOf(page, `${panel} .locker-asked`));
+  // With real minutes nobody is MADE to ask. A real league has the odd man whose coach slots him lower (about 1-2% of men over a season), so a card may
+  // exist; what must hold is that every card is a real shortfall stated in real minutes, never a made-up one.
+  const natural = await page.$$eval(`${panel} [data-locker-asked]`, (els) => els.map((el) => el.textContent.replace(/\s+/g, " ")));
+  check("with normal real minutes the panel shows only real shortfalls (usually none)", natural.every((t) => (LANG === "zh" ? /场均只打 \d+\.\d 分钟/ : /averages only \d+\.\d min/).test(t) || /胜.*负|W-L|\d+-\d+/.test(t)), `${natural.length} card(s)`);
 
   // The one injected fact: the best player's season minutes are cut to 6 a game. Everything else is the real season.
   const star = await page.evaluate(async () => {
@@ -66,8 +69,12 @@ for (const [name, viewport] of [["desktop", { width: 1440, height: 900 }], ["mob
     const best = roster[0];
     const row = season.playerSeason[`${season.userTeamId}:${best.id}`];
     row.stats.min = Math.round(row.stats.gp * 6);
+    // The man who will be EXPLAINED to: the fourth best, also cut to 6 a game. Not the 2nd or 3rd: the plan talk below picks its title-minded asker from those two.
+    const fourth = roster[3];
+    const fourthRow = season.playerSeason[`${season.userTeamId}:${fourth.id}`];
+    fourthRow.stats.min = Math.round(fourthRow.stats.gp * 6);
     sr.writeRootSave(root, localStorage);
-    return { bref: best.bref, name: best.name, gp: row.stats.gp };
+    return { bref: best.bref, name: best.name, gp: row.stats.gp, explainBref: fourth.bref, explainName: fourth.name };
   });
   await page.reload({ waitUntil: "domcontentloaded" });
   await resumeToHub(page);
@@ -75,9 +82,9 @@ for (const [name, viewport] of [["desktop", { width: 1440, height: 900 }], ["mob
   const asked = await page.$(`${panel} [data-locker-asked="${star.bref}"]`);
   check("the neglected star asks for a talk", !!asked, `${star.name}, ${star.gp} games`);
   const card = asked ? await textOf(page, `${panel} [data-locker-asked="${star.bref}"]`) : "";
-  check("the card states his real minutes, what he expects, his character (as an inference)", LANG === "zh" ? /场均只打 6\.0 分钟.*24 分钟.*性格倾向（游戏推断）/.test(card) : /averages only 6\.0 min.*24 min.*Character \(game inference\)/.test(card), card.slice(0, 160));
+  check("the card states his real minutes, what the league's men at his rank get, his character (as an inference)", LANG === "zh" ? /场均只打 6\.0 分钟；联盟里和他同排名的球员平均 \d+\.\d 分钟.*性格倾向（游戏推断）/.test(card) : /averages only 6\.0 min; the league's men at his rank average \d+\.\d min.*Character \(game inference\)/.test(card), card.slice(0, 160));
   check("no NaN / undefined / raw ids", !/NaN|undefined|\[object|roleAmbition/.test(card));
-  check("both answers are real buttons, at least 44px tall", await page.$$eval(`${panel} [data-locker-asked] .btn`, (els) => els.length === 2 && els.every((el) => el.getBoundingClientRect().height >= 43.5)));
+  check("every answer on a minutes talk is a real button (promise, explain, turn down), at least 44px tall", await page.$$eval(`${panel} [data-locker-asked][data-locker-kind="minutes"]`, (cards) => cards.length > 0 && cards.every((card) => card.querySelectorAll(".btn").length === 3 && [...card.querySelectorAll(".btn")].every((el) => el.getBoundingClientRect().height >= 43.5))));
   const lowAsked = await textContrast(page, panel, { under: SEASON_HUB_BASE });
   check("every piece of text in the panel is at least 4.5:1 against what is really behind it (minutes talk)", lowAsked.length === 0, lowAsked.join(" | "));
   await shoot(page, `${OUT}/${name}-${LANG}-asked.png`);
@@ -85,8 +92,23 @@ for (const [name, viewport] of [["desktop", { width: 1440, height: 900 }], ["mob
   await page.click(`${panel} [data-action="locker-promise"][data-bref="${star.bref}"]`);
   await page.waitForSelector(`${panel} [data-locker-open="${star.bref}"]`, { timeout: 15000 });
   const openText = await textOf(page, `${panel} [data-locker-open="${star.bref}"]`);
-  check("a real click records an open promise, 0 of 8 games in", LANG === "zh" ? /承诺每场至少 20 分钟.*进行中 0\/8 场 · 目前每场 —/.test(openText) : /promised 20\+ min a game.*In progress 0\/8 games/.test(openText), openText);
+  check("a real click records an open promise, 0 of 8 games in", LANG === "zh" ? /承诺每场至少 \d+ 分钟.*进行中 0\/8 场 · 目前每场 —/.test(openText) : /promised \d+\+ min a game.*In progress 0\/8 games/.test(openText), openText);
   check("he is off the board while the promise is open", !(await page.$(`${panel} [data-locker-asked="${star.bref}"]`)));
+
+  // --- B401: the third answer, a real click on "explain his role honestly" ----------------------------------------------------------------------
+  const explainCard = `${panel} [data-locker-asked="${star.explainBref}"]`;
+  check("the other neglected man is asking too, with an explain button", !!(await page.$(`${explainCard} [data-action="locker-explain"]`)), star.explainName);
+  await page.click(`${explainCard} [data-action="locker-explain"]`);
+  await page.waitForSelector(`${panel} [data-locker-answer="explain"]`, { timeout: 15000 });
+  const answerText = await textOf(page, `${panel} [data-locker-answer="explain"]`);
+  check("a real click explains his role: he takes it or he does not (his character decides), and it says which", LANG === "zh" ? /解释了他的角色，(他接受了（会安静更久）|他不满意（士气 −3）)/.test(answerText) : /explained his role; (he took it \(he will stay quiet longer\)|he was not satisfied \(morale −3\))/.test(answerText), answerText);
+  check("he is off the board after the talk, and the explanation promised nothing", !(await page.$(explainCard)) && !(await page.$(`${panel} [data-locker-open="${star.explainBref}"]`)));
+  await page.reload({ waitUntil: "domcontentloaded" });
+  await resumeToHub(page);
+  await open(page);
+  check("a reload keeps how he was answered, and he is still off the board", !!(await page.$(`${panel} [data-locker-answer="explain"]`)) && !(await page.$(explainCard)));
+  const lowAnswers = await textContrast(page, panel, { under: SEASON_HUB_BASE });
+  check("the answers list and the slipping list are at least 4.5:1 too", lowAnswers.length === 0, lowAnswers.join(" | "));
   await page.reload({ waitUntil: "domcontentloaded" });
   await resumeToHub(page);
   await open(page);
@@ -185,9 +207,9 @@ for (const [name, viewport] of [["desktop", { width: 1440, height: 900 }], ["mob
     check("the young man asks for a chance although the base minutes talk never looks beyond the top 8", !!(await page.$(kidCard)), `${kid.name}, rank ${kid.rank + 1}, ${kid.mpg} a game; panel: ${(await textOf(page, panel)).slice(0, 200)}`);
     const kidText = (await page.$(kidCard)) ? await textOf(page, kidCard) : "";
     const mpgRe = kid.mpg.replace(".", "\\.");
-    check("it says he is young and wants to grow, states his real minutes and what he hopes for, shows his growth character, and offers the 8-minute floor", LANG === "zh" ? new RegExp(`他还年轻、想成长，却场均只打 ${mpgRe} 分钟.*12 分钟.*性格倾向（游戏推断）.*渴望成长.*承诺未来 8 场每场至少 8 分钟`).test(kidText) : new RegExp(`he is young and wants to grow, yet averages only ${mpgRe} min.*12 min.*Character \\(game inference\\).*Wants to grow.*Promise 8\\+ min a game for the next 8`).test(kidText), kidText.slice(0, 220));
+    check("it says he is young and wants to grow, states his real minutes and what he hopes for, shows his growth character, and offers a floor from what his rank gets", LANG === "zh" ? new RegExp(`他还年轻、想成长，却场均只打 ${mpgRe} 分钟；联盟里和他同排名的球员平均 \\d+\\.\\d 分钟.*性格倾向（游戏推断）.*渴望成长.*承诺未来 8 场每场至少 \\d+ 分钟`).test(kidText) : new RegExp(`he is young and wants to grow, yet averages only ${mpgRe} min; the league's men at his rank average \\d+\\.\\d min.*Character \\(game inference\\).*Wants to grow.*Promise \\d+\\+ min a game for the next 8`).test(kidText), kidText.slice(0, 220));
     check("no NaN / undefined / raw ids", !/NaN|undefined|\[object|\bdevelopment\b/.test(kidText));
-    check("both answers are real buttons, at least 44px tall", await page.$$eval(`${kidCard} .btn`, (els) => els.length === 2 && els.every((el) => el.getBoundingClientRect().height >= 43.5)));
+    check("all three answers are real buttons, at least 44px tall", await page.$$eval(`${kidCard} .btn`, (els) => els.length === 3 && els.every((el) => el.getBoundingClientRect().height >= 43.5)));
     // Found by looking at the phone screenshot: "Wants to | grow", "金钱 | 导向" and "10 | 场" were split across lines. Only a real layout can say whether they still are.
     check("on this screen every phrase that must stay whole (his minutes, the character labels, the cooldown) is nowrap and sits on ONE line", await page.$$eval(`${kidCard} .nowrap`, (els) => els.length >= 4 && els.every((el) => getComputedStyle(el).whiteSpace === "nowrap" && el.getClientRects().length === 1)), `${await page.$$eval(`${kidCard} .nowrap`, (els) => els.map((el) => `${el.textContent}:${el.getClientRects().length}`).join(" | "))}`);
     check("the development list prints its character labels the same way (the shared line, with its own nowrap rule)", await page.$$eval(".development-needs .nowrap", (els) => els.length > 0 && els.every((el) => getComputedStyle(el).whiteSpace === "nowrap" && el.getClientRects().length === 1)));
@@ -198,7 +220,7 @@ for (const [name, viewport] of [["desktop", { width: 1440, height: 900 }], ["mob
     await page.click(`${panel} [data-action="locker-promise"][data-bref="${kid.bref}"]`);
     await page.waitForSelector(`${panel} [data-locker-open="${kid.bref}"]`, { timeout: 15000 });
     const kidOpen = await textOf(page, `${panel} [data-locker-open="${kid.bref}"]`);
-    check("a real click records an open promise of 8 minutes, 0 of 8 games in", LANG === "zh" ? /承诺每场至少 8 分钟.*进行中 0\/8 场/.test(kidOpen) : /promised 8\+ min a game.*In progress 0\/8 games/.test(kidOpen), kidOpen);
+    check("a real click records an open minutes promise, 0 of 8 games in", LANG === "zh" ? /承诺每场至少 \d+ 分钟.*进行中 0\/8 场/.test(kidOpen) : /promised \d+\+ min a game.*In progress 0\/8 games/.test(kidOpen), kidOpen);
     await page.reload({ waitUntil: "domcontentloaded" });
     await resumeToHub(page);
     await open(page);
