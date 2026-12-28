@@ -48,7 +48,8 @@ async function run(width, height, tag) {
   page.on("dialog", (d) => d.accept());
   await page.goto(BASE, { waitUntil: "domcontentloaded" });
   // This script is about the full takeover controls (focus plays included), which B22's simple mode hides by default: opt in to advanced.
-  await page.evaluate(() => { localStorage.clear(); sessionStorage.clear(); localStorage.setItem("cls_coach_mode_v1", "advanced"); });
+  // The first-run guide dialog would swallow every click on a cleared profile: mark it (and the Play Now tip) seen.
+  await page.evaluate(() => { localStorage.clear(); sessionStorage.clear(); localStorage.setItem("cls_coach_mode_v1", "advanced"); localStorage.setItem("cls_guide_first_run_v1", "seen"); localStorage.setItem("cls_tip_play_now_v1", "seen"); });
   await page.reload({ waitUntil: "domcontentloaded" });
   await homeActive(page);
 
@@ -91,7 +92,12 @@ async function run(width, height, tag) {
   check(`[${tag}] hide reveals the show button`, await visible(page, "#btn-takeover-show"));
   await page.click("#btn-takeover-show");
   check(`[${tag}] show brings the panel back`, await visible(page, "#takeover-panel"));
-  check(`[${tag}] hiding the panel does not change the score`, (await scoreLine(page)) === scoreBeforeHide, `${scoreBeforeHide} -> ${await scoreLine(page)}`);
+  // The match is live: a basket can land during the click round-trip, so "unchanged" would flake. What hiding must never do
+  // is rewind or reset the sim, so each side's score may only stay or go up.
+  const scoreAfterHide = await scoreLine(page);
+  const [h0, a0] = scoreBeforeHide.split("-").map(Number);
+  const [h1, a1] = scoreAfterHide.split("-").map(Number);
+  check(`[${tag}] hiding the panel does not rewind or reset the score`, h1 >= h0 && a1 >= a0, `${scoreBeforeHide} -> ${scoreAfterHide}`);
 
   // D. Court FX: ball-holder halo, FX layer present, effects toggle is score-neutral while paused.
   check(`[${tag}] ball-holder halo token exists`, (await count(page, ".court-token.ball-holder")) >= 1);
@@ -123,7 +129,7 @@ async function run(width, height, tag) {
   rm.on("pageerror", (e) => errors.push(`reduced-motion: ${e.message}`));
   rm.on("dialog", (d) => d.accept());
   await rm.goto(BASE, { waitUntil: "domcontentloaded" });
-  await rm.evaluate(() => { localStorage.clear(); sessionStorage.clear(); });
+  await rm.evaluate(() => { localStorage.clear(); sessionStorage.clear(); localStorage.setItem("cls_guide_first_run_v1", "seen"); localStorage.setItem("cls_tip_play_now_v1", "seen"); });
   await rm.reload({ waitUntil: "domcontentloaded" });
   await homeActive(rm);
   await rm.click("#btn-play-now");

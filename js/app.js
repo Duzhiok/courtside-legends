@@ -3346,6 +3346,9 @@ $("#btn-onboard-next")?.addEventListener("click", () => {
   });
   state.onboard = null;
   refreshAccountHomeBar();
+  // The wizard is consumed: the trail still holds the screens it was reached through (home -> account), so Esc /
+  // back from the collection would land on the account-creation page. The collection's parent is home.
+  navStack.length = 0;
   openCollection();
 });
 
@@ -11207,8 +11210,15 @@ function wireSeasonResultContinue(st, snap, { summaryExtra = "", viewingHistory 
       };
     }
   }
+  // Back-button standard: a season result's back is the season center (resolveResultBack). This quick-sim path never
+  // went through renderResult's origin-aware wiring, so #btn-home kept whatever the last result left on it (回主页 ->
+  // home, or 回市场 -> market). While "continue" is the primary exit it already reads 回到赛季主页, so hide the twin.
   const homeBtn = $("#btn-home");
-  if (homeBtn) homeBtn.hidden = false;
+  if (homeBtn) {
+    homeBtn.hidden = !canKeepSimming;
+    homeBtn.textContent = L("回赛季主页", "Back to Season Hub");
+    homeBtn.onclick = () => cont.onclick();
+  }
 }
 
 /**

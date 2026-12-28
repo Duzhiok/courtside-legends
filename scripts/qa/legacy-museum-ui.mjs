@@ -47,7 +47,7 @@ for (const [w, h, tag] of [[1440, 900, "desktop"], [390, 844, "mobile"], [360, 8
   const L = (s) => `[${tag}] ${s}`;
   try {
     await page.goto(BASE, { waitUntil: "domcontentloaded" });
-    await page.evaluate(() => { localStorage.clear(); sessionStorage.clear(); });
+    await page.evaluate(() => { localStorage.clear(); sessionStorage.clear(); localStorage.setItem("cls_guide_first_run_v1", "seen"); localStorage.setItem("cls_tip_play_now_v1", "seen"); }); // the first-run guide would swallow every click
     await seed(page);
     await page.reload({ waitUntil: "domcontentloaded" });
     await homeActive(page);
