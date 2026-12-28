@@ -133,3 +133,21 @@ test("B401 answers: explaining is offered only for a playing-time talk; the reco
   const quiet = lockerRoomHtml(board(), { lang: "en" });
   assert.doesNotMatch(quiet, /data-locker-record|data-locker-watching|data-locker-answer/, "nothing to show, nothing printed");
 });
+
+test("B401 note: a man who will refuse an explanation says why, by name of the button (linked for screen readers); a man who will take it has no note", () => {
+  const base = board().asked[0];
+  const cases = [
+    ["character", { zh: /「坦诚解释他的角色」他不会接受：他要的是实际的机会，不是解释/, en: /“Explain his role honestly” will not land: he wants a real chance, not an explanation/ }],
+    ["record", { zh: /他不会接受：你对他违约多于守约/, en: /will not land: you have broken your word to him more than you kept it/ }],
+  ];
+  for (const lang of ["zh", "en"]) {
+    for (const [why, texts] of cases) {
+      const html = lockerRoomHtml(board({ asked: [{ ...base, bref: "k", explainRefusal: why }] }), { lang });
+      assert.match(html, new RegExp(`data-locker-explain-hint="${why}"`));
+      assert.match(html, /data-action="locker-explain" data-bref="k" aria-describedby="locker-explain-hint-k"/);
+      assert.match(html, /id="locker-explain-hint-k"/);
+      assert.match(html, texts[lang]);
+    }
+    assert.doesNotMatch(lockerRoomHtml(board({ asked: [{ ...base, bref: "t", explainRefusal: null }] }), { lang }), /data-locker-explain-hint|aria-describedby/);
+  }
+});

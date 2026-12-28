@@ -6,7 +6,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { declineTalk, explainRole, lockerBoard, lockerRoomState, makePromise, settleLockerRoom } from "../js/modes/careerLockerRoom.js";
-import { LOCKER_RULE, ROLE_GAP, concerns, promisedMinutes, recordWith, roleGap, rankBaseline, takesExplanation, watchList } from "../js/career/lockerRoom.js";
+import { LOCKER_RULE, ROLE_GAP, concerns, explanationRefusal, promisedMinutes, recordWith, roleGap, rankBaseline, takesExplanation, watchList } from "../js/career/lockerRoom.js";
 import { lockerCareer, play, swapIn, withFocus } from "./helpers/lockerRoomFixture.js";
 
 const ROOM = (c) => c.season.teams.T3.players;
@@ -168,4 +168,20 @@ test("every answer is on the record, newest first, and only the last five are sh
   const seven = rookieCareer(3);
   seven.management.lockerRoom = { talks: {}, promises: [], answers: Array.from({ length: 7 }, (_, i) => ({ bref: KID, name: KID, kind: "decline", game: i, year: 2030 })), kept: 0, broken: 0 };
   assert.deepEqual(lockerBoard(seven).answers.map((a) => a.game), [6, 5, 4, 3, 2], "the panel shows the last five, newest first");
+});
+
+test("the board says up front whether he will take an explanation, and it is exactly what the click then does", () => {
+  const calm = calmCareer(3);
+  const kid = rookieCareer(3);
+  const item = (c, bref) => lockerBoard(c).asked.find((x) => x.bref === bref);
+  assert.equal(item(calm, CALM.bref).explainRefusal, null);
+  assert.equal(item(kid, KID).explainRefusal, "character", "a growth-minded man wants a real chance");
+  assert.equal(lockerBoard(explainRole(calm, CALM.bref)).answers[0].accepted, item(calm, CALM.bref).explainRefusal === null);
+  assert.equal(lockerBoard(explainRole(kid, KID)).answers[0].accepted, item(kid, KID).explainRefusal === null);
+});
+
+test("the reason he would refuse names what is true: a broken word comes first, then his own character; no reason for a man who would take it", () => {
+  assert.equal(explanationRefusal(CALM, { kept: 0, broken: 1 }), "record");
+  assert.equal(explanationRefusal(ROOM(rookieCareer(3))[8], { kept: 0, broken: 1 }), "record", "the record is checked first");
+  assert.equal(explanationRefusal(CALM, { kept: 0, broken: 0 }), null);
 });

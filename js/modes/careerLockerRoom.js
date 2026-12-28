@@ -23,6 +23,7 @@ import {
   promisedMinutes,
   recordWith,
   reinforceConcerns,
+  explanationRefusal,
   takesExplanation,
   teamGames,
   watchList,
@@ -81,6 +82,8 @@ export function lockerBoard(career) {
       ...concern,
       promisedMpg: concern.kind === "minutes" ? promisedMinutes(concern) : null,
       record: recordWith(state, concern.bref),
+      // The same rule explainRole() applies, so the note by the button can never disagree with what the click does. null: he would take it (or no role to explain).
+      explainRefusal: concern.kind === "minutes" ? explanationRefusal(player, recordWith(state, concern.bref)) : null,
       block: promiseBlock(season, state, concern),
       focus: playerNeeds(player, { overall: overall(player) }).focus,
     };

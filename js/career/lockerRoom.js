@@ -321,8 +321,13 @@ export function recordWith(lockerRoom, bref) {
 
 /** Would he take "this is your role, and why" with no promise? Not if you have broken your word to him more than you kept it, nor if his own character needs a real chance (growth or status). */
 export function takesExplanation(player, record) {
-  if (num(record?.broken) > num(record?.kept)) return false;
-  return !(standsOutFor(player, "development") || standsOutFor(player, "roleAmbition"));
+  return explanationRefusal(player, record) === null;
+}
+
+/** Why he would not take it: "record" (you broke your word to him more than you kept it; checked first) or "character" (he needs a real chance); null if he would. */
+export function explanationRefusal(player, record) {
+  if (num(record?.broken) > num(record?.kept)) return "record";
+  return standsOutFor(player, "development") || standsOutFor(player, "roleAmbition") ? "character" : null;
 }
 
 /** The morale a settled promise is worth to the man it was made to. */

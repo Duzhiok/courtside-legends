@@ -25,6 +25,15 @@ const OUTCOMES = {
 };
 
 /** The words of each kind of talk: what he says, what you can promise, and how it is judged. */
+/** The note under the answers when "explain his role" is a button he will refuse. Named after the button, because it sits under the whole row. */
+function explainRefusalText(why, lang) {
+  const button = say(lang, "「坦诚解释他的角色」", "“Explain his role honestly”");
+  const because = why === "record"
+    ? say(lang, "你对他违约多于守约", "you have broken your word to him more than you kept it")
+    : say(lang, "他要的是实际的机会，不是解释", "he wants a real chance, not an explanation");
+  return say(lang, `${button}他不会接受：${because}。点了只会掉士气。`, `${button} will not land: ${because}. Pressing it only costs morale.`);
+}
+
 function talkWords(item, lang) {
   if (item.kind === "reinforce") {
     return {
@@ -87,9 +96,10 @@ function askedCard(item, { lang, can, overCap }) {
     ${item.kind === "reinforce" && overCap ? `<p class="tiny locker-reason">${say(lang, "提示：球队已超软工资帽，签自由球员只能用最低档合同，或先腾出空间。", "Heads up: the club is over the soft cap, so a free agent can only be signed on a minimum-level deal, or after you clear room.")}</p>` : ""}
     <div class="btn-row">
       <button type="button" class="btn small primary" data-action="locker-promise" data-bref="${escapeHtml(item.bref)}"${block ? " disabled" : ""}>${words.promise}</button>
-      ${item.kind === "minutes" ? `<button type="button" class="btn small" data-action="locker-explain" data-bref="${escapeHtml(item.bref)}"${canPromise ? "" : " disabled"}>${say(lang, "坦诚解释他的角色", "Explain his role honestly")}</button>` : ""}
+      ${item.kind === "minutes" ? `<button type="button" class="btn small" data-action="locker-explain" data-bref="${escapeHtml(item.bref)}"${item.explainRefusal ? ` aria-describedby="locker-explain-hint-${escapeHtml(item.bref)}"` : ""}${canPromise ? "" : " disabled"}>${say(lang, "坦诚解释他的角色", "Explain his role honestly")}</button>` : ""}
       <button type="button" class="btn small" data-action="locker-decline" data-bref="${escapeHtml(item.bref)}"${canPromise ? "" : " disabled"}>${say(lang, "婉拒", "Turn him down")}</button>
     </div>
+    ${item.explainRefusal ? `<p class="tiny" id="locker-explain-hint-${escapeHtml(item.bref)}" data-locker-explain-hint="${item.explainRefusal}">${explainRefusalText(item.explainRefusal, lang)}</p>` : ""}
     ${reason ? `<p class="tiny locker-reason">${escapeHtml(reason)}</p>` : ""}
     <p class="tiny">${words.rule}</p>
   </article>`;
