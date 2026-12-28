@@ -3102,6 +3102,20 @@ select, input[type="number"] {
   color: var(--muted);
 }
 [data-contacts] .btn,
+/* The longest <option> ("Shaquille O'Neal · C · OVR 90") must not set the minimum width of the whole watch-list column: on a phone it pushed every card 54px
+   past the panel. The select shrinks to the panel instead (its text is cut inside the control, which is what a select does). */
+.recruit-add {
+  min-width: 0;
+}
+.recruit-add label {
+  display: grid;
+  gap: 4px;
+}
+.recruit-add .recruit-pick {
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+}
 .recruit-add .btn {
   min-height: 44px;
 }

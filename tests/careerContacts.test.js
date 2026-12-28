@@ -5,7 +5,7 @@ import { CHAT, CHAT_CHOICES, openness, resolveChat, roll } from "../js/career/co
 import { countedMeetings, levelOf } from "../js/career/recruiting.js";
 import { chat, chatOpportunities, contactsBoard, roleOf } from "../js/modes/careerContacts.js";
 import { follow, recruitInfo, recruitingBoard, recruitingState, settleRecruiting, unfollow } from "../js/modes/careerRecruiting.js";
-import { rankBaseline } from "../js/career/lockerRoom.js";
+import { ROLE_GAP, rankBaseline } from "../js/career/lockerRoom.js";
 import { playerNeeds } from "../js/engine/playerNeeds.js";
 import { overall } from "../js/data/players.js";
 import { league } from "./helpers/freeAgencyFixture.js";
@@ -81,6 +81,11 @@ test("talking about the game: when he warms to it the bond grows by one real eve
   assert.equal(lastChat(warm).gain, 1);
   assert.deepEqual(countedMeetings(recruitingState(warm).bonds[MAN]).map((e) => e.source), ["faced", "chat"]);
   assert.equal(recruitingBoard(warm).entries[0].levelId, "familiar", "a meeting plus a warm chat is two points");
+  assert.deepEqual(recruitingBoard(warm).entries[0].metYears, [2031], "a chat is not a second meeting: the season is listed once");
+  assert.equal(recruitingBoard(warm).entries[0].metThisYear, true);
+  const onlyChat = structuredClone(warm);
+  onlyChat.management.recruiting = { ...recruitingState(warm), bonds: { [MAN]: recruitingState(warm).bonds[MAN].filter((event) => event.source === "chat") } };
+  assert.deepEqual([recruitingBoard(onlyChat).entries[0].metYears, recruitingBoard(onlyChat).entries[0].metThisYear], [[], false], "only a real meeting counts as having met");
   const cool = chat(seeded(open(), "game", false), MAN, "game");
   assert.equal(lastChat(cool).gain, 0);
   assert.deepEqual(countedMeetings(recruitingState(cool).bonds[MAN]).map((e) => e.source), ["faced"]);
@@ -113,6 +118,8 @@ test("asking about his role: only with real minutes behind it, and what he says 
   const base = (minutes) => withBaseline(open(), { minutes });
   const roleAt = (minutes) => roleOf(base(minutes).season, "T0", manCard(base(minutes)));
   assert.deepEqual([roleAt(5), roleAt(30), roleAt(40)], ["short", "fair", "more"]);
+  const line = ROLE_GAP.line;
+  assert.deepEqual([roleAt(30 * line * 0.97), roleAt(30 * line * 1.03), roleAt(30 * 1.2), roleAt(30 * 1.3)], ["short", "fair", "fair", "more"], "the edges: the buried line is the locker room's, 'more' starts at a quarter above rank");
   const hurt = base(5);
   hurt.season.teams.T0.players[1].injuredGames = 3;
   assert.equal(roleOf(hurt.season, "T0", manCard(hurt)), null, "a hurt man is not buried");
@@ -179,6 +186,15 @@ test("stopping to follow him keeps everything: the bond, what he told you, his n
   const again = follow(stopped, MAN);
   assert.equal(recruitingBoard(again).entries[0].levelId, "acquaintance", "following him again picks the bond up where it was");
   assert.equal(contactsBoard(again).contacts.length, 0, "a man you follow is on his card, not twice");
+});
+
+test("an R1 save that has a bond but never stored his name: stopping to follow him stores it, so he can still be shown if he leaves the league", () => {
+  const r1 = open();
+  r1.management.recruiting = { watch: recruitingState(r1).watch, bonds: recruitingState(r1).bonds };
+  const stopped = unfollow(r1, MAN);
+  assert.ok(recruitingState(stopped).people[MAN]);
+  stopped.season.teams.T0.players = stopped.season.teams.T0.players.filter((p) => p.bref !== MAN);
+  assert.equal(contactsBoard(stopped).contacts[0].name, recruitingState(stopped).people[MAN]);
 });
 
 test("a contact outlives his club, his place on your list and his career; recruiting him stops being legal", () => {

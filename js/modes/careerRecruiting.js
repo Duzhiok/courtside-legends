@@ -125,7 +125,7 @@ export function recruitingBoard(career) {
     const found = world.get(entry.bref);
     const meetings = countedMeetings(state.bonds[entry.bref]);
     const level = levelOf(meetings);
-    const base = { bref: entry.bref, name: entry.name, level, levelId: LEVEL_IDS[level], metYears: meetings.map((event) => event.year) };
+    const base = { bref: entry.bref, name: entry.name, level, levelId: LEVEL_IDS[level], metYears: [...new Set(meetings.filter((event) => event.source === "faced").map((event) => event.year))] };
     if (!found) return { ...base, status: mine.has(entry.bref) ? "yours" : "gone" };
     const { card, teamId } = found;
     const focus = playerNeeds(card, { overall: overall(card) }).focus;
@@ -140,7 +140,7 @@ export function recruitingBoard(career) {
       yearsLeft: Number.isFinite(Number(card.contract?.yearsRemaining)) ? Number(card.contract.yearsRemaining) : null,
       form: gp > 0 ? { gp, min: total("min") / gp, pts: total("pts") / gp, reb: total("reb") / gp, ast: total("ast") / gp } : null,
       needs: knownNeedsFor(focus, level, state.known[entry.bref]?.needs), needsHidden: Math.max(0, focus.length - knownNeedsFor(focus, level, state.known[entry.bref]?.needs).length),
-      metThisYear: meetings.some((event) => event.year === season.year),
+      metThisYear: meetings.some((event) => event.source === "faced" && event.year === season.year),
       gamesLeft: teamId ? asList(season.schedule).filter((night) => asList(night).some((game) => !game.played && isUserVs(game, season.userTeamId, teamId))).length : 0,
     };
   });

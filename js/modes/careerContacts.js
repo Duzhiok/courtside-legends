@@ -15,8 +15,6 @@ import { overall } from "../data/players.js";
 import { playerNeeds } from "../engine/playerNeeds.js";
 import { asList, clubsPlayedFor, isCard, otherMen, playedAgainst, recruitingState, withRecruiting } from "./careerRecruiting.js";
 
-/** A man with fewer games than this for his club has no role to read yet (a few nights say nothing about minutes). */
-const ROLE_MIN_GAMES = 10;
 /** Over this share of what the men at his rank get is "more than his rank asks". The line below is ROLE_GAP.line. */
 const MORE_LINE = 1.25;
 const KEEP_SEASONS = 1;
@@ -30,7 +28,7 @@ export function roleOf(season, teamId, card, baseline = rankBaseline(season)) {
   const wanted = baseline[rank];
   const stats = season.playerSeason?.[`${teamId}:${card.id}`]?.stats;
   const games = Number(stats?.gp) || 0;
-  if (!(wanted > 0) || games < ROLE_MIN_GAMES) return null;
+  if (!(wanted > 0) || games < ROLE_GAP.minGames) return null;
   const ratio = (Number(stats?.min) || 0) / games / wanted;
   return ratio < ROLE_GAP.line ? "short" : ratio > MORE_LINE ? "more" : "fair";
 }
