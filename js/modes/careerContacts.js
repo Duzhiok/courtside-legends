@@ -10,7 +10,7 @@
  */
 import { CHAT, CHAT_CHOICES, chatKey, resolveChat } from "../career/contactChat.js";
 import { LEVEL_IDS, countedMeetings, knownNeedsFor, levelOf } from "../career/recruiting.js";
-import { ROLE_GAP, minutesExpectation, rankBaseline, rankedRoster } from "../career/lockerRoom.js";
+import { ROLE_GAP, rankBaseline, rankedRoster, rotationRank } from "../career/lockerRoom.js";
 import { overall } from "../data/players.js";
 import { playerNeeds } from "../engine/playerNeeds.js";
 import { asList, clubsPlayedFor, isCard, otherMen, playedAgainst, recruitingState, withRecruiting } from "./careerRecruiting.js";
@@ -24,7 +24,7 @@ export function roleOf(season, teamId, card, baseline = rankBaseline(season)) {
   const team = season?.teams?.[teamId];
   if (!team || !card) return null;
   const rank = rankedRoster(team.players).findIndex((player) => player.bref === card.bref);
-  if (rank < 0 || !minutesExpectation(rank) || Number(card.injuredGames) > 0) return null;
+  if (rank < 0 || !rotationRank(rank) || Number(card.injuredGames) > 0) return null;
   const wanted = baseline[rank];
   const stats = season.playerSeason?.[`${teamId}:${card.id}`]?.stats;
   const games = Number(stats?.gp) || 0;

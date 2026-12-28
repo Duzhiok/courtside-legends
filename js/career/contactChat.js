@@ -11,6 +11,7 @@
  *   touch -- ask to stay in touch: builds the bond when he agrees, and he rarely does with a stranger.
  * A bond only decides what you may KNOW about him; nothing here touches a contract, a rating or a signing.
  */
+import { clamp } from "../core/seededRandom.js";
 import { hash32 } from "../engine/draftRandom.js";
 
 export const CHAT_CHOICES = Object.freeze(["game", "role", "future", "touch"]);
@@ -24,7 +25,6 @@ export const CHAT = Object.freeze({
   ventBonus: 0.3,
 });
 
-const clamp = (value, low, high) => Math.min(high, Math.max(low, value));
 
 /** A stable number in [0, 1) for a key (murmur-finalised, so neighbouring keys do not correlate). */
 export function roll(key) {
