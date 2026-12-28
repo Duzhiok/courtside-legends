@@ -32,8 +32,8 @@ function reasonLine(reason, lang) {
   }
   return say(
     lang,
-    `他想成长，却场均只打 <b class="nowrap">${one(reason.actual)} 分钟</b>（他希望 ${Math.round(reason.wanted)} 分钟左右）。`,
-    `He wants to grow but averages only <b class="nowrap">${one(reason.actual)} min</b> (he hopes for about ${Math.round(reason.wanted)}).`,
+    `他想成长，却场均只打 <b class="nowrap">${one(reason.actual)} 分钟</b>（同排名的球员场均约 ${Math.round(reason.wanted)} 分钟）。`,
+    `He wants to grow but averages only <b class="nowrap">${one(reason.actual)} min</b> (men at his rank average about ${Math.round(reason.wanted)}).`,
   );
 }
 

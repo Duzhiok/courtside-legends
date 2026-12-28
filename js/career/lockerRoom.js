@@ -127,6 +127,54 @@ export function minutesGap(season, player, rank) {
 }
 
 /**
+ * B401: the role-gap signal the CONTRACT reads (the talk above still reads the fixed lines). What "I should be playing more" means has to follow the
+ * league, not a table: a fixed role table put 27% of the untouched bench men under half their budget in a 2014-style league
+ * (scripts/measure/contracts-role-gap.mjs). So a man is judged against the men at his own team rank in the same league this same season.
+ * UNCALIBRATED lines: `line` 0.6 sat at 0.7-3.2% of untouched men and 21-57% of men held back by hand (small samples, see
+ * docs/implementation/contracts-role-gap.txt); `minGames` as in that measurement; `minSample` is a guess at "enough men for a median".
+ */
+export const ROLE_GAP = Object.freeze({ minGames: 20, line: 0.6, minSample: 10 });
+
+const median = (values) => {
+  const sorted = [...values].sort((a, b) => a - b);
+  return sorted[Math.floor(sorted.length / 2)];
+};
+
+/**
+ * Minutes per game by team rank (index = rank) that the men who have played enough this season got, league-wide: the median per rank, or null where
+ * fewer than `minSample` men are known. Reads every club's own rows (CPU clubs have them too); a season without them has no baseline.
+ */
+export function rankBaseline(season) {
+  const teams = season?.teams && typeof season.teams === "object" ? season.teams : {};
+  const ids = Array.isArray(season?.league?.teamIds) ? season.league.teamIds : Object.keys(teams);
+  const byRank = [];
+  for (const id of ids) {
+    rankedRoster(teams[id]?.players).forEach((player, rank) => {
+      const stats = season?.playerSeason?.[`${id}:${player.id}`]?.stats;
+      const games = count(stats?.gp);
+      if (games >= ROLE_GAP.minGames) (byRank[rank] ||= []).push(perGame(count(stats?.min), games));
+    });
+  }
+  return Array.from(byRank, (minutes) => (minutes && minutes.length >= ROLE_GAP.minSample ? median(minutes) : null));
+}
+
+/**
+ * Is he getting the role his rank gives? null when nothing is asked of him (no rank expectation and not a kid), when he is hurt now (not
+ * neglected), or when the league has no baseline for his rank. No games floor: a DNP is not a game, so a buried man has ~0 of them.
+ * Else {wanted, actual, ratio, short}: `wanted` is what the men at his rank get, `short` is a ratio under the line.
+ */
+export function roleGap(season, player, rank, baseline = rankBaseline(season)) {
+  if (!player || typeof player !== "object") return null;
+  if (!(minutesExpectation(rank) || kidExpectation(player))) return null;
+  const wanted = baseline[rank];
+  if (!(wanted > 0) || count(player?.injuredGames) > 0) return null;
+  // A healthy man who never got on the floor reads 0 (the engine does not count a DNP as a game): the most neglected man is exactly the one to catch.
+  const actual = perGame(seasonMinutes(season, player), seasonGamesPlayed(season, player));
+  const ratio = actual / wanted;
+  return { wanted, actual, ratio, short: ratio < ROLE_GAP.line };
+}
+
+/**
  * The talks a player is asking for right now, most pressing first. Each: {bref, id, name, wanted, actual, shortfall}.
  * `lockerRoom` is the saved {talks, promises}; a man in a cooldown, with an open promise, or injured is not asking.
  */

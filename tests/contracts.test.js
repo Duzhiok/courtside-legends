@@ -4,17 +4,7 @@ import assert from "node:assert/strict";
 import { CONTRACT_TUNING, contractStance, renewedContract } from "../js/career/contracts.js";
 import { CONTRACT_RULE, contractYears, isExpiring, newContract, stampContracts, termYears } from "../js/engine/contractTerms.js";
 import { playerNeeds } from "../js/engine/playerNeeds.js";
-import { card, career } from "./helpers/lockerRoomFixture.js";
-
-/** A card whose own character stands out for `need` and for none of `not` (the focus has a small id-seeded jitter, so scan for one instead of hard-coding). */
-function withFocus(need, { not = [], base = 70, extra = {} } = {}) {
-  for (let i = 0; i < 400; i += 1) {
-    const candidate = { ...card(`x${i}`, base), ...extra };
-    const { focus } = playerNeeds(candidate, { overall: base });
-    if (focus.includes(need) && !not.some((other) => focus.includes(other))) return candidate;
-  }
-  throw new Error(`no card found whose focus includes ${need}`);
-}
+import { card, career, withFocus, withLeagueMinutes } from "./helpers/lockerRoomFixture.js";
 
 const ROOM = (c) => c.season.teams.T3.players;
 const promise = (bref, kind, status, madeGame = 10, madeYear = 2030) => ({ id: `${bref}@${madeGame}`, bref, kind, status, madeGame, madeYear });
@@ -140,7 +130,7 @@ test("a promise broken to him walks him out even on a winning club, unless a lat
 test("a young man who wants to grow leaves when he is not playing, and stays when he plays or was kept his promise", () => {
   const kidCard = withFocus("development", { not: ["championship"], base: 50, extra: { age: 20 } });
   const mk = (mpg) => {
-    const c = career({ games: 40, left: 42, wins: 24, minutes: { 9: mpg } });
+    const c = withLeagueMinutes(career({ games: 40, left: 42, wins: 24, minutes: { 9: mpg } }));
     ROOM(c)[9] = { ...kidCard, id: ROOM(c)[9].id, bref: ROOM(c)[9].bref, name: ROOM(c)[9].name };
     return c;
   };
@@ -153,6 +143,27 @@ test("a young man who wants to grow leaves when he is not playing, and stays whe
   assert.equal(stance(buried, kid, [promise(kid.bref, "minutes", "fulfilled")]).stays, true);
   const playing = mk(14);
   assert.equal(stance(playing, ROOM(playing)[9]).stays, true);
+});
+
+test("B401: the contract reads the role gap against his league, not the fixed lines: the same 12 minutes walks a man out of a fast league and keeps him in a slow one", () => {
+  const grower = withFocus("development", { not: ["championship"], base: 66, extra: { age: 24 } });
+  const mk = (pace) => {
+    const c = withLeagueMinutes(career({ games: 40, left: 42, wins: 24, minutes: { 6: 12 } }), { pace });
+    // His character is seeded by his own id, so he keeps it and the minutes row of the man he replaces moves to him.
+    const row = `T3:${ROOM(c)[6].id}`;
+    c.season.playerSeason[`T3:${grower.id}`] = c.season.playerSeason[row];
+    delete c.season.playerSeason[row];
+    ROOM(c)[6] = grower;
+    return c;
+  };
+  const fast = mk([30, 30, 30, 30, 30, 22, 24, 24, 5, 5]);
+  const out = stance(fast, ROOM(fast)[6]);
+  assert.equal(out.stays, false);
+  assert.deepEqual(out.reasons.map((r) => r.code), ["benched"]);
+  assert.deepEqual([out.reasons[0].actual, out.reasons[0].wanted], [12, 24], "the reason carries what men at his rank get, so the panel can say it");
+  const slow = mk([30, 30, 30, 30, 30, 22, 16, 16, 5, 5]);
+  assert.equal(stance(slow, ROOM(slow)[6]).stays, true);
+  assert.equal(stance(fast, ROOM(fast)[6], [promise(ROOM(fast)[6].bref, "minutes", "fulfilled")]).stays, true, "a kept minutes promise still answers it");
 });
 
 test("a veteran on the bench does not walk over minutes: only a man whose own character is about growing does", () => {

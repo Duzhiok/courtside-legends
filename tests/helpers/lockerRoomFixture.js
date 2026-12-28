@@ -1,5 +1,6 @@
 /** Shared fixture for the locker-room tests: a 10-man user team T3 inside a four-team league (p0 the best). */
 import { createLeagueCareer } from "../../js/modes/leagueCareer.js";
+import { playerNeeds } from "../../js/engine/playerNeeds.js";
 
 const STAT = ["scoring", "three", "mid", "paint", "pass", "defense", "rebound", "steal", "block", "speed", "strength", "stamina", "iq", "clutch"];
 export const card = (id, base) => ({
@@ -55,4 +56,36 @@ export function play(c, n, mpg) {
   for (let i = 0; i < 10; i += 1) next.season.playerSeason[`T3:T3-p${i}`].stats.gp += n;
   next.season.schedule = next.season.schedule.slice(n);
   return next;
+}
+
+/**
+ * B401: the contract judges a man against the men at his team rank across the league, so the league needs minutes of its own. Adds `extra` more clubs
+ * (clones of T0) and gives every club except the user's the usual pace per rank (`usual(i)`, or `pace[i]`). Returns a new career.
+ */
+export function withLeagueMinutes(c, { extra = 7, pace = null } = {}) {
+  const next = structuredClone(c);
+  const season = next.season;
+  const played = Object.values(season.playerSeason).find(Boolean)?.stats.gp ?? 0;
+  for (let k = 0; k < extra; k += 1) {
+    const id = `X${k}`;
+    season.teams[id] = { ...structuredClone(season.teams.T0), id, name: id, players: season.teams.T0.players.map((p, i) => ({ ...p, id: `${id}-p${i}`, bref: `${id}-p${i}` })) };
+    season.league.teamIds.push(id);
+    season.standings[id] = { w: 20, l: 20, pf: 0, pa: 0, streak: 0 };
+  }
+  for (const id of season.league.teamIds.filter((t) => t !== season.userTeamId)) {
+    season.teams[id].players.forEach((p, i) => {
+      season.playerSeason[`${id}:${p.id}`] = { stats: { gp: played, min: (pace?.[i] ?? usual(i)) * played } };
+    });
+  }
+  return next;
+}
+
+/** A card whose own character stands out for `need` and for none of `not` (the focus has a small id-seeded jitter, so scan for one instead of hard-coding). */
+export function withFocus(need, { not = [], base = 70, extra = {} } = {}) {
+  for (let i = 0; i < 400; i += 1) {
+    const candidate = { ...card(`x${i}`, base), ...extra };
+    const { focus } = playerNeeds(candidate, { overall: base });
+    if (focus.includes(need) && !not.some((other) => focus.includes(other))) return candidate;
+  }
+  throw new Error(`no card found whose focus includes ${need}`);
 }

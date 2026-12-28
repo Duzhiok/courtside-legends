@@ -1,0 +1,24 @@
+# B401 verification of the SHIPPED role-gap rule (scripts/measure/contracts-role-gap-verify.mjs 3 82, 2026-12-25)
+# Same seeded seasons as contracts-role-gap.mjs. LIMITS: untouched men follow the CPU coach's rotation; the held-back man is ONE young development-minded top-8 man per club (n = 12-24 per cell), targetMinutes set by hand and the engine does not obey a low target strictly; 'detection' is the signal, not a contract outcome (a leaver also needs an expiring deal).
+line 0.6, minSample 10; NEW = roleGap (vs the league's men at his rank), OLD = minutesGap (fixed lines). Judged = men the rule asks something of.
+
+1996: untouched men either rule asks something of: 801 (0 played < 20 games; NEW judges 801)
+  false positives  NEW 12 = 1.5% of those it judges (0 of them with < 20 games) | OLD 5 = 0.6%
+  held back, target unset n=21 | NEW short 0.0% (not judged 0) | OLD short 0.0%
+  held back, target 4     n=21 | NEW short 47.6% (not judged 0) | OLD short 38.1%
+  held back, target 8     n=12 | NEW short 25.0% (not judged 0) | OLD short 0.0%
+  held back, target 12    n=18 | NEW short 0.0% (not judged 0) | OLD short 0.0%
+
+2004: untouched men either rule asks something of: 780 (0 played < 20 games; NEW judges 780)
+  false positives  NEW 8 = 1.0% of those it judges (0 of them with < 20 games) | OLD 16 = 2.1%
+  held back, target unset n=21 | NEW short 0.0% (not judged 0) | OLD short 0.0%
+  held back, target 4     n=12 | NEW short 25.0% (not judged 0) | OLD short 25.0%
+  held back, target 8     n=18 | NEW short 11.1% (not judged 0) | OLD short 0.0%
+  held back, target 12    n=18 | NEW short 16.7% (not judged 0) | OLD short 22.2%
+
+2014: untouched men either rule asks something of: 816 (0 played < 20 games; NEW judges 816)
+  false positives  NEW 14 = 1.7% of those it judges (0 of them with < 20 games) | OLD 1 = 0.1%
+  held back, target unset n=12 | NEW short 0.0% (not judged 0) | OLD short 0.0%
+  held back, target 4     n=24 | NEW short 25.0% (not judged 0) | OLD short 25.0%
+  held back, target 8     n=21 | NEW short 57.1% (not judged 0) | OLD short 28.6%
+  held back, target 12    n=12 | NEW short 25.0% (not judged 0) | OLD short 25.0%

@@ -8,13 +8,14 @@
  * His answer is read off the same things the locker-room talks read, so a talk you turned down is exactly what walks him out the door:
  *  - a promise you broke to him this season (unless a later promise to him was kept: you made it good);
  *  - a title-minded man on a club that finishes under .450 (unless a reinforcement promise this season was kept: the club delivered its plan);
- *  - a young man whose own character is about growing and who is not getting his minutes (minutesGap, unless a minutes promise to him was kept).
+ *  - a man whose own character is about growing and who plays under 60% of what the men at his team rank get in this league this season (roleGap, B401;
+ *    unless a minutes promise to him was kept). The talk still reads the fixed minutes lines: a man can walk over this without having asked first (open).
  * Everyone else stays at his market price: a money-minded man asks 15% more, a loyal one takes 10% less. Nothing here can raise an attribute or
  * touch the game: it moves who is on the roster and what he costs.
  */
 import { contractYears, newContract, termYears } from "../engine/contractTerms.js";
 import { standsOutFor } from "../engine/playerNeeds.js";
-import { minutesGap, rankedRoster, teamGames, winPct } from "./lockerRoom.js";
+import { rankedRoster, roleGap, teamGames, winPct } from "./lockerRoom.js";
 
 export const CONTRACT_TUNING = Object.freeze({
   minTeamGames: 20, // before this a record or a minutes line is noise: the panel says it is too early
@@ -54,7 +55,7 @@ export function contractStance({ season, player, roster, promises = [] } = {}) {
   }
 
   if (standsOutFor(player, "development")) {
-    const gap = minutesGap(season, player, rankedRoster(roster).findIndex((entry) => entry.bref === player.bref));
+    const gap = roleGap(season, player, rankedRoster(roster).findIndex((entry) => entry.bref === player.bref));
     if (gap?.short && !mine.some((entry) => entry.kind === "minutes" && entry.status === "fulfilled")) {
       reasons.push({ code: "benched", actual: gap.actual, wanted: gap.wanted });
     }
