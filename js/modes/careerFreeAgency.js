@@ -18,6 +18,7 @@ import { newContract } from "../engine/contractTerms.js";
 import { playerNeeds } from "../engine/playerNeeds.js";
 import { SEASON_APRON, teamPayroll } from "../engine/seasonMarket.js";
 import { contractsOn } from "./careerContracts.js";
+import { recruitInfo } from "./careerRecruiting.js";
 
 const asList = (value) => (Array.isArray(value) ? value : []);
 const isCard = (value) => Boolean(value) && typeof value === "object" && !Array.isArray(value);
@@ -96,6 +97,7 @@ function manView(career, state, entry, card) {
     id: card.id, name: card.name || card.bref, pos: card.playPos || card.pos, age: resolvedAge(card), overall: overall(card),
     from: entry.from, fromName: entry.from ? teamName(season, entry.from) : null,
     focus: playerNeeds(card, { overall: overall(card) }).focus,
+    recruit: recruitInfo(career, card),
     ask: range.ask, range, offer: stored, shown, refusal, lean, reason: verdict.reason,
     leader: verdict.winner ? { teamId: verdict.winner.teamId, name: teamName(season, verdict.winner.teamId) } : null,
     runnerUp: verdict.winner && verdict.second ? { teamId: verdict.second.teamId, name: teamName(season, verdict.second.teamId) } : null,

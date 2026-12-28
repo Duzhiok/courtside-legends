@@ -1,4 +1,5 @@
 import { settleLockerRoom } from "./careerLockerRoom.js";
+import { settleRecruiting } from "./careerRecruiting.js";
 import { contractsOn, enableContracts, finishRollover, startRollover } from "./careerContracts.js";
 import { openFreeAgency } from "./careerFreeAgency.js";
 import { advanceLeagueOffseason, computeFinalsMvp } from "../engine/season.js";
@@ -618,7 +619,7 @@ export function completeCareerOffseason(career) {
   // stored plans stay prune/override cases, not errors.
   validateExecutableDevelopmentPlans(career);
   // B274: promises are judged on this season's minutes BEFORE the growth rules read morale, and before the stat rows reset.
-  const reconciled = reconcileDevelopmentPlans(settleLockerRoom(career));
+  const reconciled = reconcileDevelopmentPlans(settleRecruiting(settleLockerRoom(career)));
   validateDevelopmentPlans(reconciled);
 
   const working = structuredClone(reconciled);

@@ -11,6 +11,8 @@ import { renewedContract } from "../js/career/contracts.js";
 import { startRollover } from "../js/modes/careerContracts.js";
 import { SEASON_MAX_ROSTER } from "../js/engine/seasonMarket.js";
 import { card } from "./helpers/lockerRoomFixture.js";
+import { follow, recruitingBoard } from "../js/modes/careerRecruiting.js";
+import { freeAgencyHtml } from "../js/ui/freeAgencyHtml.js";
 import { league, moneyMan, titleChaser, windowOpen, YEAR } from "./helpers/freeAgencyFixture.js";
 
 const find = (career, id) => Object.entries(career.season.teams).find(([, t]) => t.players.some((p) => p.id === id))?.[0] ?? null;
@@ -270,4 +272,22 @@ test("settling clears the user's offers: a closed window keeps no pending deal b
   const offered = setOffer(open, "star", { salary, years: 1 });
   assert.deepEqual(Object.keys(freeAgencyState(offered).offers), ["star"], "the offer is there while the window is open");
   assert.deepEqual(freeAgencyState(resolveFreeAgency(offered)).offers, {}, "and gone once it is settled");
+});
+
+test("B400-R1, the whole loop: follow a CPU club's star, meet him in a real game, he walks in the real summer, and the window shows what you learned", () => {
+  const season = doneSeason();
+  season.schedule = [[{ homeId: "B", awayId: "A", played: true }]];
+  season.playerSeason = { "A:walker": { teamId: "A", bref: "walker", stats: { gp: 30, min: 900, pts: 600, reb: 150, ast: 90 } } };
+  const watching = follow(createLeagueCareer({ kind: "franchise", careerId: "loop", season, contracts: true }), "walker");
+  assert.equal(recruitingBoard(watching).entries[0].teamName, "A");
+
+  const after = completeCareerOffseason(finishDraft(prepareCareerOffseason(watching))).career;
+  assert.equal(find(after, "walker"), null, "he walked out of A in the real summer");
+  const [entry] = recruitingBoard(after).entries;
+  assert.deepEqual([entry.status, entry.levelId, entry.metYears], ["free", "acquaintance", [YEAR]], "still on your list, now a free agent, and the meeting was written down before the season's numbers reset");
+  const man = freeAgencyBoard(after).men.find((one) => one.id === "walker");
+  assert.equal(man.recruit.levelId, "acquaintance");
+  assert.deepEqual(man.recruit.needs, ["championship"], "what you learned from meeting him: the one thing that stands out most");
+  assert.ok(freeAgencyState(after).candidates.some((one) => one.id === "walker" && one.from === "A"), "he is in the window, remembering the club he walked from");
+  assert.match(freeAgencyHtml(freeAgencyBoard(after), { lang: "en" }), /You have been following him \(bond: Acquaintance\)/);
 });

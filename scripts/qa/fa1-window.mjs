@@ -12,7 +12,7 @@
 import { chromium } from "playwright-core";
 import { mkdirSync } from "node:fs";
 import { homeActive, noOverflow, overflowers, SEASON_HUB_BASE, shoot, textContrast } from "./lib/page.mjs";
-import { resumeToHub } from "./lib/career.mjs";
+import { createContractsCareer as createCareer, resumeToHub } from "./lib/career.mjs";
 
 const OUT = process.argv[2] || "/tmp/cls-qa/fa1-window";
 const BASE = process.argv[3] || "http://127.0.0.1:5191/";
@@ -31,17 +31,6 @@ const open = async (page, selector) => {
   await page.waitForSelector(`#season-development ${selector}`, { timeout: 20000 });
 };
 const confirmDialog = (page) => page.evaluate(() => document.querySelector("dialog[open] [data-confirm-ok], dialog[open] .btn.primary")?.click());
-
-/** Runs IN the page: a real 1995 managed career, with or without the contract rule, saved. */
-async function createCareer({ contracts }) {
-  const ttc = await import("/js/modes/timeTravelCareer.js");
-  const sr = await import("/js/data/saveRoot.js");
-  const players = await import("/js/data/players.js");
-  await players.playersReady();
-  const prologue = ttc.createTimeTravelPrologue({ year: 1995, philosophy: "analytics", seed: 7 });
-  const root = ttc.resolveFutureKnowledgeChoice(ttc.acceptInterviewOffer(prologue, prologue.offers[1].id, { contracts }), "introduce-load-management");
-  sr.writeRootSave(root, localStorage);
-}
 
 /** Runs IN the page: the season and the whole offseason on the real engine, the injected facts first, the result saved so the hub opens on the window. */
 async function summer() {

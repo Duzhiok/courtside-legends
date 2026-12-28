@@ -7,6 +7,7 @@ import { esc as escapeHtml } from "../core/html.js";
 import { teamNameL } from "../i18n.js";
 import { foldedNoteHtml } from "./foldedNote.js";
 import { needsLineHtml } from "./needsLine.js";
+import { levelName } from "./recruitingHtml.js";
 
 /** A club's name for the reader: the data keeps the Chinese name, English shows the English one (i18n.teamNameL). */
 const club = (name, lang) => escapeHtml(teamNameL(name, lang));
@@ -85,6 +86,13 @@ function options(values, selected, render) {
   return values.map((value) => `<option value="${value}"${value === selected ? " selected" : ""}>${render(value)}</option>`).join("");
 }
 
+/** A man you have been following: what that gave you (only said when you do follow him; the choice itself is the same for everyone). */
+function recruitLine(recruit, lang) {
+  if (!recruit) return "";
+  const known = recruit.needs.length ? needsLineHtml(recruit.needs, lang) : say(lang, "你还不了解他看重什么", "you do not know yet what he wants");
+  return `<p class="tiny" data-fa-recruit>${say(lang, `你早已关注他（关系：${levelName(recruit.levelId, lang)}）：`, `You have been following him (bond: ${levelName(recruit.levelId, lang)}): `)}${known}</p>`;
+}
+
 function manCard(man, lang, can) {
   const { state, label } = leaning(man, lang);
   const yours = man.yours
@@ -109,6 +117,7 @@ function manCard(man, lang, can) {
     ${offerRow}${yours}
     <h5>${say(lang, "其他球队的报价", "Offers from other clubs")}</h5>${rivalsList(man, lang)}
     <p class="tiny">${needsLineHtml(man.focus, lang)}</p>
+    ${recruitLine(man.recruit, lang)}
   </article>`;
 }
 
@@ -136,8 +145,8 @@ export function freeAgencyHtml(board, { lang = "zh", can = true } = {}) {
     say(lang, "他们是怎么选的", "How they choose"),
     say(
       lang,
-      "赛季开始前，本休赛期离队的球员（你的和别队的）会在各球队的报价之间选择。每个人按自己的性格给五件事打分：冠军机会（上季胜率）、薪水、他在这支球队的上场角色、合同年限、他对你兑现承诺的信任。分数最高的球队得到他；分数都不够高，他就继续留在自由球员市场。电脑球队只有在有名单空间、薪资空间、而且他能进入轮换前八时才会报价，并且不会去抢刚刚拒绝过自己的人。这里没有「买下他的选择」的按钮：你只能改报价。",
-      "Before the season starts, the men who walked out this offseason (from your club and others) choose between the clubs' offers. Each scores five things by his own character: a title chance (last season's record), the pay, the role he would have, the length of the deal, and how much he trusts you to keep your word. The best-scoring club gets him; if none is good enough he stays on the market. A CPU club only bids with roster room, cap room, and when he would be one of its eight best, and it does not chase the man who just walked out on it. No button buys his choice: you can only change the offer.",
+      "赛季开始前，本休赛期离队的球员（你的和别队的）会在各球队的报价之间选择。每个人按自己的性格给五件事打分：冠军机会（上季胜率）、薪水、他在这支球队的上场角色、合同年限、他对你兑现承诺的信任。分数最高的球队得到他；分数都不够高，他就继续留在自由球员市场。电脑球队只有在有名单空间、而且他能进入它的轮换前四时才会报价（目前电脑球队的报价不受它们自己的工资限制，你的受限制），并且不会去抢刚刚拒绝过自己的人。这里没有「买下他的选择」的按钮：你只能改报价。",
+      "Before the season starts, the men who walked out this offseason (from your club and others) choose between the clubs' offers. Each scores five things by his own character: a title chance (last season's record), the pay, the role he would have, the length of the deal, and how much he trusts you to keep your word. The best-scoring club gets him; if none is good enough he stays on the market. A CPU club only bids with roster room and when he would be one of its four best (for now a CPU club's bid is not held back by its own payroll; yours is), and it does not chase the man who just walked out on it. No button buys his choice: you can only change the offer.",
     ),
   );
   if (!board.open) {

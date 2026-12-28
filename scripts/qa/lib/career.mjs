@@ -120,3 +120,14 @@ export async function fastForwardToResult(page, { onStep, stepMs = 30_000 } = {}
   }
   return resultUp();
 }
+
+/** Runs IN the page: a real 1995 managed career, with or without the contract rule, saved. */
+export async function createContractsCareer({ contracts }) {
+  const ttc = await import("/js/modes/timeTravelCareer.js");
+  const sr = await import("/js/data/saveRoot.js");
+  const players = await import("/js/data/players.js");
+  await players.playersReady();
+  const prologue = ttc.createTimeTravelPrologue({ year: 1995, philosophy: "analytics", seed: 7 });
+  const root = ttc.resolveFutureKnowledgeChoice(ttc.acceptInterviewOffer(prologue, prologue.offers[1].id, { contracts }), "introduce-load-management");
+  sr.writeRootSave(root, localStorage);
+}

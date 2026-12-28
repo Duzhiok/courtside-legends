@@ -161,3 +161,14 @@ test("a CPU club needs him to be one of its four best: the fourth place bids, th
   assert.ok(bidders(80).includes("T0"), "an 80 is the club's 4th best (90, 86, 82 above)");
   assert.ok(!bidders(76).includes("T0"), "a 76 is its 5th best: filler, so no bid");
 });
+
+test("what the window's own note says about the CPU clubs is what they do: a club far over every cap still bids, a full roster or a man outside its best four does not", () => {
+  const man = titleChaser("star");
+  const season = (career) => career.season;
+  const rich = league({ salaries: { T0: 900, T1: 900, T2: 900 } });
+  const bidders = (career) => cpuOffers(season(career), man, { records: {}, seed: "s" }).map((offer) => offer.teamId);
+  assert.ok(bidders(rich).length > 0, "a club on a payroll far over any cap still bids: the note says so");
+  assert.equal(FA_TUNING.rotationRank, 4, "the note says four: change both together");
+  const full = league({ sizes: { T0: 15, T1: 15, T2: 15 } });
+  assert.deepEqual(bidders(full), [], "no roster room, no bid");
+});
