@@ -3075,6 +3075,36 @@ select, input[type="number"] {
   border-bottom: 1px solid var(--line);
   min-width: 0;
 }
+.chat-block {
+  display: grid;
+  gap: 8px;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  min-width: 0;
+}
+.chat-choices {
+  display: grid;
+  gap: 8px;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+}
+.chat-choice {
+  display: grid;
+  gap: 4px;
+  align-content: start;
+  min-width: 0;
+}
+.chat-choice .btn {
+  min-height: 44px;
+  white-space: normal;
+}
+.chat-why {
+  color: var(--muted);
+}
+[data-contacts] .btn,
+.recruit-add .btn {
+  min-height: 44px;
+}
 .locker-asked {
   display: grid;
   gap: 8px;

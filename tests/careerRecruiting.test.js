@@ -5,19 +5,7 @@ import { RECRUIT, countedMeetings, knownNeeds, levelOf } from "../js/career/recr
 import { follow, recruitInfo, recruitingBoard, recruitingState, settleRecruiting, unfollow } from "../js/modes/careerRecruiting.js";
 import { createLeagueCareer } from "../js/modes/leagueCareer.js";
 import { league, titleChaser } from "./helpers/freeAgencyFixture.js";
-
-const MAN = "T0-p1"; // on T0, a CPU club; T3 is the user's.
-
-/** A copy of the career with real schedule nights ([home, away, played]) and the stat rows the season engine writes ({club, bref, gp}). */
-function playing(career, { nights = [], rows = [], dayIndex = nights.length, year = career.season.year } = {}) {
-  const next = structuredClone(career);
-  next.season.year = year;
-  next.season.dayIndex = dayIndex;
-  next.season.schedule = nights.map((night) => night.map(([homeId, awayId, played]) => ({ homeId, awayId, played })));
-  next.season.playerSeason = Object.fromEntries(rows.map(([teamId, bref, gp]) => [`${teamId}:${bref}`, { teamId, bref, stats: { gp, min: gp * 20, pts: gp * 10, reb: gp * 4, ast: gp * 2 } }]));
-  return next;
-}
-const faceT0 = { nights: [[["T3", "T0", true]]], rows: [["T0", MAN, 1]] };
+import { MAN, faceT0, playing } from "./helpers/recruitingFixture.js";
 
 test("following: one man once, and stopping is clean", () => {
   const career = league();

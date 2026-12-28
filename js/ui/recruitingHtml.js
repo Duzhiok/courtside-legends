@@ -66,7 +66,7 @@ function nextLine(entry, lang) {
   return say(lang, "本赛季没有更多和他的球队交手的机会，下个赛季继续。", "No more games against his club this season; next season you can meet again.");
 }
 
-function entryCard(entry, lang) {
+function entryCard(entry, lang, extra) {
   const head = `<strong>${escapeHtml(entry.name)}</strong>`;
   const unfollow = `<button type="button" class="btn small" data-action="recruit-unfollow" data-bref="${escapeHtml(entry.bref)}">${say(lang, "取消关注", "Stop following")}</button>`;
   if (entry.status === "gone" || entry.status === "yours") {
@@ -83,6 +83,7 @@ function entryCard(entry, lang) {
     <p class="tiny">${bondLine(entry, lang)}</p>
     <p class="tiny">${knowLine(entry, lang)}</p>
     <p class="tiny">${nextLine(entry, lang)}</p>
+    ${extra?.(entry) ?? ""}
     ${unfollow}
   </article>`;
 }
@@ -102,19 +103,19 @@ function picker(board, lang) {
     <button type="button" class="btn small primary" data-action="recruit-follow"${board.full || !board.options.length ? " disabled" : ""}>${say(lang, "关注", "Follow")}</button></div>`;
 }
 
-/** The whole panel, or "" when this career has no contracts rule (nothing to watch for). */
-export function recruitingHtml(board, { lang = "zh" } = {}) {
+/** The whole panel, or "" when this career has no contracts rule (nothing to watch for). `extra(entry)` is markup the caller adds to a followed man's card (the R2 chat), kept out of this file so the panel does not depend on the chat rules. */
+export function recruitingHtml(board, { lang = "zh", extra } = {}) {
   if (!board) return "";
   const note = foldedNoteHtml(
     say(lang, "这是什么", "What this is"),
     say(
       lang,
-      "这是你提前一两个赛季物色球员的地方，不是市场：这里不能买人、不能签约、也不会改变任何球员的球队或合同。你关注一位别队球员之后，每个赛季只要你的球队和他的球队打过比赛、而且他这个赛季为那支球队出过场，就算和他见了一面（同一赛季多场比赛只算一次；游戏只记他这个赛季打过球，不保证他在你们交手的那一晚一定在场）。见面越多，你对他越了解：认识之后知道他最突出的一项需求，熟悉之后知道他所有突出的需求。他的合同到期后如果进入自由市场，你会在自由球员窗口里看到你早就知道的这些。",
-      "This is where you scout men a season or two ahead. It is not a market: you cannot buy, sign or move anyone here, and nothing changes a man's club or contract. Once you follow a man on another club, each season in which your club plays his and he has played for that club that season counts as one meeting (many games in a season still count once; the game only records that he played for them that season, not that he was on the floor that very night). The more you meet, the more you know: as acquaintances you learn the one thing that stands out most about what he wants, as familiar the whole of it. If his deal runs out and he reaches the market, the free-agent window shows you what you already knew.",
+      "这是你提前一两个赛季物色球员的地方，不是市场：这里不能买人、不能签约、也不会改变任何球员的球队或合同。你关注一位别队球员之后，每个赛季只要你的球队和他的球队打过比赛、而且他这个赛季为那支球队出过场，就算和他见了一面（同一赛季多场比赛只算一次；游戏只记他这个赛季打过球，不保证他在你们交手的那一晚一定在场）。见面越多，你对他越了解：认识之后知道他最突出的一项需求，熟悉之后知道他所有突出的需求。他的合同到期后如果进入自由市场，你会在自由球员窗口里看到你早就知道的这些。和他的球队打完一场之后，你还可以选择和他聊几句（见他卡片上的“赛后交流”）：不聊也行，聊一次用掉那一晚，他愿不愿意说取决于他的性格和你们的关系。",
+      "This is where you scout men a season or two ahead. It is not a market: you cannot buy, sign or move anyone here, and nothing changes a man's club or contract. Once you follow a man on another club, each season in which your club plays his and he has played for that club that season counts as one meeting (many games in a season still count once; the game only records that he played for them that season, not that he was on the floor that very night). The more you meet, the more you know: as acquaintances you learn the one thing that stands out most about what he wants, as familiar the whole of it. If his deal runs out and he reaches the market, the free-agent window shows you what you already knew. After a game against his club you may also have a word with him (see \"After the game\" on his card): you can skip it, a chat uses up that night, and whether he opens up depends on his character and how well you know each other.",
     ),
   );
   const list = board.entries.length
-    ? board.entries.map((entry) => entryCard(entry, lang)).join("")
+    ? board.entries.map((entry) => entryCard(entry, lang, extra)).join("")
     : `<p class="tiny">${say(lang, "你还没有关注任何球员。", "You are not following anyone yet.")}</p>`;
   const count = say(lang, `已关注 ${board.entries.length} / ${board.max}${board.full ? "（名单已满：先取消一位才能再关注）" : ""}`, `Following ${board.entries.length} / ${board.max}${board.full ? " (full: stop following someone first)" : ""}`);
   return `<section class="locker-room-panel" data-recruiting>

@@ -11,7 +11,7 @@ export const RECRUIT = Object.freeze({
   /** Men on the watch-list at once: a short list is a list you look at (first value, not measured). */
   maxWatch: 8,
   /** What one meeting is worth, by source. A source that is not here is worth nothing and is never counted. */
-  sourceWeight: Object.freeze({ faced: 1 }),
+  sourceWeight: Object.freeze({ faced: 1, chat: 1 }),
   /** The points each bond level starts at: stranger, acquaintance, familiar, trusted, partner. */
   levelAt: Object.freeze([0, 1, 2, 4, 7]),
 });
@@ -26,10 +26,11 @@ export function countedMeetings(events) {
   const counted = [];
   for (const event of Array.isArray(events) ? events : []) {
     if (!isEvent(event) || !Object.hasOwn(RECRUIT.sourceWeight, event.source) || !Number.isFinite(Number(event.year))) continue;
-    const key = `${Number(event.year)}|${event.source}`;
+    // "faced" is once per season; a chat is once per chat (its id is the night and the man), so two chats in a season both count.
+    const key = `${Number(event.year)}|${event.source}|${event.source === "chat" ? String(event.id ?? "") : ""}`;
     if (seen.has(key)) continue;
     seen.add(key);
-    counted.push({ year: Number(event.year), source: event.source });
+    counted.push({ year: Number(event.year), source: event.source, ...(event.source === "chat" ? { id: String(event.id ?? "") } : {}) });
   }
   return counted;
 }
@@ -42,6 +43,12 @@ export function levelOf(events) {
   let level = 0;
   RECRUIT.levelAt.forEach((from, index) => { if (points >= from) level = index; });
   return level;
+}
+
+/** What the manager knows of his wants: what the bond lets him read (knownNeeds) plus what the man himself said in a chat (`told`, ids only). */
+export function knownNeedsFor(focus, level, told) {
+  const said = (Array.isArray(told) ? told : []).filter((id) => NEED_IDS.includes(id));
+  return [...new Set([...knownNeeds(focus, level), ...said])];
 }
 
 /**

@@ -8,14 +8,14 @@
  * the panel cannot disagree with the league. A man who is on no roster and not in the pool is "gone" (retired or out of the league): the entry
  * stays so you can read it and remove it, and offers nothing.
  */
-import { RECRUIT, knownNeeds, levelOf, countedMeetings, LEVEL_IDS } from "../career/recruiting.js";
+import { RECRUIT, knownNeedsFor, levelOf, countedMeetings, LEVEL_IDS } from "../career/recruiting.js";
 import { overall } from "../data/players.js";
 import { resolvedAge } from "../data/playerAge.js";
-import { playerNeeds } from "../engine/playerNeeds.js";
+import { NEED_IDS, playerNeeds } from "../engine/playerNeeds.js";
 import { contractsOn } from "./careerContracts.js";
 
-const asList = (value) => (Array.isArray(value) ? value : []);
-const isCard = (value) => Boolean(value) && typeof value === "object" && !Array.isArray(value);
+export const asList = (value) => (Array.isArray(value) ? value : []);
+export const isCard = (value) => Boolean(value) && typeof value === "object" && !Array.isArray(value);
 
 /** The saved list and bonds, defensively read; null when this career has no contracts rule (the same gate as the free-agent window). */
 export function recruitingState(career) {
@@ -25,13 +25,26 @@ export function recruitingState(career) {
   const watch = asList(raw?.watch).filter((entry) => isCard(entry) && typeof entry.bref === "string" && entry.bref && !seen.has(entry.bref) && seen.add(entry.bref));
   const bonds = {};
   if (isCard(raw?.bonds)) for (const [bref, events] of Object.entries(raw.bonds)) bonds[bref] = asList(events).filter(isCard);
-  return { watch, bonds };
+  // R2: the chats of this and last season (the keys that stop a night being used twice, and what each one said), what men told you, and the names of
+  // everyone you have a bond with (so he is still a contact when he leaves the league). Old R1 saves have none of these: they read as empty.
+  const chats = asList(raw?.chats).filter((chat) => isCard(chat) && typeof chat.key === "string" && typeof chat.bref === "string");
+  const known = {};
+  if (isCard(raw?.known)) {
+    for (const [bref, said] of Object.entries(raw.known)) {
+      if (!isCard(said)) continue;
+      const role = isCard(said.role) && Number.isFinite(Number(said.role.year)) && typeof said.role.state === "string" ? { year: Number(said.role.year), state: said.role.state } : null;
+      known[bref] = { needs: asList(said.needs).filter((id) => NEED_IDS.includes(id)), role };
+    }
+  }
+  const people = {};
+  if (isCard(raw?.people)) for (const [bref, name] of Object.entries(raw.people)) if (typeof name === "string" && name) people[bref] = name;
+  return { watch, bonds, chats, known, people };
 }
 
-const withRecruiting = (career, state) => ({ ...career, management: { ...(isCard(career.management) ? career.management : {}), recruiting: state } });
+export const withRecruiting = (career, state) => ({ ...career, management: { ...(isCard(career.management) ? career.management : {}), recruiting: state } });
 
 /** Every man you could follow: on a club other than yours, or in the free-agent pool. bref -> {card, teamId (null in the pool)}. */
-function otherMen(season) {
+export function otherMen(season) {
   const found = new Map();
   for (const [teamId, team] of Object.entries(season?.teams ?? {})) {
     if (teamId === season.userTeamId) continue;
@@ -55,18 +68,20 @@ export function follow(career, bref) {
 export function unfollow(career, bref) {
   const state = recruitingState(career);
   if (!state || !state.watch.some((entry) => entry.bref === bref)) return career;
-  return withRecruiting(career, { ...state, watch: state.watch.filter((entry) => entry.bref !== bref) });
+  // He stays a contact: the bond, what he told you and his name are all kept; only the watching stops.
+  const entry = state.watch.find((one) => one.bref === bref);
+  return withRecruiting(career, { ...state, watch: state.watch.filter((one) => one.bref !== bref), people: { ...state.people, [bref]: entry.name } });
 }
 
 /** Is this scheduled game the user's club against `teamId`? */
-const isUserVs = (game, userId, teamId) => Boolean(game) && ((game.homeId === userId && game.awayId === teamId) || (game.awayId === userId && game.homeId === teamId));
+export const isUserVs = (game, userId, teamId) => Boolean(game) && ((game.homeId === userId && game.awayId === teamId) || (game.awayId === userId && game.homeId === teamId));
 
 /** The played nights of the user's games against `teamId`, as night indexes. */
-const playedAgainst = (season, teamId) =>
+export const playedAgainst = (season, teamId) =>
   asList(season.schedule).flatMap((night, index) => (asList(night).some((game) => game.played && isUserVs(game, season.userTeamId, teamId)) ? [index] : []));
 
 /** The clubs he has actually played for this season (the stat rows are per club): the rows with games in them. */
-const clubsPlayedFor = (season, bref) =>
+export const clubsPlayedFor = (season, bref) =>
   Object.values(season.playerSeason ?? {}).filter((row) => isCard(row) && row.bref === bref && Number(row.stats?.gp) > 0).map((row) => row.teamId);
 
 /**
@@ -87,14 +102,16 @@ export function settleRecruiting(career) {
   if (!state || !isCard(career.season)) return career;
   const year = career.season.year;
   const bonds = { ...state.bonds };
+  const people = { ...state.people };
   let changed = false;
   for (const entry of state.watch) {
     if (countedMeetings(bonds[entry.bref]).some((event) => event.year === year && event.source === "faced")) continue;
     if (!facedYou(career.season, entry)) continue;
     bonds[entry.bref] = [...asList(bonds[entry.bref]), { year, source: "faced" }];
+    people[entry.bref] = entry.name;
     changed = true;
   }
-  return changed ? withRecruiting(career, { ...state, bonds }) : career;
+  return changed ? withRecruiting(career, { ...state, bonds, people }) : career;
 }
 
 /** What the panel shows about the men you follow, plus who you could add. Reads only. */
@@ -122,7 +139,7 @@ export function recruitingBoard(career) {
       pos: card.pos ?? null, overall: overall(card), age: resolvedAge(card),
       yearsLeft: Number.isFinite(Number(card.contract?.yearsRemaining)) ? Number(card.contract.yearsRemaining) : null,
       form: gp > 0 ? { gp, min: total("min") / gp, pts: total("pts") / gp, reb: total("reb") / gp, ast: total("ast") / gp } : null,
-      needs: knownNeeds(focus, level), needsHidden: Math.max(0, focus.length - knownNeeds(focus, level).length),
+      needs: knownNeedsFor(focus, level, state.known[entry.bref]?.needs), needsHidden: Math.max(0, focus.length - knownNeedsFor(focus, level, state.known[entry.bref]?.needs).length),
       metThisYear: meetings.some((event) => event.year === season.year),
       gamesLeft: teamId ? asList(season.schedule).filter((night) => asList(night).some((game) => !game.played && isUserVs(game, season.userTeamId, teamId))).length : 0,
     };
@@ -140,5 +157,5 @@ export function recruitInfo(career, card) {
   const state = recruitingState(career);
   if (!state || !state.watch.some((entry) => entry.bref === card?.bref)) return null;
   const level = levelOf(state.bonds[card.bref]);
-  return { level, levelId: LEVEL_IDS[level], needs: knownNeeds(playerNeeds(card, { overall: overall(card) }).focus, level) };
+  return { level, levelId: LEVEL_IDS[level], needs: knownNeedsFor(playerNeeds(card, { overall: overall(card) }).focus, level, state.known[card.bref]?.needs) };
 }

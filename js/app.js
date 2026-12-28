@@ -374,6 +374,7 @@ import {
 } from "./modes/leagueCareer.js";
 import { scoutProspect as scoutCareerProspect } from "./modes/careerScouting.js";
 import { declineTalk as declineCareerTalk, explainRole as explainCareerRole, makePromise as makeCareerPromise, settleLockerRoom } from "./modes/careerLockerRoom.js";
+import { chat as chatRecruit } from "./modes/careerContacts.js";
 import { follow as followRecruit, settleRecruiting, unfollow as unfollowRecruit } from "./modes/careerRecruiting.js";
 import { freeAgencyOpen, resolveFreeAgency, setOffer as setFreeAgentOffer, withdrawOffer as withdrawFreeAgentOffer } from "./modes/careerFreeAgency.js";
 import { inviteWorkout as inviteCareerWorkout } from "./modes/careerWorkout.js";
@@ -10006,6 +10007,14 @@ function renderLeagueManagement() {
           commitManagedCareer(followRecruit(settleRecruiting(careerForPersistence(state.leagueCareer, state.season)), bref), "development");
         } catch (error) {
           alert(error?.message || L("无法关注这位球员", "Couldn't follow that player."));
+        }
+      },
+      recruitChat(bref, choice) {
+        if (!isManagedCareer(state.leagueCareer) || state.season?.myTeam) return;
+        try {
+          commitManagedCareer(chatRecruit(settleRecruiting(careerForPersistence(state.leagueCareer, state.season)), bref, choice), "development");
+        } catch (error) {
+          alert(error?.message || L("无法进行这次交流", "Couldn't have that chat."));
         }
       },
       recruitUnfollow(bref) {
