@@ -16,7 +16,8 @@ import { winPcts } from "../career/freeAgency.js";
 import { resolvedAge } from "../data/playerAge.js";
 import { computeRenewalSalary, priorSalary } from "../engine/develop.js";
 import { playerNeeds } from "../engine/playerNeeds.js";
-import { SEASON_MIN_ROSTER, playerSalary } from "../engine/seasonMarket.js";
+import { CPU_APRON_SLACK, SEASON_APRON, SEASON_MIN_ROSTER, playerSalary, teamPayroll } from "../engine/seasonMarket.js";
+import { payrollWalks } from "./cpuPayroll.js";
 import { lockerBoard } from "./careerLockerRoom.js";
 
 // B321: a corrupt roster (non-array players, null/junk entries) reads as the
@@ -75,6 +76,32 @@ function holdMinimum(entries, rosterSize) {
 }
 
 /**
+ * B459 slice 2: a CPU club's stayers are re-signed at market price, so a club already near its payroll line must let some of them go. Flips the
+ * stance of the ones `payrollWalks` picks (a CPU stance only says whether he stays; his price is the market's either way). Mutates `entries`.
+ */
+export function letPayrollWalk(season, teamId, entries) {
+  const stats = (player) => season.playerSeason?.[`${teamId}:${player.id}`]?.stats ?? null;
+  const stayers = entries
+    .filter(({ stance }) => stance.stays)
+    .map(({ player }) => ({
+      bref: player.bref,
+      overall: overall(player),
+      salary: playerSalary(player),
+      ask: Math.round(computeRenewalSalary(player, { beforeOvr: overall(player), beforeSalary: priorSalary(player), stats: stats(player) }).salary),
+    }));
+  // The men who stay on the club: a man already leaving by his own character is not on it next season, so he neither counts toward the club's
+  // minimum nor can be one of its five best.
+  const leaving = new Set(entries.filter(({ stance }) => !stance.stays).map(({ player }) => player.bref));
+  const roster = clubRoster(season, teamId)
+    .filter((player) => !leaving.has(player.bref))
+    .map((player) => ({ bref: player.bref, overall: overall(player), salary: playerSalary(player) }));
+  const { walks } = payrollWalks({ payroll: teamPayroll(season.teams[teamId]), roster, stayers, line: SEASON_APRON + CPU_APRON_SLACK });
+  for (const entry of entries) {
+    if (walks.includes(entry.player.bref)) entry.stance = { ...entry.stance, stays: false, tags: [...(entry.stance.tags || []), "payroll"] };
+  }
+}
+
+/**
  * Everything the panel shows, or null when this career does not play by the rule. Reads only. `ask` is an estimate on this season's numbers (the
  * real price is set when the season is over and he has aged a year); it is what the club's own renewal rule says today, moved by his character.
  */
@@ -129,6 +156,7 @@ export function startRollover(career) {
   for (const teamId of Object.keys(isCard(season.teams) ? season.teams : {})) {
     const entries = teamId === userTeamId ? answers(career) : clubAnswers(season, teamId);
     holdMinimum(entries, clubRoster(season, teamId).length);
+    if (teamId !== userTeamId) letPayrollWalk(season, teamId, entries);
     for (const { player, stance } of entries) {
       const key = `${teamId}|${player.bref}`;
       if (!decided.has(key)) decided.set(key, stance);

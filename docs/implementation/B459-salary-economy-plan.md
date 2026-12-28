@@ -8,7 +8,7 @@ Companion: `B459-salary-cap-audit.md` (the read-only audit this builds on).
 | # | Slice | Status |
 |---|---|---|
 | 1 | Era distribution audit, long-run baseline, candidate era caps | **this document** (measurement only, no rule changed) |
-| 2 | CPU payroll management: decline renewals, waive, salary-dump trades, cap-aware draft | not started |
+| 2 | CPU payroll management at the renewal (waive / dump trades / draft-time waive: not done) | **renewal part delivered** (see below) |
 | 3 | CPU free-agent bids checked against the real cap (`FA_TUNING` untouched) | not started, **only after 2** |
 | 4 | Renewal exception (soft cap only) | not started |
 | 5 | Rookie contracts counted | not started |
@@ -102,3 +102,24 @@ Findings (each is one league, so read them as a pattern, not a rate):
 Measured but not yet possible: `high-value men who go unsigned for years` (needs the window's CPU settlement), trades by CPU (the CPU does none on its own in this flow; the user-facing proposals are the only trade AI), CPU waives (the draft waives only at exactly 15 men).
 
 Limits: one league per era, seed 0; no free-agency settlement; cards past the end of the dataset's real careers become generated, so summers 15-20 mix real and generated men.
+
+## Slice 2 (renewal part): what a CPU club does when its re-signings would pass its payroll line
+
+**Before:** every CPU man who "stays" (his character says so) re-signed at the market price, whatever the club's payroll was. Nothing but a man's own character ever cut a CPU payroll.
+**Now** (`js/modes/cpuPayroll.js` the pure rule, `careerContracts.js` `letPayrollWalk` the wiring, contract-rule careers only, CPU clubs only; the user's club is untouched): when a CPU club's projected payroll (today's payroll, each stayer's old salary swapped for what he re-signs at) is over the CPU line (`SEASON_APRON + CPU_APRON_SLACK`, still the fixed 2350), the stayer with the lowest rating per unit of salary asked walks, one at a time, until the club is back under the line. Never one of the club's five best; never below 13 men who stay (men already leaving by character count as gone, found by the first measurement: without it clubs under 13 men rose from 0% to 23%).
+The line is still the fixed 2350 on purpose: slice 6 puts the era table behind it for every rule at once.
+
+Tests: `tests/cpuPayroll.test.js` (6, the rule), `tests/cpuPayrollRollover.test.js` (5, the wiring, CPU only, user untouched, leavers count). Mutation: 4/4 on the rule (line check, ordering, core guard, minimum) and 4/4 on the wiring (call removed, applied to the user too, line off, leavers not subtracted); baselines green first, each caught by an assertion. Full suite 7474 tests, 7473 pass, 0 fail, 1 skipped; lint clean.
+
+Measured, same four leagues and seeds as the baseline, 20 real summers (`b459-payroll-summers.mjs 1 20 <year>`):
+
+| league, summer 5 | median club payroll x cap, before -> after | clubs over the CPU line, before -> after | free-agent pool after the summer, before -> after | clubs under 13 men | strength sd |
+|---|---|---|---|---|---|
+| 1996 | 1.29 -> 1.15 | 86% -> 28% | 1 -> 29 men | 0% -> 0% | 2.85 -> 2.60 |
+| 2004 | 1.27 -> 1.14 | 76% -> 24% | 1 -> 27 | 0% -> 0% | 2.63 -> 2.71 |
+| 2014 | 1.16 -> 1.13 | 47% -> 23% | 4 -> 29 | 3% -> 7% | 3.59 -> 3.08 |
+| 2023 | 1.46 -> 1.18 | 87% -> 53% | 2 -> 39 | 0% -> 3% | 2.50 -> 2.10 |
+
+The effect holds through summers 3-15 (1996 over the line: 86/86/69/31 -> 38/28/17/10 at summers 3/5/10/15). At summer 20 both are ~0.83-0.92 (the payroll deflation of the baseline is not touched by this). 2023 is still 47% over the line at summer 10 because its prices sit above any fixed 2350: that is the era cap's job, not this rule's.
+What it costs: the free-agent pool goes from a handful to 26-44 men after a summer (best man 62-93), men the clubs let go; **who signs them is slice 3**: the free-agent window's CPU bids still ignore payroll, so a rich club can buy back what it just let go. That is the next thing to measure, not something this slice claims to have fixed. Thin rosters (< 13) are 3-17% in several summers, comparable to the baseline's 0-17% (single league per era, so differences of a few points are noise).
+**Not done in slice 2:** CPU waives (the draft still waives only at exactly 15 men, by OVR and age), CPU salary-dump trades, a cap-aware draft. Each is a separate lever; the renewal was the one with a measured effect on payroll, so it came first.
