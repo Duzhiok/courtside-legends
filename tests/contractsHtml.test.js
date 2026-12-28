@@ -49,7 +49,7 @@ test("a man who will walk says why with the real numbers, and what you can do ab
   assert.match(out, /Will not re-sign: he leaves for free agency/);
   assert.match(out, /You broke your promise to him \(playing time\)/);
   assert.match(out, /the team is <b class="nowrap">15-40<\/b> \(under \.450\)/);
-  assert.match(out, /averages only <b class="nowrap">6\.0 min<\/b> \(he hopes for about 22\)/);
+  assert.match(out, /averages only <b class="nowrap">6\.0 min<\/b> \(men at his rank average about 22\)/);
   assert.match(out, /Keeping a later promise to him makes it good/);
   assert.match(out, /Lift the team back to \.450/);
   assert.match(out, /Play him more/);

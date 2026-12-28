@@ -39,6 +39,14 @@ export const CPU_APRON_SLACK = 50;
 export function cpuCapBlocksTrade(payroll, takesOn, sendsOut) {
   return takesOn > sendsOut && payroll - sendsOut + takesOn > SEASON_APRON + CPU_APRON_SLACK;
 }
+/**
+ * The user's side of the same rule (B459): the hard cap blocks a trade that RAISES the club's payroll past it, never one that cuts it, so a club that
+ * starts over the line (many do) can still trade its way back. Directions are from the user's side.
+ * @param {number} payroll the club's payroll before the trade
+ */
+export function userCapBlocksTrade(payroll, takesIn, sendsOut) {
+  return takesIn > sendsOut && payroll - sendsOut + takesIn > SEASON_APRON;
+}
 export const SEASON_MAX_ROSTER = 15;
 export const SEASON_MIN_ROSTER = 8;
 /** R89: trades close once the regular season is 70% played (fraction of schedule days). */
@@ -627,8 +635,7 @@ export function executeTrade(
   }
 
   // Your apron after trade
-  const youPayAfter = teamPayroll(you) - salOut + salIn;
-  if (youPayAfter > SEASON_APRON) {
+  if (userCapBlocksTrade(teamPayroll(you), salIn, salOut)) {
     return { ok: false, reason: en ? `This trade would put you over the hard cap ${SEASON_APRON}` : `交易后将超过硬帽 ${SEASON_APRON}` };
   }
 
@@ -763,8 +770,9 @@ export function executeThreeTeamTrade(
     return { ok: false, reason: en ? "Their roster size would be illegal — CPU refuses" : "对方人数不合规，CPU 拒绝" };
   }
 
-  const youPayAfter = teamPayroll(you) - give.reduce((s, p) => s + playerSalary(p), 0) + p3.reduce((s, p) => s + playerSalary(p), 0);
-  if (youPayAfter > SEASON_APRON) {
+  const youSends = give.reduce((s, p) => s + playerSalary(p), 0);
+  const youTakes = p3.reduce((s, p) => s + playerSalary(p), 0);
+  if (userCapBlocksTrade(teamPayroll(you), youTakes, youSends)) {
     return { ok: false, reason: en ? `This trade would put you over the hard cap ${SEASON_APRON}` : `交易后将超过硬帽 ${SEASON_APRON}` };
   }
 

@@ -16,15 +16,12 @@
  *
  * Reach: the minutes talk looks at the top 8 of the roster. The one exception (GM2-S3, B276) is a young man whose own character is about
  * growing: he may ask for a chance even from the end of the bench, in the same talk and judged by the same real minutes.
+ * B401: what he "should" get is what the league's men at his team rank get (roleGap), the same fact the contract reads, from a higher, earlier line.
  */
 import { evaluatePromise } from "./careerRelationships.js";
 import { overall } from "../data/players.js";
 import { resolvedAge } from "../data/playerAge.js";
-import { PLAYER_ROLES } from "../data/playerMinutes.js";
 import { standsOutFor } from "../engine/playerNeeds.js";
-
-// What the bench role is budgeted per game: the same table the development panel prints as "bench / 12". A young man left out there is measured against it.
-const BENCH_BUDGET = PLAYER_ROLES.bench.wantMin;
 
 export const LOCKER_RULE = Object.freeze({
   minTeamGames: 8, // before this a minutes line is noise
@@ -44,28 +41,19 @@ export const LOCKER_RULE = Object.freeze({
     askRank: 3, // only a top-3 man (by overall) speaks for the room
     bar: 4, // the arrival must be at least as good as the 4th-best player the team has right now
   }),
-  // GM2-S3: a young man who wants to grow expects a chance outside the top 8 too: he expects what the bench role is budgeted (12) and speaks up under half of it.
-  // Measured PER ERA on real seasons, every talk turned down (scripts/measure/gm2-develop.txt; the lines compared are in gm2-develop-trigger-comparison.txt): the engine's
-  // own rotation plays the 9th-12th men ~14 a game in 1996/2004, so the talk is dormant there unless an owner buries a young man; in 2014 the bench gets ~10, a line of 8
-  // would flag 53% of clubs (mean 5.4 asks per club-season: the bench's normal life, not neglect) while 6 flags 11% (mean 0.4). Of the men who then ask, only 13% reach the
-  // floor (his expectation minus the margin = 8) without anyone touching the rotation.
-  kid: Object.freeze({ maxAge: 22, expect: BENCH_BUDGET, trigger: BENCH_BUDGET / 2 }),
+  // GM2-S3: a young man whose own character is about growing is asked about even outside the top 8 (what he should get is the league's, see ROLE_GAP).
+  kid: Object.freeze({ maxAge: 22 }),
+  // GM2 answer "explain his role": no promise, no minutes -- an honest word. A man whose character allows it takes it and stops asking for twice the cooldown;
+  // one who needed a real chance (growth or status), or whom you have let down, is brushed off and loses a little morale. Never an attribute.
+  explain: Object.freeze({ silenceFactor: 2, moraleRefused: -3 }),
   keep: 30, // settled promises kept in the save (the kept/broken totals are separate and never trimmed)
 });
 
 /**
- * What a man ranked N-th on the roster by overall expects (minutes in a game he plays), and the line below which he says something.
- * Calibrated on real simulated seasons (scripts/measure/gm2-locker-room.mjs): the engine's own rotation is flat, a top-5 man plays about
- * 24 a game (10th percentile 17) and ranks 6-8 about 23 (10th percentile 11), so a talk is a real outlier, not a normal night.
- * Ranks beyond 8 ask for nothing: null.
+ * Does a man ranked N-th on the roster (by overall) have a place in the rotation (the top 8), so that his minutes are asked about at all? What he
+ * should GET is not stored here: it is what the league's men at that rank get (rankBaseline). A corrupt rank (null/-1/"0"/NaN) is no rank at all.
  */
-export function minutesExpectation(rank) {
-  // A corrupt rank (null/-1/"0"/NaN) is no rank at all: it must not read as a starter's expectation.
-  if (!Number.isInteger(rank) || rank < 0) return null;
-  if (rank < 5) return { expect: 24, trigger: 17 };
-  if (rank < 8) return { expect: 16, trigger: 10 };
-  return null;
-}
+export const rotationRank = (rank) => Number.isInteger(rank) && rank >= 0 && rank < 8;
 
 // Only a real finite number counts: a string/boolean/array from a corrupt save is not a count, never coerced.
 const num = (value, fallback = 0) => (typeof value === "number" && Number.isFinite(value) ? value : fallback);
@@ -74,11 +62,8 @@ const count = (value) => Math.max(0, num(value));
 // The saved promises list, or none: a corrupt non-array / null entries never throw and never count as open.
 const promiseList = (lockerRoom) => (Array.isArray(lockerRoom?.promises) ? lockerRoom.promises.filter((p) => p && typeof p === "object") : []);
 
-/** The line of a young man outside the top 8 whose own character is about growing; null for everyone else (the roster's rank decides who else). */
-function kidExpectation(player) {
-  const { maxAge, expect, trigger } = LOCKER_RULE.kid;
-  return resolvedAge(player) <= maxAge && standsOutFor(player, "development") ? { expect, trigger, kid: true } : null;
-}
+/** A young man whose own character is about growing: asked about even outside the top 8 (the roster's rank decides who else). */
+const isGrowingKid = (player) => resolvedAge(player) <= LOCKER_RULE.kid.maxAge && standsOutFor(player, "development");
 
 /** The user team's games played so far (the season's own record). */
 export function teamGames(season) {
@@ -115,15 +100,60 @@ export const rankedRoster = (roster) => (Array.isArray(roster) ? roster.filter((
   .sort((a, b) => overall(b) - overall(a) || String(a.bref ?? "").localeCompare(String(b.bref ?? "")));
 
 /**
- * What the man ranked `rank`-th expects against what he really gets, or null when his rank and character ask for nothing: {wanted, actual, short, kid}.
- * `short` is the line below which he says something. The talk and the contract (GM4-S1) both read it, so they can never disagree about who is neglected.
+ * B401: THE role-gap signal. The private talk and the contract read this one fact -- "is he getting the role his rank gives?" -- and nothing else, so
+ * the room can never call a man content while the contract calls him neglected. What "I should be playing more" means follows the league, not a table: a
+ * fixed role table put 27% of the untouched bench men under half their budget in a 2014-style league (scripts/measure/contracts-role-gap.mjs). A man is
+ * judged against the men at his own team rank in the same league this same season.
+ *
+ * The talk and the contract read ONE line; they differ in WHEN they act, not in what they see: the talk is the early chance to fix it (any game from
+ * the 8th), the contract the late choice (at renewal, on the whole season). So every man the contract would call neglected could already have asked.
+ *  - `line`: under this ratio he is neglected (he asks; at renewal he may leave).
+ *  - `watchLine`: the quiet early stage. A man between `line` and this is slipping but has not asked: the manager can SEE it (watchList), nothing pops up.
+ * CALIBRATED against the real engine (docs/implementation/gm-role-talk.txt): of men nobody touched, the share EVER short at a checkpoint over a whole season
+ * was 0.7-2.2% at 0.6, 1.6-4.1% at 0.65 and 3.1-6.2% at 0.7, so only 0.6 stays under the 3.2% false-alarm bar in all three eras. Persistence (two checkpoints
+ * in a row) and a late start cut nobody: those men are short all season. `watchLine` and `minSample` are still guesses.
  */
-export function minutesGap(season, player, rank) {
-  const tier = minutesExpectation(rank) || kidExpectation(player);
-  if (!tier) return null;
-  // What he sees in the games he plays. A healthy man who has not played at all reads 0.
+export const ROLE_GAP = Object.freeze({ minGames: 20, line: 0.6, watchLine: 0.85, minSample: 10 });
+
+const median = (values) => {
+  const sorted = [...values].sort((a, b) => a - b);
+  return sorted[Math.floor(sorted.length / 2)];
+};
+
+/**
+ * Minutes per game by team rank (index = rank) that the men who have played enough this season got, league-wide: the median per rank, or null where
+ * fewer than `minSample` men are known. Reads every club's own rows (CPU clubs have them too); a season without them has no baseline.
+ */
+export function rankBaseline(season) {
+  const teams = season?.teams && typeof season.teams === "object" ? season.teams : {};
+  const ids = Array.isArray(season?.league?.teamIds) ? season.league.teamIds : Object.keys(teams);
+  const byRank = [];
+  for (const id of ids) {
+    rankedRoster(teams[id]?.players).forEach((player, rank) => {
+      const stats = season?.playerSeason?.[`${id}:${player.id}`]?.stats;
+      const games = count(stats?.gp);
+      if (games >= ROLE_GAP.minGames) (byRank[rank] ||= []).push(perGame(count(stats?.min), games));
+    });
+  }
+  return Array.from(byRank, (minutes) => (minutes && minutes.length >= ROLE_GAP.minSample ? median(minutes) : null));
+}
+
+/**
+ * Is he getting the role his rank gives? null when nothing is asked of him (no rank expectation and not a kid), when he is hurt now (not
+ * neglected), or when the league has no baseline for his rank. No games floor: a DNP is not a game, so a buried man has ~0 of them.
+ * Else {wanted, actual, ratio, short, kid}: `wanted` is what the men at his rank get, `short` is a ratio under `line` (the contract's by default; the talk
+ * passes `line`), `kid` that only his youth and character (not his rank) ask something of him.
+ */
+export function roleGap(season, player, rank, baseline = rankBaseline(season), line = ROLE_GAP.line) {
+  if (!player || typeof player !== "object") return null;
+  const byRank = rotationRank(rank);
+  if (!(byRank || isGrowingKid(player))) return null;
+  const wanted = baseline[rank];
+  if (!(wanted > 0) || count(player?.injuredGames) > 0) return null;
+  // A healthy man who never got on the floor reads 0 (the engine does not count a DNP as a game): the most neglected man is exactly the one to catch.
   const actual = perGame(seasonMinutes(season, player), seasonGamesPlayed(season, player));
-  return { wanted: tier.expect, actual, short: actual < tier.trigger, kid: tier.kid === true };
+  const ratio = actual / wanted;
+  return { wanted, actual, ratio, short: ratio < line, kid: !byRank };
 }
 
 /**
@@ -135,12 +165,13 @@ export function concerns(season, roster, lockerRoom) {
   if (games < LOCKER_RULE.minTeamGames || !Array.isArray(roster)) return [];
   const talks = lockerRoom?.talks || {};
   const open = new Set(promiseList(lockerRoom).filter((p) => p.status === "open").map((p) => p.bref));
+  const baseline = rankBaseline(season);
   const out = [];
   rankedRoster(roster).forEach((player, rank) => {
-    // A man who is hurt is not neglected.
-    if (!player.bref || open.has(player.bref) || count(player.injuredGames) > 0) return;
+    if (!player.bref || open.has(player.bref)) return;
     if (talks[player.bref] !== undefined && games - talks[player.bref] < LOCKER_RULE.cooldownGames) return;
-    const gap = minutesGap(season, player, rank);
+    // A man who is hurt is not neglected: roleGap says nothing about him.
+    const gap = roleGap(season, player, rank, baseline, ROLE_GAP.line);
     if (gap?.short) {
       out.push({ kind: "minutes", bref: player.bref, id: player.id, name: player.name || player.bref, wanted: gap.wanted, actual: gap.actual, shortfall: gap.wanted - gap.actual, kid: gap.kid });
     }
@@ -183,7 +214,9 @@ export function reinforceConcerns(season, roster, lockerRoom) {
 /** The floor a promise to this concern commits to, per team game (whole minutes). */
 export function promisedMinutes(concern) {
   // A corrupt wanted (NaN/"24"/missing) commits to the existing floor of 1, never a NaN floor.
-  return Math.max(1, Math.round(num(concern?.wanted) - LOCKER_RULE.margin));
+  // Keeping it must lift him out of the gap that raised it: never below the line of what his rank gets.
+  const wanted = num(concern?.wanted);
+  return Math.max(1, Math.round(wanted - LOCKER_RULE.margin), Math.ceil(wanted * ROLE_GAP.line));
 }
 
 /** Team games a promise to this concern runs. */
@@ -264,6 +297,93 @@ export function promiseProgress(promise, season, roster) {
   const mpg = perGame(seasonMinutes(season, player) - count(promise.baseMinutes), elapsed);
   const status = evaluatePromise(promise, { game: games, gamesPlayed: elapsed, mpg });
   return { elapsed, mpg, status };
+}
+
+/** Men who are slipping but have not asked yet: between the line and the watch line, most behind first. Read-only: no popup, no event, just what a manager would notice. */
+export function watchList(season, roster, lockerRoom, limit = 3) {
+  if (teamGames(season) < LOCKER_RULE.minTeamGames || !Array.isArray(roster)) return [];
+  const baseline = rankBaseline(season);
+  const open = new Set(promiseList(lockerRoom).filter((p) => p.status === "open").map((p) => p.bref));
+  const out = [];
+  rankedRoster(roster).forEach((player, rank) => {
+    if (!player.bref || open.has(player.bref)) return;
+    const gap = roleGap(season, player, rank, baseline, ROLE_GAP.watchLine);
+    if (gap?.short && gap.ratio >= ROLE_GAP.line) out.push({ bref: player.bref, name: player.name || player.bref, wanted: gap.wanted, actual: gap.actual, ratio: gap.ratio, kid: gap.kid });
+  });
+  return out.sort((a, b) => a.ratio - b.ratio || a.bref.localeCompare(b.bref)).slice(0, limit);
+}
+
+/**
+ * What your word has been worth to this one man: his promises you kept and broke (void ones, where he left, count for neither), and how many of the
+ * broken ones real minutes have since made up for (`forgiven`, never more than `broken`: the record itself is never rewritten).
+ */
+export function recordWith(lockerRoom, bref) {
+  const mine = promiseList(lockerRoom).filter((p) => p.bref === bref);
+  const broken = mine.filter((p) => p.status === "broken").length;
+  const saved = lockerRoom?.forgiven && typeof lockerRoom.forgiven === "object" ? lockerRoom.forgiven[bref] : 0;
+  return { kept: mine.filter((p) => p.status === "fulfilled").length, broken, forgiven: Math.min(broken, Math.floor(count(saved))) };
+}
+
+/** Broken promises he still holds against you: those real minutes have not yet made up for. */
+export const owedBroken = (record) => Math.max(0, num(record?.broken) - num(record?.forgiven));
+
+/**
+ * B401 trust recovery. A man you let down is not lost for good: every `windowGames` team games in which he really got what his rank gets (at least
+ * `ratio` of the league's median minutes at his rank, the same line that stops a man being called slipping) makes up for one broken promise.
+ * Only minutes count: no talk, no promise, no click can earn it, and a window that holds an open promise is thrown away so one set of minutes is
+ * never paid twice (the promise judges those). The injured, men outside the rotation, and leagues with no baseline for the rank do not advance a window.
+ */
+export const TRUST_RULE = Object.freeze({ windowGames: 20, ratio: ROLE_GAP.watchLine });
+
+/**
+ * One step of recovery for everyone on the roster who is owed. `lockerRoom` is the saved {promises, mend, forgiven}: `mend[bref]` is the start of his
+ * current window {year, game, minutes}. Returns the new {mend, forgiven} and whether anything changed. Safe to call any number of times: a window moves
+ * only when it is judged.
+ */
+export function mendTrust(season, roster, lockerRoom) {
+  const games = teamGames(season);
+  const plain = (value) => (value && typeof value === "object" && !Array.isArray(value) ? value : {});
+  const mend = { ...plain(lockerRoom?.mend) };
+  const forgiven = { ...plain(lockerRoom?.forgiven) };
+  const baseline = rankBaseline(season);
+  const open = new Set(promiseList(lockerRoom).filter((p) => p.status === "open").map((p) => p.bref));
+  const owing = new Set();
+  let changed = false;
+  const start = (player) => { mend[player.bref] = { year: season?.year, game: games, minutes: seasonMinutes(season, player) }; changed = true; };
+  rankedRoster(roster).forEach((player, rank) => {
+    const bref = player.bref;
+    if (!bref) return;
+    const record = recordWith({ ...lockerRoom, forgiven }, bref);
+    if (owedBroken(record) <= 0) return;
+    owing.add(bref);
+    const mark = plain(mend[bref]);
+    const live = mark.year === season?.year && Number.isFinite(mark.game) && mark.game <= games;
+    if (!live || open.has(bref)) {
+      if (!live || mark.game !== games) start(player);
+      return;
+    }
+    const elapsed = games - count(mark.game);
+    const gap = roleGap(season, player, rank, baseline);
+    if (elapsed < TRUST_RULE.windowGames || !gap) return;
+    const earned = perGame(seasonMinutes(season, player) - count(mark.minutes), elapsed) / gap.wanted >= TRUST_RULE.ratio;
+    if (earned) forgiven[bref] = record.forgiven + 1;
+    // The last one made up for: he owes nothing, so no new window (and the next call has nothing to tidy).
+    if (earned && record.forgiven + 1 >= record.broken) { delete mend[bref]; changed = true; } else start(player);
+  });
+  // A man who owes nothing, or has left, keeps no window.
+  for (const bref of Object.keys(mend)) if (!owing.has(bref)) { delete mend[bref]; changed = true; }
+  return { mend, forgiven, changed };
+}
+
+/** Would he take "this is your role, and why" with no promise? Not if you have broken your word to him more than you kept it, nor if his own character needs a real chance (growth or status). */
+export function takesExplanation(player, record) {
+  return explanationRefusal(player, record) === null;
+}
+
+/** Why he would not take it: "record" (you broke your word to him more than you kept it; checked first) or "character" (he needs a real chance); null if he would. */
+export function explanationRefusal(player, record) {
+  if (owedBroken(record) > num(record?.kept)) return "record";
+  return standsOutFor(player, "development") || standsOutFor(player, "roleAmbition") ? "character" : null;
 }
 
 /** The morale a settled promise is worth to the man it was made to. */

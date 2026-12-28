@@ -1,0 +1,96 @@
+# B401 measurement: a role-gap signal (scripts/measure/contracts-role-gap.mjs 3 82 20, 2026-12-25)
+# 3 seeds x 3 eras, full 82-game CPU seasons, every club a turn. BUDGET = fixed role table; RANK = league median minutes for the same team rank this season.
+# LIMITS: untouched men follow the CPU coach's own rotation; a steered man is ONE young development-minded top-8 man per club, targetMinutes set by hand (the engine does NOT obey a low target strictly: see 'achieved mpg'); club composition differs per target group.
+
+1996: median minutes per game by team rank (the RANK baseline): 1:29 2:30 3:26 4:25 5:24 6:23 7:15 8:14 9:15 10:14 11:15 12:14
+1996: median BUDGET minutes per man (the fixed role table, capped by stamina): 12.0
+1996 [BUDGET] untouched men, >=20 games
+  all   season  n=972 p5 0.93 p10 0.96 p25 1.01 median 1.07 | <0.5: 0.0%  <0.6: 0.0%  <0.7: 0.0%  <0.8: 0.5%
+        last 20 n=972 p5 0.92 p10 0.96 p25 1.01 median 1.07 | <0.5: 0.0%  <0.6: 0.0%  <0.7: 0.0%  <0.8: 0.3%
+  bench season  n=348 p5 0.92 p10 0.95 p25 1.04 median 1.16 | <0.5: 0.0%  <0.6: 0.0%  <0.7: 0.0%  <0.8: 0.3%
+        last 20 n=348 p5 0.91 p10 0.95 p25 1.04 median 1.16 | <0.5: 0.0%  <0.6: 0.0%  <0.7: 0.0%  <0.8: 0.3%
+  young season  n=282 p5 0.94 p10 0.98 p25 1.02 median 1.12 | <0.5: 0.0%  <0.6: 0.0%  <0.7: 0.0%  <0.8: 0.7%
+        last 20 n=282 p5 0.94 p10 0.97 p25 1.02 median 1.11 | <0.5: 0.0%  <0.6: 0.0%  <0.7: 0.0%  <0.8: 0.0%
+  dev   season  n=348 p5 0.94 p10 0.98 p25 1.04 median 1.14 | <0.5: 0.0%  <0.6: 0.0%  <0.7: 0.0%  <0.8: 0.6%
+        last 20 n=348 p5 0.93 p10 0.97 p25 1.03 median 1.15 | <0.5: 0.0%  <0.6: 0.0%  <0.7: 0.0%  <0.8: 0.0%
+1996 [BUDGET] steered young development-minded top-8 men (targetMinutes by hand)
+  target unset achieved mpg median 25.2 p25 24.3 | season n=21 p5 0.95 p10 0.96 p25 1.01 median 1.04 | <0.5: 0.0%  <0.6: 0.0%  <0.7: 0.0%  <0.8: 0.0%
+  target 4     achieved mpg median 18.4 p25 8.1 | season n=21 p5 0.40 p10 0.54 p25 0.65 median 0.69 | <0.5: 9.5%  <0.6: 14.3%  <0.7: 52.4%  <0.8: 76.2%
+  target 8     achieved mpg median 10.9 p25 10.6 | season n=12 p5 0.42 p10 0.43 p25 0.44 median 0.91 | <0.5: 50.0%  <0.6: 50.0%  <0.7: 50.0%  <0.8: 50.0%
+  target 12    achieved mpg median 22.8 p25 18.7 | season n=18 p5 0.76 p10 0.78 p25 0.93 median 0.96 | <0.5: 0.0%  <0.6: 0.0%  <0.7: 0.0%  <0.8: 16.7%
+1996 [RANK] untouched men, >=20 games
+  all   season  n=972 p5 0.72 p10 0.80 p25 0.90 median 1.00 | <0.5: 0.0%  <0.6: 1.4%  <0.7: 4.4%  <0.8: 10.2%
+        last 20 n=972 p5 0.72 p10 0.79 p25 0.90 median 0.99 | <0.5: 0.0%  <0.6: 1.4%  <0.7: 4.1%  <0.8: 10.9%
+  bench season  n=348 p5 0.77 p10 0.81 p25 0.90 median 1.00 | <0.5: 0.0%  <0.6: 0.0%  <0.7: 1.1%  <0.8: 7.5%
+        last 20 n=348 p5 0.76 p10 0.80 p25 0.90 median 0.99 | <0.5: 0.0%  <0.6: 0.0%  <0.7: 0.6%  <0.8: 10.1%
+  young season  n=282 p5 0.84 p10 0.87 p25 0.95 median 1.02 | <0.5: 0.0%  <0.6: 0.0%  <0.7: 0.0%  <0.8: 2.1%
+        last 20 n=282 p5 0.82 p10 0.86 p25 0.94 median 1.01 | <0.5: 0.0%  <0.6: 0.0%  <0.7: 0.0%  <0.8: 3.2%
+  dev   season  n=348 p5 0.77 p10 0.83 p25 0.91 median 1.01 | <0.5: 0.0%  <0.6: 1.7%  <0.7: 2.9%  <0.8: 6.6%
+        last 20 n=348 p5 0.76 p10 0.82 p25 0.92 median 1.00 | <0.5: 0.0%  <0.6: 2.0%  <0.7: 2.9%  <0.8: 7.8%
+1996 [RANK] steered young development-minded top-8 men (targetMinutes by hand)
+  target unset achieved mpg median 25.2 p25 24.3 | season n=21 p5 0.92 p10 0.93 p25 0.97 median 0.99 | <0.5: 0.0%  <0.6: 0.0%  <0.7: 0.0%  <0.8: 0.0%
+  target 4     achieved mpg median 18.4 p25 8.1 | season n=21 p5 0.34 p10 0.45 p25 0.56 median 0.63 | <0.5: 14.3%  <0.6: 47.6%  <0.7: 71.4%  <0.8: 85.7%
+  target 8     achieved mpg median 10.9 p25 10.6 | season n=12 p5 0.45 p10 0.46 p25 0.68 median 0.72 | <0.5: 25.0%  <0.6: 25.0%  <0.7: 41.7%  <0.8: 58.3%
+  target 12    achieved mpg median 22.8 p25 18.7 | season n=18 p5 0.75 p10 0.77 p25 0.88 median 0.90 | <0.5: 0.0%  <0.6: 0.0%  <0.7: 0.0%  <0.8: 22.2%
+
+2004: median minutes per game by team rank (the RANK baseline): 1:30 2:30 3:25 4:25 5:24 6:22 7:15 8:15 9:14 10:14 11:14 12:15
+2004: median BUDGET minutes per man (the fixed role table, capped by stamina): 12.0
+2004 [BUDGET] untouched men, >=20 games
+  all   season  n=975 p5 0.92 p10 0.97 p25 1.02 median 1.11 | <0.5: 0.0%  <0.6: 0.0%  <0.7: 0.3%  <0.8: 1.1%
+        last 20 n=975 p5 0.91 p10 0.96 p25 1.02 median 1.11 | <0.5: 0.0%  <0.6: 0.0%  <0.7: 0.3%  <0.8: 1.2%
+  bench season  n=348 p5 0.89 p10 0.97 p25 1.07 median 1.20 | <0.5: 0.0%  <0.6: 0.0%  <0.7: 0.0%  <0.8: 1.4%
+        last 20 n=348 p5 0.89 p10 0.96 p25 1.07 median 1.19 | <0.5: 0.0%  <0.6: 0.0%  <0.7: 0.0%  <0.8: 1.7%
+  young season  n=273 p5 0.95 p10 0.99 p25 1.07 median 1.22 | <0.5: 0.0%  <0.6: 0.0%  <0.7: 0.0%  <0.8: 0.0%
+        last 20 n=273 p5 0.94 p10 0.99 p25 1.07 median 1.22 | <0.5: 0.0%  <0.6: 0.0%  <0.7: 0.0%  <0.8: 0.0%
+  dev   season  n=330 p5 0.94 p10 0.99 p25 1.07 median 1.22 | <0.5: 0.0%  <0.6: 0.0%  <0.7: 0.0%  <0.8: 0.0%
+        last 20 n=330 p5 0.94 p10 0.99 p25 1.07 median 1.21 | <0.5: 0.0%  <0.6: 0.0%  <0.7: 0.0%  <0.8: 0.0%
+2004 [BUDGET] steered young development-minded top-8 men (targetMinutes by hand)
+  target unset achieved mpg median 26.2 p25 25.3 | season n=21 p5 0.97 p10 0.97 p25 0.99 median 1.02 | <0.5: 0.0%  <0.6: 0.0%  <0.7: 0.0%  <0.8: 0.0%
+  target 4     achieved mpg median 22.0 p25 21.5 | season n=12 p5 0.43 p10 0.46 p25 0.89 median 1.83 | <0.5: 16.7%  <0.6: 16.7%  <0.7: 25.0%  <0.8: 25.0%
+  target 8     achieved mpg median 21.7 p25 19.2 | season n=18 p5 0.72 p10 0.72 p25 0.80 median 0.96 | <0.5: 0.0%  <0.6: 0.0%  <0.7: 0.0%  <0.8: 27.8%
+  target 12    achieved mpg median 19.6 p25 16.1 | season n=18 p5 0.54 p10 0.58 p25 0.66 median 1.10 | <0.5: 0.0%  <0.6: 16.7%  <0.7: 27.8%  <0.8: 33.3%
+2004 [RANK] untouched men, >=20 games
+  all   season  n=975 p5 0.69 p10 0.79 p25 0.90 median 1.00 | <0.5: 0.0%  <0.6: 0.7%  <0.7: 5.2%  <0.8: 10.4%
+        last 20 n=975 p5 0.70 p10 0.79 p25 0.90 median 1.00 | <0.5: 0.0%  <0.6: 0.9%  <0.7: 5.1%  <0.8: 11.0%
+  bench season  n=348 p5 0.74 p10 0.82 p25 0.90 median 1.00 | <0.5: 0.0%  <0.6: 0.0%  <0.7: 3.7%  <0.8: 7.8%
+        last 20 n=348 p5 0.74 p10 0.81 p25 0.90 median 1.00 | <0.5: 0.0%  <0.6: 0.3%  <0.7: 3.2%  <0.8: 8.9%
+  young season  n=273 p5 0.77 p10 0.85 p25 0.97 median 1.02 | <0.5: 0.0%  <0.6: 0.0%  <0.7: 1.8%  <0.8: 6.6%
+        last 20 n=273 p5 0.76 p10 0.86 p25 0.96 median 1.02 | <0.5: 0.0%  <0.6: 0.0%  <0.7: 1.5%  <0.8: 6.6%
+  dev   season  n=330 p5 0.71 p10 0.82 p25 0.95 median 1.03 | <0.5: 0.0%  <0.6: 0.0%  <0.7: 3.9%  <0.8: 8.8%
+        last 20 n=330 p5 0.74 p10 0.81 p25 0.94 median 1.03 | <0.5: 0.0%  <0.6: 0.3%  <0.7: 3.3%  <0.8: 8.8%
+2004 [RANK] steered young development-minded top-8 men (targetMinutes by hand)
+  target unset achieved mpg median 26.2 p25 25.3 | season n=21 p5 0.96 p10 0.96 p25 1.00 median 1.03 | <0.5: 0.0%  <0.6: 0.0%  <0.7: 0.0%  <0.8: 0.0%
+  target 4     achieved mpg median 22.0 p25 21.5 | season n=12 p5 0.34 p10 0.36 p25 0.87 median 0.93 | <0.5: 25.0%  <0.6: 25.0%  <0.7: 25.0%  <0.8: 25.0%
+  target 8     achieved mpg median 21.7 p25 19.2 | season n=18 p5 0.52 p10 0.53 p25 0.65 median 0.86 | <0.5: 0.0%  <0.6: 11.1%  <0.7: 44.4%  <0.8: 50.0%
+  target 12    achieved mpg median 19.6 p25 16.1 | season n=18 p5 0.53 p10 0.57 p25 0.66 median 0.72 | <0.5: 0.0%  <0.6: 16.7%  <0.7: 38.9%  <0.8: 66.7%
+
+2014: median minutes per game by team rank (the RANK baseline): 1:30 2:29 3:25 4:24 5:24 6:23 7:21 8:19 9:15 10:13 11:12 12:10
+2014: median BUDGET minutes per man (the fixed role table, capped by stamina): 24.0
+2014 [BUDGET] untouched men, >=20 games
+  all   season  n=987 p5 0.40 p10 0.52 p25 0.83 median 0.95 | <0.5: 9.2%  <0.6: 12.0%  <0.7: 14.0%  <0.8: 20.3%
+        last 20 n=987 p5 0.41 p10 0.52 p25 0.83 median 0.95 | <0.5: 8.8%  <0.6: 12.1%  <0.7: 14.5%  <0.8: 19.9%
+  bench season  n=336 p5 0.35 p10 0.38 p25 0.49 median 0.80 | <0.5: 26.8%  <0.6: 33.9%  <0.7: 38.7%  <0.8: 50.6%
+        last 20 n=336 p5 0.33 p10 0.37 p25 0.49 median 0.80 | <0.5: 25.6%  <0.6: 34.2%  <0.7: 39.9%  <0.8: 49.1%
+  young season  n=300 p5 0.40 p10 0.46 p25 0.81 median 0.93 | <0.5: 13.3%  <0.6: 16.0%  <0.7: 16.0%  <0.8: 23.0%
+        last 20 n=300 p5 0.41 p10 0.46 p25 0.81 median 0.94 | <0.5: 12.0%  <0.6: 15.7%  <0.7: 17.0%  <0.8: 22.0%
+  dev   season  n=339 p5 0.38 p10 0.43 p25 0.79 median 0.93 | <0.5: 15.0%  <0.6: 18.9%  <0.7: 20.4%  <0.8: 26.3%
+        last 20 n=339 p5 0.38 p10 0.44 p25 0.79 median 0.94 | <0.5: 14.2%  <0.6: 18.9%  <0.7: 21.5%  <0.8: 25.4%
+2014 [BUDGET] steered young development-minded top-8 men (targetMinutes by hand)
+  target unset achieved mpg median 24.0 p25 23.1 | season n=12 p5 0.91 p10 0.93 p25 0.93 median 0.99 | <0.5: 0.0%  <0.6: 0.0%  <0.7: 0.0%  <0.8: 0.0%
+  target 4     achieved mpg median 21.7 p25 18.9 | season n=23 p5 0.13 p10 0.16 p25 0.79 median 0.91 | <0.5: 21.7%  <0.6: 21.7%  <0.7: 21.7%  <0.8: 26.1%
+  target 8     achieved mpg median 11.9 p25 9.7 | season n=21 p5 0.24 p10 0.25 p25 0.48 median 0.52 | <0.5: 42.9%  <0.6: 52.4%  <0.7: 71.4%  <0.8: 85.7%
+  target 12    achieved mpg median 21.2 p25 20.0 | season n=12 p5 0.32 p10 0.35 p25 0.67 median 0.85 | <0.5: 25.0%  <0.6: 25.0%  <0.7: 41.7%  <0.8: 50.0%
+2014 [RANK] untouched men, >=20 games
+  all   season  n=987 p5 0.64 p10 0.75 p25 0.91 median 1.00 | <0.5: 0.9%  <0.6: 3.2%  <0.7: 7.3%  <0.8: 13.0%
+        last 20 n=987 p5 0.64 p10 0.76 p25 0.91 median 1.00 | <0.5: 1.1%  <0.6: 3.4%  <0.7: 7.4%  <0.8: 13.4%
+  bench season  n=336 p5 0.55 p10 0.61 p25 0.78 median 1.00 | <0.5: 2.4%  <0.6: 9.2%  <0.7: 17.9%  <0.8: 26.8%
+        last 20 n=336 p5 0.54 p10 0.60 p25 0.79 median 1.00 | <0.5: 3.0%  <0.6: 9.5%  <0.7: 17.9%  <0.8: 26.8%
+  young season  n=300 p5 0.63 p10 0.72 p25 0.90 median 1.00 | <0.5: 0.3%  <0.6: 3.7%  <0.7: 8.3%  <0.8: 14.3%
+        last 20 n=300 p5 0.63 p10 0.73 p25 0.90 median 1.00 | <0.5: 0.7%  <0.6: 3.3%  <0.7: 8.0%  <0.8: 14.3%
+  dev   season  n=339 p5 0.61 p10 0.70 p25 0.89 median 1.00 | <0.5: 1.2%  <0.6: 4.4%  <0.7: 9.7%  <0.8: 17.4%
+        last 20 n=339 p5 0.62 p10 0.70 p25 0.88 median 1.00 | <0.5: 1.5%  <0.6: 4.4%  <0.7: 9.4%  <0.8: 17.4%
+2014 [RANK] steered young development-minded top-8 men (targetMinutes by hand)
+  target unset achieved mpg median 24.0 p25 23.1 | season n=12 p5 0.91 p10 0.91 p25 0.94 median 0.98 | <0.5: 0.0%  <0.6: 0.0%  <0.7: 0.0%  <0.8: 0.0%
+  target 4     achieved mpg median 21.7 p25 18.9 | season n=23 p5 0.15 p10 0.15 p25 0.73 median 0.85 | <0.5: 21.7%  <0.6: 21.7%  <0.7: 21.7%  <0.8: 34.8%
+  target 8     achieved mpg median 11.9 p25 9.7 | season n=21 p5 0.28 p10 0.29 p25 0.46 median 0.55 | <0.5: 33.3%  <0.6: 57.1%  <0.7: 71.4%  <0.8: 71.4%
+  target 12    achieved mpg median 21.2 p25 20.0 | season n=12 p5 0.37 p10 0.40 p25 0.68 median 0.71 | <0.5: 25.0%  <0.6: 25.0%  <0.7: 33.3%  <0.8: 75.0%

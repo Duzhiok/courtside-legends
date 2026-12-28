@@ -373,7 +373,10 @@ import {
   upgradeLeagueCareerManagement,
 } from "./modes/leagueCareer.js";
 import { scoutProspect as scoutCareerProspect } from "./modes/careerScouting.js";
-import { declineTalk as declineCareerTalk, makePromise as makeCareerPromise, settleLockerRoom } from "./modes/careerLockerRoom.js";
+import { declineTalk as declineCareerTalk, explainRole as explainCareerRole, makePromise as makeCareerPromise, settleLockerRoom } from "./modes/careerLockerRoom.js";
+import { chat as chatRecruit } from "./modes/careerContacts.js";
+import { follow as followRecruit, settleRecruiting, unfollow as unfollowRecruit } from "./modes/careerRecruiting.js";
+import { freeAgencyOpen, resolveFreeAgency, setOffer as setFreeAgentOffer, withdrawOffer as withdrawFreeAgentOffer } from "./modes/careerFreeAgency.js";
 import { inviteWorkout as inviteCareerWorkout } from "./modes/careerWorkout.js";
 import { canDo, careerRole, denyMessage } from "./career/careerGuards.js";
 import { setPrologueRole } from "./modes/timeTravelCareer.js";
@@ -1420,6 +1423,17 @@ function commitManagedCareer(career, activeTab) {
   renderSeasonHub({ persist: false });
   showSeasonTab(activeTab);
   return true;
+}
+
+/**
+ * B400: the free-agent window of a contracts career closes before the first game of the league is played (the user's or anyone's), so every club
+ * plays the season with the roster the window gave it. A no-op everywhere else. False only when the settled career could not be saved: stop then.
+ */
+function settleFreeAgencyWindow() {
+  if (!isManagedCareer(state.leagueCareer) || state.season?.myTeam) return true;
+  const current = careerForPersistence(state.leagueCareer, state.season);
+  if (!freeAgencyOpen(current)) return true;
+  return commitManagedCareer(resolveFreeAgency(current), "development");
 }
 
 /** 保存当前进度到本机（可中途离开，回来继续）。 */
@@ -9759,7 +9773,8 @@ function renderSeasonHub({ persist = true } = {}) {
   const hubPhase = st.phase;
   let nextInfo = null;
   if (hubPhase === "regular") {
-    advanceToUserGame(st, { stopBeforeUser: true });
+    // B400: while the free-agent window is open nobody has played yet, and advancing would play the league's early games on rosters still to change.
+    if (!(isManagedCareer(state.leagueCareer) && freeAgencyOpen(state.leagueCareer))) advanceToUserGame(st, { stopBeforeUser: true });
     nextInfo = nextUserGame(st);
   } else if (hubPhase === "playoffs") {
     nextInfo = nextUserPlayoffGame(st);
@@ -9953,6 +9968,15 @@ function renderLeagueManagement() {
           alert(error?.message || L("无法完成这次谈话", "Couldn't finish that talk."));
         }
       },
+      lockerExplain(bref) {
+        if (!isManagedCareer(state.leagueCareer) || state.season?.myTeam) return;
+        try {
+          const current = settleLockerRoom(careerForPersistence(state.leagueCareer, state.season));
+          commitManagedCareer(explainCareerRole(current, bref), "development");
+        } catch (error) {
+          alert(error?.message || L("无法完成这次谈话", "Couldn't finish that talk."));
+        }
+      },
       savePlan(bref, plan) {
         try {
           const next = setDevelopmentPlan(state.leagueCareer, bref, {
@@ -9962,6 +9986,46 @@ function renderLeagueManagement() {
           commitManagedCareer(next, "development");
         } catch (error) {
           alert(error?.message || L("无法保存发展方案", "Couldn't save the development plan."));
+        }
+      },
+      freeAgentOffer(id, salary, years) {
+        if (!isManagedCareer(state.leagueCareer) || state.season?.myTeam) return;
+        try {
+          commitManagedCareer(setFreeAgentOffer(careerForPersistence(state.leagueCareer, state.season), id, { salary, years }), "development");
+        } catch (error) {
+          alert(error?.message || L("无法提出这份报价", "Couldn't make that offer."));
+        }
+      },
+      freeAgentWithdraw(id) {
+        if (!isManagedCareer(state.leagueCareer) || state.season?.myTeam) return;
+        try {
+          commitManagedCareer(withdrawFreeAgentOffer(careerForPersistence(state.leagueCareer, state.season), id), "development");
+        } catch (error) {
+          alert(error?.message || L("无法撤回报价", "Couldn't withdraw that offer."));
+        }
+      },
+      recruitFollow(bref) {
+        if (!isManagedCareer(state.leagueCareer) || state.season?.myTeam) return;
+        try {
+          commitManagedCareer(followRecruit(settleRecruiting(careerForPersistence(state.leagueCareer, state.season)), bref), "development");
+        } catch (error) {
+          alert(error?.message || L("无法关注这位球员", "Couldn't follow that player."));
+        }
+      },
+      recruitChat(bref, choice) {
+        if (!isManagedCareer(state.leagueCareer) || state.season?.myTeam) return;
+        try {
+          commitManagedCareer(chatRecruit(settleRecruiting(careerForPersistence(state.leagueCareer, state.season)), bref, choice), "development");
+        } catch (error) {
+          alert(error?.message || L("无法进行这次交流", "Couldn't have that chat."));
+        }
+      },
+      recruitUnfollow(bref) {
+        if (!isManagedCareer(state.leagueCareer) || state.season?.myTeam) return;
+        try {
+          commitManagedCareer(unfollowRecruit(settleRecruiting(careerForPersistence(state.leagueCareer, state.season)), bref), "development");
+        } catch (error) {
+          alert(error?.message || L("无法取消关注", "Couldn't stop following."));
         }
       },
       recommendPlans() {
@@ -10673,6 +10737,7 @@ function showSeasonTab(tab) {
 }
 
 function playSeasonUserGame() {
+  if (!settleFreeAgencyWindow()) return;
   const st = state.season;
   if (!st) return;
   // Calling a game yourself is the coach's job (ADR-006 R4) — a GM
@@ -11164,6 +11229,7 @@ function wireSeasonResultContinue(st, snap, { summaryExtra = "", viewingHistory 
  * yields to the browser after every simulated night and paints a running progress count.
  */
 async function simRestOfSeason() {
+  if (!settleFreeAgencyWindow()) return;
   const st = state.season;
   if (!st || st.phase !== "regular") return;
   const buttons = ["#btn-result-sim-season", "#btn-result-sim5", "#btn-result-play-next", "#btn-again", "#btn-result-continue", "#btn-home", "#btn-result-my-team", "#btn-result-gold"]
@@ -11221,6 +11287,7 @@ $("#result-rewards")?.addEventListener("click", (event) => {
 });
 
 function simSeasonGames(count = 1) {
+  if (!settleFreeAgencyWindow()) return { simmed: 0, last: null, reports: [] };
   const st = state.season;
   if (!st) return { simmed: 0, last: null, reports: [] };
   if (st.phase === "playoffs") return simUserPlayoffGameFromResult();

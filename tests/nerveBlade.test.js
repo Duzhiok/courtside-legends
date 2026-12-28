@@ -104,8 +104,12 @@ test("神经刀 in a real game: wider hot/cold streaks, a much fatter ice-cold t
     TEAM_WITH.some((p) => p.id === SUBJECT && p.skills.includes("nerve_blade")),
     "the 2013 J.R. Smith card lost 神经刀 -- did SIGNATURE_SKILLS regress?"
   );
-  const withSkill = onCourtHotSamples(TEAM_WITH, 50, 1);
-  const without = onCourtHotSamples(TEAM_WITHOUT, 50, 1);
+  // Pooled over three seed bases (2026-12-28, B401 minutes honoured: the auto-rotation now sits the man most over his OWN target, which moved every seeded
+  // trajectory). Base 1 alone drew cold-share 45% vs 32% = 1.39x, a hair under the 1.4x bar, while bases 1/11/21/31/41/51 read 1.39/1.60/1.69/1.60/1.80/2.22x
+  // (mean 1.7x) and the spread ratio 1.09-1.25x: the skill is as it was, one base is just a noisy draw. The bars below are unchanged.
+  const BASES = [1, 11, 21];
+  const withSkill = BASES.flatMap((base) => onCourtHotSamples(TEAM_WITH, 50, base));
+  const without = BASES.flatMap((base) => onCourtHotSamples(TEAM_WITHOUT, 50, base));
 
   const sdWith = spread(withSkill);
   const sdWithout = spread(without);

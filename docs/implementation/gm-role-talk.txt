@@ -1,0 +1,86 @@
+# GM2 role talk: measurement of the shipped talk -> answer -> promise -> real minutes -> contract loop (B401)
+# Command: node scripts/measure/gm-role-talk.mjs <year> 3     (one process per era, 3 seeds each, 82 games, a checkpoint every 5 games from game 20)
+# Final constants: ROLE_GAP { minGames 20, line 0.6 (the talk AND the contract read it), watchLine 0.85, minSample 10 }
+#
+# What the numbers say (control = nobody held back; every club's manager answers by the policy shown):
+#  - FALSE ALARMS: of men nobody touched, 2.2% / 1.7% / 0.7% (1996 / 2004 / 2014) were asked at least once in a whole season. Under the 3.2% bar in every era.
+#    The LINE SWEEP rows show why 0.7 (first draft) was dropped: 5.5% / 6.2% / 3.1% ever short, and 0.65 gave 4.1% / 3.3% / 1.6%.
+#    Persistence (two checkpoints in a row) and a late start were measured on the 0.7 draft and cut nobody (5.5 / 5.5 / 5.5%): those men are short ALL season,
+#    because the CPU coach slots them below their overall rank. So they were not added.
+#  - ONE SIGNAL: contract-flagged men who were never asked: 0 in every era.
+#  - NOISE (worst case, every ask declined): 1.15 / 0.83 / 0.36 ask events per club-season; the slipping list holds about 1.1-1.4 men at game 80.
+#  - HURT MEN: after the injury at game 40, 0 asks in every era; held back or not, a hurt man is not neglected.
+#  - KEEPING WORD WORKS: s1-keep (promise, then really raise targetMinutes to floor+3): nobody leaves for being benched in any era, asks per man fall from 1.4-2.2 to 0.35-0.71.
+#  - BREAKING WORD COSTS: s1-break: every held-back man who asked leaves at renewal (benched + broken word), 79-132 broken promises over 17-25 men.
+#  - EXPLAINING: young growth-minded men took 0 of 26 + 0/109 + 0/93 + 0/150 explanations (by design: they want a chance, not a speech).
+#    Everyone else took 32/70 (1996), 33/42 (2004), 0/6 (2014: only 6 events, too few to read).
+# LIMITS (do not read more into the table than this):
+#  - The engine only half obeys targetMinutes (target 4 still plays about 21 a game), so only 25-36% of men held back "by hand" were really neglected enough to ask.
+#    The table is about what the loop does to men who ARE neglected, not about how often a player can neglect someone.
+#  - A healthy man cannot be made to DNP here, so full DNP is covered by unit tests, not this table.
+#  - s1-keep in 2014: 9 of 48 promises were broken although the manager raised targetMinutes: the engine's tier caps did not deliver the minutes.
+#  - An answer's morale effect is not fed back into the live season (the actions work on a copy); only the rotation is.
+#  - Seeds: 3 per era, paired only at league creation (a different answer changes what the engine draws afterwards).
+
+# GM2 role talk, 1996, 3 seeds, 82 games, checkpoints every 5 games from 20. line (talk and contract) 0.6, watchLine 0.85, minSample 10
+control     LINE SWEEP  share ever short at a checkpoint. untouched men (801 judged): <0.55: 1.0%  <0.6: 2.2%  <0.65: 4.1%  <0.7: 5.5%  <0.75: 6.5% | held-back men (72): <0.55: 0.0%  <0.6: 0.0%  <0.65: 0.0%  <0.7: 0.0%  <0.75: 0.0%
+control     ask events by checkpoint game (untouched men): 20:18 30:15 35:3 40:14 45:4 50:9 55:7 60:8 65:4 70:10 75:5 80:3
+control     judged 801 | asked at least once 18 (2.2%): kids 0/240, vets 30+ 4/114 | ask events 100 = 1.15 per club-season | asked twice+ 18 | contract-flagged 15 (1.9%), of them never asked 0 | mean slipping-list size 1.09
+control-explain LINE SWEEP  share ever short at a checkpoint. untouched men (801 judged): <0.55: 1.0%  <0.6: 2.2%  <0.65: 4.1%  <0.7: 5.5%  <0.75: 6.5% | held-back men (72): <0.55: 0.0%  <0.6: 0.0%  <0.65: 0.0%  <0.7: 0.0%  <0.75: 0.0%
+control-explain explanations taken: young growth-minded 0/0, everyone else 32/70 | ask events 70 = 0.80 per club-season
+s1-decline  LINE SWEEP  share ever short at a checkpoint. untouched men (801 judged): <0.55: 0.5%  <0.6: 1.7%  <0.65: 3.9%  <0.7: 5.4%  <0.75: 6.6% | held-back men (72): <0.55: 19.4%  <0.6: 26.4%  <0.65: 33.3%  <0.7: 38.9%  <0.75: 40.3%
+s1-decline  steered 72 | asked 19 (26.4%), first ask at game median 20 | asks per man 1.51, after game 40: 61 | promises kept 0 broken 0 | explanations taken 0/0 | refused answers 0 | season mpg median 20.9 | hurt 0 | at renewal: leaves 19 (benched 19, broken word 0)
+s1-keep     LINE SWEEP  share ever short at a checkpoint. untouched men (801 judged): <0.55: 0.4%  <0.6: 2.0%  <0.65: 4.0%  <0.7: 5.5%  <0.75: 7.0% | held-back men (72): <0.55: 18.1%  <0.6: 26.4%  <0.65: 31.9%  <0.7: 38.9%  <0.75: 41.7%
+s1-keep     steered 72 | asked 19 (26.4%), first ask at game median 20 | asks per man 0.36, after game 40: 1 | promises kept 26 broken 0 | explanations taken 0/0 | refused answers 0 | season mpg median 21.3 | hurt 0 | at renewal: leaves 0 (benched 0, broken word 0)
+s1-break    LINE SWEEP  share ever short at a checkpoint. untouched men (801 judged): <0.55: 0.5%  <0.6: 1.7%  <0.65: 3.9%  <0.7: 5.4%  <0.75: 6.6% | held-back men (72): <0.55: 19.4%  <0.6: 26.4%  <0.65: 33.3%  <0.7: 38.9%  <0.75: 40.3%
+s1-break    steered 72 | asked 19 (26.4%), first ask at game median 20 | asks per man 1.78, after game 40: 80 | promises kept 0 broken 93 | explanations taken 0/0 | refused answers 35 | season mpg median 20.9 | hurt 0 | at renewal: leaves 19 (benched 19, broken word 19)
+s1-explain  LINE SWEEP  share ever short at a checkpoint. untouched men (801 judged): <0.55: 0.5%  <0.6: 1.7%  <0.65: 3.9%  <0.7: 5.4%  <0.75: 6.6% | held-back men (72): <0.55: 19.4%  <0.6: 26.4%  <0.65: 33.3%  <0.7: 38.9%  <0.75: 40.3%
+s1-explain  steered 72 | asked 19 (26.4%), first ask at game median 20 | asks per man 1.51, after game 40: 61 | promises kept 0 broken 0 | explanations taken 0/109 | refused answers 0 | season mpg median 20.9 | hurt 0 | at renewal: leaves 19 (benched 19, broken word 0)
+s2-cut      LINE SWEEP  share ever short at a checkpoint. untouched men (801 judged): <0.55: 1.1%  <0.6: 2.2%  <0.65: 4.0%  <0.7: 5.4%  <0.75: 6.7% | held-back men (72): <0.55: 0.0%  <0.6: 0.0%  <0.65: 2.8%  <0.7: 6.9%  <0.75: 13.9%
+s2-cut      steered 72 | asked 0 (0.0%), first ask at game median null | asks per man 0.00, after game 40: 0 | promises kept 0 broken 0 | explanations taken 0/0 | refused answers 0 | season mpg median 23.2 | hurt 0 | at renewal: leaves 0 (benched 0, broken word 0)
+s3-release  LINE SWEEP  share ever short at a checkpoint. untouched men (801 judged): <0.55: 0.6%  <0.6: 1.9%  <0.65: 3.9%  <0.7: 5.5%  <0.75: 6.5% | held-back men (72): <0.55: 19.4%  <0.6: 25.0%  <0.65: 31.9%  <0.7: 37.5%  <0.75: 40.3%
+s3-release  steered 72 | asked 18 (25.0%), first ask at game median 20 | asks per man 0.97, after game 40: 22 | promises kept 0 broken 0 | explanations taken 0/0 | refused answers 0 | season mpg median 22.9 | hurt 0 | at renewal: leaves 0 (benched 0, broken word 0)
+s4-hurt     LINE SWEEP  share ever short at a checkpoint. untouched men (801 judged): <0.55: 1.0%  <0.6: 2.2%  <0.65: 4.0%  <0.7: 5.5%  <0.75: 7.1% | held-back men (72): <0.55: 0.0%  <0.6: 0.0%  <0.65: 0.0%  <0.7: 0.0%  <0.75: 0.0%
+s4-hurt     steered 72 | asked 0 (0.0%), first ask at game median null | asks per man 0.00, after game 40: 0 | promises kept 0 broken 0 | explanations taken 0/0 | refused answers 0 | season mpg median 24.3 | hurt 72 | at renewal: leaves 0 (benched 0, broken word 0)
+
+# GM2 role talk, 2004, 3 seeds, 82 games, checkpoints every 5 games from 20. line (talk and contract) 0.6, watchLine 0.85, minSample 10
+control     LINE SWEEP  share ever short at a checkpoint. untouched men (780 judged): <0.55: 0.5%  <0.6: 1.7%  <0.65: 3.3%  <0.7: 6.2%  <0.75: 8.5% | held-back men (69): <0.55: 0.0%  <0.6: 0.0%  <0.65: 2.9%  <0.7: 7.2%  <0.75: 11.6%
+control     ask events by checkpoint game (untouched men): 20:10 25:2 30:11 35:2 40:7 45:6 50:5 55:4 60:7 65:4 70:7 75:1 80:6
+control     judged 780 | asked at least once 13 (1.7%): kids 0/231, vets 30+ 6/135 | ask events 72 = 0.83 per club-season | asked twice+ 13 | contract-flagged 12 (1.5%), of them never asked 0 | mean slipping-list size 1.43
+control-explain LINE SWEEP  share ever short at a checkpoint. untouched men (780 judged): <0.55: 0.5%  <0.6: 1.7%  <0.65: 3.3%  <0.7: 6.2%  <0.75: 8.5% | held-back men (69): <0.55: 0.0%  <0.6: 0.0%  <0.65: 2.9%  <0.7: 7.2%  <0.75: 11.6%
+control-explain explanations taken: young growth-minded 0/0, everyone else 33/42 | ask events 42 = 0.48 per club-season
+s1-decline  LINE SWEEP  share ever short at a checkpoint. untouched men (780 judged): <0.55: 1.0%  <0.6: 1.7%  <0.65: 2.7%  <0.7: 5.6%  <0.75: 8.3% | held-back men (69): <0.55: 18.8%  <0.6: 24.6%  <0.65: 34.8%  <0.7: 39.1%  <0.75: 50.7%
+s1-decline  steered 69 | asked 17 (24.6%), first ask at game median 20 | asks per man 1.35, after game 40: 50 | promises kept 0 broken 0 | explanations taken 0/0 | refused answers 0 | season mpg median 21.1 | hurt 0 | at renewal: leaves 16 (benched 16, broken word 0)
+s1-keep     LINE SWEEP  share ever short at a checkpoint. untouched men (780 judged): <0.55: 0.6%  <0.6: 1.9%  <0.65: 3.2%  <0.7: 6.5%  <0.75: 8.5% | held-back men (69): <0.55: 18.8%  <0.6: 24.6%  <0.65: 34.8%  <0.7: 39.1%  <0.75: 52.2%
+s1-keep     steered 69 | asked 17 (24.6%), first ask at game median 20 | asks per man 0.35, after game 40: 0 | promises kept 24 broken 0 | explanations taken 0/0 | refused answers 0 | season mpg median 21.7 | hurt 0 | at renewal: leaves 0 (benched 0, broken word 0)
+s1-break    LINE SWEEP  share ever short at a checkpoint. untouched men (780 judged): <0.55: 1.0%  <0.6: 1.7%  <0.65: 2.7%  <0.7: 5.6%  <0.75: 8.3% | held-back men (69): <0.55: 18.8%  <0.6: 24.6%  <0.65: 34.8%  <0.7: 39.1%  <0.75: 50.7%
+s1-break    steered 69 | asked 17 (24.6%), first ask at game median 20 | asks per man 1.57, after game 40: 65 | promises kept 0 broken 79 | explanations taken 0/0 | refused answers 29 | season mpg median 21.1 | hurt 0 | at renewal: leaves 17 (benched 16, broken word 17)
+s1-explain  LINE SWEEP  share ever short at a checkpoint. untouched men (780 judged): <0.55: 1.0%  <0.6: 1.7%  <0.65: 2.7%  <0.7: 5.6%  <0.75: 8.3% | held-back men (69): <0.55: 18.8%  <0.6: 24.6%  <0.65: 34.8%  <0.7: 39.1%  <0.75: 50.7%
+s1-explain  steered 69 | asked 17 (24.6%), first ask at game median 20 | asks per man 1.35, after game 40: 50 | promises kept 0 broken 0 | explanations taken 0/93 | refused answers 0 | season mpg median 21.1 | hurt 0 | at renewal: leaves 16 (benched 16, broken word 0)
+s2-cut      LINE SWEEP  share ever short at a checkpoint. untouched men (780 judged): <0.55: 0.5%  <0.6: 1.8%  <0.65: 3.5%  <0.7: 6.0%  <0.75: 8.7% | held-back men (69): <0.55: 1.4%  <0.6: 2.9%  <0.65: 10.1%  <0.7: 11.6%  <0.75: 17.4%
+s2-cut      steered 69 | asked 2 (2.9%), first ask at game median 60 | asks per man 0.09, after game 40: 6 | promises kept 0 broken 0 | explanations taken 0/0 | refused answers 0 | season mpg median 23.5 | hurt 0 | at renewal: leaves 2 (benched 2, broken word 0)
+s3-release  LINE SWEEP  share ever short at a checkpoint. untouched men (780 judged): <0.55: 1.0%  <0.6: 1.7%  <0.65: 3.1%  <0.7: 5.5%  <0.75: 8.3% | held-back men (69): <0.55: 18.8%  <0.6: 24.6%  <0.65: 34.8%  <0.7: 39.1%  <0.75: 50.7%
+s3-release  steered 69 | asked 17 (24.6%), first ask at game median 20 | asks per man 1.06, after game 40: 30 | promises kept 0 broken 0 | explanations taken 0/0 | refused answers 0 | season mpg median 23.1 | hurt 0 | at renewal: leaves 6 (benched 6, broken word 0)
+s4-hurt     LINE SWEEP  share ever short at a checkpoint. untouched men (780 judged): <0.55: 0.5%  <0.6: 1.8%  <0.65: 3.5%  <0.7: 6.4%  <0.75: 8.5% | held-back men (69): <0.55: 0.0%  <0.6: 0.0%  <0.65: 1.4%  <0.7: 7.2%  <0.75: 11.6%
+s4-hurt     steered 69 | asked 0 (0.0%), first ask at game median null | asks per man 0.00, after game 40: 0 | promises kept 0 broken 0 | explanations taken 0/0 | refused answers 0 | season mpg median 24.6 | hurt 69 | at renewal: leaves 0 (benched 0, broken word 0)
+
+# GM2 role talk, 2014, 3 seeds, 82 games, checkpoints every 5 games from 20. line (talk and contract) 0.6, watchLine 0.85, minSample 10
+control     LINE SWEEP  share ever short at a checkpoint. untouched men (816 judged): <0.55: 0.6%  <0.6: 0.7%  <0.65: 1.6%  <0.7: 3.1%  <0.75: 5.9% | held-back men (69): <0.55: 0.0%  <0.6: 0.0%  <0.65: 0.0%  <0.7: 0.0%  <0.75: 5.8%
+control     ask events by checkpoint game (untouched men): 20:6 30:6 40:4 45:2 50:4 55:1 60:3 65:1 70:2 75:3
+control     judged 816 | asked at least once 6 (0.7%): kids 5/267, vets 30+ 0/135 | ask events 32 = 0.36 per club-season | asked twice+ 6 | contract-flagged 5 (0.6%), of them never asked 0 | mean slipping-list size 1.14
+control-explain LINE SWEEP  share ever short at a checkpoint. untouched men (816 judged): <0.55: 0.6%  <0.6: 0.7%  <0.65: 1.6%  <0.7: 3.1%  <0.75: 5.9% | held-back men (69): <0.55: 0.0%  <0.6: 0.0%  <0.65: 0.0%  <0.7: 0.0%  <0.75: 5.8%
+control-explain explanations taken: young growth-minded 0/26, everyone else 0/6 | ask events 32 = 0.36 per club-season
+s1-decline  LINE SWEEP  share ever short at a checkpoint. untouched men (816 judged): <0.55: 1.7%  <0.6: 2.7%  <0.65: 3.6%  <0.7: 5.4%  <0.75: 7.2% | held-back men (69): <0.55: 34.8%  <0.6: 36.2%  <0.65: 39.1%  <0.7: 47.8%  <0.75: 50.7%
+s1-decline  steered 69 | asked 25 (36.2%), first ask at game median 20 | asks per man 2.17, after game 40: 79 | promises kept 0 broken 0 | explanations taken 0/0 | refused answers 0 | season mpg median 20.7 | hurt 0 | at renewal: leaves 36 (benched 25, broken word 0)
+s1-keep     LINE SWEEP  share ever short at a checkpoint. untouched men (816 judged): <0.55: 1.5%  <0.6: 2.7%  <0.65: 3.7%  <0.7: 5.4%  <0.75: 7.8% | held-back men (69): <0.55: 33.3%  <0.6: 36.2%  <0.65: 39.1%  <0.7: 47.8%  <0.75: 50.7%
+s1-keep     steered 69 | asked 25 (36.2%), first ask at game median 20 | asks per man 0.71, after game 40: 5 | promises kept 39 broken 9 | explanations taken 0/0 | refused answers 1 | season mpg median 21.0 | hurt 0 | at renewal: leaves 18 (benched 0, broken word 3)
+s1-break    LINE SWEEP  share ever short at a checkpoint. untouched men (816 judged): <0.55: 1.7%  <0.6: 2.7%  <0.65: 3.6%  <0.7: 5.4%  <0.75: 7.2% | held-back men (69): <0.55: 34.8%  <0.6: 36.2%  <0.65: 39.1%  <0.7: 47.8%  <0.75: 50.7%
+s1-break    steered 69 | asked 25 (36.2%), first ask at game median 20 | asks per man 2.45, after game 40: 98 | promises kept 0 broken 132 | explanations taken 0/0 | refused answers 37 | season mpg median 20.7 | hurt 0 | at renewal: leaves 36 (benched 25, broken word 25)
+s1-explain  LINE SWEEP  share ever short at a checkpoint. untouched men (816 judged): <0.55: 1.7%  <0.6: 2.7%  <0.65: 3.6%  <0.7: 5.4%  <0.75: 7.2% | held-back men (69): <0.55: 34.8%  <0.6: 36.2%  <0.65: 39.1%  <0.7: 47.8%  <0.75: 50.7%
+s1-explain  steered 69 | asked 25 (36.2%), first ask at game median 20 | asks per man 2.17, after game 40: 79 | promises kept 0 broken 0 | explanations taken 0/150 | refused answers 0 | season mpg median 20.7 | hurt 0 | at renewal: leaves 36 (benched 25, broken word 0)
+s2-cut      LINE SWEEP  share ever short at a checkpoint. untouched men (816 judged): <0.55: 0.6%  <0.6: 1.5%  <0.65: 3.1%  <0.7: 4.9%  <0.75: 8.3% | held-back men (69): <0.55: 2.9%  <0.6: 7.2%  <0.65: 11.6%  <0.7: 11.6%  <0.75: 17.4%
+s2-cut      steered 69 | asked 5 (7.2%), first ask at game median 70 | asks per man 0.10, after game 40: 7 | promises kept 0 broken 0 | explanations taken 0/0 | refused answers 0 | season mpg median 22.5 | hurt 0 | at renewal: leaves 23 (benched 5, broken word 0)
+s3-release  LINE SWEEP  share ever short at a checkpoint. untouched men (816 judged): <0.55: 1.7%  <0.6: 2.5%  <0.65: 3.6%  <0.7: 5.4%  <0.75: 7.7% | held-back men (69): <0.55: 34.8%  <0.6: 36.2%  <0.65: 39.1%  <0.7: 47.8%  <0.75: 50.7%
+s3-release  steered 69 | asked 25 (36.2%), first ask at game median 20 | asks per man 1.59, after game 40: 39 | promises kept 0 broken 0 | explanations taken 0/0 | refused answers 0 | season mpg median 22.7 | hurt 0 | at renewal: leaves 21 (benched 4, broken word 0)
+s4-hurt     LINE SWEEP  share ever short at a checkpoint. untouched men (816 judged): <0.55: 1.0%  <0.6: 1.7%  <0.65: 3.4%  <0.7: 5.1%  <0.75: 8.7% | held-back men (69): <0.55: 0.0%  <0.6: 0.0%  <0.65: 0.0%  <0.7: 0.0%  <0.75: 5.8%
+s4-hurt     steered 69 | asked 0 (0.0%), first ask at game median null | asks per man 0.00, after game 40: 0 | promises kept 0 broken 0 | explanations taken 0/0 | refused answers 0 | season mpg median 23.7 | hurt 69 | at renewal: leaves 19 (benched 0, broken word 0)
