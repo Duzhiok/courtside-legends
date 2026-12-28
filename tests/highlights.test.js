@@ -490,7 +490,9 @@ test("26. stored signature rows round-trip; the shared recorder picks the count 
 // ---------------------------------------------------------------- slice 11: go-ahead baskets (third engine counter)
 
 test("27. the counter: real seeded games' counts match a possession-by-possession reconstruction, man for man; only the final snapshot carries them", () => {
-  // Seed 11 crosses on field goals; seed 12 crosses on free throws alone (down 1, first FT ties,
+  // Re-seeded 2026-12-28 (B401 minutes honoured: the auto-rotation now sits the man who is most over HIS OWN target, which moved every seeded trajectory; 11 and 12 had
+  // 0 and 1 late go-ahead baskets left). A scan of seeds 1-40 on the new engine: about one in four has some, and seeds 4 (4 baskets) and 6 (3) cover both kinds.
+  // The old note, for the record: seed 11 crossed on field goals; seed 12 crossed on free throws alone (down 1, first FT ties,
   // second leads) and on an and-one free throw (down 2, the field goal only ties) — both scoring
   // points, and only the crossing basket of a sequence counts. Adaptive coaching + defence (B240
   // AC2/AC3) are off for the same reason as test 21: the counter is pure recording, pinned to a known
@@ -498,7 +500,7 @@ test("27. the counter: real seeded games' counts match a possession-by-possessio
   // and AC3 cross-matches move them again. AC8 targeted rotation is off too: with it on, seed 12's
   // late go-ahead baskets are gone again (0 counted; 10 with it off, CI 50483811230).
   const kinds = new Set();
-  for (const seed of [11, 12]) {
+  for (const seed of [4, 6]) {
     const sim = new GameSim({ home: realTeam("CHI", 1996), away: realTeam("SEA", 1996), youSide: "home", injuries: false, speed: 3, adaptiveCoaching: false, adaptiveDefense: false, adaptiveRotation: false, rng: seededStream(seed), onEvent: () => {}, onTick: () => {}, onEnd: () => {} });
     const mid = sim.snapshot();
     assert.equal("goAhead" in mid.home.roster[0], false, "mid-game snapshots (every event/tick) are byte-for-byte what they were");

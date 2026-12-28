@@ -165,9 +165,11 @@ test("10. driven for real: a perimeter stretch in a real game is armed only on t
   // in a Q4 rotation window and Payton is subbed off before it can arm (uses 5+1, armed 6 of 10,
   // CI 50462403339) — leaving the floor ends a stretch by design (test 8), so both are trajectory
   // changes, not stretch-mechanics changes. Discipline-off reproduces the pre-AC5 game exactly.
+  // Re-seeded 2026-12-28 (B401 minutes honoured: the auto-rotation now sits the man most over his OWN target; with the old seed Payton was sat before the second stretch
+  // could arm, 6 of 10). Seeds as7-real[-b..-j]: 6 of 10 arm all 10 per stretch, 4 do not (6 or 7 of 10), by the same by-design rule. as7-real-b is the first that does.
   // AC8 targeted rotation is off for the same reason: with it on the second stretch is cut to one
   // possession again (uses 5+1, armed 6 of 10, CI 50483811230); off, three whole stretches arm 15.
-  const sim = new GameSim({ home, away, youSide: "home", injuries: false, speed: 3, adaptiveCoaching: false, adaptiveDiscipline: false, adaptiveRotation: false, rng: seededStream(hashSeed("as7-real")), onEvent() {}, onTick() {}, onEnd() {} });
+  const sim = new GameSim({ home, away, youSide: "home", injuries: false, speed: 3, adaptiveCoaching: false, adaptiveDiscipline: false, adaptiveRotation: false, rng: seededStream(hashSeed("as7-real-b")), onEvent() {}, onTick() {}, onEnd() {} });
   Object.assign(sim, { autoOffense: true, autoDefense: true, autoRotation: true });
   const gary = sim.home.roster.find((p) => p.name.includes("Payton"));
   const armedOn = [];

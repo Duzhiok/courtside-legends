@@ -43,9 +43,12 @@ test("a game with no coach, or a coach without a profile, or no autopilot, is ex
   // substitution, so all three arms moved again (1213188234 / 3004785322 / 542010732 before).
   // Manual rotation still gets no targeted swap and adaptiveRotation:false reproduces the
   // pre-AC8 golden games exactly, 20/20 (adaptiveRotation.test.js).
-  assert.equal(sum({}), 3985481064);
-  assert.equal(sum({ coach: unprofiled }), 1254419184);
-  assert.equal(sum({ autopilot: false }), 1852165454);
+  // Re-pinned 2026-12-28 for B401 minutes honoured: the auto-rotation picked the man to sit by minutes over the WRONG man's target (the two denominators were
+  // swapped, so with equal minutes it always chose the biggest target), now by minutes over his OWN target. Every game that substitutes by budget moved, all three
+  // arms (3985481064 / 1254419184 / 1852165454 before); the neutral path is unchanged in kind. Real-league effect: scripts/measure/gm-minutes-league.mjs.
+  assert.equal(sum({}), 2273038600);
+  assert.equal(sum({ coach: unprofiled }), 2204905022);
+  assert.equal(sum({ autopilot: false }), 451708807);
 });
 
 test("an all-neutral profile reads as no profile, and neutral dials return the engine's old constants", () => {

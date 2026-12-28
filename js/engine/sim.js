@@ -2824,7 +2824,8 @@ export class GameSim {
       const tired = [...team.onCourt].sort((a, b) => {
         const ta = a.targetMinutes ?? 28;
         const tb = b.targetMinutes ?? 28;
-        return b.stats.min / Math.max(8, ta) - a.stats.min / Math.max(8, tb);
+        // Most over its own minute budget first: each man's minutes over HIS target (the denominators were once swapped, which picked the biggest target)
+        return b.stats.min / Math.max(8, tb) - a.stats.min / Math.max(8, ta);
       })[0];
       if (!tired) break;
       const target = tired.targetMinutes ?? 28;
