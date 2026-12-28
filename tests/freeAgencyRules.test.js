@@ -1,7 +1,7 @@
 /** B400-FA1: how a free agent chooses between clubs (career/freeAgency.js) -- pure rules, on real card characters. */
 import test from "node:test";
 import assert from "node:assert/strict";
-import { FACTOR_IDS, FA_TUNING, capRefusal, cpuOffers, decide, factorWeights, makeOffer, offerRange, scoreOffer, trustOf, winPcts } from "../js/career/freeAgency.js";
+import { FACTOR_IDS, FA_TUNING, askOf, capRefusal, cpuOffers, decide, factorWeights, makeOffer, offerRange, scoreOffer, trustOf, winPcts } from "../js/career/freeAgency.js";
 import { overall } from "../js/data/players.js";
 import { playerNeeds } from "../js/engine/playerNeeds.js";
 import { league, moneyMan, titleChaser } from "./helpers/freeAgencyFixture.js";
@@ -30,6 +30,19 @@ test("every fact on an offer can only help it: a better record, more pay, a bigg
     // role: the same club with the man walking into a thinner rotation reads better than one stacked above him.
     const thin = league({ sizes: { T0: 3 } });
     assert.ok(offerFor(man, thin, "T0").factors.role >= offerFor(man, base, "T0").factors.role, `${man.id}: a bigger role must not read worse`);
+  }
+});
+
+test("a longer deal reads strictly better on stability, and raises his score when stability matters to him", () => {
+  const base = league();
+  for (const man of characters) {
+    const wanted = askOf(man).years;
+    assert.ok(wanted >= 2, `${man.id}: the fixture must want more than one year for this to say anything`);
+    const short = offerFor(man, base, "T0", { years: 1 });
+    const full = offerFor(man, base, "T0", { years: wanted });
+    assert.ok(full.factors.stability > short.factors.stability, `${man.id}: the ${wanted} years he wants must read better than 1`);
+    assert.equal(full.factors.stability, 1);
+    if (factorWeights(man).stability > 0) assert.ok(full.score > short.score, `${man.id}: a longer deal must raise his score when stability matters to him`);
   }
 });
 

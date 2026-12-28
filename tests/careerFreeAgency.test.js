@@ -263,3 +263,11 @@ test("leanOf: 'close' only when the user is one of the two at the top and the ga
   assert.equal(leanOf(v("T3", "T0", gap * 3), "T3", true), "you");
   assert.equal(leanOf(v("T0", "T1", gap / 2), "T3", false), "rival", "no offer from the user: never 'close'");
 });
+
+test("settling clears the user's offers: a closed window keeps no pending deal behind", () => {
+  const open = windowOpen([titleChaser("star")]);
+  const [salary] = freeAgencyBoard(open).men[0].range.salaries;
+  const offered = setOffer(open, "star", { salary, years: 1 });
+  assert.deepEqual(Object.keys(freeAgencyState(offered).offers), ["star"], "the offer is there while the window is open");
+  assert.deepEqual(freeAgencyState(resolveFreeAgency(offered)).offers, {}, "and gone once it is settled");
+});
