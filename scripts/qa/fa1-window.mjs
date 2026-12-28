@@ -62,25 +62,27 @@ async function summer() {
   const total = games(userId);
   mine.w = Math.round(total * 0.67);
   mine.l = total - mine.w;
-  const worst = Object.keys(season.teams).filter((id) => id !== userId).sort((a, b) => season.standings[a].w - season.standings[b].w).slice(0, 2);
+  const worst = Object.keys(season.teams).filter((id) => id !== userId).sort((a, b) => season.standings[a].w - season.standings[b].w);
   const needs = await import("/js/engine/playerNeeds.js");
-  // A man is title-minded when "championship" is one of his two strongest needs against the league (standsOutFor). Make the club's best man one, checking with
-  // the game's own function; a scorer with a big ego needs his scoring line and ego pulled down first, and if even that fails the next man on the club is tried.
-  const injected = worst.map((id) => {
+  const titleChaser = (p) => {
+    p.age = 33;
+    p.intangibles = { ...(p.intangibles || {}), winningImpact: 100, leadership: 20, composure: 20, shotCreation: 20 };
+    p.personality = { ...(p.personality || {}), team: 10, ego: 30, fiery: 30, calm: 50 };
+    return needs.standsOutFor(p, "championship"); // the game's own test of "his first need is a title": only such a man walks from a losing club
+  };
+  const injected = [];
+  for (const id of worst) {
+    if (injected.length === 2) break;
+    const men = [...season.teams[id].players].sort((a, b) => pl.overall(b) - pl.overall(a) || String(a.bref).localeCompare(String(b.bref))).slice(0, 4);
+    const best = men.find(titleChaser);
+    if (!best) continue;
+    best.contract = { kind: "standard", signedYear: season.year - 2, salary: best.salary, years: 2, yearsRemaining: 1 };
     const row = season.standings[id];
     row.w = Math.round(games(id) * 0.2);
     row.l = games(id) - row.w;
-    const ranked = [...season.teams[id].players].sort((a, b) => pl.overall(b) - pl.overall(a) || String(a.bref).localeCompare(String(b.bref)));
-    for (const man of ranked) {
-      man.age = 33;
-      man.intangibles = { ...(man.intangibles || {}), winningImpact: 100, leadership: 20, composure: 20, shotCreation: 20 };
-      man.personality = { ...(man.personality || {}), team: 10, ego: 10, fiery: 30, calm: 50 };
-      man.raw = { ...(man.raw || {}), ppg: 4, apg: 1 };
-      man.contract = { kind: "standard", signedYear: season.year - 2, salary: man.salary, years: 2, yearsRemaining: 1 };
-      if (needs.standsOutFor(man, "championship")) return { id: man.id, bref: man.bref, name: man.name, from: id };
-    }
-    throw new Error(`no man on ${id} can be made title-minded`);
-  });
+    injected.push({ id: best.id, bref: best.bref, name: best.name, from: id });
+  }
+  if (injected.length < 2) throw new Error(`could only make ${injected.length} title chaser(s) among the ${worst.length} worst clubs`);
   career = lc.prepareCareerOffseason(career);
   for (let i = 0; i < 80 && career.management.draft.status === "in_progress"; i += 1) {
     const roster = career.season.teams[userId].players;
@@ -123,6 +125,7 @@ const browser = await chromium.launch({ executablePath: EXE });
 for (const [name, viewport] of [["desktop", { width: 1440, height: 900 }], ["mobile", { width: 390, height: 844 }]]) {
   console.log(`\n== ${name} (${LANG}) ==`);
   const page = await browser.newPage({ viewport });
+  page.setDefaultNavigationTimeout(90000); // a loaded Mac (load average 60+) takes more than 30 s to reload a page; only the wait changes, never an assertion
   const errors = [];
   page.on("pageerror", (e) => errors.push(String(e)));
   page.on("dialog", (d) => { errors.push(`alert: ${d.message()}`); d.accept(); });
