@@ -39,7 +39,7 @@ test("the slice: a rookie left on the bench asks, the manager promises, the minu
   const kid = ROOM(settled)[8];
   assert.equal(kid.morale, 54, "kept: his morale is up 4 and that is all");
   assert.equal(kid.scoring, ROOM(c)[8].scoring, "no attribute moved");
-  assert.deepEqual(recordWith(lockerRoomState(settled), KID), { kept: 1, broken: 0 }, "his attitude to YOU is what you did");
+  assert.deepEqual(recordWith(lockerRoomState(settled), KID), { kept: 1, broken: 0, forgiven: 0 }, "his attitude to YOU is what you did");
 
   const reloaded = text(settled);
   assert.deepEqual(lockerRoomState(reloaded), lockerRoomState(settled), "a save round trip keeps the talks, promises and answers");
@@ -52,7 +52,7 @@ test("the same rookie when the manager breaks his word: broken, morale down, and
   const done = settleLockerRoom(play(made, W, { 8: 3 })); // the rotation never changed
   assert.equal(lockerBoard(done).settled[0].status, "broken");
   assert.equal(ROOM(done)[8].morale, 42);
-  assert.deepEqual(recordWith(lockerRoomState(done), KID), { kept: 0, broken: 1 });
+  assert.deepEqual(recordWith(lockerRoomState(done), KID), { kept: 0, broken: 1, forgiven: 0 });
   // He is wary now: even a calm man would refuse a plain explanation from someone who let him down.
   assert.equal(takesExplanation(CALM, { kept: 0, broken: 0 }), true, "a calm man with no record against you takes it");
   assert.equal(takesExplanation(CALM, recordWith(lockerRoomState(done), KID)), false, "but not once you have broken a promise to him (the record the rookie now has)");
@@ -147,10 +147,10 @@ test("a young development-minded man outside the top 8 asks only against the lea
 test("his record with you counts only his own settled promises: kept and broken, never void or still open, never another man's", () => {
   const promises = ["fulfilled", "broken", "void", "open", "broken"].map((status, i) => ({ id: `a${i}`, bref: "a", status }))
     .concat([{ id: "b0", bref: "b", status: "broken" }, null, "junk"]);
-  assert.deepEqual(recordWith({ promises }, "a"), { kept: 1, broken: 2 });
-  assert.deepEqual(recordWith({ promises }, "b"), { kept: 0, broken: 1 });
-  assert.deepEqual(recordWith({ promises: "x" }, "a"), { kept: 0, broken: 0 }, "a corrupt save reads as no history");
-  assert.deepEqual(recordWith(undefined, "a"), { kept: 0, broken: 0 });
+  assert.deepEqual(recordWith({ promises }, "a"), { kept: 1, broken: 2, forgiven: 0 });
+  assert.deepEqual(recordWith({ promises }, "b"), { kept: 0, broken: 1, forgiven: 0 });
+  assert.deepEqual(recordWith({ promises: "x" }, "a"), { kept: 0, broken: 0, forgiven: 0 }, "a corrupt save reads as no history");
+  assert.deepEqual(recordWith(undefined, "a"), { kept: 0, broken: 0, forgiven: 0 });
 });
 
 test("every answer is on the record, newest first, and only the last five are shown", () => {

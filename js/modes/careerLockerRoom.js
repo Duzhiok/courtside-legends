@@ -27,6 +27,7 @@ import {
   takesExplanation,
   teamGames,
   watchList,
+  mendTrust,
 } from "../career/lockerRoom.js";
 import { playerNeeds } from "../engine/playerNeeds.js";
 import { payrollSummary } from "../engine/seasonMarket.js";
@@ -52,6 +53,12 @@ function rosterOf(career) {
 const cleanCount = (value) =>
   typeof value === "number" && Number.isFinite(value) && value > 0 ? Math.floor(value) : 0;
 
+// A per-man map from a save: only real brefs, only whole non-negative counts / real {year, game, minutes} windows; junk is dropped, never passed on.
+const plainMap = (value) => (value && typeof value === "object" && !Array.isArray(value) ? Object.entries(value) : []);
+const countMap = (value) => Object.fromEntries(plainMap(value).filter(([, n]) => cleanCount(n) > 0).map(([bref, n]) => [bref, cleanCount(n)]));
+const windowMap = (value) => Object.fromEntries(plainMap(value).filter(([, w]) => w && typeof w === "object"
+  && Number.isFinite(w.year) && Number.isFinite(w.game) && w.game >= 0 && Number.isFinite(w.minutes) && w.minutes >= 0));
+
 /** The saved locker-room state, normalised (a save without it reads as empty). */
 export function lockerRoomState(career) {
   const raw = career?.management?.lockerRoom;
@@ -64,6 +71,9 @@ export function lockerRoomState(career) {
     answers: list(raw?.answers),
     kept: cleanCount(raw?.kept),
     broken: cleanCount(raw?.broken),
+    // B401 trust recovery (lockerRoom.js mendTrust): how many broken promises real minutes made up for, per man, and the start of his current window.
+    forgiven: countMap(raw?.forgiven),
+    mend: windowMap(raw?.mend),
   };
 }
 
@@ -219,7 +229,9 @@ export function settleLockerRoom(career) {
     // morale once (the settled map below already settles every copy).
     .filter((entry, index, all) =>
       all.findIndex((other) => (other.promise.id ?? other.promise) === (entry.promise.id ?? entry.promise)) === index);
-  if (!due.length) return career;
+  // Trust recovery rides the same hook: real minutes over a whole window make up for a broken promise (never a talk).
+  const trust = mendTrust(career.season, roster, state);
+  if (!due.length && !trust.changed) return career;
   const working = structuredClone(career);
   const settled = new Map(due.map((entry) => [entry.promise.id, entry.status]));
   let kept = state.kept;
@@ -235,5 +247,5 @@ export function settleLockerRoom(career) {
   // Only the settled tail is trimmed; open promises and the totals are never lost.
   const open = promises.filter((promise) => promise.status === "open");
   const closed = promises.filter((promise) => promise.status !== "open").slice(-LOCKER_RULE.keep);
-  return withLockerRoom(working, { ...state, promises: [...closed, ...open], kept, broken });
+  return withLockerRoom(working, { ...state, promises: [...closed, ...open], kept, broken, forgiven: trust.forgiven, mend: trust.mend });
 }

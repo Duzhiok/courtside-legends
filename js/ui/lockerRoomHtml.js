@@ -80,7 +80,11 @@ function talkWords(item, lang) {
 /** How his word-with-you stands (only once there is one): the record he judges your next answer by. */
 function wordWithYouHtml(record, lang) {
   if (!record || record.kept + record.broken === 0) return "";
-  return `<p class="tiny" data-locker-record>${say(lang, `你对他的承诺记录：守约 ${record.kept} · 违约 ${record.broken}`, `Your word to him so far: kept ${record.kept} · broken ${record.broken}`)}</p>`;
+  // Real minutes since can make up for a broken promise (mendTrust): said only once one has, so the record never reads worse than it is.
+  const mended = record.forgiven > 0;
+  return `<p class="tiny" data-locker-record>${say(lang,
+    `你对他的承诺记录：守约 ${record.kept} · 违约 ${record.broken}${mended ? ` · 已用真实出场弥补 ${record.forgiven}` : ""}`,
+    `Your word to him so far: kept ${record.kept} · broken ${record.broken}${mended ? ` · made up for with real minutes ${record.forgiven}` : ""}`)}</p>`;
 }
 
 function askedCard(item, { lang, can, overCap }) {

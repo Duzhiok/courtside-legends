@@ -313,10 +313,66 @@ export function watchList(season, roster, lockerRoom, limit = 3) {
   return out.sort((a, b) => a.ratio - b.ratio || a.bref.localeCompare(b.bref)).slice(0, limit);
 }
 
-/** What your word has been worth to this one man: his promises you kept and broke (void ones, where he left, count for neither). */
+/**
+ * What your word has been worth to this one man: his promises you kept and broke (void ones, where he left, count for neither), and how many of the
+ * broken ones real minutes have since made up for (`forgiven`, never more than `broken`: the record itself is never rewritten).
+ */
 export function recordWith(lockerRoom, bref) {
   const mine = promiseList(lockerRoom).filter((p) => p.bref === bref);
-  return { kept: mine.filter((p) => p.status === "fulfilled").length, broken: mine.filter((p) => p.status === "broken").length };
+  const broken = mine.filter((p) => p.status === "broken").length;
+  const saved = lockerRoom?.forgiven && typeof lockerRoom.forgiven === "object" ? lockerRoom.forgiven[bref] : 0;
+  return { kept: mine.filter((p) => p.status === "fulfilled").length, broken, forgiven: Math.min(broken, Math.floor(count(saved))) };
+}
+
+/** Broken promises he still holds against you: those real minutes have not yet made up for. */
+export const owedBroken = (record) => Math.max(0, num(record?.broken) - num(record?.forgiven));
+
+/**
+ * B401 trust recovery. A man you let down is not lost for good: every `windowGames` team games in which he really got what his rank gets (at least
+ * `ratio` of the league's median minutes at his rank, the same line that stops a man being called slipping) makes up for one broken promise.
+ * Only minutes count: no talk, no promise, no click can earn it, and a window that holds an open promise is thrown away so one set of minutes is
+ * never paid twice (the promise judges those). The injured, men outside the rotation, and leagues with no baseline for the rank do not advance a window.
+ */
+export const TRUST_RULE = Object.freeze({ windowGames: 20, ratio: ROLE_GAP.watchLine });
+
+/**
+ * One step of recovery for everyone on the roster who is owed. `lockerRoom` is the saved {promises, mend, forgiven}: `mend[bref]` is the start of his
+ * current window {year, game, minutes}. Returns the new {mend, forgiven} and whether anything changed. Safe to call any number of times: a window moves
+ * only when it is judged.
+ */
+export function mendTrust(season, roster, lockerRoom) {
+  const games = teamGames(season);
+  const plain = (value) => (value && typeof value === "object" && !Array.isArray(value) ? value : {});
+  const mend = { ...plain(lockerRoom?.mend) };
+  const forgiven = { ...plain(lockerRoom?.forgiven) };
+  const baseline = rankBaseline(season);
+  const open = new Set(promiseList(lockerRoom).filter((p) => p.status === "open").map((p) => p.bref));
+  const owing = new Set();
+  let changed = false;
+  const start = (player) => { mend[player.bref] = { year: season?.year, game: games, minutes: seasonMinutes(season, player) }; changed = true; };
+  rankedRoster(roster).forEach((player, rank) => {
+    const bref = player.bref;
+    if (!bref) return;
+    const record = recordWith({ ...lockerRoom, forgiven }, bref);
+    if (owedBroken(record) <= 0) return;
+    owing.add(bref);
+    const mark = plain(mend[bref]);
+    const live = mark.year === season?.year && Number.isFinite(mark.game) && mark.game <= games;
+    if (!live || open.has(bref)) {
+      if (!live || mark.game !== games) start(player);
+      return;
+    }
+    const elapsed = games - count(mark.game);
+    const gap = roleGap(season, player, rank, baseline);
+    if (elapsed < TRUST_RULE.windowGames || !gap) return;
+    const earned = perGame(seasonMinutes(season, player) - count(mark.minutes), elapsed) / gap.wanted >= TRUST_RULE.ratio;
+    if (earned) forgiven[bref] = record.forgiven + 1;
+    // The last one made up for: he owes nothing, so no new window (and the next call has nothing to tidy).
+    if (earned && record.forgiven + 1 >= record.broken) { delete mend[bref]; changed = true; } else start(player);
+  });
+  // A man who owes nothing, or has left, keeps no window.
+  for (const bref of Object.keys(mend)) if (!owing.has(bref)) { delete mend[bref]; changed = true; }
+  return { mend, forgiven, changed };
 }
 
 /** Would he take "this is your role, and why" with no promise? Not if you have broken your word to him more than you kept it, nor if his own character needs a real chance (growth or status). */
@@ -326,7 +382,7 @@ export function takesExplanation(player, record) {
 
 /** Why he would not take it: "record" (you broke your word to him more than you kept it; checked first) or "character" (he needs a real chance); null if he would. */
 export function explanationRefusal(player, record) {
-  if (num(record?.broken) > num(record?.kept)) return "record";
+  if (owedBroken(record) > num(record?.kept)) return "record";
   return standsOutFor(player, "development") || standsOutFor(player, "roleAmbition") ? "character" : null;
 }
 

@@ -41,7 +41,7 @@ test("anchor: valid seed, budget, locker state and bridges are unchanged", () =>
   assert.deepEqual(scoutingBudget(scoutCareer()), { earned: 2, spent: 0, available: 2 });
   const c = lockerCareer();
   c.management.lockerRoom = { talks: {}, promises: [], kept: 3, broken: 1 };
-  assert.deepEqual(lockerRoomState(c), { talks: {}, promises: [], answers: [], kept: 3, broken: 1 }, "an old save without answers reads as none");
+  assert.deepEqual(lockerRoomState(c), { talks: {}, promises: [], answers: [], kept: 3, broken: 1, forgiven: {}, mend: {} }, "an old save without answers reads as none");
   assert.deepEqual(burnedBridgeTeamIds({ coach: { stints: [{ reason: "poached", teamId: "T1" }, { reason: "fired", teamId: "T2" }] } }), ["T1"]);
 });
 
