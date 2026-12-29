@@ -10,7 +10,7 @@ import { overall } from "../data/players.js";
 import { historicalUpsideHint } from "../engine/develop.js";
 import { estimateDraftPickValue } from "../engine/draftPickValue.js";
 import { picksOwnedBy } from "../engine/leagueDraft.js";
-import { SEASON_APRON, SEASON_MAX_ROSTER, SEASON_MIN_ROSTER, SEASON_SALARY_CAP, formatSalary, playerSalary, salaryLine, seasonTradeCount, staffMarketLabel, staffSalary, teamDraftAssets, tradeDeadlineDay } from "../engine/seasonMarket.js";
+import { SEASON_MAX_ROSTER, SEASON_MIN_ROSTER, formatSalary, playerSalary, salaryLine, seasonTradeCount, staffMarketLabel, staffSalary, teamDraftAssets, tradeDeadlineDay } from "../engine/seasonMarket.js";
 import { LISTING_PREFERENCES, listingPref } from "../engine/tradeListing.js";
 import { listedPlayerIds } from "../engine/tradeProposals.js";
 import { L, getLang } from "../i18n.js";
@@ -82,8 +82,8 @@ export function marketHtml(st, { you, pay, proposals, managed, learnedOf }) {
       const sal = playerSalary(p);
       const can =
         you.players.length < SEASON_MAX_ROSTER &&
-        pay.payroll + sal <= SEASON_APRON &&
-        !(pay.payroll >= SEASON_SALARY_CAP && sal > 90);
+        pay.payroll + sal <= pay.apron &&
+        !(pay.payroll >= pay.cap && sal > 90);
       const upside = historicalUpsideHint(p, getLang());
       const learned = learnedOf(p);
       return `<div class="sm-row">
@@ -139,7 +139,7 @@ export function marketHtml(st, { you, pay, proposals, managed, learnedOf }) {
     .map((c) => {
       const sal = staffSalary(c);
       const delta = sal - staffSalary(hc);
-      const can = pay.payroll + delta <= SEASON_APRON;
+      const can = pay.payroll + delta <= pay.apron;
       return `<div class="sm-row">
         <div>
           <strong>${esc(c.name)}</strong>
@@ -158,7 +158,7 @@ export function marketHtml(st, { you, pay, proposals, managed, learnedOf }) {
     .map((a) => {
       const sal = staffSalary(a);
       const delta = sal - staffSalary(asst);
-      const can = pay.payroll + delta <= SEASON_APRON;
+      const can = pay.payroll + delta <= pay.apron;
       return `<div class="sm-row">
         <div>
           <strong>${esc(a.name)}</strong>
@@ -179,8 +179,8 @@ export function marketHtml(st, { you, pay, proposals, managed, learnedOf }) {
       <h4>${L("工资帽", "Salary cap")}</h4>
       <p>${L(`名单 <strong>${pay.n}</strong>/${SEASON_MAX_ROSTER}（最少 ${SEASON_MIN_ROSTER}）`, `Roster <strong>${pay.n}</strong>/${SEASON_MAX_ROSTER} (min ${SEASON_MIN_ROSTER})`)} ·
         ${L(`薪资 <strong>${formatSalary(pay.payroll)}</strong>`, `Payroll <strong>${formatSalary(pay.payroll)}</strong>`)} /
-        ${L(`软帽 ${SEASON_SALARY_CAP}`, `soft cap ${SEASON_SALARY_CAP}`)} /
-        ${L(`硬帽 ${SEASON_APRON}`, `hard cap ${SEASON_APRON}`)}</p>
+        ${L(`软帽 ${pay.cap}`, `soft cap ${pay.cap}`)} /
+        ${L(`硬帽 ${pay.apron}`, `hard cap ${pay.apron}`)}</p>
       <p class="tiny">${L(`球员 ${formatSalary(pay.playersPay || 0)}`, `Players ${formatSalary(pay.playersPay || 0)}`)} · ${L(`主帅 ${formatSalary(pay.coachPay || 0)}`, `Head coach ${formatSalary(pay.coachPay || 0)}`)} · ${L(`助教 ${formatSalary(
         pay.asstPay || 0
       )}`, `Assistant ${formatSalary(pay.asstPay || 0)}`)} · ${L(`剩余空间 ${formatSalary(pay.space)}`, `Room left ${formatSalary(pay.space)}`)} · ${L(`硬帽余量 ${formatSalary(pay.apronRoom)}`, `Hard-cap room ${formatSalary(pay.apronRoom)}`)}${pay.overCap ? L(" · 已超软帽：只能签迷你合同或先腾空间", " · Over soft cap: only minimum deals, or clear room first") : ""

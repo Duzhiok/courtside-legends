@@ -10,7 +10,7 @@ import { estimateDraftPickValue } from "./draftPickValue.js";
 import { ensurePickLedger, parsePickId, picksHeldBy, setPickOwner } from "./pickLedger.js";
 import { playerPrice, marketMeta } from "../data/intangibles.js";
 import { PLAYERS, clonePlayer, overall } from "../data/players.js";
-import { LEGACY_SALARY_LIMITS } from "./salaryRules.js";
+import { LEGACY_SALARY_LIMITS, salaryLimits } from "./salaryRules.js";
 
 /** Prefer season roster keys so historical leagues aren't stuck on modern 32. */
 function seasonTeamIds(st) {
@@ -39,17 +39,19 @@ export const CPU_PAYROLL_LINE = LEGACY_SALARY_LIMITS.cpuLine;
  *
  * Directions are from the CPU club's side: `takesOn` is the salary it receives, `sendsOut` what it gives up.
  * @param {number} payroll the club's payroll before the trade
+ * @param {{cpuLine:number}} [limits] the season's limits (salaryLimits(st)); the shipped ones when omitted
  */
-export function cpuCapBlocksTrade(payroll, takesOn, sendsOut) {
-  return takesOn > sendsOut && payroll - sendsOut + takesOn > CPU_PAYROLL_LINE;
+export function cpuCapBlocksTrade(payroll, takesOn, sendsOut, limits = LEGACY_SALARY_LIMITS) {
+  return takesOn > sendsOut && payroll - sendsOut + takesOn > limits.cpuLine;
 }
 /**
  * The user's side of the same rule (B459): the hard cap blocks a trade that RAISES the club's payroll past it, never one that cuts it, so a club that
  * starts over the line (many do) can still trade its way back. Directions are from the user's side.
  * @param {number} payroll the club's payroll before the trade
+ * @param {{apron:number}} [limits] the season's limits (salaryLimits(st)); the shipped ones when omitted
  */
-export function userCapBlocksTrade(payroll, takesIn, sendsOut) {
-  return takesIn > sendsOut && payroll - sendsOut + takesIn > SEASON_APRON;
+export function userCapBlocksTrade(payroll, takesIn, sendsOut, limits = LEGACY_SALARY_LIMITS) {
+  return takesIn > sendsOut && payroll - sendsOut + takesIn > limits.apron;
 }
 export const SEASON_MAX_ROSTER = 15;
 export const SEASON_MIN_ROSTER = 8;
@@ -127,7 +129,8 @@ function rosterCount(team) {
   return team?.players?.length || 0;
 }
 
-export function payrollSummary(team) {
+/** @param {{cap:number, apron:number}} [limits] the season's limits (salaryLimits(st)); the shipped ones when omitted */
+export function payrollSummary(team, limits = LEGACY_SALARY_LIMITS) {
   const playersPay = (team?.players || []).reduce((s, p) => s + playerSalary(p), 0);
   const coachPay = staffSalary(team?.coach);
   const asstPay = staffSalary(team?.assistant);
@@ -139,12 +142,12 @@ export function payrollSummary(team) {
     coachPay,
     asstPay,
     n,
-    cap: SEASON_SALARY_CAP,
-    apron: SEASON_APRON,
-    space: SEASON_SALARY_CAP - payroll,
-    apronRoom: SEASON_APRON - payroll,
-    overCap: payroll > SEASON_SALARY_CAP,
-    overApron: payroll > SEASON_APRON,
+    cap: limits.cap,
+    apron: limits.apron,
+    space: limits.cap - payroll,
+    apronRoom: limits.apron - payroll,
+    overCap: payroll > limits.cap,
+    overApron: payroll > limits.apron,
   };
 }
 
@@ -290,10 +293,10 @@ export function ensureSeasonMarket(st) {
   return st;
 }
 
-function canAffordStaffDelta(team, addSal, removeSal = 0, lang = "zh") {
+function canAffordStaffDelta(team, addSal, removeSal = 0, lang = "zh", limits = LEGACY_SALARY_LIMITS) {
   const pay = teamPayroll(team) - removeSal + addSal;
-  if (pay > SEASON_APRON) {
-    return { ok: false, reason: lang === "en" ? `Over the hard cap ${SEASON_APRON} (including staff)` : `超过硬工资帽 ${SEASON_APRON}（含教练组）` };
+  if (pay > limits.apron) {
+    return { ok: false, reason: lang === "en" ? `Over the hard cap ${limits.apron} (including staff)` : `超过硬工资帽 ${limits.apron}（含教练组）` };
   }
   return { ok: true, pay };
 }
@@ -329,7 +332,7 @@ export function hireCoach(st, coachId, lang = "zh") {
   ensureStaffSalary(next);
   const old = team.coach ? structuredClone(team.coach) : null;
   if (old) ensureStaffSalary(old);
-  const gate = canAffordStaffDelta(team, staffSalary(next), staffSalary(old), lang);
+  const gate = canAffordStaffDelta(team, staffSalary(next), staffSalary(old), lang, salaryLimits(st));
   if (!gate.ok) return gate;
 
   pool.splice(idx, 1);
@@ -344,7 +347,7 @@ export function hireCoach(st, coachId, lang = "zh") {
     salary: staffSalary(next),
     replaced: old?.name || null,
   });
-  return { ok: true, coach: next, payroll: payrollSummary(team) };
+  return { ok: true, coach: next, payroll: payrollSummary(team, salaryLimits(st)) };
 }
 
 /** Hire assistant from staff market. */
@@ -361,7 +364,7 @@ export function hireAssistant(st, assistantId, lang = "zh") {
   ensureStaffSalary(next);
   const old = team.assistant ? structuredClone(team.assistant) : null;
   if (old) ensureStaffSalary(old);
-  const gate = canAffordStaffDelta(team, staffSalary(next), staffSalary(old), lang);
+  const gate = canAffordStaffDelta(team, staffSalary(next), staffSalary(old), lang, salaryLimits(st));
   if (!gate.ok) return gate;
 
   pool.splice(idx, 1);
@@ -376,7 +379,7 @@ export function hireAssistant(st, assistantId, lang = "zh") {
     salary: staffSalary(next),
     replaced: old?.name || null,
   });
-  return { ok: true, assistant: next, payroll: payrollSummary(team) };
+  return { ok: true, assistant: next, payroll: payrollSummary(team, salaryLimits(st)) };
 }
 
 /** Fire HC — returns to staff market; team may have no coach until hire. */
@@ -400,7 +403,7 @@ export function fireCoach(st, lang = "zh") {
     name: old.name,
     salary: staffSalary(old),
   });
-  return { ok: true, coach: old, payroll: payrollSummary(team) };
+  return { ok: true, coach: old, payroll: payrollSummary(team, salaryLimits(st)) };
 }
 
 export function fireAssistant(st, lang = "zh") {
@@ -423,7 +426,7 @@ export function fireAssistant(st, lang = "zh") {
     name: old.name,
     salary: staffSalary(old),
   });
-  return { ok: true, assistant: old, payroll: payrollSummary(team) };
+  return { ok: true, assistant: old, payroll: payrollSummary(team, salaryLimits(st)) };
 }
 
 export function staffMarketLabel(staff, lang = "zh") {
@@ -487,7 +490,7 @@ export function cutPlayer(st, playerId, lang = "zh", { career, root } = {}) {
     name: cut.name,
     salary: playerSalary(cut),
   });
-  return { ok: true, player: cut, payroll: payrollSummary(team) };
+  return { ok: true, player: cut, payroll: payrollSummary(team, salaryLimits(st)) };
 }
 
 /** Sign FA if under apron and roster room. Soft-cap OK if space covers salary; hard block over apron.
@@ -522,18 +525,19 @@ export function signFreeAgent(st, playerId, lang = "zh", { career, root } = {}) 
   const player = st.freeAgents[faIdx];
   ensurePlayerSalary(player);
   const sal = playerSalary(player);
+  const limits = salaryLimits(st);
   const pay = teamPayroll(team);
-  if (pay + sal > SEASON_APRON) {
+  if (pay + sal > limits.apron) {
     return {
       ok: false,
-      reason: en ? `Over the hard cap ${SEASON_APRON} (now ${pay} + contract ${sal})` : `超过硬工资帽上限 ${SEASON_APRON}（当前 ${pay} + 合同 ${sal}）`,
+      reason: en ? `Over the hard cap ${limits.apron} (now ${pay} + contract ${sal})` : `超过硬工资帽上限 ${limits.apron}（当前 ${pay} + 合同 ${sal}）`,
     };
   }
   // Soft cap: allow if already over soft cap only when signing min-ish deals
-  if (pay >= SEASON_SALARY_CAP && sal > 90) {
+  if (pay >= limits.cap && sal > 90) {
     return {
       ok: false,
-      reason: en ? `Already over the soft cap ${SEASON_SALARY_CAP} — only minimum deals (under ¤90) or clear room first` : `已超软工资帽 ${SEASON_SALARY_CAP}，只能签迷你合同（¤90 以下）或先腾出空间`,
+      reason: en ? `Already over the soft cap ${limits.cap} — only minimum deals (under ¤90) or clear room first` : `已超软工资帽 ${limits.cap}，只能签迷你合同（¤90 以下）或先腾出空间`,
     };
   }
   st.freeAgents.splice(faIdx, 1);
@@ -548,7 +552,7 @@ export function signFreeAgent(st, playerId, lang = "zh", { career, root } = {}) 
     name: player.name,
     salary: sal,
   });
-  return { ok: true, player, payroll: payrollSummary(team) };
+  return { ok: true, player, payroll: payrollSummary(team, salaryLimits(st)) };
 }
 
 /**
@@ -639,8 +643,9 @@ export function executeTrade(
   }
 
   // Your apron after trade
-  if (userCapBlocksTrade(teamPayroll(you), salIn, salOut)) {
-    return { ok: false, reason: en ? `This trade would put you over the hard cap ${SEASON_APRON}` : `交易后将超过硬帽 ${SEASON_APRON}` };
+  const limits = salaryLimits(st);
+  if (userCapBlocksTrade(teamPayroll(you), salIn, salOut, limits)) {
+    return { ok: false, reason: en ? `This trade would put you over the hard cap ${limits.apron}` : `交易后将超过硬帽 ${limits.apron}` };
   }
 
   // CPU acceptance. R89: the value rejection is deterministic now — a value-losing
@@ -660,7 +665,7 @@ export function executeTrade(
   // receives ovrOut/salOut and sends ovrIn/salIn, so it rejects when what it gets
   // is under 90% of what it gives — unless it sheds 80+ salary in the deal.
   const valueOk = ovrOut + 4 >= ovrIn * 0.9 || salIn >= salOut + 80;
-  const cpuNeedsSpace = teamPayroll(cpu) > SEASON_SALARY_CAP && salOut < salIn;
+  const cpuNeedsSpace = teamPayroll(cpu) > limits.cap && salOut < salIn;
   if (!acceptedProposal && !salaryOk && !cpuNeedsSpace) {
     return { ok: false, reason: en ? "Salary gap too wide — they refuse (salaries must roughly match)" : "薪资差太大，对方拒绝（需大致匹配）" };
   }
@@ -668,7 +673,7 @@ export function executeTrade(
     return { ok: false, reason: en ? "They think they're losing the deal — trade refused" : "对方认为吃亏，拒绝交易" };
   }
   // CPU apron
-  if (cpuCapBlocksTrade(teamPayroll(cpu), salOut, salIn)) {
+  if (cpuCapBlocksTrade(teamPayroll(cpu), salOut, salIn, limits)) {
     return { ok: false, reason: en ? "They can't fit it under their hard cap — refused" : "对方硬帽放不下，拒绝" };
   }
 
@@ -723,7 +728,7 @@ export function executeTrade(
     }${pickBit}` : `成交：送出 ${give.map((p) => p.name).join("、") || "（无球员）"}，得到 ${
       want.map((p) => p.name).join("、") || "（无球员）"
     }${pickBit}`,
-    payroll: payrollSummary(you),
+    payroll: payrollSummary(you, salaryLimits(st)),
   };
 }
 
@@ -776,8 +781,9 @@ export function executeThreeTeamTrade(
 
   const youSends = give.reduce((s, p) => s + playerSalary(p), 0);
   const youTakes = p3.reduce((s, p) => s + playerSalary(p), 0);
-  if (userCapBlocksTrade(teamPayroll(you), youTakes, youSends)) {
-    return { ok: false, reason: en ? `This trade would put you over the hard cap ${SEASON_APRON}` : `交易后将超过硬帽 ${SEASON_APRON}` };
+  const limits = salaryLimits(st);
+  if (userCapBlocksTrade(teamPayroll(you), youTakes, youSends, limits)) {
+    return { ok: false, reason: en ? `This trade would put you over the hard cap ${limits.apron}` : `交易后将超过硬帽 ${limits.apron}` };
   }
 
   // CPU acceptance, per team: receives inPlayers, sends outPlayers.
@@ -791,10 +797,10 @@ export function executeThreeTeamTrade(
     // always carries players, so no picks-only carve-out is needed here.
     const salaryOk = salIn <= salOut * 1.25 + 40;
     const valueOk = ovrIn + 4 >= ovrOut * 0.9 || salOut >= salIn + 80;
-    const needsSpace = teamPayroll(team) > SEASON_SALARY_CAP && salOut < salIn;
+    const needsSpace = teamPayroll(team) > limits.cap && salOut < salIn;
     if (!acceptedProposal && !salaryOk && !needsSpace) return { ok: false, reason: en ? "Salary gap too wide — they refuse (salaries must roughly match)" : "薪资差太大，对方拒绝（需大致匹配）" };
     if (!acceptedProposal && !valueOk) return { ok: false, reason: en ? "They think they're losing the deal — trade refused" : "对方认为吃亏，拒绝交易" };
-    if (cpuCapBlocksTrade(teamPayroll(team), salIn, salOut)) return { ok: false, reason: en ? "They can't fit it under their hard cap — refused" : "对方硬帽放不下，拒绝" };
+    if (cpuCapBlocksTrade(teamPayroll(team), salIn, salOut, limits)) return { ok: false, reason: en ? "They can't fit it under their hard cap — refused" : "对方硬帽放不下，拒绝" };
     return { ok: true };
   };
   const a2 = cpuAccepts(t2, p2, give);
@@ -825,7 +831,7 @@ export function executeThreeTeamTrade(
   return {
     ok: true,
     message: en ? `Three-team done: sent ${give.map((p) => p.name).join(", ")}, got ${p3.map((p) => p.name).join(", ")} via ${t2.name}` : `三方成交：送出 ${give.map((p) => p.name).join("、")}，经 ${t2.name} 得到 ${p3.map((p) => p.name).join("、")}`,
-    payroll: payrollSummary(you),
+    payroll: payrollSummary(you, salaryLimits(st)),
   };
 }
 

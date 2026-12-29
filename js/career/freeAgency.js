@@ -19,7 +19,8 @@ import { clamp, hashSeed, seededStream } from "../core/seededRandom.js";
 import { overall } from "../data/players.js";
 import { termYears } from "../engine/contractTerms.js";
 import { playerNeeds } from "../engine/playerNeeds.js";
-import { SEASON_APRON, SEASON_MAX_ROSTER, SEASON_SALARY_CAP, playerSalary, teamPayroll } from "../engine/seasonMarket.js";
+import { SEASON_MAX_ROSTER, playerSalary, teamPayroll } from "../engine/seasonMarket.js";
+import { LEGACY_SALARY_LIMITS } from "../engine/salaryRules.js";
 
 export const FA_TUNING = Object.freeze({
   /** The most rival offers a man weighs. */
@@ -79,11 +80,11 @@ export const rosterFull = (team) => (team?.players?.length || 0) >= SEASON_MAX_R
  * Why the USER's club cannot take this contract on, or null: signFreeAgent's own three checks, unchanged (the Owner's rule: no relationship or window bypasses
  * the roster, the cap or the contract rules). The CPU clubs are held to the roster alone (see cpuOffers).
  */
-export function capRefusal(team, salary) {
+export function capRefusal(team, salary, limits = LEGACY_SALARY_LIMITS) {
   const pay = teamPayroll(team);
   if (rosterFull(team)) return "roster";
-  if (pay + salary > SEASON_APRON) return "apron";
-  if (pay >= SEASON_SALARY_CAP && salary > FA_TUNING.smallDeal) return "cap";
+  if (pay + salary > limits.apron) return "apron";
+  if (pay >= limits.cap && salary > FA_TUNING.smallDeal) return "cap";
   return null;
 }
 

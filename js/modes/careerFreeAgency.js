@@ -16,7 +16,8 @@ import { overall } from "../data/players.js";
 import { resolvedAge } from "../data/playerAge.js";
 import { newContract } from "../engine/contractTerms.js";
 import { playerNeeds } from "../engine/playerNeeds.js";
-import { SEASON_APRON, teamPayroll } from "../engine/seasonMarket.js";
+import { teamPayroll } from "../engine/seasonMarket.js";
+import { salaryLimits } from "../engine/salaryRules.js";
 import { contractsOn } from "./careerContracts.js";
 import { lockerRoomState } from "./careerLockerRoom.js";
 import { owedBroken, recordWith } from "../career/lockerRoom.js";
@@ -99,7 +100,7 @@ function manView(career, state, entry, card) {
   const seed = seedOf(career, state);
   const taken = new Set(entry.from ? [entry.from] : []);
   const rivals = cpuOffers(season, card, { records: state.records, taken, seed });
-  const refusal = capRefusal(user, shown.salary);
+  const refusal = capRefusal(user, shown.salary, salaryLimits(season));
   const mine = refusal ? null : makeOffer({
     card, teamId: season.userTeamId, team: user, winPct: state.records[season.userTeamId] ?? 0.5, salary: shown.salary, years: shown.years, trust: trustValue(career, card),
   });
@@ -114,7 +115,7 @@ function manView(career, state, entry, card) {
     ask: range.ask, range, offer: stored, shown, refusal, lean, reason: verdict.reason,
     leader: verdict.winner ? { teamId: verdict.winner.teamId, name: teamName(season, verdict.winner.teamId) } : null,
     runnerUp: verdict.winner && verdict.second ? { teamId: verdict.second.teamId, name: teamName(season, verdict.second.teamId) } : null,
-    payroll: teamPayroll(user), roomToLimit: SEASON_APRON - teamPayroll(user) - shown.salary,
+    payroll: teamPayroll(user), roomToLimit: salaryLimits(season).apron - teamPayroll(user) - shown.salary,
     yours: mine ? { winPct: mine.winPct, rank: mine.rank, trust: mine.factors.trust } : null,
     rivals: rivals.map((offer) => ({ teamId: offer.teamId, name: teamName(season, offer.teamId), winPct: offer.winPct, rank: offer.rank, salary: offer.salary, years: offer.years })),
   };
@@ -199,7 +200,7 @@ export function resolveFreeAgency(career) {
   for (const { entry, card } of order) {
     const rivals = cpuOffers(season, card, { records: state.records, taken: new Set([...taken, ...(entry.from ? [entry.from] : [])]), seed });
     const offered = state.offers[card.id] ?? null;
-    const withdrawn = offered ? capRefusal(season.teams[season.userTeamId], offered.salary) : null;
+    const withdrawn = offered ? capRefusal(season.teams[season.userTeamId], offered.salary, salaryLimits(season)) : null;
     const mine = offered && !withdrawn
       ? makeOffer({ card, teamId: season.userTeamId, team: season.teams[season.userTeamId], winPct: state.records[season.userTeamId] ?? 0.5, salary: offered.salary, years: offered.years, trust: trustValue(next, card) })
       : null;

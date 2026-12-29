@@ -131,8 +131,8 @@ test("the board says when the club is over the soft cap, by the same test the ma
     c.season.teams.T3.players.forEach((p) => { p.salary = each; });
     return c;
   };
-  assert.equal(lockerBoard(withSalaries(300)).overCap, true, "10 x 300 is far over the 2000 cap");
-  assert.equal(lockerBoard(withSalaries(200)).overCap, true, "exactly at the cap already counts: the market refuses above-minimum deals at pay >= cap");
-  assert.equal(lockerBoard(withSalaries(100)).overCap, false);
+  assert.equal(lockerBoard(withSalaries(400)).overCap, true, "10 x 400 is far over the era soft cap (2031: 2800)");
+  assert.equal(lockerBoard(withSalaries(280)).overCap, true, "exactly at the cap already counts: the market refuses above-minimum deals at pay >= cap");
+  assert.equal(lockerBoard(withSalaries(270)).overCap, false, "just under the cap");
   assert.equal(lockerBoard({ ...losing(), season: undefined }).overCap, false, "a save with no season reads as not over");
 });

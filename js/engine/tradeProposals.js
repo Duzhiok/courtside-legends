@@ -3,6 +3,7 @@ import { BUZZ_EXTRA_PICK } from "../core/tuning.js";
 import { buzzBonus, buzzKey, buzzOf, isHot } from "../data/buzz.js";
 import { SEASON_MAX_ROSTER, SEASON_MIN_ROSTER, cpuCapBlocksTrade, executeTrade, pickValueOf, playerSalary, teamDraftAssets, teamPayroll, userCapBlocksTrade } from "./seasonMarket.js";
 import { parsePickId } from "./pickLedger.js";
+import { salaryLimits } from "./salaryRules.js";
 import {
   DEFAULT_LISTING_PREF,
   MAX_PROPOSAL_PICKS,
@@ -185,6 +186,7 @@ function computeAsk(st, user, target, pkgOvr, mode, reservedAskPickIds = new Set
 
 /** One CPU team's offer for one of the user's players, or null if it can't make a valid one. */
 function buildProposal(st, { player, row, listed: isListed, pref, fromTeamId, fromTeam, declined, usedPickIds, reservedAskPickIds = new Set(), boost = false, excludeOfferIds = [], pickCountForce = null, askMode = "auto", keepAsk = null, lang = "zh", picksOnlyMode = "auto" }) {
+  const limits = salaryLimits(st);
   const shaped = shapeOffer(pref, fromTeam, player);
   if (pref !== DEFAULT_LISTING_PREF && !shaped) return null;
   // C4: a hot player is priced up -- but only on the house-picked offer. A listing preference is the
@@ -212,8 +214,8 @@ function buildProposal(st, { player, row, listed: isListed, pref, fromTeamId, fr
       && teamSituation(fromTeam) === "rebuilding";
     if (gate || picksOnlyMode === "force") {
       const sigOk = !declined.has(tradeSignature(fromTeamId, player.id, "PICKS"));
-      const capOk = !cpuCapBlocksTrade(teamPayroll(fromTeam), playerSalary(player), 0)
-        && !userCapBlocksTrade(teamPayroll(user), 0, playerSalary(player));
+      const capOk = !cpuCapBlocksTrade(teamPayroll(fromTeam), playerSalary(player), 0, limits)
+        && !userCapBlocksTrade(teamPayroll(user), 0, playerSalary(player), limits);
       const rosterOk = tradeRosterOk(user.players.length, fromTeam.players.length, 1, 0);
       const trialPicks = chooseOfferPicks(st, fromTeamId, PICKS_ONLY_BASE_COUNT, new Set(usedPickIds));
       if (sigOk && capOk && rosterOk && trialPicks.length) picksOnly = true;
@@ -275,7 +277,7 @@ function buildProposal(st, { player, row, listed: isListed, pref, fromTeamId, fr
     const outgoing = ids.reduce((sum, id) => sum + playerSalary(fromTeam.players.find((p) => p.id === id)), 0);
     const incoming = playerSalary(player);
     // The CPU club must be allowed to take this on, and the player must be able to hold what they would get.
-    return !cpuCapBlocksTrade(teamPayroll(fromTeam), incoming, outgoing) && !userCapBlocksTrade(teamPayroll(user), outgoing, incoming);
+    return !cpuCapBlocksTrade(teamPayroll(fromTeam), incoming, outgoing, limits) && !userCapBlocksTrade(teamPayroll(user), outgoing, incoming, limits);
   };
   // A picks-only package cannot be patched with a player -- that would change its shape.
   // (Its entry pre-checks already ran this exact test, so this is defensive only.)
@@ -350,8 +352,8 @@ function buildProposal(st, { player, row, listed: isListed, pref, fromTeamId, fr
       + askPickObjs.reduce((sum, pick) => sum + pickValueOf(st, pick), 0);
     const pkgOvr = sendBackIds.reduce((sum, id) => sum + overall(fromTeam.players.find((p) => p.id === id)), 0)
       + picks.reduce((sum, pick) => sum + pickValueOf(st, pick), 0);
-    const capOk = !userCapBlocksTrade(teamPayroll(user), pkgSalary, givenSalary)
-      && !cpuCapBlocksTrade(teamPayroll(fromTeam), givenSalary, pkgSalary);
+    const capOk = !userCapBlocksTrade(teamPayroll(user), pkgSalary, givenSalary, limits)
+      && !cpuCapBlocksTrade(teamPayroll(fromTeam), givenSalary, pkgSalary, limits);
     // No salary gate here, deliberately (G-P1-2): the old `||` band was vacuous, and
     // a live band does not fit this filter — a package routinely carries more players
     // than the target (offerPlayer + prospect vs one player), so its salary is

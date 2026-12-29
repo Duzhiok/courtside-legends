@@ -31,6 +31,7 @@ import {
 } from "../career/lockerRoom.js";
 import { playerNeeds } from "../engine/playerNeeds.js";
 import { payrollSummary } from "../engine/seasonMarket.js";
+import { salaryLimits } from "../engine/salaryRules.js";
 import { overall } from "../data/players.js";
 
 const clampMorale = (value) => Math.max(0, Math.min(100, value));
@@ -128,6 +129,7 @@ export function lockerBoard(career) {
     // B322: payrollSummary reads team.players raw; hand it the cleaned roster.
     overCap: payrollSummary(
       season?.teams?.[season?.userTeamId] ? { ...season.teams[season.userTeamId], players: roster } : undefined,
+      salaryLimits(season),
     ).space <= 0,
   };
 }

@@ -8,7 +8,7 @@ import { L } from "../i18n.js";
 import { esc } from "../core/html.js";
 import { tierName } from "./leagueTierPicker.js";
 import { seasonGames, seasonProgressLabel, seasonTeamIds, userGamesPlayed } from "../engine/season.js";
-import { formatSalary, SEASON_SALARY_CAP } from "../engine/seasonMarket.js";
+import { formatSalary } from "../engine/seasonMarket.js";
 
 /**
  * The title and the pill texts under it. `you` = the user's team, `pay` = its payrollSummary, `lang` = the UI language.
@@ -21,7 +21,7 @@ export function hubHeading(st, { you, pay, lang }) {
       : L(`${st.year} 赛季`, `${st.year} Season`);
   const histNote =
     st.mode === "historical" ? L(` · ${seasonTeamIds(st).length} 队当年阵容`, ` · ${seasonTeamIds(st).length} teams, historic rosters`) : "";
-  const capMetaText = `${seasonProgressLabel(st, lang)}${histNote} · ${L(`薪资 ${formatSalary(pay.payroll)}/${SEASON_SALARY_CAP}`, `Payroll ${formatSalary(pay.payroll)}/${SEASON_SALARY_CAP}`)}${
+  const capMetaText = `${seasonProgressLabel(st, lang)}${histNote} · ${L(`薪资 ${formatSalary(pay.payroll)}/${pay.cap}`, `Payroll ${formatSalary(pay.payroll)}/${pay.cap}`)}${
     pay.overCap ? L("（超软帽）", " (over soft cap)") : ""
   } · ${L(`空间 ${formatSalary(pay.space)}`, `Room ${formatSalary(pay.space)}`)}`;
   const metaText = st.myTeam ? `${seasonProgressLabel(st, lang)} · ${st.leagueTier ? `${tierName(st.leagueTier, lang)} · ` : ""}${L("阵容已锁定", "Lineup locked")}${st.myTeam.goldEarned ? ` · 🪙 ¤${st.myTeam.goldEarned}` : ""}` : capMetaText;

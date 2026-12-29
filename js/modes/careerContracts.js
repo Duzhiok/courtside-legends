@@ -16,7 +16,8 @@ import { winPcts } from "../career/freeAgency.js";
 import { resolvedAge } from "../data/playerAge.js";
 import { computeRenewalSalary, priorSalary } from "../engine/develop.js";
 import { playerNeeds } from "../engine/playerNeeds.js";
-import { CPU_PAYROLL_LINE, SEASON_MIN_ROSTER, playerSalary, teamPayroll } from "../engine/seasonMarket.js";
+import { SEASON_MIN_ROSTER, playerSalary, teamPayroll } from "../engine/seasonMarket.js";
+import { salaryLimits } from "../engine/salaryRules.js";
 import { payrollWalks } from "./cpuPayroll.js";
 import { lockerBoard, lockerRoomState } from "./careerLockerRoom.js";
 
@@ -102,7 +103,7 @@ export function letPayrollWalk(season, teamId, entries) {
   const roster = clubRoster(season, teamId)
     .filter((player) => !leaving.has(player.bref))
     .map((player) => ({ bref: player.bref, overall: overall(player), salary: playerSalary(player) }));
-  const { walks } = payrollWalks({ payroll: teamPayroll(season.teams[teamId]), roster, stayers, line: CPU_PAYROLL_LINE });
+  const { walks } = payrollWalks({ payroll: teamPayroll(season.teams[teamId]), roster, stayers, line: salaryLimits(season).cpuLine });
   for (const entry of entries) {
     if (walks.includes(entry.player.bref)) entry.stance = { ...entry.stance, stays: false, tags: [...(entry.stance.tags || []), "payroll"] };
   }

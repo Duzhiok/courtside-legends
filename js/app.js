@@ -491,6 +491,7 @@ import {
   signFreeAgent,
   upcomingUserGames,
 } from "./engine/seasonMarket.js";
+import { salaryLimits } from "./engine/salaryRules.js";
 import { recommendTradePackage } from "./engine/tradeBuilder.js";
 import {
   autoFillSeasonDraft,
@@ -9753,7 +9754,7 @@ function renderSeasonHub({ persist = true } = {}) {
   $("#season-hub-panel").hidden = false;
   syncSeasonScreenTitle();
   const you = st.teams[st.userTeamId];
-  const pay = payrollSummary(you);
+  const pay = payrollSummary(you, salaryLimits(st));
   const heading = hubHeading(st, { you, pay, lang: getLang() });
   $("#season-hub-title").textContent = heading.title;
   // R111：同一串信息拆成 pill（DOM 拼装，不走 innerHTML，队名原样当文本），只改外观。
@@ -10180,7 +10181,7 @@ function renderSeasonMarket() {
   if (!st || !box) return;
   prepareSeasonState(st);
   const you = st.teams[st.userTeamId];
-  const pay = payrollSummary(you);
+  const pay = payrollSummary(you, salaryLimits(st));
   const proposals = ensureTradeProposals(st, getLang());
   const locked = st.phase !== "regular";
 

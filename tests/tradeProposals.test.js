@@ -157,5 +157,17 @@ test("an offer from a cap-tight team gets a salary throw-in added so it actually
   assert.equal(result.ok, true, result.reason);
 });
 
+// B459 slice 6: the CPU line a proposal must clear is the season's own. The same fixture that needs a throw-in under the shipped line (2350) needs none under the
+// 2023 era line (3290), because the naive two-piece offer (projected 2760) already fits -- and an offer made under one line must still be accepted under it.
+test("a proposal is built against the season's era CPU line, not the shipped one", () => {
+  const era = { ...capTightFixture(), year: 2023, salaryPolicy: "era" };
+  const [proposal] = generateTradeProposals(era);
+  assert.deepEqual([...proposal.wantIds].sort(), ["cpu-star", "junior"], "no throw-in: the two-piece offer already clears the era line");
+  assert.equal(acceptTradeProposal(era, proposal.id).ok, true);
+
+  const shipped = { ...capTightFixture(), year: 2023 };
+  assert.equal(generateTradeProposals(shipped)[0].wantIds.length, 3, "unstamped: the same league still needs the throw-in");
+});
+
 // ("hopelessly over the cap -> no offer" used to live here. Over-cap clubs can now shed salary, so that premise
 // is gone; "no offer when no throw-in suits both teams" is covered in cpuCapRule.test.js.)

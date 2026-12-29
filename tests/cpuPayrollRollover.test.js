@@ -19,13 +19,14 @@ const club = (id, coreSalary) => [
   ...Array.from({ length: 10 }, (_, i) => deal(card(`${id}-rot${i}`, 70 - i), 1, 100)),
 ];
 
-function league() {
+/** `coreSalary` 600 puts A at 4000, past the era CPU line of 2030 (3290); `era:false` takes the policy stamp off, so the shipped line 2350 applies. */
+function league({ coreSalary = 600, era = true } = {}) {
   const season = {
     v: 2, phase: "done", year: YEAR, mode: "modern", seed: 77, userTeamId: "B", customNames: {},
     league: { teamIds: IDS, eastIds: ["A", "B"], westIds: ["C", "D"], labels: Object.fromEntries(IDS.map((id) => [id, id])), confById: { A: "East", B: "East", C: "West", D: "West" } },
     teams: {
-      A: { id: "A", name: "A", isCpu: true, players: club("A", 400) }, // 2000 + 1000 = 3000, far past the line
-      B: { id: "B", name: "B", isCpu: false, players: club("B", 400) }, // the user's club is just as rich: it must not be touched
+      A: { id: "A", name: "A", isCpu: true, players: club("A", coreSalary) }, // 5 x coreSalary + 1000
+      B: { id: "B", name: "B", isCpu: false, players: club("B", coreSalary) }, // the user's club is just as rich: it must not be touched
       C: { id: "C", name: "C", isCpu: true, players: club("C", 150) }, // 750 + 1000 = 1750, well under
       D: { id: "D", name: "D", isCpu: true, players: club("D", 150) },
     },
@@ -33,7 +34,9 @@ function league() {
     schedule: [], playerSeason: {}, resultsLog: [], tradeLog: [], freeAgents: [], awards: null,
     playoffs: { championId: "D", east: { series: [] }, west: { series: [] }, finals: { high: { id: "B" }, low: { id: "D" } } },
   };
-  return createLeagueCareer({ kind: "franchise", careerId: "b459", season, contracts: true });
+  const career = createLeagueCareer({ kind: "franchise", careerId: "b459", season, contracts: true });
+  if (!era) delete career.season.salaryPolicy;
+  return career;
 }
 
 /** Who walks, by club: the expiring men `settle` returns no deal for. */
@@ -51,7 +54,7 @@ function walkers(career) {
 
 test("a CPU club far over its line lets two men walk (down to 13) and picks the worst value, never a core man", () => {
   const career = league();
-  assert.ok(teamPayroll(career.season.teams.A) > 2350);
+  assert.ok(teamPayroll(career.season.teams.A) > 3290, "past the era CPU line of 2030");
   const out = walkers(career);
   assert.equal(out.A.length, 2);
   assert.ok(out.A.every((bref) => bref.startsWith("A-rot")), "only rotation men");
@@ -90,4 +93,11 @@ test("with one man already going, the payroll rule may let exactly one more go (
   letPayrollWalk(season, "A", entries);
   const byPayroll = entries.filter((e) => e.stance.tags.includes("payroll"));
   assert.equal(byPayroll.length, 1);
+});
+
+test("the line a club is held to is the season's: a payroll of 2500 is past the shipped line 2350 but well under the era line 3290", () => {
+  const eraWalks = walkers(league({ coreSalary: 300 }));
+  assert.deepEqual(eraWalks.A, [], "an era career: 1500 + 1000 = 2500 (re-signed prices a little more) stays under 3290, everyone who stays is re-signed");
+  const shipped = walkers(league({ coreSalary: 300, era: false }));
+  assert.equal(shipped.A.length, 2, "the same league without the era policy: 2500 is past 2350, two men walk");
 });

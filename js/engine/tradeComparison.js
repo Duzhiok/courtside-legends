@@ -1,5 +1,6 @@
 import { overall } from "../data/players.js";
-import { SEASON_SALARY_CAP, playerSalary, teamPayroll } from "./seasonMarket.js";
+import { playerSalary, teamPayroll } from "./seasonMarket.js";
+import { salaryLimits } from "./salaryRules.js";
 import { totalPickValue } from "./draftPickValue.js";
 import { parsePickId } from "./pickLedger.js";
 
@@ -67,7 +68,7 @@ export function buildTradeComparison(st, playerId, { salaryOf = playerSalary, ov
     };
   }
 
-  const space = SEASON_SALARY_CAP - payroll + playerSalaryValue;
+  const space = salaryLimits(st).cap - payroll + playerSalaryValue;
   const bestFa = [...(st.freeAgents || [])]
     .filter((fa) => (salaryOf(fa) || 0) <= space)
     .sort((a, b) => (overallOf(b) || 0) - (overallOf(a) || 0))[0] || null;

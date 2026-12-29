@@ -64,15 +64,15 @@ test("after the window closes the panel is the list of what happened, and nothin
 });
 
 test("a payroll over the limit says how much to clear, with the real figures", () => {
-  const open = windowOpen([moneyMan("m")], { salaries: { T3: 240 } }); // 2400: over the hard limit already
+  const open = windowOpen([moneyMan("m")], { salaries: { T3: 340 } }); // 3400: over the era hard limit (2031: 3220) already
   const board = freeAgencyBoard(open);
   const [man] = board.men;
   assert.equal(man.refusal, "apron");
   const en = freeAgencyHtml(board, { lang: "en" });
-  assert.match(en, /payroll is ¤2400/);
+  assert.match(en, /payroll is ¤3400/);
   assert.match(en, new RegExp(`release about ¤${-man.roomToLimit} on the Free Market tab`));
-  assert.ok(-man.roomToLimit >= 100, "2400 + his lowest price is well past 2300");
-  assert.match(freeAgencyHtml(board, { lang: "zh" }), new RegExp(`球队工资 ¤2400.*裁掉约 ¤${-man.roomToLimit} 的工资`));
+  assert.ok(-man.roomToLimit >= 100, "3400 + his lowest price is well past 3220");
+  assert.match(freeAgencyHtml(board, { lang: "zh" }), new RegExp(`球队工资 ¤3400.*裁掉约 ¤${-man.roomToLimit} 的工资`));
 });
 
 test("an English panel shows the English club name, a Chinese one the Chinese name", () => {

@@ -121,11 +121,11 @@ test("a man will not sign for a club he cannot stand, however it asks", () => {
 
 test("an offer the club can no longer afford when the window closes is withdrawn, and said so", () => {
   const open = windowOpen([moneyMan("m")], { sizes: { T0: 15, T1: 15, T2: 15 }, salaries: { T3: 190 } });
-  assert.ok(teamPayroll(open.season.teams.T3) < 2000, "fixture: under the soft cap, so the offer fits when the window opens");
+  assert.ok(teamPayroll(open.season.teams.T3) < 2800, "fixture: under the era soft cap (2031: 2800), so the offer fits when the window opens");
   const { salaries, ask } = freeAgencyBoard(open).men[0].range;
   const offered = setOffer(open, "m", { salary: salaries.at(-1), years: ask.years });
   const crowded = structuredClone(offered);
-  crowded.season.teams.T3.players.forEach((p) => { p.salary = 300; });
+  crowded.season.teams.T3.players.forEach((p) => { p.salary = 400; }); // 10 x 400 = 4000, past the era hard cap 3220
   const after = resolveFreeAgency(crowded);
   const [result] = freeAgencyState(after).results;
   assert.equal(result.outcome, "unsigned");
