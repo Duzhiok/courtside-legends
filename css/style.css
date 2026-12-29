@@ -3133,10 +3133,19 @@ select, input[type="number"] {
   border-radius: 8px;
   background: #fff;
 }
+.locker-card > p {
+  margin: 0; /* the grid's gap is the only spacing: a paragraph's own margin doubled it */
+}
 .locker-card .btn-row {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
+}
+.locker-card .btn-row .btn.primary {
+  flex: 1 0 100%; /* the long promise sentence gets its own row; the two short answers sit side by side under it */
+}
+.locker-card .btn-row .btn:not(.primary) {
+  flex: 1 1 auto;
 }
 .locker-card .btn {
   min-height: 44px;

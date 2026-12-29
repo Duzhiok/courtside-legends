@@ -3,7 +3,7 @@
  * It says only what the season's numbers say: his minutes, what he expects, what you promised and how it is going.
  */
 import { esc as escapeHtml } from "../core/html.js";
-import { LOCKER_RULE, ROLE_GAP } from "../career/lockerRoom.js";
+import { LOCKER_RULE, ROLE_GAP, TRUST_RULE } from "../career/lockerRoom.js";
 import { foldedNoteHtml } from "./foldedNote.js";
 import { needsLineHtml } from "./needsLine.js";
 
@@ -31,7 +31,12 @@ function explainRefusalText(why, lang) {
   const because = why === "record"
     ? say(lang, "你对他违约多于守约", "you have broken your word to him more than you kept it")
     : say(lang, "他要的是实际的机会，不是解释", "he wants a real chance, not an explanation");
-  return say(lang, `${button}他不会接受：${because}。点了只会掉士气。`, `${button} will not land: ${because}. Pressing it only costs morale.`);
+  const mend = why === "record"
+    ? say(lang,
+      ` 想挽回，靠真实出场：每 ${TRUST_RULE.windowGames} 场球队比赛里，他的场均分钟达到联盟同排名中位数的 ${Math.round(TRUST_RULE.ratio * 100)}%，就弥补一次违约。`,
+      ` To win him back, play him: every ${TRUST_RULE.windowGames} team games in which his minutes reach ${Math.round(TRUST_RULE.ratio * 100)}% of the league median at his rank make up for one broken promise.`)
+    : "";
+  return say(lang, `${button}他不会接受：${because}。点了只会掉士气。${mend}`, `${button} will not land: ${because}. Pressing it only costs morale.${mend}`);
 }
 
 function talkWords(item, lang) {

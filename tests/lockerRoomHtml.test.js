@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { lockerRoomHtml } from "../js/ui/lockerRoomHtml.js";
-import { LOCKER_RULE } from "../js/career/lockerRoom.js";
+import { LOCKER_RULE, TRUST_RULE } from "../js/career/lockerRoom.js";
 
 const board = (over = {}) => ({
   games: 20, remaining: 62, record: { kept: 0, broken: 0 }, open: [], settled: [],
@@ -150,4 +150,13 @@ test("B401 note: a man who will refuse an explanation says why, by name of the b
     }
     assert.doesNotMatch(lockerRoomHtml(board({ asked: [{ ...base, bref: "t", explainRefusal: null }] }), { lang }), /data-locker-explain-hint|aria-describedby/);
   }
+});
+
+test("B401 P2: a refusal over his record also says how to win him back, with the rule's own numbers; a refusal over his character does not", () => {
+  const base = board().asked[0];
+  const hint = (why, lang) => lockerRoomHtml(board({ asked: [{ ...base, bref: "k", explainRefusal: why }] }), { lang }).match(/data-locker-explain-hint[^>]*>([^<]*)</)[1];
+  assert.match(hint("record", "zh"), new RegExp(`每 ${TRUST_RULE.windowGames} 场.*${Math.round(TRUST_RULE.ratio * 100)}%.*弥补一次违约`));
+  assert.match(hint("record", "en"), new RegExp(`every ${TRUST_RULE.windowGames} team games.*${Math.round(TRUST_RULE.ratio * 100)}%.*make up for one broken promise`));
+  assert.doesNotMatch(hint("character", "zh"), /弥补/);
+  assert.doesNotMatch(hint("character", "en"), /make up for/);
 });
