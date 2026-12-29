@@ -136,6 +136,7 @@ export function scoreOffer(card, offer, seed) {
  * The CPU clubs that would bid for him (a roster spot, and he would be a rotation man), the best-reading few, each at his price and his years.
  * A CPU club's payroll is NOT a limit here: the game never held it to one (a freshly built league starts every CPU club far over the line, see
  * cpuCapBlocksTrade; after a real offseason 22 of 27 clubs are over the hard limit), so holding them to the user's rule would leave the window empty.
+ * B459 slice 3 measured the hard line as a limit (docs/implementation/B459-salary-economy-plan.md): with the fixed cap it starves the window, so it waits for the era cap.
  */
 export function cpuOffers(season, card, { records, taken = new Set(), seed }) {
   const ask = askOf(card);

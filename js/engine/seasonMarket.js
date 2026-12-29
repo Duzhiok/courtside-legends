@@ -22,6 +22,8 @@ export const SEASON_SALARY_CAP = 2000;
 export const SEASON_APRON = 2300;
 /** CPU clubs may sit this far above the player's hard apron. */
 export const CPU_APRON_SLACK = 50;
+/** The one payroll line a CPU club is held to (trades, renewals, free-agent signings): the user's hard cap plus the slack. */
+export const CPU_PAYROLL_LINE = SEASON_APRON + CPU_APRON_SLACK;
 
 /**
  * Does the hard cap stop a CPU club making this trade? One rule for every place that asks (two-team trades,
@@ -37,7 +39,7 @@ export const CPU_APRON_SLACK = 50;
  * @param {number} payroll the club's payroll before the trade
  */
 export function cpuCapBlocksTrade(payroll, takesOn, sendsOut) {
-  return takesOn > sendsOut && payroll - sendsOut + takesOn > SEASON_APRON + CPU_APRON_SLACK;
+  return takesOn > sendsOut && payroll - sendsOut + takesOn > CPU_PAYROLL_LINE;
 }
 /**
  * The user's side of the same rule (B459): the hard cap blocks a trade that RAISES the club's payroll past it, never one that cuts it, so a club that

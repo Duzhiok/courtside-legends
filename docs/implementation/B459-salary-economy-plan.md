@@ -123,3 +123,33 @@ Measured, same four leagues and seeds as the baseline, 20 real summers (`b459-pa
 The effect holds through summers 3-15 (1996 over the line: 86/86/69/31 -> 38/28/17/10 at summers 3/5/10/15). At summer 20 both are ~0.83-0.92 (the payroll deflation of the baseline is not touched by this). 2023 is still 47% over the line at summer 10 because its prices sit above any fixed 2350: that is the era cap's job, not this rule's.
 What it costs: the free-agent pool goes from a handful to 26-44 men after a summer (best man 62-93), men the clubs let go; **who signs them is slice 3**: the free-agent window's CPU bids still ignore payroll, so a rich club can buy back what it just let go. That is the next thing to measure, not something this slice claims to have fixed. Thin rosters (< 13) are 3-17% in several summers, comparable to the baseline's 0-17% (single league per era, so differences of a few points are noise).
 **Not done in slice 2:** CPU waives (the draft still waives only at exactly 15 men, by OVR and age), CPU salary-dump trades, a cap-aware draft. Each is a separate lever; the renewal was the one with a measured effect on payroll, so it came first.
+
+## Slice 3 (measured, NOT shipped): a CPU club's signing may not take it past the CPU line -- and a correction to the slice 2 numbers
+
+**What was tried:** in `cpuOffers`, skip a CPU club when `payroll + his price > CPU_PAYROLL_LINE` (the same hard line its trades and renewals use; the soft-cap half was left out because 93% of CPU clubs sit over the fixed soft cap). Written, tested (3 new tests, 2 old B400 tests flipped, the window note reworded), then **reverted**: the measurement said not to ship it.
+
+**How it was measured:** `b459-payroll-summers.mjs <seeds> <summers> <year> 0 window` now also settles the real free-agent window (`resolveFreeAgency`, no user offers) after each summer and reads the state after it. One league per era, 8 summers, same seeds; arm A = before slice 2 (`09801bb6`), B = slice 2 (`ab672d1b`), C = slice 2 + the line in `cpuOffers`.
+
+| league / summer | arm | median payroll x cap | clubs over the CPU line | clubs < 13 men | strength sd | men left in the pool after the window (best OVR) | CPU signings in the window |
+|---|---|---|---|---|---|---|---|
+| 1996 / 1 | A | 1.21 | 66% | 0% | 2.39 | 1 (54) | 0 |
+| 1996 / 1 | B | 1.19 | 62% | 3% | 2.33 | 10 (54) | 2 |
+| 1996 / 1 | C | 1.19 | 62% | 3% | 2.26 | 11 (59) | 1 |
+| 1996 / 5 | A | 1.30 | 90% | 0% | 2.76 | 0 | 0 |
+| 1996 / 5 | B | 1.18 | 52% | 0% | 3.03 | 33 (60) | 4 |
+| 1996 / 5 | C | 1.17 | 34% | 0% | 2.79 | 34 (61) | 1 |
+| 2023 / 1 | A | 1.52 | 93% | 3% | 1.84 | 2 (73) | 2 |
+| 2023 / 1 | B | 1.47 | 93% | 3% | 1.71 | 11 (77) | 6 |
+| 2023 / 1 | C | 1.46 | 90% | 3% | 1.44 | 15 (**95**) | 2 |
+| 2023 / 5 | A | 1.51 | 90% | 0% | 2.54 | 2 (76) | 1 |
+| 2023 / 5 | B | 1.31 | 73% | 3% | 2.38 | 37 (77) | 5 |
+| 2023 / 5 | C | 1.24 | 63% | 7% | 1.86 | 43 (87) | 0 |
+
+**Findings.**
+1. **The line in the window is not shippable with the fixed cap.** In 2023 it leaves a 95-rated man unsigned in summer 1 (nobody can afford him), and the CPU signs 0-2 men a summer. In 1996 it does lower payrolls further (over the line at summer 5: 52% -> 34%) but only by signing even fewer men. The era cap (slice 6) has to come first: it is what makes the line mean the same thing in 1996 and 2023.
+2. **Correction to the slice 2 report.** The "free-agent pool after the summer: 1 -> 29 men" I reported was read BEFORE the window settles. After it, the pool really is 0-4 men without slice 2 (A) and **29-37 with it (B)**: the clubs that let a man walk over payroll mostly do not get a taker, because a CPU club only bids for a man who would be one of its best four (`FA_TUNING.rotationRank`, tuned by B400 for the user's competition, not touched) and the CPU signs only 2-10 men a summer. The men stay on the shelf unsigned (best 54-77 OVR in B). Payroll and roster health are fine (see slice 2); what slice 2 added is a standing pool of unemployed mid-rated veterans. That is a fact about the shipped slice 2, not about slice 3.
+3. Strength spread (sd) is not a safe signal here: C's 2023 sd falls 2.54 -> 1.86 partly because stars sit unsigned.
+
+**Next (needs a decision from the Owner):** a placement step for the pool, so that a man a CPU club let go for payroll reason lands somewhere or is explicitly retired/moved to a minimum market, instead of idling. Candidate levers, each separately measurable: (a) a second CPU pass after the window, clubs with a roster spot and room under the line sign the best man they can afford regardless of rotation rank; (b) the era cap first (slice 6), then re-run this table; (c) a smaller walk rule (fewer men walked). Not chosen yet.
+
+What did ship with this: `CPU_PAYROLL_LINE` in `seasonMarket.js` as the one source for the CPU line (trades and renewals both read it; behaviour unchanged), and the `window` switch of the measurement script.

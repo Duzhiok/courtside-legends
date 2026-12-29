@@ -4,7 +4,7 @@
 // After each summer every club's payroll is split by man (matched by bref): those who stayed (and what the renewal rule did to their price),
 // rookies/new faces (draft, anything else) and men who left. Nothing is tuned or written back: it only reads.
 // Math.random is seeded per (year, seed), so a rerun prints the same numbers.
-// Usage: node scripts/measure/b459-payroll-summers.mjs [seedsPerEra=2] [summers=3] [years=1996,2004,2014] [firstSeed=0]
+// Usage: node scripts/measure/b459-payroll-summers.mjs [seedsPerEra=2] [summers=3] [years=1996,2004,2014] [firstSeed=0] [window]
 // Also reads, per moment: payroll percentiles, the free-agent pool (size, best man), clubs with a thin roster, and the spread of club strength (mean OVR of the top 8).
 import { readFileSync } from "node:fs";
 import { createMemoryStorage } from "../../tests/helpers/memoryStorage.js";
@@ -16,6 +16,7 @@ const { buildCareerSpanIndex } = await import("../../js/data/careerArc.js");
 const { createSeason, buildCpuTeamForYear, simScheduledGame, startPlayoffs, simAllPlayoffs } = await import("../../js/engine/season.js");
 const { historicalSeason } = await import("../../js/data/historicalSeasons.js");
 const { createLeagueCareer, prepareCareerOffseason, completeCareerOffseason, makeCareerDraftPick } = await import("../../js/modes/leagueCareer.js");
+const { resolveFreeAgency } = await import("../../js/modes/careerFreeAgency.js");
 const market = await import("../../js/engine/seasonMarket.js");
 
 const ROWS = JSON.parse(readFileSync(new URL("../../js/data/roster.json", import.meta.url), "utf8")).players;
@@ -24,6 +25,8 @@ const SEEDS = Number(process.argv[2] || 2);
 const SUMMERS = Number(process.argv[3] || 3);
 const YEARS = (process.argv[4] || "1996,2004,2014").split(",").map(Number);
 const FIRST_SEED = Number(process.argv[5] || 0);
+// "window" as the 6th argument also settles the free-agent window after each summer (the real resolveFreeAgency, no user offers) and reads the state after it.
+const WINDOW = process.argv[6] === "window";
 const SHOW = new Set([0, 1, 2, 3, 5, 10, 15, 20]);
 const sd = (xs) => { const m = xs.reduce((a, b) => a + b, 0) / xs.length; return Math.sqrt(xs.reduce((a, b) => a + (b - m) ** 2, 0) / xs.length); };
 const { SEASON_SALARY_CAP: CAP, SEASON_APRON: APRON, CPU_APRON_SLACK: SLACK } = market;
@@ -58,7 +61,7 @@ const snapshot = (st) => Object.fromEntries(st.league.teamIds.map((id) => [id, {
 
 for (const year of YEARS) {
   if (!PLAYERS.some((p) => p.season === year)) PLAYERS.push(...ROWS.filter((r) => r.season === year).map(seasonToCard));
-  const acc = Array.from({ length: SUMMERS + 1 }, () => ({ pay: [], over: 0, apron: 0, hard: 0, clubs: 0, roster: [], pool: [], best: [], thin: 0, str: [] }));
+  const acc = Array.from({ length: SUMMERS + 1 }, () => ({ pay: [], over: 0, apron: 0, hard: 0, clubs: 0, roster: [], pool: [], best: [], thin: 0, str: [], signed: [], unsigned: [] }));
   const parts = Array.from({ length: SUMMERS }, () => ({ stayDelta: [], stayRatio: [], stayN: 0, newPay: [], newN: 0, leftPay: [], leftN: 0 }));
   for (let s = FIRST_SEED; s < FIRST_SEED + SEEDS; s += 1) {
     const real = Math.random;
@@ -82,6 +85,13 @@ for (const year of YEARS) {
       for (let n = 1; n <= SUMMERS; n += 1) {
         playWholeSeason(career);
         career = completeCareerOffseason(finishDraft(prepareCareerOffseason(career))).career;
+        if (WINDOW) {
+          const before = career.season.freeAgents?.length ?? 0;
+          career = resolveFreeAgency(career);
+          const results = career.management.freeAgency?.results ?? [];
+          acc[n].signed.push(results.filter((r) => r.outcome === "club").length);
+          acc[n].unsigned.push(before - results.filter((r) => r.outcome === "club").length);
+        }
         const after = snapshot(career.season);
         record(n, after);
         acc[n].pool.push(career.season.freeAgents?.length ?? 0);
@@ -101,9 +111,9 @@ for (const year of YEARS) {
     }
   }
   console.log(`\n== ${year}: ${SEEDS} leagues x ${SUMMERS} summers (cap ${CAP}, apron ${APRON}, CPU hard line ${HARD}) ==`);
-  console.log("moment         | clubs | payroll P10/P25/P50/P75/P90/P95 (x cap)          | over cap | over apron | over hard | thin(<13) | strength sd | pool, best OVR");
+  console.log("moment         | clubs | payroll P10/P25/P50/P75/P90/P95 (x cap)          | over cap | over apron | over hard | thin(<13) | strength sd | pool, best OVR" + (WINDOW ? " | window: signed, left unsigned (median)" : ""));
   const qs = (xs, p) => [...xs].sort((x, y) => x - y)[Math.min(xs.length - 1, Math.floor(p * xs.length))];
-  acc.forEach((a, i) => { if (!SHOW.has(i)) return; console.log(`${(i === 0 ? "opening" : `after summer ${i}`).padEnd(14)} | ${String(a.clubs).padStart(5)} | ${[0.1, 0.25, 0.5, 0.75, 0.9, 0.95].map((p) => (qs(a.pay, p) / CAP).toFixed(2)).join(" ")} | ${pct(a.over, a.clubs).padStart(8)} | ${pct(a.apron, a.clubs).padStart(10)} | ${pct(a.hard, a.clubs).padStart(9)} | ${pct(a.thin, a.clubs).padStart(9)} | ${sd(a.str).toFixed(2).padStart(11)} | ${i ? `${median(a.pool)}, ${median(a.best)}` : "-"}`); });
+  acc.forEach((a, i) => { if (!SHOW.has(i)) return; console.log(`${(i === 0 ? "opening" : `after summer ${i}`).padEnd(14)} | ${String(a.clubs).padStart(5)} | ${[0.1, 0.25, 0.5, 0.75, 0.9, 0.95].map((p) => (qs(a.pay, p) / CAP).toFixed(2)).join(" ")} | ${pct(a.over, a.clubs).padStart(8)} | ${pct(a.apron, a.clubs).padStart(10)} | ${pct(a.hard, a.clubs).padStart(9)} | ${pct(a.thin, a.clubs).padStart(9)} | ${sd(a.str).toFixed(2).padStart(11)} | ${i ? `${median(a.pool)}, ${median(a.best)}` : "-"}${WINDOW && i ? ` | ${median(a.signed)}, ${median(a.unsigned)}` : ""}`); });
   console.log("summer | men kept: n, mean price change, mean ratio | new faces: n, mean price | left: n, mean price | pool size after");
   parts.forEach((p, i) => SHOW.has(i + 1) && console.log(`${i + 1}      | ${p.stayN}, ${(sum(p.stayDelta) / p.stayN).toFixed(1)}, ${(sum(p.stayRatio) / p.stayN).toFixed(3)} | ${p.newN}, ${(sum(p.newPay) / p.newN || 0).toFixed(0)} | ${p.leftN}, ${(sum(p.leftPay) / p.leftN || 0).toFixed(0)} | ${median(acc[i + 1].pool)}`));
 }
