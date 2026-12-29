@@ -63,13 +63,16 @@ function answer(entry, lang) {
     };
   }
   if (!stance.stays) return { state: "leaves", label: say(lang, "不愿续约：赛季结束他会离队，进入自由球员市场", "Will not re-sign: he leaves for free agency when the season ends") };
+  const word = stance.tags.includes("wary")
+    ? say(lang, `（他还记着你的违约，要价约 +${pct(CONTRACT_TUNING.waryMarkup)}%）`, ` (he still holds your broken promises against you, asking about ${pct(CONTRACT_TUNING.waryMarkup)}% more)`)
+    : stance.tags.includes("trusting") ? say(lang, "（信得过你，约 " + pct(CONTRACT_TUNING.trustingDiscount) + "% 的折扣）", ` (he trusts your word, about ${pct(CONTRACT_TUNING.trustingDiscount)}% off)`) : "";
   if (stance.tags.includes("financial")) {
-    return { state: "costly", label: say(lang, `愿意续约，但会多要约 ${pct(stance.markup)}%（金钱导向）`, `Willing to re-sign, asking about ${pct(stance.markup)}% more (money-minded)`) };
+    return { state: "costly", label: say(lang, `愿意续约，但会多要约 ${pct(stance.markup)}%（金钱导向）`, `Willing to re-sign, asking about ${pct(stance.markup)}% more (money-minded)`) + word };
   }
   if (stance.tags.includes("loyal")) {
-    return { state: "cheap", label: say(lang, `愿意续约，给你约 ${pct(stance.markup)}% 的折扣（忠诚）`, `Willing to re-sign, about ${pct(stance.markup)}% off (loyal)`) };
+    return { state: "cheap", label: say(lang, `愿意续约，给你约 ${pct(stance.markup)}% 的折扣（忠诚）`, `Willing to re-sign, about ${pct(stance.markup)}% off (loyal)`) + word };
   }
-  return { state: "stays", label: say(lang, "愿意续约", "Willing to re-sign") };
+  return { state: "stays", label: say(lang, "愿意续约", "Willing to re-sign") + word };
 }
 
 function expiringCard(entry, lang) {
@@ -94,8 +97,10 @@ function lastLine(note, lang) {
   const tags = note.tags.includes("financial") ? say(lang, "（金钱导向，加价）", " (money-minded, asked more)")
     : note.tags.includes("loyal") ? say(lang, "（忠诚，折扣）", " (loyal, discount)")
       : note.tags.includes("reluctant") ? say(lang, "（勉强留下）", " (stayed reluctantly)") : "";
+  const word = note.tags.includes("wary") ? say(lang, "（记着你的违约，加价）", " (held your broken promises against you, asked more)")
+    : note.tags.includes("trusting") ? say(lang, "（信得过你，折扣）", " (trusted your word, discount)") : "";
   if (note.outcome === "resigned") {
-    return `<li data-contract-last="${escapeHtml(note.bref)}"><strong>${escapeHtml(note.name)}</strong>: ${say(lang, `续约 ${money(note.salary)} × ${years(note.years, lang)}`, `re-signed at ${money(note.salary)} for ${years(note.years, lang)}`)}${tags}</li>`;
+    return `<li data-contract-last="${escapeHtml(note.bref)}"><strong>${escapeHtml(note.name)}</strong>: ${say(lang, `续约 ${money(note.salary)} × ${years(note.years, lang)}`, `re-signed at ${money(note.salary)} for ${years(note.years, lang)}`)}${tags}${word}</li>`;
   }
   return `<li data-contract-last="${escapeHtml(note.bref)}"><strong>${escapeHtml(note.name)}</strong>: ${say(lang, `离队，进入自由球员市场（他的要价约 ${money(note.salary)}）`, `left for free agency (he would have asked about ${money(note.salary)})`)}<br>${note.reasons.map((reason) => `<span class="tiny">${reasonLine(reason, lang)}</span>`).join(" ")}</li>`;
 }

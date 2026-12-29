@@ -325,7 +325,7 @@ export function recordWith(lockerRoom, bref) {
 }
 
 /** Broken promises he still holds against you: those real minutes have not yet made up for. */
-export const owedBroken = (record) => Math.max(0, num(record?.broken) - num(record?.forgiven));
+export const owedBroken = (record) => Math.max(0, count(record?.broken) - count(record?.forgiven));
 
 /**
  * B401 trust recovery. A man you let down is not lost for good: every `windowGames` team games in which he really got what his rank gets (at least
@@ -382,7 +382,7 @@ export function takesExplanation(player, record) {
 
 /** Why he would not take it: "record" (you broke your word to him more than you kept it; checked first) or "character" (he needs a real chance); null if he would. */
 export function explanationRefusal(player, record) {
-  if (owedBroken(record) > num(record?.kept)) return "record";
+  if (owedBroken(record) > count(record?.kept)) return "record";
   return standsOutFor(player, "development") || standsOutFor(player, "roleAmbition") ? "character" : null;
 }
 

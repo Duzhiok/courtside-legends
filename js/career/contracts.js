@@ -15,7 +15,7 @@
  */
 import { contractYears, newContract, termYears } from "../engine/contractTerms.js";
 import { standsOutFor } from "../engine/playerNeeds.js";
-import { rankedRoster, roleGap, teamGames, winPct } from "./lockerRoom.js";
+import { owedBroken, rankedRoster, roleGap, teamGames, winPct } from "./lockerRoom.js";
 
 export const CONTRACT_TUNING = Object.freeze({
   minTeamGames: 20, // before this a record or a minutes line is noise: the panel says it is too early
@@ -23,6 +23,12 @@ export const CONTRACT_TUNING = Object.freeze({
   financialMarkup: 1.15, // a money-minded man asks this much more
   loyalDiscount: 0.9, // a loyal man takes this much of it
   reluctantMarkup: 1.15, // a man who would walk but the roster cannot spare stays, at a price
+  // B401 P1: what your WORD to him over the years does to his price (never to whether he stays: the leaver rates are calibrated, see contracts-leavers-by-era.mjs).
+  // UNCALIBRATED. Wary: broken promises of yours he still holds against you outnumber the ones you kept. Trusting: you kept at least `trustingKept` and
+  // owe him none. A man with no history with you is neither.
+  waryMarkup: 1.1,
+  trustingDiscount: 0.95,
+  trustingKept: 2,
 });
 
 const num = (value, fallback = 0) => (Number.isFinite(Number(value)) && value !== null && value !== "" ? Number(value) : fallback);
@@ -31,9 +37,9 @@ const num = (value, fallback = 0) => (Number.isFinite(Number(value)) && value !=
  * His answer when his contract runs out. `promises` are the club's locker-room promises as the board shows them (settled, or due and not yet
  * written down). Before the record means anything, `early` is true and he is not judged.
  * @returns {{ stays: boolean, early: boolean, markup: number, years: number, tags: string[], reasons: object[] }}
- *   tags: "financial" | "loyal" (what moves his price); reasons: why he will not stay ({code: "broken" | "losing" | "benched", ...}).
+ *   tags: "financial" | "loyal" (what moves his price by character) and "wary" | "trusting" (by your word to him); reasons: why he will not stay ({code: "broken" | "losing" | "benched", ...}).
  */
-export function contractStance({ season, player, roster, promises = [] } = {}) {
+export function contractStance({ season, player, roster, promises = [], recordOf = null } = {}) {
   // No player, no judgement: the existing early shape, never a throw (B324).
   if (!player || typeof player !== "object") return { stays: true, early: true, markup: 1, years: 0, tags: [], reasons: [] };
   const years = termYears(player);
@@ -62,9 +68,23 @@ export function contractStance({ season, player, roster, promises = [] } = {}) {
   }
 
   const stays = reasons.length === 0;
-  if (stays && standsOutFor(player, "financial")) return { stays, early: false, markup: CONTRACT_TUNING.financialMarkup, years, tags: ["financial"], reasons };
-  if (stays && standsOutFor(player, "loyalty")) return { stays, early: false, markup: CONTRACT_TUNING.loyalDiscount, years, tags: ["loyal"], reasons };
-  return { stays, early: false, markup: 1, years, tags: [], reasons };
+  const base = priceStance(player, stays);
+  // His whole history with you (promises kept, broken, and made up for since), not only this season's.
+  const word = stays && typeof recordOf === "function" ? recordOf(player.bref) : null;
+  const owed = owedBroken(word);
+  const kept = Math.max(0, num(word?.kept)); // a corrupt negative count is no count
+  const wary = Boolean(word) && owed > kept;
+  const trusting = Boolean(word) && owed === 0 && kept >= CONTRACT_TUNING.trustingKept;
+  const markup = base.markup * (wary ? CONTRACT_TUNING.waryMarkup : trusting ? CONTRACT_TUNING.trustingDiscount : 1);
+  const tags = [...base.tags, ...(wary ? ["wary"] : trusting ? ["trusting"] : [])];
+  return { stays, early: false, markup, years, tags, reasons };
+}
+
+/** What his own character does to his price once he stays: money-minded asks more, loyal takes less. */
+function priceStance(player, stays) {
+  if (stays && standsOutFor(player, "financial")) return { markup: CONTRACT_TUNING.financialMarkup, tags: ["financial"] };
+  if (stays && standsOutFor(player, "loyalty")) return { markup: CONTRACT_TUNING.loyalDiscount, tags: ["loyal"] };
+  return { markup: 1, tags: [] };
 }
 
 /**

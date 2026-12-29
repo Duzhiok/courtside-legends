@@ -18,6 +18,8 @@ import { newContract } from "../engine/contractTerms.js";
 import { playerNeeds } from "../engine/playerNeeds.js";
 import { SEASON_APRON, teamPayroll } from "../engine/seasonMarket.js";
 import { contractsOn } from "./careerContracts.js";
+import { lockerRoomState } from "./careerLockerRoom.js";
+import { owedBroken, recordWith } from "../career/lockerRoom.js";
 import { recruitInfo } from "./careerRecruiting.js";
 
 const asList = (value) => (Array.isArray(value) ? value : []);
@@ -42,7 +44,18 @@ export const freeAgencyOpen = (career) => freeAgencyState(career)?.status === "o
 
 const poolCard = (season, id) => asList(season?.freeAgents).find((card) => isCard(card) && card.id === id) ?? null;
 const seedOf = (career, state) => `${career.careerId ?? "career"}|fa|${state.year}`;
-const trustValue = (career) => trustOf(career.management?.lockerRoom?.kept, career.management?.lockerRoom?.broken);
+/**
+ * What your word is worth to this man (the `trust` fact of freeAgency.js, whose formula and weights are untouched; only what feeds it changes). A man you
+ * made promises to answers on HIS history with you, counting only the broken ones real minutes have not made up for; a stranger on the club's. Without a man
+ * (the panel's summary) it is the club's. A man who left keeps his history: his settled promises stay in the saved ledger.
+ */
+export function trustValue(career, card = null) {
+  const room = lockerRoomState(career);
+  const own = card?.bref ? recordWith(room, card.bref) : null;
+  if (own && own.kept + own.broken > 0) return trustOf(own.kept, owedBroken(own));
+  const forgiven = Object.values(room.forgiven).reduce((sum, n) => sum + n, 0);
+  return trustOf(room.kept, Math.max(0, room.broken - forgiven));
+}
 
 /**
  * At the end of the offseason, IN PLACE on the clone the caller owns (after finishRollover has put the men who walked into the pool): open the window
@@ -88,7 +101,7 @@ function manView(career, state, entry, card) {
   const rivals = cpuOffers(season, card, { records: state.records, taken, seed });
   const refusal = capRefusal(user, shown.salary);
   const mine = refusal ? null : makeOffer({
-    card, teamId: season.userTeamId, team: user, winPct: state.records[season.userTeamId] ?? 0.5, salary: shown.salary, years: shown.years, trust: trustValue(career),
+    card, teamId: season.userTeamId, team: user, winPct: state.records[season.userTeamId] ?? 0.5, salary: shown.salary, years: shown.years, trust: trustValue(career, card),
   });
   if (mine) mine.score = scoreOffer(card, mine, seed);
   const verdict = decide(card, mine ? [...rivals, mine] : rivals);
@@ -188,7 +201,7 @@ export function resolveFreeAgency(career) {
     const offered = state.offers[card.id] ?? null;
     const withdrawn = offered ? capRefusal(season.teams[season.userTeamId], offered.salary) : null;
     const mine = offered && !withdrawn
-      ? makeOffer({ card, teamId: season.userTeamId, team: season.teams[season.userTeamId], winPct: state.records[season.userTeamId] ?? 0.5, salary: offered.salary, years: offered.years, trust: trustValue(next) })
+      ? makeOffer({ card, teamId: season.userTeamId, team: season.teams[season.userTeamId], winPct: state.records[season.userTeamId] ?? 0.5, salary: offered.salary, years: offered.years, trust: trustValue(next, card) })
       : null;
     if (mine) mine.score = scoreOffer(card, mine, seed);
     const verdict = decide(card, mine ? [...rivals, mine] : rivals);

@@ -10,7 +10,7 @@
  */
 import { CONTRACT_TUNING, contractStance, renewedContract } from "../career/contracts.js";
 import { CONTRACT_RULE, isExpiring, stampContracts } from "../engine/contractTerms.js";
-import { teamGames } from "../career/lockerRoom.js";
+import { recordWith, teamGames } from "../career/lockerRoom.js";
 import { overall } from "../data/players.js";
 import { winPcts } from "../career/freeAgency.js";
 import { resolvedAge } from "../data/playerAge.js";
@@ -18,7 +18,7 @@ import { computeRenewalSalary, priorSalary } from "../engine/develop.js";
 import { playerNeeds } from "../engine/playerNeeds.js";
 import { CPU_APRON_SLACK, SEASON_APRON, SEASON_MIN_ROSTER, playerSalary, teamPayroll } from "../engine/seasonMarket.js";
 import { payrollWalks } from "./cpuPayroll.js";
-import { lockerBoard } from "./careerLockerRoom.js";
+import { lockerBoard, lockerRoomState } from "./careerLockerRoom.js";
 
 // B321: a corrupt roster (non-array players, null/junk entries) reads as the
 // real men on it, never a filter/map throw or a phantom roster spot.
@@ -51,17 +51,24 @@ const promisesOf = (career, roster) => {
  * off `season.userTeamId` (its record, its minutes lines), so for a CPU club the season is viewed as if that club were the user's; no promises were made
  * to its men, which is the same worst case contracts-leavers-by-era.mjs measures.
  */
-function clubAnswers(season, teamId, promises = []) {
+function clubAnswers(season, teamId, promises = [], recordOf = null) {
   const view = teamId === season.userTeamId ? season : { ...season, userTeamId: teamId };
   const roster = clubRoster(season, teamId);
   return roster
     .filter((player) => isExpiring(player, season.year))
-    .map((player) => ({ player, stance: contractStance({ season: view, player, roster, promises }) }))
+    .map((player) => ({ player, stance: contractStance({ season: view, player, roster, promises, recordOf }) }))
     .sort((a, b) => overall(b.player) - overall(a.player) || String(a.player.bref).localeCompare(String(b.player.bref)));
 }
 
-/** The user's own men: they answer with the locker-room promises as the board shows them. */
-const answers = (career) => clubAnswers(career.season, career.season.userTeamId, promisesOf(career, rosterOf(career)));
+/**
+ * The user's own men: they answer with the locker-room promises as the board shows them, and with their whole history with you (kept, broken, made up for
+ * since: the same recordWith the talk and the free market read, over the same promises, so the panel and the offseason agree).
+ */
+const answers = (career) => {
+  const promises = promisesOf(career, rosterOf(career));
+  const { forgiven } = lockerRoomState(career);
+  return clubAnswers(career.season, career.season.userTeamId, promises, (bref) => recordWith({ promises, forgiven }, bref));
+};
 
 /**
  * The roster may not fall under the minimum: if so many would walk that it does, the lowest-rated of them stay, grudgingly, at a price. The best men's
