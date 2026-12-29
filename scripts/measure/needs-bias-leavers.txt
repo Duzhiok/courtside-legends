@@ -1,0 +1,7 @@
+2000 generated v2 prospects, focus share by age (without bias -> with bias)
+age 20: championship 0.0 -> 0.1 | development 99.7 -> 93.5 | financial 52.8 -> 44.0 | loyalty 1.4 -> 3.3
+age 22: championship 0.0 -> 0.1 | development 87.7 -> 72.1 | financial 53.1 -> 47.0 | loyalty 3.0 -> 8.0
+age 24: championship 0.0 -> 0.2 | development 44.4 -> 34.0 | financial 56.2 -> 52.8 | loyalty 12.0 -> 14.8
+age 26: championship 0.0 -> 0.4 | development 8.3 -> 7.0 | financial 57.9 -> 54.9 | loyalty 23.8 -> 23.0
+age 28: championship 0.0 -> 0.1 | development 0.0 -> 0.0 | financial 53.3 -> 49.1 | loyalty 27.1 -> 25.4
+share of men whose focus pair changes at all: age 20 63% | age 24 78% | age 28 77%
