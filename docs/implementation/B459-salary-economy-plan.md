@@ -153,3 +153,20 @@ What it costs: the free-agent pool goes from a handful to 26-44 men after a summ
 **Next (needs a decision from the Owner):** a placement step for the pool, so that a man a CPU club let go for payroll reason lands somewhere or is explicitly retired/moved to a minimum market, instead of idling. Candidate levers, each separately measurable: (a) a second CPU pass after the window, clubs with a roster spot and room under the line sign the best man they can afford regardless of rotation rank; (b) the era cap first (slice 6), then re-run this table; (c) a smaller walk rule (fewer men walked). Not chosen yet.
 
 What did ship with this: `CPU_PAYROLL_LINE` in `seasonMarket.js` as the one source for the CPU line (trades and renewals both read it; behaviour unchanged), and the `window` switch of the measurement script.
+
+## Slice 3b (measured, NOT shipped): a late CPU pass for the men nobody bid for
+
+**Tried:** after the main window pass, the men left unsigned are offered, best first, to CPU clubs with a roster spot and room under the CPU line, ignoring his place in their rotation (`cpuOffers` with a looser `rank` and a `line`); same `scoreOffer`/`decide` floor, never back to the club that let him go, and B400's rule of one signing per club per window kept (two existing tests guard it; my first version broke it and they caught it). Arm D, same seeds as A/B, 1996 and 2023, 8 summers.
+
+| league / summer | B (slice 2) pool after window, CPU signings | D (late pass) pool, CPU signings | clubs over the CPU line B -> D |
+|---|---|---|---|
+| 1996 / 1 | 10, 2 | 6, 6 | 62% -> 62% |
+| 1996 / 3 | 29, 5 | 26, 7 | 48% -> 45% |
+| 1996 / 5 | 33, 4 | 35, 7 | 52% -> 48% |
+| 2023 / 1 | 11, 6 | 11, 6 | 93% -> 93% |
+| 2023 / 3 | 36, 10 | 33, 10 | 77% -> 90% |
+| 2023 / 5 | 37, 5 | 35, 7 | 73% -> 83% |
+
+**Finding: it does not move the pool** (35 vs 33 at 1996 summer 5), and in 2023 it leaves more clubs over the line. The binding limit is the window's one-signing-per-club rule: ~29 clubs, so at most ~29 signings against 40+ men looking for a club each summer, not who is allowed to bid. Reverted; nothing of it is in the code.
+
+**What is actually true now:** slice 2 leaves a standing pool of ~30 mid-rated men (best 54-77 OVR) after the window, steady from summer 3 (it does not keep growing). They are not lost to the game: the user can sign any of them at his asking price on the Free Market tab, which is arguably a feature (a real market has unsigned veterans). Whether that is acceptable is a product call for the Owner. If it is not, the levers left are (b) the era cap first and re-measure, or (c) walk fewer men (a stricter `payrollWalks`); lifting the one-signing-per-club rule is a B400 design change and is not proposed here.
