@@ -10,6 +10,7 @@ import { estimateDraftPickValue } from "./draftPickValue.js";
 import { ensurePickLedger, parsePickId, picksHeldBy, setPickOwner } from "./pickLedger.js";
 import { playerPrice, marketMeta } from "../data/intangibles.js";
 import { PLAYERS, clonePlayer, overall } from "../data/players.js";
+import { LEGACY_SALARY_LIMITS } from "./salaryRules.js";
 
 /** Prefer season roster keys so historical leagues aren't stuck on modern 32. */
 function seasonTeamIds(st) {
@@ -17,13 +18,14 @@ function seasonTeamIds(st) {
   return Object.keys(st?.teams || {});
 }
 
-export const SEASON_SALARY_CAP = 2000;
+/** The shipped limits, for every season not on the era policy (see salaryRules.js, the one place that decides which limits a season plays by). */
+export const SEASON_SALARY_CAP = LEGACY_SALARY_LIMITS.cap;
 /** Hard apron — cannot sign FA above this without cutting first. */
-export const SEASON_APRON = 2300;
+export const SEASON_APRON = LEGACY_SALARY_LIMITS.apron;
 /** CPU clubs may sit this far above the player's hard apron. */
-export const CPU_APRON_SLACK = 50;
+export const CPU_APRON_SLACK = LEGACY_SALARY_LIMITS.cpuLine - LEGACY_SALARY_LIMITS.apron;
 /** The one payroll line a CPU club is held to (trades, renewals, free-agent signings): the user's hard cap plus the slack. */
-export const CPU_PAYROLL_LINE = SEASON_APRON + CPU_APRON_SLACK;
+export const CPU_PAYROLL_LINE = LEGACY_SALARY_LIMITS.cpuLine;
 
 /**
  * Does the hard cap stop a CPU club making this trade? One rule for every place that asks (two-team trades,

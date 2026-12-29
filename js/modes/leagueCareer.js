@@ -4,6 +4,7 @@ import { contractsOn, enableContracts, finishRollover, startRollover } from "./c
 import { openFreeAgency } from "./careerFreeAgency.js";
 import { advanceLeagueOffseason, computeFinalsMvp } from "../engine/season.js";
 import { withPickLedger } from "../engine/pickLedger.js";
+import { SALARY_POLICY_ERA } from "../engine/salaryRules.js";
 import {
   advanceDraftToUserPick,
   applyPickOwnership,
@@ -137,6 +138,9 @@ export function createLeagueCareer({ kind, season, storyId, careerId, role, iden
   const id = typeof careerId === "string" && careerId ? careerId : `career-${Date.now()}`;
   // GM4-S1 (?exp=contracts): this career's league plays by contracts that really expire. Decided once, here; a save without it never reads the rule.
   if (contracts) enableContracts(season, id);
+  // B459 slice 6: a franchise (Career GM) league plays by the era salary cap. Stamped once, here; a season without the stamp (My Team, the plain season, a time-travel
+  // career, any save made before this) keeps the shipped constants, so nothing else moves.
+  if (kind === "franchise") season.salaryPolicy = SALARY_POLICY_ERA;
 
   return {
     careerId: id,
