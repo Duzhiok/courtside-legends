@@ -11,6 +11,7 @@ import { PROSPECT_MODEL } from "../data/prospectModel.js";
 import { HEIGHT_RANGE, WEIGHT_RANGE } from "../data/bodyRange.js";
 import { clamp } from "../core/seededRandom.js";
 import { hash32, seededRandom, randomInt } from "./draftRandom.js";
+import { needsBiasFor } from "./playerNeeds.js";
 import { sampleVector } from "./prospectSampler.js";
 
 export const LEGACY_GENERATOR = 1;
@@ -169,6 +170,8 @@ export function generatedProspect(year, index, seed, generator = PROSPECT_GENERA
     // (attributeCeiling and the CPU league's yearly development honour them) and an already-drawn class in an old save, whose
     // stored prospects have no ceilings, loads and drafts exactly as before. Historical cards never get ceilings.
     player.ceilings = ceilingsFromPotential(card, scouting.potential);
+    // The GM-layer character (playerNeeds only; no game reads it). A separate hash, so the rating draws above are untouched.
+    player.needsBias = needsBiasFor(prospectId);
   }
   return {
     prospectId,

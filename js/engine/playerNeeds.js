@@ -58,6 +58,19 @@ function jitter(playerKey, dimension) {
 
 const num = (value, fallback) => (Number.isFinite(Number(value)) && value !== null && value !== "" ? Number(value) : fallback);
 
+/**
+ * B401 follow-up: a generated prospect has no `personality`/`intangibles` (GameSim, chemistry and skills read those, so giving him some would change games),
+ * and with the defaults every one of them reads alike. `needsBias` is the character the GM layer reads and nothing else does: a seeded offset per dimension,
+ * stamped once at generation. Only playerNeeds reads it, so no game, chemistry or skill moves. "development" is left alone: it is a fact about his age.
+ * UNCALIBRATED spread; measured in scripts/measure/gm6-interview.mjs.
+ */
+export const NEEDS_BIAS_SPREAD = 14;
+export function needsBiasFor(key) {
+  const bias = {};
+  for (const id of NEED_IDS) if (id !== "development") bias[id] = Math.round(jitter(key, `bias:${id}`) * NEEDS_BIAS_SPREAD) || 0; // `|| 0`: a rounded small negative is -0, which a save round-trip turns into 0
+  return bias;
+}
+
 /** The ten dimensions for a card, plus the two that stand out most against the league ("focus"). */
 export function playerNeeds(card, { overall = null, age: ageOverride = null } = {}) {
   const key = card?.bref || card?.id || "unknown";
@@ -90,8 +103,9 @@ export function playerNeeds(card, { overall = null, age: ageOverride = null } = 
     stability: 30 + (age - 24) * 1.8 + (calm - 50) * 0.3,
   };
   const spread = { championship: 12, loyalty: 18, financial: 20, roleAmbition: 8, teamOrientation: 8, professionalism: 14, autonomy: 14, development: 8, mentorship: 10, stability: 16 };
+  const bias = card?.needsBias && typeof card.needsBias === "object" ? card.needsBias : {};
   const dims = {};
-  for (const id of NEED_IDS) dims[id] = clamp(Math.round(raw[id] + jitter(key, id) * spread[id]), MIN, MAX);
+  for (const id of NEED_IDS) dims[id] = clamp(Math.round(raw[id] + jitter(key, id) * spread[id] + clamp(num(bias[id], 0), -NEEDS_BIAS_SPREAD, NEEDS_BIAS_SPREAD)), MIN, MAX);
   // Ties break by the fixed NEED_IDS order, so the focus never flickers.
   const z = (id) => (dims[id] - REFERENCE[id][0]) / REFERENCE[id][1];
   const focus = [...NEED_IDS].sort((a, b) => z(b) - z(a) || NEED_IDS.indexOf(a) - NEED_IDS.indexOf(b)).slice(0, 2);
