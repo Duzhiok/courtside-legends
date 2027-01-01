@@ -22,6 +22,17 @@ js/engine/draftInterview.js (new), js/modes/careerInterview.js (new), js/modes/c
 (`.draft-interview .nowrap`: `.nowrap` is region-scoped, not global). Tests: tests/careerInterview.test.js (7), one assertion in careerScouting.test.js updated (the saved shape now also has `interviews: {}`).
 5 mutations (free, a scout dropping the record, a workout dropping it, repeatable, reading a default character) are all caught.
 
+## It is also a meeting (GM7 step 1: the bond before the draft)
+
+Sitting a prospect down, or working him out, is a real acquaintance. Both now write ONE meeting into the manager's book (B400-R1, `management.recruiting.bonds`) under his stable
+`bref` (a historical prospect's real id; a generated one's `bref = prospectId`, which his card keeps after the draft), via the shared `recordMeeting` (js/modes/careerRecruiting.js).
+`RECRUIT.sourceWeight` gained `interview: 1, workout: 1`; the ledger already counts a (year, source) once, so it cannot be farmed: a second interview is refused anyway, and a second
+season's meeting counts again, which is the only way to a deeper bond. An interview plus a workout in one season = 2 points = "familiar" (you may read all that stands out about him).
+It never touches a contract, a pick or a rating: a drafted man is still drafted by whoever picks him, and the bond only decides what you are allowed to KNOW about him once he is a
+man on another club you can follow (the panel reads `levelOf(bonds[bref])`). A career with no contracts rule has no book: `recordMeeting` returns it unchanged.
+Tests (tests/careerInterview.test.js, 11): both sources recorded once a season, 3 meetings across 2 seasons, name kept as a contact, unknown sources never written, a refused interview writes nothing,
+no contracts rule = unchanged, and the end-to-end read (a bond written before he is in the league is read when you follow him; without it he is a stranger). 5 mutations caught.
+
 ## Limits
 
 * Coach roles can scout (they may suggest the draft), so they can interview too; a player-role career cannot.

@@ -18,6 +18,7 @@ import {
   scoutingLevels,
 } from "./careerScouting.js";
 import { requireCapability } from "../career/careerGuards.js";
+import { recordMeeting } from "./careerRecruiting.js";
 
 /** The rotation a workout is played with, best first. Throws when the roster is too thin to field both sides. */
 export function workoutSquad(career) {
@@ -50,7 +51,7 @@ export function inviteWorkout(career, prospectId, { players, lang = "zh" } = {})
   const homeBox = Array.isArray(game?.box?.home) ? game.box.home : [];
   const mine = homeBox.find((line) => typeof line?.id === "string" && line.id.startsWith(`${prospect.player.id}~sbx`));
   if (!mine) throw new Error("the workout game did not produce the prospect's line");
-  return {
+  const held = {
     ...career,
     management: {
       ...career.management,
@@ -62,4 +63,6 @@ export function inviteWorkout(career, prospectId, { players, lang = "zh" } = {})
       },
     },
   };
+  // The workout is a real meeting too: it goes in the manager's book under his stable id (js/modes/careerRecruiting.js).
+  return recordMeeting(held, { bref: prospect.bref, name: prospect.name, source: "workout" });
 }

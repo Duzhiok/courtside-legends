@@ -4,11 +4,17 @@ import assert from "node:assert/strict";
 import { createLeagueCareer } from "../js/modes/leagueCareer.js";
 import { scoutingBoard, scoutingBudget, scoutProspect } from "../js/modes/careerScouting.js";
 import { inviteWorkout } from "../js/modes/careerWorkout.js";
+import { follow, recordMeeting, recruitingBoard } from "../js/modes/careerRecruiting.js";
+import { league } from "./helpers/freeAgencyFixture.js";
+import { MAN } from "./helpers/recruitingFixture.js";
 import { interviewBlock, interviewProspect } from "../js/modes/careerInterview.js";
 import { INTERVIEW_COST, interviewRead } from "../js/engine/draftInterview.js";
 import { playerNeeds } from "../js/engine/playerNeeds.js";
 import { prospectTruth } from "../js/engine/draftScouting.js";
 import { scoutingBoardHtml } from "../js/ui/draftScoutingHtml.js";
+import { CONTRACT_RULE } from "../js/engine/contractTerms.js";
+import { recruitingState } from "../js/modes/careerRecruiting.js";
+import { countedMeetings, knownNeeds, levelOf } from "../js/career/recruiting.js";
 
 const STAT = ["scoring", "three", "mid", "paint", "pass", "defense", "rebound", "steal", "block", "speed", "strength", "stamina", "iq", "clutch"];
 const card = (id, base) => ({ id, bref: id, name: id, pos: "SF", age: 26, season: 2030, overall: base, ...Object.fromEntries(STAT.map((key) => [key, base])) });
@@ -120,4 +126,52 @@ test("the board: a button with its cost before, his character after (both langua
   const untouched = html.split("</article>").filter((card) => card.includes('data-action="interview"'));
   assert.ok(untouched.length > 0);
   for (const card of untouched) assert.match(card.match(/<button[^>]*data-action="interview"[^>]*>/)[0], /disabled/);
+});
+
+// A prospect you sit down with or work out is a real meeting: it goes in the manager's book under his stable id, so it is there when he is in the league.
+const withRule = () => { const c = career(); return { ...c, season: { ...c.season, contractRule: CONTRACT_RULE } }; };
+const sources = (c, bref) => countedMeetings(recruitingState(c).bonds[bref]).map((event) => event.source);
+
+test("an interview and a workout are each one meeting in the book, under his stable id, once a season", () => {
+  const c = withRule();
+  const { prospect } = rowsOf(c)[0];
+  const talked = interviewProspect(c, prospect.prospectId);
+  assert.deepEqual(sources(talked, prospect.bref), ["interview"]);
+  assert.equal(recruitingState(talked).people[prospect.bref], prospect.name, "he is a contact by name");
+  assert.equal(levelOf(recruitingState(talked).bonds[prospect.bref]), 1, "acquaintance: you may read his single most striking want");
+  const both = inviteWorkout(talked, prospect.prospectId);
+  assert.deepEqual(sources(both, prospect.bref).sort(), ["interview", "workout"]);
+  assert.equal(levelOf(recruitingState(both).bonds[prospect.bref]), 2, "familiar: you may read all that stands out about him");
+  const focus = interviewRead(prospect).focus;
+  assert.deepEqual(knownNeeds(focus, 2), focus);
+  // Another season's meeting counts again; the same season's does not, however often it is asked for.
+  const nextYear = { ...both, season: { ...both.season, year: 2031 } };
+  const later = recordMeeting(nextYear, { bref: prospect.bref, name: prospect.name, source: "interview" });
+  assert.equal(countedMeetings(recruitingState(later).bonds[prospect.bref]).length, 3);
+  assert.equal(recordMeeting(later, { bref: prospect.bref, name: prospect.name, source: "interview" }), later, "the same season again adds nothing");
+  assert.equal(recordMeeting(c, { bref: prospect.bref, name: "x", source: "chat-with-nobody" }), c, "a source the rules do not know is never written");
+});
+
+test("no contracts rule = no book: the interview still works and the career gains no recruiting state", () => {
+  const c = career();
+  const { prospect } = rowsOf(c)[0];
+  const next = interviewProspect(c, prospect.prospectId);
+  assert.equal(next.management.recruiting, undefined);
+  assert.ok(rowsOf(next)[0].interview || rowsOf(next).find((r) => r.prospect.prospectId === prospect.prospectId).interview);
+});
+
+test("a refused interview writes nothing in the book", () => {
+  const c = withRule();
+  const id = firstId(c);
+  const once = interviewProspect(c, id);
+  assert.throws(() => interviewProspect(once, id), /held/);
+  assert.equal(sources(once, rowsOf(c)[0].prospect.bref).length, 1);
+});
+
+test("a bond made before he was in the league is there when you follow him afterwards", () => {
+  // MAN stands in for a prospect who has since been drafted by another club: the book is keyed by his stable id, not by where he is.
+  const met = recordMeeting(league(), { bref: MAN, name: "Him", source: "interview" });
+  const entry = recruitingBoard(follow(met, MAN)).entries[0];
+  assert.equal(entry.levelId, "acquaintance");
+  assert.equal(recruitingBoard(follow(league(), MAN)).entries[0].levelId, "stranger", "without the earlier meeting he is a stranger");
 });

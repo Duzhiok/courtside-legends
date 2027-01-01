@@ -10,8 +10,12 @@ import { NEED_IDS } from "../engine/playerNeeds.js";
 export const RECRUIT = Object.freeze({
   /** Men on the watch-list at once: a short list is a list you look at (first value, not measured). */
   maxWatch: 8,
-  /** What one meeting is worth, by source. A source that is not here is worth nothing and is never counted. */
-  sourceWeight: Object.freeze({ faced: 1, chat: 1 }),
+  /**
+   * What one meeting is worth, by source. A source that is not here is worth nothing and is never counted. `interview` and `workout` are a prospect you sat
+   * down with or worked out before the draft (js/modes/careerInterview.js, careerWorkout.js): once per season each, like "faced", so the bond is never farmed
+   * and only a season or a different kind of meeting deepens it. It is kept under his stable id, so it is there when he is in the league.
+   */
+  sourceWeight: Object.freeze({ faced: 1, chat: 1, interview: 1, workout: 1 }),
   /** The points each bond level starts at: stranger, acquaintance, familiar, trusted, partner. */
   levelAt: Object.freeze([0, 1, 2, 4, 7]),
 });

@@ -114,6 +114,22 @@ export function settleRecruiting(career) {
   return changed ? withRecruiting(career, { ...state, bonds, people }) : career;
 }
 
+/**
+ * Write down ONE meeting with a man who is not (yet) on the watch-list, e.g. a prospect interviewed or worked out before the draft. Safe any number of times: one meeting
+ * per man, per source, per season, so pressing twice or reloading adds nothing. A career with no contracts rule has no bonds: returns the same career.
+ */
+export function recordMeeting(career, { bref, name, source }) {
+  const state = recruitingState(career);
+  if (!state || !isCard(career.season) || typeof bref !== "string" || !bref || !Object.hasOwn(RECRUIT.sourceWeight, source)) return career;
+  const year = career.season.year;
+  if (countedMeetings(state.bonds[bref]).some((event) => event.year === year && event.source === source)) return career;
+  return withRecruiting(career, {
+    ...state,
+    bonds: { ...state.bonds, [bref]: [...asList(state.bonds[bref]), { year, source }] },
+    people: { ...state.people, [bref]: String(name || bref) },
+  });
+}
+
 /** What the panel shows about the men you follow, plus who you could add. Reads only. */
 export function recruitingBoard(career) {
   const state = recruitingState(career);

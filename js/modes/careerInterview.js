@@ -5,6 +5,7 @@
  */
 import { INTERVIEW_COST } from "../engine/draftInterview.js";
 import { requireCapability } from "../career/careerGuards.js";
+import { recordMeeting } from "./careerRecruiting.js";
 import { scoutActionBlock, scoutingClass, scoutingInterviews, scoutingLevels, scoutingWorkouts } from "./careerScouting.js";
 
 /** Why an interview cannot be held right now, or null. (UI: disables the button; interview: refuses.) */
@@ -16,7 +17,8 @@ export function interviewProspect(career, prospectId, { players } = {}) {
   if (block === "role") requireCapability(career, "draft");
   if (block) throw new Error(`interview refused: ${block}`);
   const scoutable = scoutingClass(career, { players });
-  return {
+  const prospect = scoutable.prospects.find((entry) => entry?.prospectId === prospectId);
+  const held = {
     ...career,
     management: {
       ...career.management,
@@ -28,4 +30,6 @@ export function interviewProspect(career, prospectId, { players } = {}) {
       },
     },
   };
+  // Sitting down with him is a real meeting: it goes in the manager's book under his stable id, and is there when he is in the league.
+  return recordMeeting(held, { bref: prospect.bref, name: prospect.name, source: "interview" });
 }
