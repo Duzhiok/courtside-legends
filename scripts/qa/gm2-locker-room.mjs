@@ -16,7 +16,8 @@ const OUT = process.argv[2] || "/tmp/cls-qa/gm2-locker";
 const BASE = process.argv[3] || "http://127.0.0.1:5191/";
 const LANG = process.argv[4] === "en" ? "en" : "zh";
 mkdirSync(OUT, { recursive: true });
-const EXE = `${process.env.HOME}/Library/Caches/ms-playwright/chromium_headless_shell-1208/chrome-headless-shell-mac-arm64/chrome-headless-shell`;
+// QA_CHROME: a browser binary under another name, so another session's blanket `pkill -f chrome-headless-shell` cannot close this run mid-test.
+const EXE = process.env.QA_CHROME || `${process.env.HOME}/Library/Caches/ms-playwright/chromium_headless_shell-1208/chrome-headless-shell-mac-arm64/chrome-headless-shell`;
 let failed = 0;
 const check = (label, ok, detail = "") => {
   if (!ok) failed += 1;
