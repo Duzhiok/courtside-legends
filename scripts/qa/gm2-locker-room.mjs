@@ -86,6 +86,20 @@ for (const [name, viewport] of [["desktop", { width: 1440, height: 900 }], ["mob
   check("no NaN / undefined / raw ids", !/NaN|undefined|\[object|roleAmbition/.test(card));
   check("every answer on a minutes talk is a real button (promise, explain, turn down), at least 44px tall", await page.$$eval(`${panel} [data-locker-asked][data-locker-kind="minutes"]`, (cards) => cards.length > 0 && cards.every((card) => card.querySelectorAll(".btn").length === 3 && [...card.querySelectorAll(".btn")].every((el) => el.getBoundingClientRect().height >= 43.5))));
   const lowAsked = await textContrast(page, panel, { under: SEASON_HUB_BASE });
+  // B401 P2: the long promise sentence gets a row of its own; the grid gap is the only spacing between a card's paragraphs.
+  const layoutP2 = await page.$eval(`${panel} [data-locker-asked="${star.bref}"]`, (el) => {
+    const primary = el.querySelector(".btn-row .btn.primary");
+    const others = [...el.querySelectorAll(".btn-row .btn:not(.primary)")];
+    const row = el.querySelector(".btn-row").getBoundingClientRect();
+    const p = primary.getBoundingClientRect();
+    return {
+      fullRow: p.width >= row.width - 1,
+      othersBelow: others.length === 2 && others.every((b) => b.getBoundingClientRect().top >= p.bottom - 1),
+      pMargins: [...el.querySelectorAll(":scope > p")].map((node) => getComputedStyle(node).marginTop + getComputedStyle(node).marginBottom),
+    };
+  });
+  check("the promise button is a full row of its own with the two short answers under it", layoutP2.fullRow && layoutP2.othersBelow, JSON.stringify(layoutP2));
+  check("the card's paragraphs add no margin of their own (the grid gap is the only spacing)", layoutP2.pMargins.length > 0 && layoutP2.pMargins.every((m) => m === "0px0px"), layoutP2.pMargins.join(","));
   check("every piece of text in the panel is at least 4.5:1 against what is really behind it (minutes talk)", lowAsked.length === 0, lowAsked.join(" | "));
   await shoot(page, `${OUT}/${name}-${LANG}-asked.png`);
 

@@ -27,4 +27,16 @@ js/engine/draftInterview.js (new), js/modes/careerInterview.js (new), js/modes/c
 * Coach roles can scout (they may suggest the draft), so they can interview too; a player-role career cannot.
 * Only the focus is read. The design also mentions career goals and club fit; those need real consumers first (a generated man's `needsBias` is the only character he has).
 * The first label is almost always "wants to grow" for a young man (it is his age), so an interview's real information is the second one.
-* The board's layout on a phone was not checked in a real browser.
+
+## Real-browser QA (phone 360x780 + desktop 1440x900, zh + en)
+
+`scripts/qa/gm6-interview.mjs` (13 checks per viewport): a real click spends 1 point and shows "Interview: Character (game inference): A · B"; his button is gone and the others remain;
+a reload shows the same line and the point stays spent; no horizontal overflow, no card scrolling sideways, buttons 34px (desktop) / 44px (phone) tall, no page errors.
+The phone check that matters: every character label is ONE line box with computed `white-space: nowrap`. NOT vacuous: deleting the `.draft-interview .nowrap` selector makes it fail
+("Wants the ball" and "渴望成长" really break in the middle on a phone); restored, it passes. This is the region-scoped `.nowrap` trap from B276.
+
+P2 layout (B401 locker card) is now asserted in `scripts/qa/gm2-locker-room.mjs` too: the promise button is a full row of its own with the two short answers under it, and the card's paragraphs have a
+computed margin of 0 (the grid gap is the only spacing).
+
+**Harness note (pre-existing, not from this change):** `resumeToHub` (the `homeActive` wait after a reload) times out intermittently in every browser script here, including `gm6-workout.mjs` on the commit
+BEFORE this work (1 pass, 1 timeout). Crashed runs leave `chrome-headless-shell` processes behind which make it worse: `pkill -f chrome-headless-shell` between runs. A timeout is a flake; only a `FAIL` line is a result.
