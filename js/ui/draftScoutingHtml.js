@@ -4,6 +4,7 @@
  */
 import { esc as escapeHtml } from "../core/html.js";
 import { MAX_SCOUT_LEVEL, WEEKS_PER_POINT } from "../engine/draftScouting.js";
+import { needsLineHtml } from "./needsLine.js";
 
 const say = (lang, zh, en) => (lang === "en" ? en : zh);
 
@@ -90,6 +91,13 @@ function rowHtml(row, { lang, pickable, pickDisabled, budget, canScout, canWorko
       : `<button type="button" class="btn small ghost" data-action="workout" data-prospect-id="${escapeHtml(prospect.prospectId)}"${
           canWorkout && budget.available >= row.workoutCost ? "" : " disabled"
         } aria-label="${escapeHtml(say(lang, `邀请 ${prospect.name} 试训（${row.workoutCost} 点）`, `Invite ${prospect.name} to a workout (${row.workoutCost} pt)`))}">${say(lang, `邀请试训 · ${row.workoutCost} 点`, `Workout · ${row.workoutCost} pt`)}</button>`;
+  const interviewBit = row.interview
+    ? `<span class="tiny draft-interview" data-interview-read>${say(lang, "私人访谈", "Interview")}: ${needsLineHtml(row.interview.focus, lang)}</span>`
+    : row.interviewCost === null
+      ? ""
+      : `<button type="button" class="btn small ghost" data-action="interview" data-prospect-id="${escapeHtml(prospect.prospectId)}"${
+          canScout && budget.available >= row.interviewCost ? "" : " disabled"
+        } aria-label="${escapeHtml(say(lang, `私人访谈 ${prospect.name}（${row.interviewCost} 点）`, `Interview ${prospect.name} (${row.interviewCost} pt)`))}">${say(lang, `私人访谈 · ${row.interviewCost} 点`, `Interview · ${row.interviewCost} pt`)}</button>`;
   const pickButton = pickable
     ? `<button type="button" class="btn small primary" data-action="pick" data-prospect-id="${escapeHtml(prospect.prospectId)}"${pickDisabled ? " disabled" : ""}>${say(lang, `选择 ${name}`, `Draft ${name}`)}</button>`
     : "";
@@ -99,7 +107,8 @@ function rowHtml(row, { lang, pickable, pickDisabled, budget, canScout, canWorko
     <span>${say(lang, "当前能力", "Now")} <b>${escapeHtml(band(report.current))}</b> · ${say(lang, "潜力", "Ceiling")} <b>${escapeHtml(band(report.potential))}</b></span>
     ${levelPips(report.level, lang)}
     ${row.workout ? workoutBit : ""}
-    <div class="btn-row">${scoutButton}${row.workout ? "" : workoutBit}${pickButton}</div>
+    ${row.interview ? interviewBit : ""}
+    <div class="btn-row">${scoutButton}${row.workout ? "" : workoutBit}${row.interview ? "" : interviewBit}${pickButton}</div>
   </article>`;
 }
 

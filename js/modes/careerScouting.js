@@ -3,7 +3,7 @@
  *
  * The class can be scouted all season: rookieClassForYear is deterministic in (year, seed, size, generator), so the class shown
  * before the draft is exactly the class beginCareerDraft will draw (pinned by tests/careerScouting.test.js). Points and spending
- * are DERIVED (games the team has played, levels held), so the save stores only `management.scouting = {year, levels}` and there
+ * are DERIVED (games the team has played, levels, workouts and interviews held), so the save stores only `management.scouting = {year, levels, workouts, interviews}` and there
  * is nothing to farm: talking to the board again changes nothing, only games played earn points.
  */
 import { GAMES_PER_WEEK } from "../career/calendar.js";
@@ -19,6 +19,7 @@ import {
   scoutReport,
 } from "../engine/draftScouting.js";
 import { WORKOUT_COST, WORKOUT_ROSTER_MIN, workoutRead } from "../engine/draftWorkout.js";
+import { INTERVIEW_COST, interviewRead } from "../engine/draftInterview.js";
 
 /** The one draft seed of a career's season (beginCareerDraft and the preview must agree). */
 export function careerDraftSeed(career) {
@@ -99,6 +100,29 @@ export function scoutingWorkouts(career, year) {
   return held && typeof held === "object" && !Array.isArray(held) ? held : {};
 }
 
+/** Interviews held for `year` ({prospectId: true}); another year's count as none. Only the fact is saved: what he says is read off his card. */
+export function scoutingInterviews(career, year) {
+  const scouting = career?.management?.scouting;
+  const held = scouting?.year === year ? scouting.interviews : null;
+  return held && typeof held === "object" && !Array.isArray(held) ? held : {};
+}
+
+/**
+ * Why a one-per-prospect front-office action (a workout, an interview) cannot be taken right now, or null. `held(year)` is the saved record of that action,
+ * `cost` its price in scouting points. Shared so the two cannot drift apart on who may act, on what, and when.
+ */
+export function scoutActionBlock(career, prospectId, { players, held, cost }) {
+  if (!canScout(career)) return "role";
+  const scoutable = scoutingClass(career, { players });
+  if (!scoutable) return "no-class";
+  if (!scoutable.prospects.some((prospect) => prospect?.prospectId === prospectId)) return "not-in-class";
+  // B320: own key only -- "constructor"/"__proto__" must not read inherited values as a held action.
+  const done = held(career, scoutable.year);
+  if (Object.hasOwn(done, prospectId) && done[prospectId]) return "held";
+  if (scoutingBudget(career, scoutable.year).available < cost) return "points";
+  return null;
+}
+
 function gamesPlayed(career) {
   const record = career.season?.standings?.[career.season?.userTeamId];
   // B322: only a finite non-negative count is games played -- Infinity used
@@ -116,7 +140,8 @@ const realKeys = (held) => Object.fromEntries(Object.entries(held).filter(([id])
 export function scoutingBudget(career, year = career?.season?.year) {
   const earned = pointsEarned(gamesPlayed(career), GAMES_PER_WEEK);
   const spent = pointsSpent(realKeys(scoutingLevels(career, year)))
-    + WORKOUT_COST * Object.keys(realKeys(scoutingWorkouts(career, year))).length;
+    + WORKOUT_COST * Object.keys(realKeys(scoutingWorkouts(career, year))).length
+    + INTERVIEW_COST * Object.keys(realKeys(scoutingInterviews(career, year))).length;
   // Overspent (forged levels) blocks at zero; available never displays negative.
   return { earned, spent, available: Math.max(0, earned - spent) };
 }
@@ -127,6 +152,7 @@ export function scoutingBoard(career, { players, ladder } = {}) {
   if (!scoutable) return null;
   const levels = scoutingLevels(career, scoutable.year);
   const workouts = scoutingWorkouts(career, scoutable.year);
+  const interviews = scoutingInterviews(career, scoutable.year);
   const rows = scoutable.prospects.map((prospect) => {
     const level = clampLevel(levels[prospect.prospectId]);
     const held = workouts[prospect.prospectId];
@@ -137,6 +163,9 @@ export function scoutingBoard(career, { players, ladder } = {}) {
       // B272: a workout held = his real box line + the four area reads; none held = it can be invited for WORKOUT_COST.
       workout: held ? { line: held.line, areas: workoutRead(prospect, { seed: scoutable.seed }) } : null,
       workoutCost: held ? null : WORKOUT_COST,
+      // The interview: his character (what the contract rules and the free market read) once held; otherwise it can be had for INTERVIEW_COST.
+      interview: Object.hasOwn(interviews, prospect.prospectId) && interviews[prospect.prospectId] ? interviewRead(prospect, { ladder }) : null,
+      interviewCost: Object.hasOwn(interviews, prospect.prospectId) && interviews[prospect.prospectId] ? null : INTERVIEW_COST,
     };
   });
   rows.sort((a, b) =>
@@ -175,6 +204,7 @@ export function scoutProspect(career, prospectId, { players } = {}) {
         year: scoutable.year,
         levels: { ...levels, [prospectId]: level + 1 },
         workouts: scoutingWorkouts(career, scoutable.year),
+        interviews: scoutingInterviews(career, scoutable.year),
       },
     },
   };

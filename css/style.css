@@ -3042,6 +3042,7 @@ select, input[type="number"] {
   gap: 2px 10px;
 }
 .draft-workout .nowrap,
+.draft-interview .nowrap, /* `.nowrap` is region-scoped, not global: a character label ("Wants to grow") must not break in the middle of itself */
 .draft-workout-area,
 .draft-scout-card b {
   white-space: nowrap; /* a range like 67–74 never breaks across lines */
