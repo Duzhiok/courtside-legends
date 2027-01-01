@@ -26,6 +26,9 @@ class DevServer(socketserver.ThreadingTCPServer):
     # does not block every other asset behind it.
     allow_reuse_address = True
     daemon_threads = True
+    # The default listen backlog is 5. A page (re)load fires 100+ module requests at once, the overflow is answered with a connection reset, and the app then
+    # sits on its loading screen for good (a module that failed to load never resolves). Measured with scripts/qa: 2 of 4 reloads hung before, 0 after.
+    request_queue_size = 256
 
 
 def main() -> None:

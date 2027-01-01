@@ -38,9 +38,11 @@ const open = async (page) => {
 const textOf = (page, sel) => page.$eval(sel, (el) => el.textContent.replace(/\s+/g, " ").trim());
 
 const browser = await chromium.launch({ executablePath: EXE });
-for (const [name, viewport] of [["desktop", { width: 1440, height: 900 }], ["mobile", { width: 390, height: 844 }]]) {
+for (const [name, viewport] of [["desktop", { width: 1440, height: 900 }], ["mobile", { width: 390, height: 844 }], ["narrow", { width: 320, height: 640 }], ["wide-phone", { width: 430, height: 932 }]]) {
   console.log(`\n== ${name} (${LANG}) ==`);
   const page = await browser.newPage({ viewport });
+  // Nothing but this server: a headshot request to an outside host that hangs must not hold the boot screen (same line as home-four-spaces.mjs).
+  await page.route((url) => !/^(127\.0\.0\.1|localhost)$/.test(url.hostname), (route) => route.abort());
   const errors = [];
   page.on("pageerror", (e) => errors.push(String(e)));
   page.on("dialog", (d) => { errors.push(`alert: ${d.message()}`); d.accept(); });
@@ -86,21 +88,33 @@ for (const [name, viewport] of [["desktop", { width: 1440, height: 900 }], ["mob
   check("no NaN / undefined / raw ids", !/NaN|undefined|\[object|roleAmbition/.test(card));
   check("every answer on a minutes talk is a real button (promise, explain, turn down), at least 44px tall", await page.$$eval(`${panel} [data-locker-asked][data-locker-kind="minutes"]`, (cards) => cards.length > 0 && cards.every((card) => card.querySelectorAll(".btn").length === 3 && [...card.querySelectorAll(".btn")].every((el) => el.getBoundingClientRect().height >= 43.5))));
   const lowAsked = await textContrast(page, panel, { under: SEASON_HUB_BASE });
-  // B401 P2: the long promise sentence gets a row of its own; the grid gap is the only spacing between a card's paragraphs.
-  const layoutP2 = await page.$eval(`${panel} [data-locker-asked="${star.bref}"]`, (el) => {
-    const primary = el.querySelector(".btn-row .btn.primary");
-    const others = [...el.querySelectorAll(".btn-row .btn:not(.primary)")];
-    const row = el.querySelector(".btn-row").getBoundingClientRect();
-    const p = primary.getBoundingClientRect();
-    return {
-      fullRow: p.width >= row.width - 1,
-      othersBelow: others.length === 2 && others.every((b) => b.getBoundingClientRect().top >= p.bottom - 1),
-      pMargins: [...el.querySelectorAll(":scope > p")].map((node) => getComputedStyle(node).marginTop + getComputedStyle(node).marginBottom),
-    };
-  });
-  check("the promise button is a full row of its own with the two short answers under it", layoutP2.fullRow && layoutP2.othersBelow, JSON.stringify(layoutP2));
-  check("the card's paragraphs add no margin of their own (the grid gap is the only spacing)", layoutP2.pMargins.length > 0 && layoutP2.pMargins.every((m) => m === "0px0px"), layoutP2.pMargins.join(","));
   check("every piece of text in the panel is at least 4.5:1 against what is really behind it (minutes talk)", lowAsked.length === 0, lowAsked.join(" | "));
+  // B401 P2 layout, measured on real geometry (not "scrollWidth fits"): the promise sentence owns its row, the short answers sit under it, nothing pokes out of the card or is clipped.
+  const layout = await page.$$eval(`${panel} [data-locker-asked]`, (cards) => cards.map((card) => {
+    const box = card.getBoundingClientRect();
+    const style = getComputedStyle(card);
+    const innerW = box.width - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight) - 2;
+    const buttons = [...card.querySelectorAll(".btn-row .btn")];
+    const primary = buttons.find((b) => b.classList.contains("primary"));
+    const others = buttons.filter((b) => b !== primary).map((b) => b.getBoundingClientRect());
+    const pr = primary?.getBoundingClientRect();
+    return {
+      primaryFull: !!pr && pr.width >= innerW * 0.97,
+      belowPrimary: !!pr && others.every((o) => o.top >= pr.bottom - 1),
+      sideBySide: others.length < 2 || (Math.abs(others[0].top - others[1].top) < 1 && Math.abs(others[0].height - others[1].height) < 1),
+      inside: buttons.every((b) => { const r = b.getBoundingClientRect(); return r.left >= box.left - 0.5 && r.right <= box.right + 0.5; }),
+      clipped: buttons.some((b) => b.scrollHeight > b.clientHeight + 1 || b.scrollWidth > b.clientWidth + 1),
+      paragraphMargins: [...card.querySelectorAll(":scope > p")].every((q) => parseFloat(getComputedStyle(q).marginTop) === 0 && parseFloat(getComputedStyle(q).marginBottom) === 0),
+      nowrapOneLine: [...card.querySelectorAll(".nowrap")].every((n) => n.getClientRects().length === 1),
+      n: buttons.length, rows: new Set([pr?.top, ...others.map((o) => o.top)].map((t) => Math.round(t))).size,
+    };
+  }));
+  const all = (key) => layout.length > 0 && layout.every((c) => c[key]);
+  check("P2: the promise button owns a full-width row and the other answers sit below it", all("primaryFull") && all("belowPrimary"), `${layout.length} cards, ${layout.map((c) => `${c.n} buttons in ${c.rows} rows`).join("; ")}`);
+  check("P2: no button pokes out of its card or is clipped", all("inside") && !layout.some((c) => c.clipped));
+  check("P2: the card's paragraphs carry no margin of their own, and the two-word labels stay on one line", all("paragraphMargins") && all("nowrapOneLine"));
+  check("P2: the two short answers share one row, at the same height, at every width (320 to 1440, zh and en)", all("sideBySide"));
+  check("P2: the page itself does not scroll sideways", await noOverflow(page));
   await shoot(page, `${OUT}/${name}-${LANG}-asked.png`);
 
   await page.click(`${panel} [data-action="locker-promise"][data-bref="${star.bref}"]`);

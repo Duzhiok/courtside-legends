@@ -3140,13 +3140,15 @@ select, input[type="number"] {
 .locker-card .btn-row {
   display: flex;
   flex-wrap: wrap;
+  align-items: stretch; /* the global .btn-row centres; a one-line and a two-line answer side by side would sit at different heights */
   gap: 8px;
 }
 .locker-card .btn-row .btn.primary {
   flex: 1 0 100%; /* the long promise sentence gets its own row; the two short answers sit side by side under it */
 }
 .locker-card .btn-row .btn:not(.primary) {
-  flex: 1 1 auto;
+  flex: 1 1 0; /* share the row equally: sized by their text (auto) the English pair ("Explain his role honestly" + "Turn him down") is wider than a phone card and stacked */
+  min-width: 0;
 }
 .locker-card .btn {
   min-height: 44px;
