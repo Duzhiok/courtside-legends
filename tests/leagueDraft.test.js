@@ -1,6 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { overall } from "../js/data/players.js";
+import { teamPayroll } from "../js/engine/seasonMarket.js";
+import { salaryLimits } from "../js/engine/salaryRules.js";
 import {
   advanceDraftToUserPick,
   createDraftState,
@@ -425,4 +427,19 @@ test("CPU advancement is deterministic, stops for the user, and can finish a dra
   assert.equal(new Set(complete.selections.map((selection) => selection.prospectId)).size, complete.order.length);
   assert.equal(new Set(complete.selections.map((selection) => selection.teamId)).size, complete.order.length);
   assert.ok(Object.values(firstSeason.teams).every((team) => team.players.length <= 15));
+});
+
+test("B459 slice 5: a draftee is never refused for the cap, his scale salary is on the payroll at once, and it is never the free zero", () => {
+  const season = playableSeason({ rosterSize: 5 });
+  const draft = createDraftState({ season, seed: "cap", players: [] });
+  const club = season.teams[draft.order[0]];
+  for (const player of club.players) { player.salary = 900; player.contract = { kind: "standard", salary: 900, yearsRemaining: 2 }; }
+  const before = teamPayroll(club);
+  assert.ok(before > salaryLimits(season).apron, "the club picking first is already past the hard cap");
+  selectDraftProspect(draft, season, draft.prospects[0].prospectId);
+  const rookie = club.players.at(-1);
+  assert.equal(rookie._rookie, true, "he signed, cap or no cap");
+  assert.ok(rookie.salary > 0 && !rookie._seasonFree);
+  assert.equal(rookie.salary, rookieContractForPick(1, season.year).salary);
+  assert.equal(teamPayroll(club), before + rookie.salary, "his salary is on the books from that moment");
 });

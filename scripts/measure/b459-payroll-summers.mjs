@@ -65,6 +65,8 @@ for (const year of YEARS) {
   const acc = Array.from({ length: SUMMERS + 1 }, () => ({ pay: [], over: 0, apron: 0, hard: 0, clubs: 0, roster: [], pool: [], best: [], thin: 0, str: [], signed: [], unsigned: [] }));
   // bumps: per club, the sum of the raises of the men it kept whose price moved (a renewal), in units of the LEAGUE'S own hard cap; jumps: each such raise in the same unit.
   const bumps = []; const jumps = []; let apronOf = 0;
+  // draft: per club, what the draft did to the payroll the moment the rookies sign (the expiring men are still on the books then), against the league's hard cap.
+  const draft = { cost: [], before: 0, crossed: 0, after: 0, clubs: 0, waived: 0 };
   const parts = Array.from({ length: SUMMERS }, () => ({ stayDelta: [], stayRatio: [], stayN: 0, newPay: [], newN: 0, leftPay: [], leftN: 0 }));
   for (let s = FIRST_SEED; s < FIRST_SEED + SEEDS; s += 1) {
     const real = Math.random;
@@ -87,7 +89,17 @@ for (const year of YEARS) {
       record(0, before);
       for (let n = 1; n <= SUMMERS; n += 1) {
         playWholeSeason(career);
-        career = completeCareerOffseason(finishDraft(prepareCareerOffseason(career))).career;
+        const prepared = prepareCareerOffseason(career);
+        const drafted = finishDraft(prepared);
+        const hard = salaryLimits(drafted.season).apron;
+        for (const id of drafted.season.league.teamIds) {
+          const pre = market.teamPayroll(career.season.teams[id]);
+          const post = market.teamPayroll(drafted.season.teams[id]);
+          draft.clubs += 1; draft.cost.push((post - pre) / hard);
+          if (pre > hard) draft.before += 1; else if (post > hard) draft.crossed += 1;
+          if (post > hard) draft.after += 1;
+        }
+        career = completeCareerOffseason(drafted).career;
         if (WINDOW) {
           const before = career.season.freeAgents?.length ?? 0;
           career = resolveFreeAgency(career);
@@ -126,5 +138,6 @@ for (const year of YEARS) {
   console.log(`renewal bump (league hard cap ${apronOf}; a renewal = a kept man whose price moved): ${jumps.length} renewals, ${bumps.length} club-summers`);
   console.log(`  club bump  x hard cap P50/P75/P90/P99/max: ${[0.5, 0.75, 0.9, 0.99, 1].map((f) => q(bumps, f)).join(" ")} | clubs whose bump > 2% / 5% / 10% of the hard cap: ${[0.02, 0.05, 0.1].map((f) => pct(bumps.filter((b) => b > f * apronOf).length, bumps.length)).join(" / ")}`);
   console.log(`  one man's raise x hard cap P50/P90/P99/max: ${[0.5, 0.9, 0.99, 1].map((f) => q(jumps, f)).join(" ")} (negative = price cut)`);
+  console.log(`draft (payroll the moment the rookies sign, hard cap ${apronOf}): ${draft.clubs} club-drafts | what it adds, x hard cap P10/P50/P90/max: ${[0.1, 0.5, 0.9, 1].map((f) => (qs(draft.cost, f)).toFixed(3)).join(" ")} | over the hard cap already before it ${pct(draft.before, draft.clubs)}, pushed over BY it ${pct(draft.crossed, draft.clubs)}, over after ${pct(draft.after, draft.clubs)}`);
   parts.forEach((p, i) => SHOW.has(i + 1) && console.log(`${i + 1}      | ${p.stayN}, ${(sum(p.stayDelta) / p.stayN).toFixed(1)}, ${(sum(p.stayRatio) / p.stayN).toFixed(3)} | ${p.newN}, ${(sum(p.newPay) / p.newN || 0).toFixed(0)} | ${p.leftN}, ${(sum(p.leftPay) / p.leftN || 0).toFixed(0)} | ${median(acc[i + 1].pool)}`));
 }

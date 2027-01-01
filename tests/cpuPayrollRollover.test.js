@@ -8,6 +8,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createLeagueCareer } from "../js/modes/leagueCareer.js";
+import { rookieContractForPick } from "../js/engine/leagueDraft.js";
 import { contractBoard, letPayrollWalk, startRollover } from "../js/modes/careerContracts.js";
 import { teamPayroll } from "../js/engine/seasonMarket.js";
 import { card } from "./helpers/lockerRoomFixture.js";
@@ -116,6 +117,18 @@ test("a man's own price counts for the user's club, and not for a CPU club's (ma
   assert.equal(walked(entriesAt(1), { line, priced: true }), 1);
   assert.equal(walked(entriesAt(1.5), { line, priced: true }), 2, "a dearer re-signing needs more room (capped by the roster minimum of 13)");
   assert.equal(walked(entriesAt(1.5), { line }), 1, "not priced (a CPU club): his character's markup is ignored");
+});
+
+// B459 slice 5: the draft happens before the rollover, so the rookies are already in the payroll the re-signing rule is held against.
+test("a drafted rookie is counted: the same club that keeps everyone at 2800 must let a man go once a first-pick contract is on its books", () => {
+  const career = league({ coreSalary: 360 });
+  assert.deepEqual(walkers(career).B, []);
+  const rookie = { ...card("B-rookie", 60), _rookie: true, salary: 0, contract: rookieContractForPick(1, 2030) };
+  rookie.salary = rookie.contract.salary;
+  career.season.teams.B.players.push(rookie);
+  const out = walkers(career).B;
+  assert.ok(out.length >= 1, "the first-pick money (190) pushed the projection past the hard cap");
+  assert.ok(!out.includes("B-rookie"), "and the rookie himself is not the one who leaves (he is on a scale contract, not expiring)");
 });
 
 test("a career on the shipped caps (no era policy): the user is held to the shipped hard cap 2300", () => {
