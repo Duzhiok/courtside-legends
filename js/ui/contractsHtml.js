@@ -64,9 +64,9 @@ function answer(entry, lang) {
   }
   if (!stance.stays) return { state: "leaves", label: say(lang, "不愿续约：赛季结束他会离队，进入自由球员市场", "Will not re-sign: he leaves for free agency when the season ends") };
   const word = stance.tags.includes("wary")
-    ? say(lang, `（他还记着你的违约，要价约 +${pct(CONTRACT_TUNING.waryMarkup)}%）`, ` (he still holds your broken promises against you, asking about ${pct(CONTRACT_TUNING.waryMarkup)}% more)`)
-    : stance.tags.includes("trusting") ? say(lang, "（信得过你，约 " + pct(CONTRACT_TUNING.trustingDiscount) + "% 的折扣）", ` (he trusts your word, about ${pct(CONTRACT_TUNING.trustingDiscount)}% off)`)
-      : stance.tags.includes("reputed") ? say(lang, `（你球队言出必行的名声，约 ${pct(CONTRACT_TUNING.reputedDiscount)}% 的折扣）`, ` (your club's name for keeping its word, about ${pct(CONTRACT_TUNING.reputedDiscount)}% off)`) : "";
+    ? say(lang, `（已含：他还记着你的违约，约 +${pct(CONTRACT_TUNING.waryMarkup)}%）`, ` (included: he still holds your broken promises against you, about ${pct(CONTRACT_TUNING.waryMarkup)}% more)`)
+    : stance.tags.includes("trusting") ? say(lang, `（已含：信得过你，约 ${pct(CONTRACT_TUNING.trustingDiscount)}% 的折扣）`, ` (included: he trusts your word, about ${pct(CONTRACT_TUNING.trustingDiscount)}% off)`)
+      : stance.tags.includes("reputed") ? say(lang, `（已含：你球队言出必行的名声，约 ${pct(CONTRACT_TUNING.reputedDiscount)}% 的折扣）`, ` (included: your club's name for keeping its word, about ${pct(CONTRACT_TUNING.reputedDiscount)}% off)`) : "";
   if (stance.tags.includes("financial")) {
     return { state: "costly", label: say(lang, `愿意续约，但会多要约 ${pct(stance.markup)}%（金钱导向）`, `Willing to re-sign, asking about ${pct(stance.markup)}% more (money-minded)`) + word };
   }

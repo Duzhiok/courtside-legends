@@ -11,8 +11,8 @@ const say = (lang, zh, en) => (lang === "en" ? en : zh);
 
 /** GM8: the reputations the club has earned, each with the real numbers behind it (js/career/teamReputation.js). Nothing earned yet = nothing shown. */
 const REPUTATION = {
-  keepsWord: ["言出必行", "Keeps its word", ({ kept, broken }) => [`已兑现 ${kept} 次、违约 ${broken} 次`, `kept ${kept}, broken ${broken}`]],
-  breaksWord: ["不兑现承诺", "Breaks its word", ({ kept, broken, forgiven }) => [`兑现 ${kept} 次、违约 ${broken} 次${forgiven ? `（已用真实出场弥补 ${forgiven} 次）` : ""}`, `kept ${kept}, broken ${broken}${forgiven ? ` (${forgiven} made up for with real minutes)` : ""}`]],
+  keepsWord: ["言出必行", "Keeps its word", ({ kept, broken }) => [`守约 ${kept} · 违约 ${broken}`, `kept ${kept} · broken ${broken}`]],
+  breaksWord: ["不兑现承诺", "Breaks its word", ({ kept, broken, forgiven }) => [`守约 ${kept} · 违约 ${broken}${forgiven ? ` · 已用真实出场弥补 ${forgiven}` : ""}`, `kept ${kept} · broken ${broken}${forgiven ? ` · made up for with real minutes ${forgiven}` : ""}`]],
   champion: ["冠军传统", "A title club", ({ seasons, postseason, titles }) => [`最近 ${seasons} 个赛季进入季后赛 ${postseason} 次、夺冠 ${titles} 次`, `last ${seasons} seasons: ${postseason} postseasons, ${titles} title${titles === 1 ? "" : "s"}`]],
   contender: ["常年争冠", "Perennial contender", ({ seasons, postseason }) => [`最近 ${seasons} 个赛季进入季后赛 ${postseason} 次`, `last ${seasons} seasons: ${postseason} postseasons`]],
   outside: ["长期缺席季后赛", "Shut out of the postseason", ({ seasons, postseason }) => [`最近 ${seasons} 个赛季只进入季后赛 ${postseason} 次`, `last ${seasons} seasons: only ${postseason} postseason${postseason === 1 ? "" : "s"}`]],

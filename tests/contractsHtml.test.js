@@ -119,10 +119,22 @@ test("GM8: the club's name for keeping its word is said on the card and in last 
   const last = { year: 1995, notes: [{ bref: "r", name: "Rae", outcome: "resigned", salary: 1, years: 1, tags: ["reputed"], reasons: [] }] };
   const en = html(board([named], { last }), "en");
   const zh = html(board([named], { last }), "zh");
-  assert.match(en, /your club's name for keeping its word, about 3% off/);
+  assert.match(en, /included: your club's name for keeping its word, about 3% off/);
   assert.match(en, /the club's name for keeping its word, discount/);
-  assert.match(zh, /你球队言出必行的名声，约 3% 的折扣/);
+  assert.match(zh, /已含：你球队言出必行的名声，约 3% 的折扣/);
   assert.match(zh, /球队言出必行的名声，折扣/);
   assert.doesNotMatch(en + zh, /NaN|undefined|\[object/);
   assert.doesNotMatch(html(board([entry()]), "en"), /name for keeping its word/, "no tag, no line");
+});
+
+test("every price nudge of your word says it is already INCLUDED in the ask, so a 12% ask plus a 3% discount is never read as 'then 3% off'", () => {
+  const wary = html(board([entry({ stance: stance({ markup: 1.1, tags: ["wary"] }) })]), "en");
+  const trusting = html(board([entry({ stance: stance({ markup: 0.95, tags: ["trusting"] }) })]), "en");
+  const named = html(board([entry({ stance: stance({ markup: 0.97, tags: ["reputed"] }) })]), "en");
+  assert.match(wary, /included: he still holds your broken promises against you, about 10% more/);
+  assert.match(trusting, /included: he trusts your word, about 5% off/);
+  assert.match(named, /included: your club's name for keeping its word, about 3% off/);
+  const zh = html(board([entry({ stance: stance({ markup: 1.1, tags: ["wary"] }) }), entry({ bref: "b", stance: stance({ markup: 0.95, tags: ["trusting"] }) })]), "zh");
+  assert.match(zh, /已含：他还记着你的违约，约 \+10%/);
+  assert.match(zh, /已含：信得过你，约 5% 的折扣/);
 });

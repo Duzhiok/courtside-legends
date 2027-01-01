@@ -67,9 +67,9 @@ test("the html says each one with its evidence in both languages, and nothing at
   const zh = reputationHtml(rep, "zh");
   const en = reputationHtml(rep, "en");
   assert.match(zh, /冠军传统.*最近 3 个赛季进入季后赛 3 次、夺冠 1 次/);
-  assert.match(zh, /不兑现承诺.*兑现 1 次、违约 4 次（已用真实出场弥补 1 次）/);
+  assert.match(zh, /不兑现承诺.*守约 1 · 违约 4 · 已用真实出场弥补 1/);
   assert.match(en, /A title club.*last 3 seasons: 3 postseasons, 1 title/);
-  assert.match(en, /Breaks its word.*kept 1, broken 4 \(1 made up for with real minutes\)/);
+  assert.match(en, /Breaks its word.*kept 1 · broken 4 · made up for with real minutes 1/);
   assert.equal((zh.match(/data-team-reputation=/g) || []).length, 2);
   assert.doesNotMatch(zh + en, /NaN|undefined|\[object/);
   assert.equal(reputationHtml([], "zh"), "");

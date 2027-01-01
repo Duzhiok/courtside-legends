@@ -60,3 +60,19 @@ This is the WORST CASE for "who has no history" (no promises made at all); a man
 * x0.97 is a first value, same class of guess as x1.10 / x0.95; the effect on a multi-season payroll, or on how often men are kept, is not measured.
 * `breaksWord` has no effect yet (deliberately: one effect at a time).
 * No browser check of the new phrase on the card (the text is unit-tested in both languages; the layout is the existing card's line).
+
+## Real-browser check and wording pass (2026-01-01)
+
+scripts/qa/gm8-live.mjs: a REAL managed career with the contract rule, 24 real games played, zh + en, desktop 1440 and phone 390. Control first (nothing earned: no block, no phrase), then ONE stated injection
+(5 kept / 1 broken and three past seasons finals, playoffs, champion: what months of play would write; the injected summaries are validated by the real save validator), then a reload:
+the panel shows exactly `champion` + `keepsWord` with their evidence; EXACTLY the cards `contractBoard()` tags `reputed` carry the discount phrase (1 of 1 in that run, so it is not a vacuous match), a man who will not stay is never tagged;
+names whole (computed nowrap, one line box), no overflow, AA contrast, survives another reload.
+Seen with eyes on the phone screenshot (cropped from the 390x7728 page): the block sits under the promise record, both labels and their evidence read, the card reads "+12% (money-minded) (included: your club's name ..., about 3% off)" and the
+estimated new deal (¤96 from ¤86) matches 1.15 x 0.97.
+
+Found by looking, fixed:
+* The nudge sentences read as "12% more, and THEN 3% off". The 12% is already net of the discount. All three (wary, trusting, the club's name) now say "included" / "已含".
+* The reputation evidence said "已兑现 5 次、违约 1 次" under the record line that says "守约 5 · 违约 1": same numbers, two vocabularies. It now uses the ledger's own words (守约 / 违约, kept / broken).
+* The two reputations had no air between them; a small region-scoped margin.
+Still true: the evidence repeats the record line directly above it for the two word-based labels (the label should carry its own proof; left as is).
+Also: the QA script closes its browser on a crash (a timed-out run used to leave ten headless browsers behind, which made the next runs time out too). Simulated minutes differ between runs (the live sim is not seeded), so the script cross-checks against the same run's board, never fixed numbers.
