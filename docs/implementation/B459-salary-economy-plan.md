@@ -170,3 +170,33 @@ What did ship with this: `CPU_PAYROLL_LINE` in `seasonMarket.js` as the one sour
 **Finding: it does not move the pool** (35 vs 33 at 1996 summer 5), and in 2023 it leaves more clubs over the line. The binding limit is the window's one-signing-per-club rule: ~29 clubs, so at most ~29 signings against 40+ men looking for a club each summer, not who is allowed to bid. Reverted; nothing of it is in the code.
 
 **What is actually true now:** slice 2 leaves a standing pool of ~30 mid-rated men (best 54-77 OVR) after the window, 26-37 at summers 3 and 5; later summers were not measured with the window, so whether it keeps growing is unknown. They are not lost to the game: the user can sign any of them at his asking price on the Free Market tab, which is arguably a feature (a real market has unsigned veterans). Whether that is acceptable is a product call for the Owner. If it is not, the levers left are (b) the era cap first and re-measure, or (c) walk fewer men (a stricter `payrollWalks`); lifting the one-signing-per-club rule is a B400 design change and is not proposed here.
+
+## Slice 6 pre-test (measured, throwaway): does the era cap fix the window? Yes.
+
+**How:** before touching ~15 production files, the cap and apron were made environment-driven in a THROWAWAY worktree (never committed) and the same 8-summer, real-window measurement was run with F3 (1996: cap 2160, apron 2480; 2023: cap 2700, apron 3100; CPU line = apron + 50 as today). Arm E = era cap only (renewals and trades read the new line; free-agent bids still ignore payroll). Arm F = E + the slice 3 rule (a CPU club does not bid past the line). B = the shipped slice 2 on the fixed cap, for reference. One league per era, same seeds, 1996 and 2023.
+
+| league / summer | arm | median payroll x its own cap | over the soft cap | over the CPU line | < 13 men | strength sd | pool after the window (best OVR) | CPU signings |
+|---|---|---|---|---|---|---|---|---|
+| 1996 / 3 | B | 1.17 | 93% | 48% | 0% | 2.69 | 29 (59) | 5 |
+| 1996 / 3 | E | 1.14 | 90% | 31% | 0% | 2.85 | 14 (59) | 3 |
+| 1996 / 3 | F | 1.14 | 97% | 24% | 0% | 2.38 | 16 (72) | 1 |
+| 1996 / 5 | B | 1.18 | 93% | 52% | 0% | 3.03 | 33 (60) | 4 |
+| 1996 / 5 | E | 1.15 | 93% | 38% | 0% | 3.19 | 21 (61) | 3 |
+| 1996 / 5 | F | 1.15 | 93% | 17% | 0% | 2.69 | 21 (63) | 1 |
+| 2023 / 3 | B | 1.38 | 100% | 77% | 3% | 1.92 | 36 (76) | 10 |
+| 2023 / 3 | E | 1.06 | 70% | 17% | 3% | 2.14 | 9 (78) | 6 |
+| 2023 / 3 | F | 1.11 | 77% | 3% | 0% | 1.70 | 10 (78) | 3 |
+| 2023 / 5 | B | 1.31 | 97% | 73% | 3% | 2.38 | 37 (77) | 5 |
+| 2023 / 5 | E | 1.09 | 67% | 17% | 3% | 2.54 | 17 (76) | 2 |
+| 2023 / 5 | F | 1.13 | 80% | 0% | 0% | 2.12 | 13 (77) | 3 |
+
+**Reading it.**
+- 2023 is where it matters: over the CPU line 73-93% -> 17% (E) -> 0-10% (F); the pool after the window 11-37 -> 3-17; the best man left in the pool is 74-78, like the pre-slice-2 baseline (73-78), not the 95 that slice 3 stranded on the fixed cap. Soft-cap crowding also eases (97-100% over -> 67-80%).
+- 1996 improves less (the fixed cap suited it better): line 48-52% -> 31-38% (E) -> 17-24% (F); pool 29-33 -> 14-21.
+- With the era cap, slice 3's rule (F) no longer starves the window: CPU signings are 1-3 a summer (E: 2-6), over-the-line clubs 0-24%, rosters healthy, the strength spread not collapsing. Its marginal effect over E is modest in 2023 (17% -> 3%/0%) and larger in 1996 (31-38% -> 17-24%).
+- What is NOT solved: a residual pool of 13-21 men at summer 5 (pre-slice-2: 0-2). The one-signing-per-club rule still caps the window at ~29 signings; the era cap roughly halves the number of men needing a club, it does not remove the cap on signings.
+- Limits: one league per era, two eras only, 8 summers; the cap values are the F3 proposal (target median 1.05 x cap), not an Owner decision; user-side effects (his soft cap and trade rules under the new numbers) were not measured here.
+
+**Note (added when pushing):** slices 6a and 6b (`salaryRules.js`, the era cap wired for franchise careers) were delivered by another session while this pre-test ran, so the table above is the evidence for that decision, not a proposal for a future one; its numbers come from a hard-coded throwaway, not from the shipped `salaryLimits`.
+
+**Consequence for the plan (as written before that):** the right order is slice 6 (one `salaryLimits(season)` source with the era table, scoped to contract-rule careers so My Team / Gold Challenge / Reborn economies are untouched), then slice 3's line in the window, then re-measure all four eras.
