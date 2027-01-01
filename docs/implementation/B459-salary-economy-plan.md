@@ -200,3 +200,27 @@ What did ship with this: `CPU_PAYROLL_LINE` in `seasonMarket.js` as the one sour
 **Note (added when pushing):** slices 6a and 6b (`salaryRules.js`, the era cap wired for franchise careers) were delivered by another session while this pre-test ran, so the table above is the evidence for that decision, not a proposal for a future one; its numbers come from a hard-coded throwaway, not from the shipped `salaryLimits`.
 
 **Consequence for the plan (as written before that):** the right order is slice 6 (one `salaryLimits(season)` source with the era table, scoped to contract-rule careers so My Team / Gold Challenge / Reborn economies are untouched), then slice 3's line in the window, then re-measure all four eras.
+
+## Slice 3 re-measured on the SHIPPED era cap (6b): not shipped
+
+**Tried:** `cpuOffers` skips a CPU club when its payroll plus his price would pass `salaryLimits(season).cpuLine` (so the era line, not the fixed 2350). Code, 4 focused tests (a club over the line, inclusive boundary, era vs legacy line, the real window) and three mutations (filter removed, `>=`, fixed line: all caught) were written and pass; then measured against the untouched 6b main. 1996 / 2004 / 2014 / 2023, one league each, same seeds, 8 summers, real window, limits read per moment from `salaryLimits`.
+
+| era / summer | over the CPU line, 6b -> +filter | pool after the window, 6b -> +filter (best OVR) | CPU signings | strength sd |
+|---|---|---|---|---|
+| 1996 / 3 | 17% -> 10% | 4 -> 5 (57 -> 72) | 2 -> 0 | 2.86 -> 2.47 |
+| 1996 / 5 | 17% -> 0% | 10 -> 9 (61 -> 68) | 2 -> 0 | 3.42 -> 2.98 |
+| 2004 / 3 | 10% -> 3% | 7 -> 5 (53 -> 78) | 2 -> 1 | 2.44 -> 2.03 |
+| 2004 / 5 | 17% -> 10% | 7 -> 8 (61 -> 78) | 2 -> 0 | 3.15 -> 2.69 |
+| 2014 / 3 | 10% -> 0% | 14 -> 16 (76 -> 78) | 12 -> 8 | 2.82 -> 2.89 |
+| 2014 / 5 | 0% -> 0% | 2 -> 2 (71 -> 73) | 3 -> 5 | 3.13 -> 3.13 |
+| 2023 / 3 | 17% -> 0% | 7 -> 11 (76 -> 78) | 8 -> 2 | 2.21 -> 1.72 |
+| 2023 / 5 | 13% -> 3% | 12 -> 8 (79 -> 76) | 1 -> 1 | 2.62 -> 2.24 |
+
+**Reading it.**
+- The era cap alone already did the job: on 6b, 0-17% of clubs are over the CPU line after a summer (the fixed-cap run was 48-93%), and the pool after the window is 2-14 men (fixed cap: 29-37).
+- The filter trims that by 1-5 clubs of 30 (one cell = 3%), a difference the size of the noise of one league per era. It does not shrink the pool (the thing slice 3 was for), it reduces CPU signings in most cells, and in 1996 and 2004 it leaves 68-78 OVR men unsigned where the control had 53-61.
+- Strength spread is lower in 7 of 8 cells (more parity), which is a real but side effect, not the aim of this rule, and one league per era cannot separate it from noise.
+- Verdict: the rule does not earn its complexity on top of the era cap. Nothing shipped; the code and tests were reverted (they are in the history of this session's notes, not in the repo). `cpuOffers` stays as it was: a CPU club's payroll is no limit on a bid.
+- Limits: one league per era, 8 summers, only 2 of the 8 summers printed; a multi-league run could show a small real effect. Not proposed unless the Owner wants the last few over-the-line clubs gone.
+
+**Where B459 stands after this:** slice 1 (price anchor), 2 (renewals), 6a/6b (era cap) shipped; slice 3 (bids) and 3b (late pass) measured and rejected. What is left is the residual pool of 2-14 men after the window (fixed cap: 29-37) which is acceptable as a market of unsigned veterans, and the untouched parts of the plan (CPU waiving, salary-dump trades, draft management), none of which has a measured need yet.
