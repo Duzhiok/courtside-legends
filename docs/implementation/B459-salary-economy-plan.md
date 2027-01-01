@@ -219,8 +219,8 @@ What did ship with this: `CPU_PAYROLL_LINE` in `seasonMarket.js` as the one sour
 **Reading it.**
 - The era cap alone already did the job: on 6b, 0-17% of clubs are over the CPU line after a summer (the fixed-cap run was 48-93%), and the pool after the window is 2-14 men (fixed cap: 29-37).
 - The filter trims that by 1-5 clubs of 30 (one cell = 3%), a difference the size of the noise of one league per era. It does not shrink the pool (the thing slice 3 was for), it reduces CPU signings in most cells, and in 1996 and 2004 it leaves 68-78 OVR men unsigned where the control had 53-61.
-- Strength spread is lower in 7 of 8 cells (more parity), which is a real but side effect, not the aim of this rule, and one league per era cannot separate it from noise.
-- Verdict: the rule does not earn its complexity on top of the era cap. Nothing shipped; the code and tests were reverted (they are in the history of this session's notes, not in the repo). `cpuOffers` stays as it was: a CPU club's payroll is no limit on a bid.
-- Limits: one league per era, 8 summers, only 2 of the 8 summers printed; a multi-league run could show a small real effect. Not proposed unless the Owner wants the last few over-the-line clubs gone.
+- Strength spread is lower in 6 of 8 cells, higher in 1 (2014/3) and equal in 1 (more parity), which is a real but side effect, not the aim of this rule, and one league per era cannot separate it from noise.
+- Verdict: the rule does not earn its complexity on top of the era cap. Nothing shipped; the code and tests were reverted (they are not in the repo). `cpuOffers` stays as it was: a CPU club's payroll is no limit on a bid.
+- Limits: one league per era, 8 summers, the table shows summers 3 and 5 of the 8; a multi-league run could show a small real effect. Not proposed unless the Owner wants the last few over-the-line clubs gone.
 
 **Where B459 stands after this:** slice 1 (price anchor), 2 (renewals), 6a/6b (era cap) shipped; slice 3 (bids) and 3b (late pass) measured and rejected. What is left is the residual pool of 2-14 men after the window (fixed cap: 29-37) which is acceptable as a market of unsigned veterans, and the untouched parts of the plan (CPU waiving, salary-dump trades, draft management), none of which has a measured need yet.
