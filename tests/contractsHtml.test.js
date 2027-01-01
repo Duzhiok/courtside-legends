@@ -113,3 +113,16 @@ test("the long explanation is folded away by default, in a native details with a
   assert.match(en, /There is no button that buys his answer/);
   assert.match(html(board([entry()]), "zh"), /<summary class="tiny">这是怎么判断的<\/summary>/);
 });
+
+test("GM8: the club's name for keeping its word is said on the card and in last offseason's line, in both languages, with the real percentage", () => {
+  const named = entry({ stance: stance({ markup: 0.97, tags: ["reputed"] }) });
+  const last = { year: 1995, notes: [{ bref: "r", name: "Rae", outcome: "resigned", salary: 1, years: 1, tags: ["reputed"], reasons: [] }] };
+  const en = html(board([named], { last }), "en");
+  const zh = html(board([named], { last }), "zh");
+  assert.match(en, /your club's name for keeping its word, about 3% off/);
+  assert.match(en, /the club's name for keeping its word, discount/);
+  assert.match(zh, /你球队言出必行的名声，约 3% 的折扣/);
+  assert.match(zh, /球队言出必行的名声，折扣/);
+  assert.doesNotMatch(en + zh, /NaN|undefined|\[object/);
+  assert.doesNotMatch(html(board([entry()]), "en"), /name for keeping its word/, "no tag, no line");
+});

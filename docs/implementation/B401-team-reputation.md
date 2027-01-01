@@ -35,3 +35,28 @@ junk entries are ignored, order is stable, the board carries it from the saved b
 scripts/qa/gm8-reputation.mjs: the real module and the page's real CSS on desktop and a 320px phone, zh + en: names are whole (computed `white-space: nowrap`, one line box each), nothing overflows;
 deleting `.team-reputation .nowrap` (region-scoped, not global) makes it fail.
 Not run: the panel with a reputation inside a live managed career (the block only appears after >= 3 recorded seasons or >= 4 settled promises, which the existing locker-room browser script does not reach).
+
+## First effect: "keeps its word" reaches renewal (2026-01-01)
+
+Only one reputation, only one place. `contractStance({ clubWord })` (js/career/contracts.js): when the club has EARNED `keepsWord`, a man with NO history of his own with you
+(kept = broken = 0) asks `CONTRACT_TUNING.reputedDiscount` (x0.97, tag `reputed`, said in both languages on the card and in "last offseason").
+
+* His own record always wins: trusting (x0.95), wary (x1.10) and "a mixed record (kept and broken)" are never stacked with it. The club's name is worth less than a man's own trust on purpose.
+* A price nudge only: the name never changes who stays (a man who will walk is not tagged, and is priced as before). CPU clubs have no book, so no name.
+* The same `answers()` feeds the panel and the offseason, so what the card says is what happens. Free market: unchanged (a stranger already reads the club's lifetime totals there).
+
+### Measured (scripts/measure/reputed-discount.mjs, 3 seeds per era, every club a turn as "mine", empty book vs a book with 5 kept)
+
+| era | club-seasons | named on | renewal asks | biggest single club |
+|---|---|---|---|---|
+| 1996 | 87 | 100% of stayers | 3.00% lower (9 of 307 per club) | -3.90% |
+| 2004 | 87 | 100% | 3.00% lower (10 of 322) | -3.57% |
+| 2014 | 90 | 98.5% | 3.00% lower (9 of 287) | -4.00% |
+
+Who stays, man by man: 0 disagreements between the two boards. contracts-leavers-by-era.mjs prints the same output as before (and was refactored onto the shared scripts/measure/lib/playedSeason.mjs: diff identical).
+This is the WORST CASE for "who has no history" (no promises made at all); a man you promised is priced by his own record, so a real club sees less. It is small by design: about 3% of renewals, a few per club.
+
+### Not done
+* x0.97 is a first value, same class of guess as x1.10 / x0.95; the effect on a multi-season payroll, or on how often men are kept, is not measured.
+* `breaksWord` has no effect yet (deliberately: one effect at a time).
+* No browser check of the new phrase on the card (the text is unit-tested in both languages; the layout is the existing card's line).

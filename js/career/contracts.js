@@ -29,6 +29,9 @@ export const CONTRACT_TUNING = Object.freeze({
   waryMarkup: 1.1,
   trustingDiscount: 0.95,
   trustingKept: 2,
+  // GM8: a club that has EARNED "keeps its word" (js/career/teamReputation.js) is trusted a little by a man who has no history with you of his own. Smaller than
+  // trustingDiscount on purpose: his own record always beats the club's name. UNCALIBRATED; never changes whether he stays.
+  reputedDiscount: 0.97,
 });
 
 const num = (value, fallback = 0) => (Number.isFinite(Number(value)) && value !== null && value !== "" ? Number(value) : fallback);
@@ -39,7 +42,7 @@ const num = (value, fallback = 0) => (Number.isFinite(Number(value)) && value !=
  * @returns {{ stays: boolean, early: boolean, markup: number, years: number, tags: string[], reasons: object[] }}
  *   tags: "financial" | "loyal" (what moves his price by character) and "wary" | "trusting" (by your word to him); reasons: why he will not stay ({code: "broken" | "losing" | "benched", ...}).
  */
-export function contractStance({ season, player, roster, promises = [], recordOf = null } = {}) {
+export function contractStance({ season, player, roster, promises = [], recordOf = null, clubWord = false } = {}) {
   // No player, no judgement: the existing early shape, never a throw (B324).
   if (!player || typeof player !== "object") return { stays: true, early: true, markup: 1, years: 0, tags: [], reasons: [] };
   const years = termYears(player);
@@ -75,8 +78,11 @@ export function contractStance({ season, player, roster, promises = [], recordOf
   const kept = Math.max(0, num(word?.kept)); // a corrupt negative count is no count
   const wary = Boolean(word) && owed > kept;
   const trusting = Boolean(word) && owed === 0 && kept >= CONTRACT_TUNING.trustingKept;
-  const markup = base.markup * (wary ? CONTRACT_TUNING.waryMarkup : trusting ? CONTRACT_TUNING.trustingDiscount : 1);
-  const tags = [...base.tags, ...(wary ? ["wary"] : trusting ? ["trusting"] : [])];
+  // No history of his own with you (a newcomer, or one you never promised anything): the club's earned name is all he has to go on. Never stacked on his own record.
+  const noHistory = !word || (num(word.kept) <= 0 && num(word.broken) <= 0);
+  const reputed = stays && Boolean(clubWord) && noHistory;
+  const markup = base.markup * (wary ? CONTRACT_TUNING.waryMarkup : trusting ? CONTRACT_TUNING.trustingDiscount : reputed ? CONTRACT_TUNING.reputedDiscount : 1);
+  const tags = [...base.tags, ...(wary ? ["wary"] : trusting ? ["trusting"] : reputed ? ["reputed"] : [])];
   return { stays, early: false, markup, years, tags, reasons };
 }
 

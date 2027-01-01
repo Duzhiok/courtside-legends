@@ -11,6 +11,7 @@
 import { CONTRACT_TUNING, contractStance, renewedContract } from "../career/contracts.js";
 import { CONTRACT_RULE, isExpiring, stampContracts } from "../engine/contractTerms.js";
 import { recordWith, teamGames } from "../career/lockerRoom.js";
+import { teamReputation } from "../career/teamReputation.js";
 import { overall } from "../data/players.js";
 import { winPcts } from "../career/freeAgency.js";
 import { resolvedAge } from "../data/playerAge.js";
@@ -52,12 +53,12 @@ const promisesOf = (career, roster) => {
  * off `season.userTeamId` (its record, its minutes lines), so for a CPU club the season is viewed as if that club were the user's; no promises were made
  * to its men, which is the same worst case contracts-leavers-by-era.mjs measures.
  */
-function clubAnswers(season, teamId, promises = [], recordOf = null) {
+function clubAnswers(season, teamId, promises = [], recordOf = null, clubWord = false) {
   const view = teamId === season.userTeamId ? season : { ...season, userTeamId: teamId };
   const roster = clubRoster(season, teamId);
   return roster
     .filter((player) => isExpiring(player, season.year))
-    .map((player) => ({ player, stance: contractStance({ season: view, player, roster, promises, recordOf }) }))
+    .map((player) => ({ player, stance: contractStance({ season: view, player, roster, promises, recordOf, clubWord }) }))
     .sort((a, b) => overall(b.player) - overall(a.player) || String(a.player.bref).localeCompare(String(b.player.bref)));
 }
 
@@ -67,8 +68,10 @@ function clubAnswers(season, teamId, promises = [], recordOf = null) {
  */
 const answers = (career) => {
   const promises = promisesOf(career, rosterOf(career));
-  const { forgiven } = lockerRoomState(career);
-  return clubAnswers(career.season, career.season.userTeamId, promises, (bref) => recordWith({ promises, forgiven }, bref));
+  const { forgiven, kept, broken } = lockerRoomState(career);
+  // GM8: has the club EARNED "keeps its word"? Only its name to men with no history of their own (contracts.js reputedDiscount); the CPU clubs have no book.
+  const clubWord = teamReputation({ word: { kept, broken, forgiven } }).some((rep) => rep.id === "keepsWord");
+  return clubAnswers(career.season, career.season.userTeamId, promises, (bref) => recordWith({ promises, forgiven }, bref), clubWord);
 };
 
 /**
