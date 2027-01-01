@@ -378,6 +378,7 @@ import { chat as chatRecruit } from "./modes/careerContacts.js";
 import { follow as followRecruit, settleRecruiting, unfollow as unfollowRecruit } from "./modes/careerRecruiting.js";
 import { freeAgencyOpen, resolveFreeAgency, setOffer as setFreeAgentOffer, withdrawOffer as withdrawFreeAgentOffer } from "./modes/careerFreeAgency.js";
 import { inviteWorkout as inviteCareerWorkout } from "./modes/careerWorkout.js";
+import { interviewProspect as interviewCareerProspect } from "./modes/careerInterview.js";
 import { canDo, careerRole, denyMessage } from "./career/careerGuards.js";
 import { setPrologueRole } from "./modes/timeTravelCareer.js";
 import {
@@ -9900,6 +9901,15 @@ function renderLeagueManagement() {
           commitManagedCareer(inviteCareerWorkout(current, prospectId, { lang: getLang() }), "draftBoard");
         } catch (error) {
           alert(error?.message || L("无法安排试训", "Couldn't set up the workout."));
+        }
+      },
+      interviewProspect(prospectId) {
+        if (!isManagedCareer(state.leagueCareer) || state.season?.myTeam) return;
+        try {
+          const current = careerForPersistence(state.leagueCareer, state.season);
+          commitManagedCareer(interviewCareerProspect(current, prospectId), "draftBoard");
+        } catch (error) {
+          alert(error?.message || L("无法安排访谈", "Couldn't set up the interview."));
         }
       },
       forfeitPick() {

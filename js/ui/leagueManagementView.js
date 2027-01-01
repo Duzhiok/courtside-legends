@@ -236,6 +236,9 @@ export function renderDraftBoard(container, { career, teamNames = {}, lang = get
     if (button.dataset.action === "workout") {
       return invoke(handlers.inviteWorkout, button, button.dataset.prospectId);
     }
+    if (button.dataset.action === "interview") {
+      return invoke(handlers.interviewProspect, button, button.dataset.prospectId);
+    }
     if (button.dataset.action === "scout") {
       return invoke(handlers.scoutProspect, button, button.dataset.prospectId);
     }

@@ -10,10 +10,10 @@ import { overall } from "../data/players.js";
 import { WORKOUT_COST, WORKOUT_ROSTER_MIN, workoutLine } from "../engine/draftWorkout.js";
 import { buildHalfCourtTeam, playHalfCourtGame } from "./halfCourt3v3.js";
 import {
-  canScout,
   rosterCanWorkout,
-  scoutingBudget,
+  scoutActionBlock,
   scoutingClass,
+  scoutingInterviews,
   scoutingWorkouts,
   scoutingLevels,
 } from "./careerScouting.js";
@@ -31,16 +31,9 @@ export function workoutSquad(career) {
 
 /** Why a workout cannot be held right now, or null. (UI: disables the button; invite: refuses.) */
 export function workoutBlock(career, prospectId, { players } = {}) {
-  if (!canScout(career)) return "role";
-  const scoutable = scoutingClass(career, { players });
-  if (!scoutable) return "no-class";
-  if (!scoutable.prospects.some((prospect) => prospect?.prospectId === prospectId)) return "not-in-class";
-  // B320: own key only -- "constructor"/"__proto__" must not read inherited values as a held workout.
-  const workouts = scoutingWorkouts(career, scoutable.year);
-  if (Object.hasOwn(workouts, prospectId) && workouts[prospectId]) return "held";
-  if (scoutingBudget(career, scoutable.year).available < WORKOUT_COST) return "points";
-  if (!rosterCanWorkout(career)) return "roster";
-  return null;
+  const block = scoutActionBlock(career, prospectId, { players, held: scoutingWorkouts, cost: WORKOUT_COST });
+  if (block) return block;
+  return rosterCanWorkout(career) ? null : "roster";
 }
 
 /** Hold the workout. Returns a new career; throws on any refusal. */
@@ -65,6 +58,7 @@ export function inviteWorkout(career, prospectId, { players, lang = "zh" } = {})
         year: scoutable.year,
         levels: scoutingLevels(career, scoutable.year),
         workouts: { ...scoutingWorkouts(career, scoutable.year), [prospectId]: { line: workoutLine(mine) } },
+        interviews: scoutingInterviews(career, scoutable.year),
       },
     },
   };
