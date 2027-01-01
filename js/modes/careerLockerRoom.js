@@ -11,6 +11,7 @@
  * leaves "open" once, and the morale it earns or costs is applied in that same step.
  */
 import { requireCapability } from "../career/careerGuards.js";
+import { teamReputation } from "../career/teamReputation.js";
 import {
   concerns,
   gamesRemaining,
@@ -124,6 +125,11 @@ export function lockerBoard(career) {
     open: promises.filter((promise) => promise.status === "open"),
     settled: promises.filter((promise) => promise.status !== "open").reverse(),
     record: { kept: state.kept + pendingKept, broken: state.broken + pendingBroken },
+    // GM8: what the club has earned from what it really did (js/career/teamReputation.js); [] until there is enough behaviour to say anything.
+    reputation: teamReputation({
+      word: { kept: state.kept + pendingKept, broken: state.broken + pendingBroken, forgiven: state.forgiven },
+      seasonHistory: career?.management?.seasonHistory,
+    }),
     // The market refuses anything above a minimum deal once payroll reaches the soft cap (seasonMarket's own test: pay >= cap), which is
     // what a reinforcement promise would have to get around. Said on the card so nobody promises blind.
     // B322: payrollSummary reads team.players raw; hand it the cleaned roster.

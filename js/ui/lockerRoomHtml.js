@@ -8,6 +8,26 @@ import { foldedNoteHtml } from "./foldedNote.js";
 import { needsLineHtml } from "./needsLine.js";
 
 const say = (lang, zh, en) => (lang === "en" ? en : zh);
+
+/** GM8: the reputations the club has earned, each with the real numbers behind it (js/career/teamReputation.js). Nothing earned yet = nothing shown. */
+const REPUTATION = {
+  keepsWord: ["言出必行", "Keeps its word", ({ kept, broken }) => [`已兑现 ${kept} 次、违约 ${broken} 次`, `kept ${kept}, broken ${broken}`]],
+  breaksWord: ["不兑现承诺", "Breaks its word", ({ kept, broken, forgiven }) => [`兑现 ${kept} 次、违约 ${broken} 次${forgiven ? `（已用真实出场弥补 ${forgiven} 次）` : ""}`, `kept ${kept}, broken ${broken}${forgiven ? ` (${forgiven} made up for with real minutes)` : ""}`]],
+  champion: ["冠军传统", "A title club", ({ seasons, postseason, titles }) => [`最近 ${seasons} 个赛季进入季后赛 ${postseason} 次、夺冠 ${titles} 次`, `last ${seasons} seasons: ${postseason} postseasons, ${titles} title${titles === 1 ? "" : "s"}`]],
+  contender: ["常年争冠", "Perennial contender", ({ seasons, postseason }) => [`最近 ${seasons} 个赛季进入季后赛 ${postseason} 次`, `last ${seasons} seasons: ${postseason} postseasons`]],
+  outside: ["长期缺席季后赛", "Shut out of the postseason", ({ seasons, postseason }) => [`最近 ${seasons} 个赛季只进入季后赛 ${postseason} 次`, `last ${seasons} seasons: only ${postseason} postseason${postseason === 1 ? "" : "s"}`]],
+};
+
+export function reputationHtml(reputation, lang) {
+  const lines = (Array.isArray(reputation) ? reputation : []).filter((item) => Object.hasOwn(REPUTATION, item?.id)).map((item) => {
+    const [zh, en, evidence] = REPUTATION[item.id];
+    const [evZh, evEn] = evidence(item.evidence || {});
+    return `<li data-team-reputation="${escapeHtml(item.id)}"><strong class="nowrap">${say(lang, zh, en)}</strong> <span class="tiny">${escapeHtml(say(lang, evZh, evEn))}</span></li>`;
+  });
+  return lines.length
+    ? `<div class="team-reputation"><h5>${say(lang, "联盟里对你球队的看法", "What the league says of your club")}</h5><ul>${lines.join("")}</ul><p class="tiny">${say(lang, "来自长期真实行为，不能手选，也不会直接改变能力或合同。", "Earned from a long run of real behaviour: it cannot be picked and changes no rating or contract by itself.")}</p></div>`
+    : "";
+}
 const one = (value) => (Math.round(value * 10) / 10).toFixed(1);
 // "10 games" must not break between the number and its unit: on a phone the line would otherwise end on "10".
 const games = (n, lang) => `<span class="nowrap">${say(lang, `${n} 场`, `${n} games`)}</span>`;
@@ -171,6 +191,7 @@ export function lockerRoomHtml(board, { lang = "zh", can = {} } = {}) {
     <header><h4>${say(lang, "更衣室", "Locker room")}</h4>
       ${foldedNoteHtml(say(lang, "这是怎么判断的", "How this is decided"), say(lang, "球员只在真实数据支持时才会来找你：他的上场时间明显低于联盟里同排名球员的平均（想成长的年轻人迟迟得不到机会也算），或球队真的在输而他是冲着冠军来的。还没开口但已在落后的人会列在「开始落后」里，你可以先出手。你可以承诺最低分钟、坦诚解释他的角色（不承诺任何东西，他接不接受取决于他的性格和你过去是否守约），或婉拒。承诺由之后的比赛和交易记录兑现，兑现与否影响他的士气，不会直接改变能力。", "Players only come to you when the real numbers back it: playing time clearly below what the league's men at the same rank get (a young man who wants to grow and never gets a chance counts too), or a team that is really losing with a title-minded star on it. Men who are slipping but have not spoken up are listed under Slipping, so you can act first. You can promise a minutes floor, explain his role honestly (no promise; whether he takes it depends on his character and whether you have kept your word to him), or turn him down. Promises are judged by the games and deals that follow; keeping or breaking one moves his morale and never changes an attribute directly."))}
       ${record}</header>
+    ${reputationHtml(board.reputation, lang)}
     <div class="locker-asked">${asked}</div>${watchingHtml(board, lang)}${open}${settled}${answersHtml(board, lang)}
   </section>`;
 }

@@ -3154,6 +3154,7 @@ select, input[type="number"] {
   white-space: normal;
 }
 .locker-card .nowrap,
+.team-reputation .nowrap, /* region-scoped, not global: a reputation name must not break in the middle of itself */
 .development-needs .nowrap {
   white-space: nowrap;
 }
