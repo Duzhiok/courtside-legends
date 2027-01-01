@@ -1,11 +1,14 @@
 /**
  * B459 slice 2, wired: in a career built with the contract rule, a CPU club whose re-signings would carry its payroll past the CPU line lets the worst
- * value-for-money ones walk (the free-agent market), while a club under the line re-signs everyone who stays. The user's own men are untouched.
+ * value-for-money ones walk (the free-agent market), while a club under the line re-signs everyone who stays.
+ *
+ * B459 slice 4 (the renewal exception): the user's club gets the same rule against the HARD cap instead of the CPU line, at the price each man's character
+ * asks, and the panel (contractBoard) and the rollover read the same answer.
  */
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createLeagueCareer } from "../js/modes/leagueCareer.js";
-import { letPayrollWalk, startRollover } from "../js/modes/careerContracts.js";
+import { contractBoard, letPayrollWalk, startRollover } from "../js/modes/careerContracts.js";
 import { teamPayroll } from "../js/engine/seasonMarket.js";
 import { card } from "./helpers/lockerRoomFixture.js";
 
@@ -68,9 +71,56 @@ test("a CPU club under the line re-signs everyone who stays", () => {
   assert.deepEqual(out.D, []);
 });
 
-test("the user's club is not touched by the CPU rule, however rich", () => {
-  const out = walkers(league());
-  assert.deepEqual(out.B, []);
+test("the user's club far over the HARD cap lets the same two men go (down to 13), worst value first, never a core man", () => {
+  const career = league();
+  assert.ok(teamPayroll(career.season.teams.B) > 3220, "past the era hard cap of 2030 (3220)");
+  const out = walkers(career);
+  assert.equal(out.B.length, 2);
+  assert.ok(out.B.every((bref) => bref.startsWith("B-rot")), "only rotation men");
+  assert.ok(out.B.includes("B-rot9"));
+});
+
+// The rule reads the payroll AFTER the re-signings: in this fixture the ten expiring men (100 each today) ask about 1400 together, so it is today's payroll + ~400.
+test("a re-signing may pass the SOFT cap: a user club whose payroll AFTER re-signing is between the soft (2800) and hard (3220) cap keeps everyone who stays", () => {
+  const career = league({ coreSalary: 360 }); // 2800 today, about 3200 after the re-signings
+  const payroll = teamPayroll(career.season.teams.B);
+  assert.equal(payroll, 2800);
+  const asks = contractBoard(career).expiring.reduce((sum, man) => sum + man.ask - man.salary, 0);
+  assert.ok(payroll + asks > 2800 && payroll + asks <= 3220, `projected ${payroll + asks} is past the soft cap and not past the hard cap`);
+  assert.deepEqual(walkers(career).B, []);
+});
+
+test("the user is held to the hard cap, the CPU to its own line: a projected payroll of about 3250 is past 3220 but under the CPU line 3290", () => {
+  const career = league({ coreSalary: 370 }); // 2850 today, about 3250 after
+  const out = walkers(career);
+  assert.equal(out.B.length, 1, "one man is enough to get back under the hard cap");
+  assert.deepEqual(out.A, [], "a CPU club with the same payroll and prices is still under its line");
+});
+
+test("the panel and the offseason agree: the men the board says will not be re-signed for payroll are the ones the rollover lets go", () => {
+  const career = league();
+  const board = contractBoard(career);
+  const onBoard = board.expiring.filter((man) => man.stance.tags.includes("payroll")).map((man) => man.bref).sort();
+  assert.deepEqual(onBoard, [...walkers(career).B].sort());
+  assert.equal(board.hardCap, 3220);
+  assert.ok(onBoard.length > 0);
+});
+
+test("a man's own price counts for the user's club, and not for a CPU club's (market price)", () => {
+  const { season } = league();
+  const entriesAt = (markup) => season.teams.B.players.filter((p) => p.contract.yearsRemaining === 1).map((player) => ({ player, stance: { stays: true, tags: [], reasons: [], markup } }));
+  const walked = (entries, options) => { letPayrollWalk(season, "B", entries, options); return entries.filter((e) => !e.stance.stays).length; };
+  // The loosest line at which market-price re-signings already need one man to go: scan down from a line nobody is held to (no guessing at the fixture's prices).
+  let line = teamPayroll(season.teams.B) + 1000;
+  while (walked(entriesAt(1), { line, priced: true }) === 0) line -= 1;
+  assert.equal(walked(entriesAt(1), { line, priced: true }), 1);
+  assert.equal(walked(entriesAt(1.5), { line, priced: true }), 2, "a dearer re-signing needs more room (capped by the roster minimum of 13)");
+  assert.equal(walked(entriesAt(1.5), { line }), 1, "not priced (a CPU club): his character's markup is ignored");
+});
+
+test("a career on the shipped caps (no era policy): the user is held to the shipped hard cap 2300", () => {
+  const career = league({ coreSalary: 300, era: false }); // 2500
+  assert.ok(walkers(career).B.length >= 1);
 });
 
 test("men who already leave by their own character count against the club's minimum: payroll never takes it below 13 on top of them", () => {

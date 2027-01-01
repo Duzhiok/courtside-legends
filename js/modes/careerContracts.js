@@ -75,6 +75,20 @@ const answers = (career) => {
 };
 
 /**
+ * The user's expiring men as the panel shows them AND as the rollover settles them (one function, so the two cannot disagree): their own answers, the
+ * roster minimum, and then B459 slice 4: a re-signing may go over the SOFT cap but not past the HARD cap, so when the club's payroll would pass it the
+ * same value-for-money rule the CPU uses lets the worst-value ones go. The five best men and a roster of 13 are never touched (so the cap is not absolute:
+ * a club that is over it on its core alone stays over; it is the marginal men that the rule removes).
+ */
+function userEntries(career) {
+  const entries = answers(career);
+  holdMinimum(entries, rosterOf(career).length);
+  const { season } = career;
+  letPayrollWalk(season, season.userTeamId, entries, { line: salaryLimits(season).apron, priced: true });
+  return entries;
+}
+
+/**
  * The roster may not fall under the minimum: if so many would walk that it does, the lowest-rated of them stay, grudgingly, at a price. The best men's
  * answers are never softened by this. Mutates the entries it is given.
  */
@@ -89,16 +103,21 @@ function holdMinimum(entries, rosterSize) {
 /**
  * B459 slice 2: a CPU club's stayers are re-signed at market price, so a club already near its payroll line must let some of them go. Flips the
  * stance of the ones `payrollWalks` picks (a CPU stance only says whether he stays; his price is the market's either way). Mutates `entries`.
+ *
+ * B459 slice 4 (the renewal exception): the user's club is held to the HARD cap, and a man of the user's re-signs at the price his character asks
+ * (`priced`), so the projection uses that price. `line` and `priced` default to the CPU's, so a CPU club behaves exactly as before.
  */
-export function letPayrollWalk(season, teamId, entries) {
+export function letPayrollWalk(season, teamId, entries, { line = salaryLimits(season).cpuLine, priced = false } = {}) {
+  // B321: a club whose roster cannot be read has no payroll to hold to a line (and nobody to let go): leave its entries as they are.
+  if (!Array.isArray(season?.teams?.[teamId]?.players)) return;
   const stats = (player) => season.playerSeason?.[`${teamId}:${player.id}`]?.stats ?? null;
   const stayers = entries
     .filter(({ stance }) => stance.stays)
-    .map(({ player }) => ({
+    .map(({ player, stance }) => ({
       bref: player.bref,
       overall: overall(player),
       salary: playerSalary(player),
-      ask: Math.round(computeRenewalSalary(player, { beforeOvr: overall(player), beforeSalary: priorSalary(player), stats: stats(player) }).salary),
+      ask: Math.round(computeRenewalSalary(player, { beforeOvr: overall(player), beforeSalary: priorSalary(player), stats: stats(player) }).salary * (priced && Number.isFinite(stance.markup) ? stance.markup : 1)),
     }));
   // The men who stay on the club: a man already leaving by his own character is not on it next season, so he neither counts toward the club's
   // minimum nor can be one of its five best.
@@ -106,7 +125,7 @@ export function letPayrollWalk(season, teamId, entries) {
   const roster = clubRoster(season, teamId)
     .filter((player) => !leaving.has(player.bref))
     .map((player) => ({ bref: player.bref, overall: overall(player), salary: playerSalary(player) }));
-  const { walks } = payrollWalks({ payroll: teamPayroll(season.teams[teamId]), roster, stayers, line: salaryLimits(season).cpuLine });
+  const { walks } = payrollWalks({ payroll: teamPayroll(season.teams[teamId]), roster, stayers, line });
   for (const entry of entries) {
     if (walks.includes(entry.player.bref)) entry.stance = { ...entry.stance, stays: false, tags: [...(entry.stance.tags || []), "payroll"] };
   }
@@ -119,11 +138,11 @@ export function letPayrollWalk(season, teamId, entries) {
 export function contractBoard(career) {
   if (!contractsOn(career)) return null;
   const season = career.season;
-  const entries = answers(career);
-  holdMinimum(entries, rosterOf(career).length);
+  const entries = userEntries(career);
   const games = teamGames(season);
   return {
     year: season.year,
+    hardCap: salaryLimits(season).apron,
     games,
     ready: games >= CONTRACT_TUNING.minTeamGames,
     needGames: CONTRACT_TUNING.minTeamGames,
@@ -165,9 +184,13 @@ export function startRollover(career) {
   // Best man first within a club, so on a duplicate bref the best man's answer stands (a weaker namesake does not overrule him).
   const decided = new Map();
   for (const teamId of Object.keys(isCard(season.teams) ? season.teams : {})) {
-    const entries = teamId === userTeamId ? answers(career) : clubAnswers(season, teamId);
-    holdMinimum(entries, clubRoster(season, teamId).length);
-    if (teamId !== userTeamId) letPayrollWalk(season, teamId, entries);
+    let entries;
+    if (teamId === userTeamId) entries = userEntries(career);
+    else {
+      entries = clubAnswers(season, teamId);
+      holdMinimum(entries, clubRoster(season, teamId).length);
+      letPayrollWalk(season, teamId, entries);
+    }
     for (const { player, stance } of entries) {
       const key = `${teamId}|${player.bref}`;
       if (!decided.has(key)) decided.set(key, stance);

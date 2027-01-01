@@ -138,3 +138,22 @@ test("every price nudge of your word says it is already INCLUDED in the ask, so 
   assert.match(zh, /已含：他还记着你的违约，约 \+10%/);
   assert.match(zh, /已含：信得过你，约 5% 的折扣/);
 });
+
+test("B459 slice 4: a man the hard cap does not allow says so first (even before the season has shown his mood), with the cap, and what the user can do", () => {
+  const walking = entry({ bref: "p", stance: stance({ stays: false, early: true, tags: ["payroll"] }) });
+  const en = html(board([walking], { hardCap: 3220 }));
+  assert.equal(state(en, "p"), "payroll");
+  assert.match(en, /past the hard cap \(¤3220\)/);
+  assert.match(en, /clear payroll room by trading or waiving someone, and he stays/);
+  assert.doesNotMatch(en, /Too early to tell/, "a fact about the payroll is not held back by a young season");
+  assert.doesNotMatch(en, /Expected new deal/, "no price is quoted for a man who cannot be re-signed");
+  const zh = html(board([walking], { hardCap: 3220 }), "zh");
+  assert.match(zh, /超过硬工资帽（¤3220）/);
+  assert.match(zh, /交易或裁人腾出工资空间/);
+});
+
+test("B459 slice 4: last offseason's line says the hard cap was why he left, in both languages", () => {
+  const note = { bref: "p", name: "Pat", outcome: "left", salary: 150, years: 0, tags: ["payroll"], reasons: [] };
+  assert.match(html(board([], { last: { year: 1995, notes: [note] } })), /Re-signing him would have passed the hard cap/);
+  assert.match(html(board([], { last: { year: 1995, notes: [note] } }), "zh"), /续约会超过硬工资帽。/);
+});

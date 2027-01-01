@@ -49,8 +49,19 @@ function remedyLine(reason, lang) {
 }
 
 /** His answer in one line (the state is also on the card as data-contract-state, for tests and styling). */
-function answer(entry, lang) {
+function answer(entry, lang, hardCap) {
   const { stance } = entry;
+  // B459 slice 4: a fact about the club's payroll, not about his mood, so it is said first (before "too early to tell").
+  if (stance.tags.includes("payroll")) {
+    return {
+      state: "payroll",
+      label: say(
+        lang,
+        `续约他会让球队工资超过硬工资帽（${money(hardCap)}）：赛季结束他会离队，进入自由球员市场`,
+        `Re-signing him would take the payroll past the hard cap (${money(hardCap)}): he leaves for free agency when the season ends`,
+      ),
+    };
+  }
   if (stance.early) return { state: "early", label: say(lang, "态度还看不出来", "Too early to tell") };
   if (stance.tags.includes("reluctant")) {
     return {
@@ -76,8 +87,8 @@ function answer(entry, lang) {
   return { state: "stays", label: say(lang, "愿意续约", "Willing to re-sign") + word };
 }
 
-function expiringCard(entry, lang) {
-  const { state, label } = answer(entry, lang);
+function expiringCard(entry, lang, hardCap) {
+  const { state, label } = answer(entry, lang, hardCap);
   const { stance } = entry;
   const price = stance.early || !stance.stays
     ? ""
@@ -85,11 +96,14 @@ function expiringCard(entry, lang) {
   const why = stance.reasons.length && !stance.early
     ? `<ul>${stance.reasons.map((reason) => `<li class="locker-reason">${reasonLine(reason, lang)}</li>`).join("")}</ul>${stance.stays ? "" : `<p class="tiny">${say(lang, "你能做的：", "What you can do: ")}${stance.reasons.map((reason) => remedyLine(reason, lang)).join(" ")}</p>`}`
     : "";
+  const fix = state === "payroll"
+    ? `<p class="tiny">${say(lang, "你能做的：在赛季结束前，通过交易或裁人腾出工资空间，他就会留下（按他自己的要价续约）。", "What you can do: before the season ends, clear payroll room by trading or waiving someone, and he stays (at the price he asks).")}</p>`
+    : "";
   return `<article class="locker-card" data-contract-card="${escapeHtml(entry.bref)}" data-contract-state="${state}">
     <strong>${escapeHtml(entry.name)}</strong>
     <p class="tiny">${say(lang, `OVR ${entry.overall} · ${entry.age} 岁 · 现薪 ${money(entry.salary)} · 合同本赛季到期`, `OVR ${entry.overall} · age ${entry.age} · now ${money(entry.salary)} · contract ends this season`)}</p>
     <p class="tiny"><b>${label}</b></p>
-    ${price}${why}
+    ${price}${why}${fix}
     <p class="tiny">${needsLineHtml(entry.focus, lang)}</p>
   </article>`;
 }
@@ -104,7 +118,7 @@ function lastLine(note, lang) {
   if (note.outcome === "resigned") {
     return `<li data-contract-last="${escapeHtml(note.bref)}"><strong>${escapeHtml(note.name)}</strong>: ${say(lang, `续约 ${money(note.salary)} × ${years(note.years, lang)}`, `re-signed at ${money(note.salary)} for ${years(note.years, lang)}`)}${tags}${word}</li>`;
   }
-  return `<li data-contract-last="${escapeHtml(note.bref)}"><strong>${escapeHtml(note.name)}</strong>: ${say(lang, `离队，进入自由球员市场（他的要价约 ${money(note.salary)}）`, `left for free agency (he would have asked about ${money(note.salary)})`)}<br>${note.reasons.map((reason) => `<span class="tiny">${reasonLine(reason, lang)}</span>`).join(" ")}</li>`;
+  return `<li data-contract-last="${escapeHtml(note.bref)}"><strong>${escapeHtml(note.name)}</strong>: ${say(lang, `离队，进入自由球员市场（他的要价约 ${money(note.salary)}）`, `left for free agency (he would have asked about ${money(note.salary)})`)}<br>${note.tags.includes("payroll") ? `<span class="tiny">${say(lang, "续约会超过硬工资帽。", "Re-signing him would have passed the hard cap.")}</span>` : ""}${note.reasons.map((reason) => `<span class="tiny">${reasonLine(reason, lang)}</span>`).join(" ")}</li>`;
 }
 
 /** The whole panel, or "" when the career does not play by the contract rule. */
@@ -114,7 +128,7 @@ export function contractsHtml(board, { lang = "zh" } = {}) {
     ? `<p class="tiny">${say(lang, `赛季刚开始（至少打满 ${board.needGames} 场才看得出他们的态度）。`, `The season is young (attitudes only read after ${board.needGames} games).`)}</p>`
     : "";
   const cards = board.expiring.length
-    ? board.expiring.map((entry) => expiringCard(entry, lang)).join("")
+    ? board.expiring.map((entry) => expiringCard(entry, lang, board.hardCap)).join("")
     : `<p class="tiny">${say(lang, "本赛季没有合同到期的球员。", "Nobody's contract ends this season.")}</p>`;
   const last = board.last?.notes?.length
     ? `<h5>${say(lang, `上个休赛期的合同结果（${board.last.year}）`, `Last offseason's deals (${board.last.year})`)}</h5><ul>${board.last.notes.map((note) => lastLine(note, lang)).join("")}</ul>`

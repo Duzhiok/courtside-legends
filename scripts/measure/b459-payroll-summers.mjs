@@ -18,6 +18,7 @@ const { historicalSeason } = await import("../../js/data/historicalSeasons.js");
 const { createLeagueCareer, prepareCareerOffseason, completeCareerOffseason, makeCareerDraftPick } = await import("../../js/modes/leagueCareer.js");
 const { resolveFreeAgency } = await import("../../js/modes/careerFreeAgency.js");
 const market = await import("../../js/engine/seasonMarket.js");
+const { salaryLimits } = await import("../../js/engine/salaryRules.js");
 
 const ROWS = JSON.parse(readFileSync(new URL("../../js/data/roster.json", import.meta.url), "utf8")).players;
 buildCareerSpanIndex(ROWS);
@@ -62,6 +63,8 @@ const snapshot = (st) => Object.fromEntries(st.league.teamIds.map((id) => [id, {
 for (const year of YEARS) {
   if (!PLAYERS.some((p) => p.season === year)) PLAYERS.push(...ROWS.filter((r) => r.season === year).map(seasonToCard));
   const acc = Array.from({ length: SUMMERS + 1 }, () => ({ pay: [], over: 0, apron: 0, hard: 0, clubs: 0, roster: [], pool: [], best: [], thin: 0, str: [], signed: [], unsigned: [] }));
+  // bumps: per club, the sum of the raises of the men it kept whose price moved (a renewal), in units of the LEAGUE'S own hard cap; jumps: each such raise in the same unit.
+  const bumps = []; const jumps = []; let apronOf = 0;
   const parts = Array.from({ length: SUMMERS }, () => ({ stayDelta: [], stayRatio: [], stayN: 0, newPay: [], newN: 0, leftPay: [], leftN: 0 }));
   for (let s = FIRST_SEED; s < FIRST_SEED + SEEDS; s += 1) {
     const real = Math.random;
@@ -96,9 +99,13 @@ for (const year of YEARS) {
         record(n, after);
         acc[n].pool.push(career.season.freeAgents?.length ?? 0);
         acc[n].best.push(Math.max(0, ...(career.season.freeAgents ?? []).map(overall)));
+        apronOf = salaryLimits(career.season).apron;
         for (const id of Object.keys(after)) {
           const was = before[id]?.men ?? {};
           const now = after[id].men;
+          let bump = 0;
+          for (const [bref, salary] of Object.entries(now)) if (bref in was && salary !== was[bref]) { jumps.push(salary - was[bref]); if (salary > was[bref]) bump += salary - was[bref]; }
+          bumps.push(bump);
           for (const [bref, salary] of Object.entries(now)) {
             if (bref in was) { parts[n - 1].stayDelta.push(salary - was[bref]); parts[n - 1].stayRatio.push(salary / was[bref]); parts[n - 1].stayN += 1; } else { parts[n - 1].newPay.push(salary); parts[n - 1].newN += 1; }
           }
@@ -115,5 +122,9 @@ for (const year of YEARS) {
   const qs = (xs, p) => [...xs].sort((x, y) => x - y)[Math.min(xs.length - 1, Math.floor(p * xs.length))];
   acc.forEach((a, i) => { if (!SHOW.has(i)) return; console.log(`${(i === 0 ? "opening" : `after summer ${i}`).padEnd(14)} | ${String(a.clubs).padStart(5)} | ${[0.1, 0.25, 0.5, 0.75, 0.9, 0.95].map((p) => (qs(a.pay, p) / CAP).toFixed(2)).join(" ")} | ${pct(a.over, a.clubs).padStart(8)} | ${pct(a.apron, a.clubs).padStart(10)} | ${pct(a.hard, a.clubs).padStart(9)} | ${pct(a.thin, a.clubs).padStart(9)} | ${sd(a.str).toFixed(2).padStart(11)} | ${i ? `${median(a.pool)}, ${median(a.best)}` : "-"}${WINDOW && i ? ` | ${median(a.signed)}, ${median(a.unsigned)}` : ""}`); });
   console.log("summer | men kept: n, mean price change, mean ratio | new faces: n, mean price | left: n, mean price | pool size after");
+  const q = (xs, f) => (qs(xs, f) / apronOf).toFixed(3);
+  console.log(`renewal bump (league hard cap ${apronOf}; a renewal = a kept man whose price moved): ${jumps.length} renewals, ${bumps.length} club-summers`);
+  console.log(`  club bump  x hard cap P50/P75/P90/P99/max: ${[0.5, 0.75, 0.9, 0.99, 1].map((f) => q(bumps, f)).join(" ")} | clubs whose bump > 2% / 5% / 10% of the hard cap: ${[0.02, 0.05, 0.1].map((f) => pct(bumps.filter((b) => b > f * apronOf).length, bumps.length)).join(" / ")}`);
+  console.log(`  one man's raise x hard cap P50/P90/P99/max: ${[0.5, 0.9, 0.99, 1].map((f) => q(jumps, f)).join(" ")} (negative = price cut)`);
   parts.forEach((p, i) => SHOW.has(i + 1) && console.log(`${i + 1}      | ${p.stayN}, ${(sum(p.stayDelta) / p.stayN).toFixed(1)}, ${(sum(p.stayRatio) / p.stayN).toFixed(3)} | ${p.newN}, ${(sum(p.newPay) / p.newN || 0).toFixed(0)} | ${p.leftN}, ${(sum(p.leftPay) / p.leftN || 0).toFixed(0)} | ${median(acc[i + 1].pool)}`));
 }
