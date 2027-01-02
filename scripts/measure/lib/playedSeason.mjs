@@ -27,7 +27,7 @@ export function withPlayedSeason(year, s, games, use) {
     const meta = historicalSeason(year).teams[0];
     const st = createSeason({ userTeamId: meta.id, userTeamName: meta.name, userTeam: buildCpuTeamForYear(year, meta, new Set()), mode: "historical", year, seed: year * 100 + s });
     const played = {};
-    outer: for (const night of st.schedule) {
+    outer: for (const night of games > 0 ? st.schedule : []) { // games = 0: a fresh season, nothing played yet
       for (const g of night) {
         if (g.played) continue;
         simScheduledGame(st, g);

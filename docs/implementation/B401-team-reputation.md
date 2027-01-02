@@ -76,3 +76,19 @@ Found by looking, fixed:
 * The two reputations had no air between them; a small region-scoped margin.
 Still true: the evidence repeats the record line directly above it for the two word-based labels (the label should carry its own proof; left as is).
 Also: the QA script closes its browser on a crash (a timed-out run used to leave ten headless browsers behind, which made the next runs time out too). Simulated minutes differ between runs (the live sim is not seeded), so the script cross-checks against the same run's board, never fixed numbers.
+
+## Earned by real play over several seasons (2026-01-01, scripts/measure/reputation-over-seasons.mjs)
+
+One managed career with the contract rule, 1996 ATL, five whole seasons on the real engine (season, playoffs, draft, offseason; promises judged by the real rollover). Mid-season the user makes the promises the men honestly ask for.
+Two users: "ignore" (promise, then never touch the rotation) and "honour" (set the promised man's `targetMinutes` above the line: the sim rotates by it). One seed each, so read it as a demonstration, not a distribution.
+
+| user | season 3 | season 5 |
+|---|---|---|
+| ignores | outside | outside + breaksWord (kept 0, broken 5) |
+| honours | outside | outside (kept 2, broken 0) |
+
+* The reputation IS earned by play, with no injection: the seasons' finish and the promise book come out of the real rollover, and the labels follow from them ("outside" from three straight lottery seasons, "breaksWord" from five broken promises).
+* Honouring a promise works through the real mechanism: 5 broken when ignored, 2 kept and 0 broken when honoured.
+* FINDING 1, pace: only about one promise a season is asked for (2 in five honoured seasons, 5 in five ignored ones, the latter because a broken promise leaves the man asking again). `keepsWord` needs `minPromises` = 4 settled, so a careful club would need roughly 5-10 seasons to earn it. The bar may be too high for a 20-year career to feel it early; the fix is either a lower bar or more asks, and both need a wider measurement (more seeds, more clubs) before touching. NOT changed.
+* FINDING 2, the results label decided the story: the club was bad, so it earned "shut out of the postseason" whatever it did with its word. Several seeds on a good club would show whether "title club" and "keeps its word" appear together at a sensible pace; not measured.
+* Not measured: a good club, more than one seed, the contract discount over these seasons.
