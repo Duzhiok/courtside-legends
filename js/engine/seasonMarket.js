@@ -10,7 +10,7 @@ import { estimateDraftPickValue } from "./draftPickValue.js";
 import { ensurePickLedger, parsePickId, picksHeldBy, setPickOwner } from "./pickLedger.js";
 import { playerPrice, marketMeta } from "../data/intangibles.js";
 import { PLAYERS, clonePlayer, overall } from "../data/players.js";
-import { LEGACY_SALARY_LIMITS, salaryLimits } from "./salaryRules.js";
+import { LEGACY_SALARY_LIMITS, MINIMUM_DEAL, cpuCapBlocksTrade, salaryLimits, signingRefusal, userCapBlocksTrade } from "./salaryRules.js";
 
 /** Prefer season roster keys so historical leagues aren't stuck on modern 32. */
 function seasonTeamIds(st) {
@@ -27,32 +27,8 @@ export const CPU_APRON_SLACK = LEGACY_SALARY_LIMITS.cpuLine - LEGACY_SALARY_LIMI
 /** The one payroll line a CPU club is held to (trades, renewals, free-agent signings): the user's hard cap plus the slack. */
 export const CPU_PAYROLL_LINE = LEGACY_SALARY_LIMITS.cpuLine;
 
-/**
- * Does the hard cap stop a CPU club making this trade? One rule for every place that asks (two-team trades,
- * three-team trades, and the offers the CPU makes), so an offer can never pass one check and fail another.
- *
- * Only a trade that makes the club's payroll go UP and leaves it above the line is blocked. A trade that
- * cuts or holds the payroll is never refused on cap grounds: it is not making the problem worse, and in a
- * freshly built league every CPU club starts far over the line (payrolls of 2500-5500 against 2350), so
- * "refuse anything that ends above the line" made every trade impossible, even a swap of two equal
- * second-round picks.
- *
- * Directions are from the CPU club's side: `takesOn` is the salary it receives, `sendsOut` what it gives up.
- * @param {number} payroll the club's payroll before the trade
- * @param {{cpuLine:number}} [limits] the season's limits (salaryLimits(st)); the shipped ones when omitted
- */
-export function cpuCapBlocksTrade(payroll, takesOn, sendsOut, limits = LEGACY_SALARY_LIMITS) {
-  return takesOn > sendsOut && payroll - sendsOut + takesOn > limits.cpuLine;
-}
-/**
- * The user's side of the same rule (B459): the hard cap blocks a trade that RAISES the club's payroll past it, never one that cuts it, so a club that
- * starts over the line (many do) can still trade its way back. Directions are from the user's side.
- * @param {number} payroll the club's payroll before the trade
- * @param {{apron:number}} [limits] the season's limits (salaryLimits(st)); the shipped ones when omitted
- */
-export function userCapBlocksTrade(payroll, takesIn, sendsOut, limits = LEGACY_SALARY_LIMITS) {
-  return takesIn > sendsOut && payroll - sendsOut + takesIn > limits.apron;
-}
+// The trade direction rules live with the other salary rules; re-exported because the market and the proposals have always imported them from here.
+export { cpuCapBlocksTrade, userCapBlocksTrade };
 export const SEASON_MAX_ROSTER = 15;
 export const SEASON_MIN_ROSTER = 8;
 /** R89: trades close once the regular season is 70% played (fraction of schedule days). */
@@ -293,7 +269,7 @@ export function ensureSeasonMarket(st) {
   return st;
 }
 
-function canAffordStaffDelta(team, addSal, removeSal = 0, lang = "zh", limits = LEGACY_SALARY_LIMITS) {
+export function canAffordStaffDelta(team, addSal, removeSal = 0, lang = "zh", limits = LEGACY_SALARY_LIMITS) {
   const pay = teamPayroll(team) - removeSal + addSal;
   if (pay > limits.apron) {
     return { ok: false, reason: lang === "en" ? `Over the hard cap ${limits.apron} (including staff)` : `超过硬工资帽 ${limits.apron}（含教练组）` };
@@ -527,17 +503,17 @@ export function signFreeAgent(st, playerId, lang = "zh", { career, root } = {}) 
   const sal = playerSalary(player);
   const limits = salaryLimits(st);
   const pay = teamPayroll(team);
-  if (pay + sal > limits.apron) {
+  const refusal = signingRefusal(pay, sal, limits);
+  if (refusal === "apron") {
     return {
       ok: false,
       reason: en ? `Over the hard cap ${limits.apron} (now ${pay} + contract ${sal})` : `超过硬工资帽上限 ${limits.apron}（当前 ${pay} + 合同 ${sal}）`,
     };
   }
-  // Soft cap: allow if already over soft cap only when signing min-ish deals
-  if (pay >= limits.cap && sal > 90) {
+  if (refusal === "cap") {
     return {
       ok: false,
-      reason: en ? `Already over the soft cap ${limits.cap} — only minimum deals (under ¤90) or clear room first` : `已超软工资帽 ${limits.cap}，只能签迷你合同（¤90 以下）或先腾出空间`,
+      reason: en ? `Already over the soft cap ${limits.cap} — only minimum deals (under ¤${MINIMUM_DEAL}) or clear room first` : `已超软工资帽 ${limits.cap}，只能签迷你合同（¤${MINIMUM_DEAL} 以下）或先腾出空间`,
     };
   }
   st.freeAgents.splice(faIdx, 1);

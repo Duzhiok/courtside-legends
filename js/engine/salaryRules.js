@@ -26,6 +26,36 @@ export const ERA_CAP_BANDS = Object.freeze([
   Object.freeze({ before: Infinity, cap: 2800 }),
 ]);
 
+/** The largest deal a club that is already over the soft cap may still sign. */
+export const MINIMUM_DEAL = 90;
+
+/**
+ * Why a club with this payroll cannot take a contract of this size, or null. The ONE signing rule (the user's free-agent signing, the market's buttons and the
+ * career free-agency desk all ask this): never past the hard cap; and once at or over the soft cap only a minimum deal.
+ * @returns {"apron"|"cap"|null}
+ */
+export function signingRefusal(payroll, salary, limits = LEGACY_SALARY_LIMITS) {
+  if (payroll + salary > limits.apron) return "apron";
+  if (payroll >= limits.cap && salary > MINIMUM_DEAL) return "cap";
+  return null;
+}
+
+/**
+ * The direction rule of every trade (two-team, three-team, and the offers the CPU makes), so an offer can never pass one check and fail another.
+ *
+ * Only a trade that makes the club's payroll go UP and leaves it above the line is blocked. A trade that cuts or holds the payroll is never refused on cap
+ * grounds: it is not making the problem worse, and in a freshly built league every CPU club starts far over the line (payrolls of 2500-5500 against 2350), so
+ * "refuse anything that ends above the line" made every trade impossible, even a swap of two equal second-round picks.
+ * Directions are from the club's own side: `takesIn` is the salary it receives, `sendsOut` what it gives up.
+ */
+export function capBlocksTrade(payroll, takesIn, sendsOut, line) {
+  return takesIn > sendsOut && payroll - sendsOut + takesIn > line;
+}
+/** The user is held to the hard cap ... */
+export const userCapBlocksTrade = (payroll, takesIn, sendsOut, limits = LEGACY_SALARY_LIMITS) => capBlocksTrade(payroll, takesIn, sendsOut, limits.apron);
+/** ... a CPU club to its own line, 50 above it (see CPU_SLACK_RATIO). */
+export const cpuCapBlocksTrade = (payroll, takesOn, sendsOut, limits = LEGACY_SALARY_LIMITS) => capBlocksTrade(payroll, takesOn, sendsOut, limits.cpuLine);
+
 const limitsFor = (cap) => {
   const apron = Math.round(cap * APRON_RATIO);
   return Object.freeze({ cap, apron, cpuLine: apron + Math.round(cap * CPU_SLACK_RATIO) });

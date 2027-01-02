@@ -10,7 +10,8 @@ import { overall } from "../data/players.js";
 import { historicalUpsideHint } from "../engine/develop.js";
 import { estimateDraftPickValue } from "../engine/draftPickValue.js";
 import { picksOwnedBy } from "../engine/leagueDraft.js";
-import { SEASON_MAX_ROSTER, SEASON_MIN_ROSTER, formatSalary, playerSalary, salaryLine, seasonTradeCount, staffMarketLabel, staffSalary, teamDraftAssets, tradeDeadlineDay } from "../engine/seasonMarket.js";
+import { SEASON_MAX_ROSTER, SEASON_MIN_ROSTER, canAffordStaffDelta, formatSalary, playerSalary, salaryLine, seasonTradeCount, staffMarketLabel, staffSalary, teamDraftAssets, tradeDeadlineDay } from "../engine/seasonMarket.js";
+import { signingRefusal } from "../engine/salaryRules.js";
 import { LISTING_PREFERENCES, listingPref } from "../engine/tradeListing.js";
 import { listedPlayerIds } from "../engine/tradeProposals.js";
 import { L, getLang } from "../i18n.js";
@@ -81,9 +82,7 @@ export function marketHtml(st, { you, pay, proposals, managed, learnedOf }) {
     .map((p) => {
       const sal = playerSalary(p);
       const can =
-        you.players.length < SEASON_MAX_ROSTER &&
-        pay.payroll + sal <= pay.apron &&
-        !(pay.payroll >= pay.cap && sal > 90);
+        you.players.length < SEASON_MAX_ROSTER && !signingRefusal(pay.payroll, sal, pay);
       const upside = historicalUpsideHint(p, getLang());
       const learned = learnedOf(p);
       return `<div class="sm-row">
@@ -138,8 +137,7 @@ export function marketHtml(st, { you, pay, proposals, managed, learnedOf }) {
   const coachFaRows = staffCoaches
     .map((c) => {
       const sal = staffSalary(c);
-      const delta = sal - staffSalary(hc);
-      const can = pay.payroll + delta <= pay.apron;
+      const can = canAffordStaffDelta(you, sal, staffSalary(hc), getLang(), pay).ok;
       return `<div class="sm-row">
         <div>
           <strong>${esc(c.name)}</strong>
@@ -157,8 +155,7 @@ export function marketHtml(st, { you, pay, proposals, managed, learnedOf }) {
   const asstFaRows = staffAssts
     .map((a) => {
       const sal = staffSalary(a);
-      const delta = sal - staffSalary(asst);
-      const can = pay.payroll + delta <= pay.apron;
+      const can = canAffordStaffDelta(you, sal, staffSalary(asst), getLang(), pay).ok;
       return `<div class="sm-row">
         <div>
           <strong>${esc(a.name)}</strong>

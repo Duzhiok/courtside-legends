@@ -12,7 +12,7 @@ Companion: `B459-salary-cap-audit.md` (the read-only audit this builds on).
 | 3 | CPU free-agent bids checked against the real cap (`FA_TUNING` untouched) | not started, **only after 2** |
 | 4 | Renewal exception (soft cap only) | **delivered for the user's club** (see below) |
 | 5 | Rookie contracts counted | **already true; audited, measured and pinned by tests, no production change** (see below) |
-| 6 | One source of truth for payroll legality (trade, three-team, proposals, free agency, renewal, draft) | not started; done together with 2-5 so no rule is written twice |
+| 6 | One source of truth for payroll legality | **delivered** (signing rule, trade direction rule, staff hire; renewal was already one source) - see below; one finding left for the Owner |
 | 7 | Full multi-season economy validation (5/10/20 seasons) | baseline in slice 1; the "after" run belongs to the end |
 
 ## What the measurement says (slice 1)
@@ -248,3 +248,22 @@ What did ship with this: `CPU_PAYROLL_LINE` in `seasonMarket.js` as the one sour
 - The 1996 peak is the highest because old-era caps are tighter for the same rookie scale (190 is a bigger share of a cap of 2000 than of 3220); the rookie scale is not era-scaled, which is a possible later calibration, not a bug: the peak dissolves at the summer's renewals (the rule of slices 2/4 lets the marginal men go, as measured there).
 - **Tests added** (`leagueDraft.test.js`, `cpuPayrollRollover.test.js`): a club already past the hard cap still drafts him; his salary is exactly his pick's scale salary and on the payroll at once; he is not free; a rookie on the books makes the rollover let a man go that it would not have; he himself never leaves. Mutations caught: rookie salary 0, rookie flagged free, payroll ignoring rookies.
 - **Not done:** the user is not told at the draft that the pick puts the club past the hard cap (the consequence shows at the contracts panel and in refused signings). Whether that needs a notice is a playtest question. The rookie scale is not era-scaled (see above). Slice 6's legality function is still open.
+
+## Slice 6: one source of truth for payroll legality
+
+**What was written out more than once, and is one function now** (`js/engine/salaryRules.js`, which already owned `salaryLimits(season)`):
+- **The signing rule** (never past the hard cap; at or over the soft cap only a deal of `MINIMUM_DEAL` = 90 or less): `signingRefusal(payroll, salary, limits)` -> `"apron" | "cap" | null`. It was restated in `signFreeAgent` (a literal `90`), in `capRefusal` (`FA_TUNING.smallDeal`, whose own comment said "signFreeAgent's own rule"), and in the market screen that decides which sign buttons are enabled (a third literal `90`). All three read it now; `FA_TUNING.smallDeal` is gone. The refusal texts are unchanged word for word (only the 90 is the constant).
+- **The trade direction rule** (a line blocks a trade that RAISES the payroll and ends above it, never one that cuts it): `capBlocksTrade(payroll, takesIn, sendsOut, line)`; `userCapBlocksTrade` (hard cap) and `cpuCapBlocksTrade` (CPU line) are one-line wrappers over it and are still exported from `seasonMarket.js`, so no caller changed.
+- **Staff hires:** the screen restated the engine's `canAffordStaffDelta` for the coach and assistant buttons; it calls that function now (exported).
+
+**Deliberately not built** (the plan's list was longer than the code needs):
+- `renewalAllowed`: renewal already has one source, `letPayrollWalk`/`payrollWalks` (slices 2 and 4), read by both the panel and the rollover.
+- `draftSigningAllowed`: the draft has no rule by design (slice 5: a pick is never refused), so a function that always says yes would be an empty abstraction.
+- `roomToLimit` in `careerFreeAgency.js` is a number shown on screen (hard cap minus payroll minus the price), not a legality decision.
+- My Team's own draft and `app.js` (`SEASON_SALARY_CAP`): a different economy, out of scope as planned.
+
+**Behaviour is unchanged, and it is shown, not claimed.** `eraCapWiring.test.js` keeps the old wording of the rule as the reference and runs `signFreeAgent`, `capRefusal` and `signingRefusal` over 17 payrolls x 7 prices x (era caps, shipped caps), every boundary included, and the three must give the same answer as the old wording (and the same kind of message); the direction rule the same way over payroll x direction grids. `seasonMarketView.test.js` checks that across a payroll sweep each sign button is enabled exactly when `signFreeAgent` would accept that signing (both states occur). Mutations caught: hard cap `>=`, soft cap `>`, the minimum deal 100, the screen ignoring the rule, `capRefusal` skipping it, the direction rule `>=`, the CPU held to the hard cap. Full suite 7549: 7548 pass, 0 fail, 1 skipped. A 2014 league (1 seed x 2 summers, the real draft, rollover and free agency) prints the same payroll table before and after.
+
+### Finding for the Owner (not changed, not merged): the salary-match exception in three-team trades looks inverted
+Two-team trades (`executeTrade`) and the per-leg check of three-team trades (`executeThreeTeamTrade`, `cpuAccepts`) both have `needsSpace = payroll > softCap && salOut < salIn`, used as "the salary band does not apply if the club needs space". In the two-team trade `salIn/salOut` are the USER's side, so the condition reads "the CPU is over the soft cap and SHEDS salary": a sensible dump exemption. In the three-team leg they are the LEG CLUB's own side, so the same text reads "the club is over the soft cap and ABSORBS more than it sends" - and that is exactly the case the band (`salIn <= salOut * 1.25 + 40`) exists to refuse. Whenever the band fails, the exception is true for any club over the soft cap, and nearly every CPU club is. So in three-team trades a CPU club over the soft cap never applies the salary-match band; only the hard-cap direction rule still stops it. Not fixed here: merging the two lines would either keep the bug in a shared function or change three-team trades silently, and the consequence for trade acceptance has not been measured. Suggested: a one-line fix to `salOut > salIn` in the leg (a club sheds), plus a measurement of how many three-team trades it turns down.
+- **Limits:** the screen's button logic is covered by the market view test, not by a real browser; no human has seen it.

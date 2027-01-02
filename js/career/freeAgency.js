@@ -20,7 +20,7 @@ import { overall } from "../data/players.js";
 import { termYears } from "../engine/contractTerms.js";
 import { playerNeeds } from "../engine/playerNeeds.js";
 import { SEASON_MAX_ROSTER, playerSalary, teamPayroll } from "../engine/seasonMarket.js";
-import { LEGACY_SALARY_LIMITS } from "../engine/salaryRules.js";
+import { LEGACY_SALARY_LIMITS, signingRefusal } from "../engine/salaryRules.js";
 
 export const FA_TUNING = Object.freeze({
   /** The most rival offers a man weighs. */
@@ -46,8 +46,6 @@ export const FA_TUNING = Object.freeze({
   minRaise: 0.9,
   maxRaise: 1.3,
   raiseStep: 0.05,
-  /** signFreeAgent's own rule: over the soft cap only a deal this small or smaller. */
-  smallDeal: 90,
 });
 
 export const FACTOR_IDS = Object.freeze(["title", "money", "role", "stability", "trust"]);
@@ -81,11 +79,8 @@ export const rosterFull = (team) => (team?.players?.length || 0) >= SEASON_MAX_R
  * the roster, the cap or the contract rules). The CPU clubs are held to the roster alone (see cpuOffers).
  */
 export function capRefusal(team, salary, limits = LEGACY_SALARY_LIMITS) {
-  const pay = teamPayroll(team);
   if (rosterFull(team)) return "roster";
-  if (pay + salary > limits.apron) return "apron";
-  if (pay >= limits.cap && salary > FA_TUNING.smallDeal) return "cap";
-  return null;
+  return signingRefusal(teamPayroll(team), salary, limits);
 }
 
 /** What he asks, and the length he wants. */

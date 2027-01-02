@@ -9,7 +9,7 @@ import { buildCareerSpanIndex } from "../js/data/careerArc.js";
 import { historicalSeason } from "../js/data/historicalSeasons.js";
 import { setLang } from "../js/i18n.js";
 import { buildCpuTeamForYear, createSeason } from "../js/engine/season.js";
-import { SEASON_APRON, SEASON_MAX_ROSTER, payrollSummary } from "../js/engine/seasonMarket.js";
+import { SEASON_APRON, SEASON_MAX_ROSTER, payrollSummary, signFreeAgent } from "../js/engine/seasonMarket.js";
 import { LISTING_PREFERENCES, setListingPref } from "../js/engine/tradeListing.js";
 import { listPlayerForTrade } from "../js/engine/tradeProposals.js";
 import { marketHtml } from "../js/ui/seasonMarketView.js";
@@ -182,4 +182,24 @@ test("B93: the pick swap section also escapes the owner team's name when a pick 
   const html = render(st, { managed: true });
   assert.ok(html.includes("&lt;x-pick-owner&gt;"), "the owner is named, escaped");
   assert.doesNotMatch(html, /<x-pick-owner>/);
+});
+
+test("B459 slice 6: a sign button is enabled exactly when the market would accept that signing (one rule, asked by the screen and by the engine)", () => {
+  setLang("en");
+  let open = 0;
+  let shut = 0;
+  for (const target of [60, 1900, 2150, 2290, 2400]) {
+    const st = atPayroll(freshSeason(), target);
+    const you = st.teams[st.userTeamId];
+    while (you.players.length >= SEASON_MAX_ROSTER) you.players.pop(); // the roster limit is not what varies here
+    const buttons = signButtons(render(st));
+    assert.ok(buttons.length > 0);
+    for (const button of buttons) {
+      const id = button.match(/data-sign="([^"]*)"/)[1];
+      const accepted = signFreeAgent(structuredClone(st), id, "en").ok;
+      assert.equal(!/\sdisabled\b/.test(button), accepted, `payroll ~${target}, free agent ${id}`);
+      if (accepted) open += 1; else shut += 1;
+    }
+  }
+  assert.ok(open > 0 && shut > 0, `the payroll sweep shows both states (${open} open, ${shut} shut)`);
 });

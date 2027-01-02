@@ -7,7 +7,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { cpuCapBlocksTrade, executeTrade, payrollSummary, signFreeAgent, teamPayroll, userCapBlocksTrade } from "../js/engine/seasonMarket.js";
-import { LEGACY_SALARY_LIMITS, SALARY_POLICY_ERA, salaryLimits } from "../js/engine/salaryRules.js";
+import { LEGACY_SALARY_LIMITS, MINIMUM_DEAL, SALARY_POLICY_ERA, capBlocksTrade, salaryLimits, signingRefusal } from "../js/engine/salaryRules.js";
 import { capRefusal } from "../js/career/freeAgency.js";
 import { hubHeading } from "../js/ui/seasonHubView.js";
 import { card } from "./helpers/lockerRoomFixture.js";
@@ -97,5 +97,47 @@ test("no consumer outside the season-draft setup and the definitions still reads
   for (const file of files) {
     const source = readFileSync(new URL(`../${file}`, import.meta.url), "utf8");
     assert.doesNotMatch(source, /\b(SEASON_SALARY_CAP|SEASON_APRON|CPU_PAYROLL_LINE|CPU_APRON_SLACK)\b/, `${file} must ask salaryLimits(st), not a constant`);
+  }
+});
+
+// B459 slice 6: the signing rule is asked in three places (the market's signFreeAgent, the career free-agency desk's capRefusal, the market's buttons) and the
+// trade direction rule in two (user, CPU). Each is ONE function now; the reference below is the rule as it was written out in each place before.
+const oldSigning = (pay, sal, limits) => (pay + sal > limits.apron ? "apron" : pay >= limits.cap && sal > 90 ? "cap" : null);
+
+test("the signing rule: signFreeAgent, capRefusal and signingRefusal agree with the old wording on every (payroll, price), era and shipped caps, at every boundary", () => {
+  const payrolls = [0, 1800, 1999, 2000, 2001, 2210, 2290, 2300, 2500, 2799, 2800, 2801, 3129, 3130, 3131, 3220, 3400];
+  const asks = [25, 89, 90, 91, 100, 190, 400];
+  let refused = 0;
+  for (const era of [true, false]) {
+    for (const payroll of payrolls) {
+      for (const ask of asks) {
+        const st = market({ payroll, ask, era });
+        const limits = salaryLimits(st);
+        const pay = teamPayroll(st.teams.T3);
+        const expected = oldSigning(pay, ask, limits);
+        const label = `${era ? "era" : "shipped"} payroll ${pay} ask ${ask}`;
+        assert.equal(signingRefusal(pay, ask, limits), expected, label);
+        assert.equal(capRefusal(st.teams.T3, ask, limits), expected, `${label} (capRefusal)`);
+        const signed = signFreeAgent(st, "shelf", "en");
+        assert.equal(signed.ok, expected === null, `${label} (signFreeAgent)`);
+        if (expected === "apron") assert.match(signed.reason, /hard cap/, label);
+        if (expected === "cap") assert.match(signed.reason, new RegExp(`soft cap ${limits.cap}.*¤${MINIMUM_DEAL}`), label);
+        refused += expected ? 1 : 0;
+      }
+    }
+  }
+  assert.ok(refused > 20 && refused < 2 * payrolls.length * asks.length - 20, `the grid has both answers (${refused} refused)`);
+});
+
+test("the direction rule is one function: user = hard cap, CPU = its own line, a salary-neutral or salary-cutting trade is never blocked", () => {
+  for (const limits of [LEGACY_SALARY_LIMITS, salaryLimits(market({ payroll: 0 }))]) {
+    for (const payroll of [0, limits.apron - 100, limits.apron, limits.cpuLine - 1, limits.cpuLine + 500]) {
+      for (const [takes, sends] of [[0, 0], [100, 0], [101, 1], [300, 300], [50, 400], [400, 100]]) {
+        const oldRule = (line) => takes > sends && payroll - sends + takes > line;
+        assert.equal(userCapBlocksTrade(payroll, takes, sends, limits), oldRule(limits.apron));
+        assert.equal(cpuCapBlocksTrade(payroll, takes, sends, limits), oldRule(limits.cpuLine));
+        assert.equal(capBlocksTrade(payroll, takes, sends, 1234), oldRule(1234));
+      }
+    }
   }
 });
