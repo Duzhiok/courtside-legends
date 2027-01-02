@@ -287,7 +287,7 @@ Two-team trades (`executeTrade`) and the per-leg check of three-team trades (`ex
 
 **What holds (the aims of slices 2-6):**
 1. **The crowding is gone.** Summers 1-10: 0-21% of clubs over the CPU line (baseline 43-93%), medians on a plateau of 1.0-1.1 x the cap in every era, 2023 no longer starts at 1.40. 2023 (the era the fixed cap broke) is now the same shape as 1996.
-2. **The window works and the pool is small.** After the window the pool is 0-15 men (median ~5; baseline 0-20 with the fixed cap, slice 2 alone 29-37); CPU clubs sign 0-12 a summer; best man left 53-79 OVR, no stranded star. Rosters: clubs under 13 men are 0-13% in any one summer (3 clubs of 30 at worst).
+2. **The window works and the pool is small.** After the window the pool is 0-15 men (median ~5; baseline 0-20 with the fixed cap, slice 2 alone 29-37); CPU clubs sign 0-12 a summer; best man left 53-79 OVR, no stranded star. Rosters: clubs under 13 men are 0-13% in any one summer (4 clubs of 30 at worst).
 3. **Strength does not collapse.** sd of a club's top-8 OVR stays 1.6-3.4 (2023 widens from 1.6 to 3.3 by summer 10, then back to 2.3).
 4. **Renewal and draft numbers match the earlier slices** (2023, 20 summers, 1813 renewals): a club's total raise in one summer P50/P90/max = 1.3% / 3.5% / 5.2% of the hard cap, one man's raise max 3.9%; the draft adds P50 1.4% / P90 5.7% / max 7.3%, 11% of club-drafts start over the hard cap and 4% are pushed over by the draft (14% after) - the same temporary bump slice 5 reported, absorbed by the next rollover.
 
