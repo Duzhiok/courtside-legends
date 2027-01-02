@@ -13,7 +13,7 @@ Companion: `B459-salary-cap-audit.md` (the read-only audit this builds on).
 | 4 | Renewal exception (soft cap only) | **delivered for the user's club** (see below) |
 | 5 | Rookie contracts counted | **already true; audited, measured and pinned by tests, no production change** (see below) |
 | 6 | One source of truth for payroll legality | **delivered** (signing rule, trade direction rule, staff hire; renewal was already one source) - see below; one finding left for the Owner |
-| 7 | Full multi-season economy validation (5/10/20 seasons) | baseline in slice 1; the "after" run belongs to the end |
+| 7 | Full multi-season economy validation (5/10/20 seasons) | **measured** (1 league per era x 20 summers, slices 2-6 all on) - see below; one open finding: late-career deflation and an empty market |
 
 ## What the measurement says (slice 1)
 
@@ -267,3 +267,34 @@ What did ship with this: `CPU_PAYROLL_LINE` in `seasonMarket.js` as the one sour
 ### Finding for the Owner (not changed, not merged): the salary-match exception in three-team trades looks inverted
 Two-team trades (`executeTrade`) and the per-leg check of three-team trades (`executeThreeTeamTrade`, `cpuAccepts`) both have `needsSpace = payroll > softCap && salOut < salIn`, used as "the salary band does not apply if the club needs space". In the two-team trade `salIn/salOut` are the USER's side, so the condition reads "the CPU is over the soft cap and SHEDS salary": a sensible dump exemption. In the three-team leg they are the LEG CLUB's own side, so the same text reads "the club is over the soft cap and ABSORBS more than it sends" - and that is exactly the case the band (`salIn <= salOut * 1.25 + 40`) exists to refuse. Whenever the band fails, the exception is true for any club over the soft cap, and nearly every CPU club is. So in three-team trades a CPU club over the soft cap never applies the salary-match band; only the hard-cap direction rule still stops it. Not fixed here: merging the two lines would either keep the bug in a shared function or change three-team trades silently, and the consequence for trade acceptance has not been measured. Suggested: a one-line fix to `salOut > salIn` in the leg (a club sheds), plus a measurement of how many three-team trades it turns down.
 - **Limits:** the screen's button logic is covered by the market view test, not by a real browser; no human has seen it.
+
+## Slice 7: the long-run baseline again, on the shipped economy (slices 2, 4, 5, 6 on; 3 was measured and not shipped)
+
+**How:** `node scripts/measure/b459-payroll-summers.mjs 1 20 <year> 0 window`, the exact command of the baseline table, 1996 / 2004 / 2014 / 2023, seed 0, 20 real summers each (the real season, draft, contract rollover and the free-agent window, no user offers). **The script had a trap that this run fixed:** its "x cap", "over cap", "over apron" and "over hard" columns were read against the fixed 2000/2300/2350 whatever the season, which under the era cap (2160 / 2320 / 2800) would make every 2023 club look over the line. It now reads each moment against that season's own `salaryLimits` and prints payroll in units of the season's own cap (so it lines up with the baseline's table). The old "CPU hard line 2350" in the header is stale text; the numbers under it are era-relative. Absolute payrolls are unchanged by this: the 1996 summer-20 median is 0.72 of its own cap 2320 = 0.83 of 2000, the baseline's 0.83.
+
+**Median club payroll, x its own cap (baseline, fixed cap, in brackets) | clubs over the CPU line (baseline):**
+
+| start | opening | summer 1 | 3 | 5 | 10 | 15 | 20 |
+|---|---|---|---|---|---|---|---|
+| 1996 median | 0.94 (1.09) | 1.05 (1.21) | 1.08 (1.28) | 1.10 (1.29) | 1.08 (1.29) | 0.92 (1.06) | **0.72** (0.83) |
+| 1996 over line | 0% (21%) | 3% (66%) | 17% (86%) | 17% (86%) | 21% (69%) | 0% (31%) | 0% (0%) |
+| 2004 median | 0.92 (1.07) | 1.02 (1.19) | 1.04 (1.24) | 1.08 (1.27) | 1.07 (1.22) | 0.72 (1.01) | **0.66** (0.89) |
+| 2004 over line | 0% (17%) | 7% (55%) | 10% (66%) | 17% (76%) | 7% (62%) | 3% (10%) | 0% (0%) |
+| 2014 median | 0.92 (1.06) | 1.01 (1.15) | 1.04 (1.16) | 0.88 (1.16) | 0.91 (1.17) | 0.78 (1.05) | **0.63** (0.92) |
+| 2014 over line | 0% (23%) | 7% (43%) | 10% (43%) | 0% (47%) | 0% (47%) | 0% (10%) | 0% (0%) |
+| 2023 median | 1.00 (1.40) | 1.07 (1.51) | 1.04 (1.46) | 1.07 (1.46) | 1.07 (1.43) | 0.85 (1.11) | **0.62** (0.89) |
+| 2023 over line | 0% (90%) | 7% (93%) | 17% (87%) | 13% (87%) | 3% (80%) | 0% (37%) | 0% (0%) |
+
+**What holds (the aims of slices 2-6):**
+1. **The crowding is gone.** Summers 1-10: 0-21% of clubs over the CPU line (baseline 43-93%), medians on a plateau of 1.0-1.1 x the cap in every era, 2023 no longer starts at 1.40. 2023 (the era the fixed cap broke) is now the same shape as 1996.
+2. **The window works and the pool is small.** After the window the pool is 0-15 men (median ~5; baseline 0-20 with the fixed cap, slice 2 alone 29-37); CPU clubs sign 0-12 a summer; best man left 53-79 OVR, no stranded star. Rosters: clubs under 13 men are 0-13% in any one summer (3 clubs of 30 at worst).
+3. **Strength does not collapse.** sd of a club's top-8 OVR stays 1.6-3.4 (2023 widens from 1.6 to 3.3 by summer 10, then back to 2.3).
+4. **Renewal and draft numbers match the earlier slices** (2023, 20 summers, 1813 renewals): a club's total raise in one summer P50/P90/max = 1.3% / 3.5% / 5.2% of the hard cap, one man's raise max 3.9%; the draft adds P50 1.4% / P90 5.7% / max 7.3%, 11% of club-drafts start over the hard cap and 4% are pushed over by the draft (14% after) - the same temporary bump slice 5 reported, absorbed by the next rollover.
+
+**What is still open (not caused by these slices, not fixed by them): late-career deflation and an empty market.**
+- From summer ~12 the league's payroll falls to 0.56-0.92 x its cap at summer 15 and **0.62-0.72 at summer 20, in every era**, with 0% of clubs over anything. In absolute terms it is the same level as the baseline (so slices 2-6 did not cause it, and did not touch it); against the era cap it looks deeper because the cap is higher.
+- Why, from the table: the men who leave cost 120-168 on average, and the men who come in (draftees) 81-94; retained men get dearer only +3-11% a summer. Every departure is replaced by a cheap rookie, so payroll drifts down and nothing pushes it back up.
+- **The free market is empty** at summers 15-20 (pool 0, best OVR 0) in 1996, 2014, 2023 (and 1-0 in 2004), so at that point a user has nobody to sign and nothing to spend room on; a user's cap room is large then. The baseline had the same empty pool, so this is the generated classes running out of veterans, not the economy rules.
+- Whether this matters is a product call: a 20-summer career is rare, and the soft-cap/hard-cap rules simply stop mattering when payrolls are at 0.6-0.7 x the cap. If it matters, the levers are generated-class pricing or an older-man supply; both are outside B459's rules and unmeasured.
+
+**Limits:** one league per era, seed 0 (read it as a pattern, differences of a few points of 30 clubs are noise); the user's club is hands-off in this script, so slice 4's user-renewal rule and the user's own signings are **not** exercised here (they were measured separately in slice 4 and tested); cards past the end of the dataset's real careers are generated, so summers 15-20 are mostly generated men; no browser, no human.

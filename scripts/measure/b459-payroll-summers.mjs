@@ -76,17 +76,21 @@ for (const year of YEARS) {
       const st = createSeason({ userTeamId: meta.id, userTeamName: meta.name, userTeam: buildCpuTeamForYear(year, meta, new Set()), mode: "historical", year, seed: year * 100 + s });
       let career = createLeagueCareer({ kind: "franchise", careerId: `b459-${year}-${s}`, season: st, contracts: true });
       let before = snapshot(career.season);
-      const record = (index, snap) => {
+      // Every club is read against the limits of the season it is in (salaryLimits: the era cap for a franchise career), and the payroll is stored in
+      // units of the SHIPPED cap (payroll x 2000 / the season's own cap), so "x cap", "over cap", "over apron" and "over hard" mean the same thing in 1996 and
+      // 2023 and the tables line up with the fixed-cap baseline. (Before this, the columns were read against the fixed 2000/2300/2350 whatever the season.)
+      const record = (index, snap, season) => {
+        const own = salaryLimits(season);
         for (const club of Object.values(snap)) {
           const a = acc[index];
-          a.pay.push(club.payroll); a.clubs += 1; a.roster.push(club.roster); a.str.push(club.strength);
+          a.pay.push((club.payroll * CAP) / own.cap); a.clubs += 1; a.roster.push(club.roster); a.str.push(club.strength);
           if (club.roster < 13) a.thin += 1;
-          if (club.payroll > CAP) a.over += 1;
-          if (club.payroll > APRON) a.apron += 1;
-          if (club.payroll > HARD) a.hard += 1;
+          if (club.payroll > own.cap) a.over += 1;
+          if (club.payroll > own.apron) a.apron += 1;
+          if (club.payroll > own.cpuLine) a.hard += 1;
         }
       };
-      record(0, before);
+      record(0, before, career.season);
       for (let n = 1; n <= SUMMERS; n += 1) {
         playWholeSeason(career);
         const prepared = prepareCareerOffseason(career);
@@ -108,7 +112,7 @@ for (const year of YEARS) {
           acc[n].unsigned.push(before - results.filter((r) => r.outcome === "club").length);
         }
         const after = snapshot(career.season);
-        record(n, after);
+        record(n, after, career.season);
         acc[n].pool.push(career.season.freeAgents?.length ?? 0);
         acc[n].best.push(Math.max(0, ...(career.season.freeAgents ?? []).map(overall)));
         apronOf = salaryLimits(career.season).apron;
